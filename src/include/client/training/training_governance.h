@@ -126,18 +126,15 @@ public:
 	 */
 
 	sp_val *to_val() const;
+
+	/**
+	 * @brief Decides whether one episode may be used, and names every reason it may not.
+	 *
+	 * @param episode  Episode to assess.
+	 * @return The decision; NULL with a pending error when the split group cannot be derived.
+	 */
+
+	GovernanceDecision *assess(const TrainingEpisode *episode) const;
 };
-
-/**
- * @brief Decides whether one episode may be used, and names every reason it may not.
- *
- * @param self     Policy to apply.
- * @param episode  Episode to assess.
- * @return The decision; NULL with a pending error when the split group cannot be derived.
- */
-
-GovernanceDecision *
-training_data_governance_policy_assess(const TrainingDataGovernancePolicy *self,
-				       const TrainingEpisode *episode);
 
 #endif

@@ -113,6 +113,41 @@ public:
 	 */
 
 	static ProgressMonitor *from_dict(const sp_val *raw);
+
+	/**
+	 * @brief Records one action and says whether the task is getting anywhere.
+	 *
+	 * Progress is anything the task did not already have: a change, a
+	 * verification, or evidence it had not seen. A repeat or a fruitless action
+	 * accumulates; a different action that is not known to be fruitless resets.
+	 *
+	 * @param tool_name  Tool name.
+	 * @param arguments  Arguments of the call, a dict.
+	 * @param opts       Evidence and flags; NULL for the defaults.
+	 * @return The observation.
+	 */
+
+	ProgressObservation *observe_action(const char *tool_name, const sp_val *arguments,
+					    const struct progress_monitor_observe_action_opts *opts);
+
+	/**
+	 * @brief Records an action by the novelty of its output, not its spelling.
+	 *
+	 * A successful new nonempty result is evidence of exploration; repeated
+	 * output, empty output and failures are not progress.
+	 *
+	 * @param tool_name     Tool name.
+	 * @param arguments     Arguments of the call, a dict.
+	 * @param result        Text the model read; NULL reads as "".
+	 * @param ok            Whether the call succeeded.
+	 * @param mutation      Whether a change was observed.
+	 * @param verification  Whether the call is a relevant verification.
+	 * @return The observation.
+	 */
+
+	ProgressObservation *observe_core_result(const char *tool_name, const sp_val *arguments,
+						 const char *result, bool ok, bool mutation,
+						 bool verification);
 };
 
 /**
@@ -134,45 +169,5 @@ struct progress_monitor_observe_action_opts {
 /** Initializer holding the default options: no evidence, read windows included. */
 
 #define PROGRESS_MONITOR_OBSERVE_ACTION_DEFAULTS { .include_read_windows = true }
-
-/**
- * @brief Records one action and says whether the task is getting anywhere.
- *
- * Progress is anything the task did not already have: a change, a
- * verification, or evidence it had not seen. A repeat or a fruitless action
- * accumulates; a different action that is not known to be fruitless resets.
- *
- * @param self       Monitor.
- * @param tool_name  Tool name.
- * @param arguments  Arguments of the call, a dict.
- * @param opts       Evidence and flags; NULL for the defaults.
- * @return The observation.
- */
-
-ProgressObservation *
-progress_monitor_observe_action(ProgressMonitor *self, const char *tool_name,
-				const sp_val *arguments,
-				const struct progress_monitor_observe_action_opts *opts);
-
-/**
- * @brief Records an action by the novelty of its output, not its spelling.
- *
- * A successful new nonempty result is evidence of exploration; repeated
- * output, empty output and failures are not progress.
- *
- * @param self          Monitor.
- * @param tool_name     Tool name.
- * @param arguments     Arguments of the call, a dict.
- * @param result        Text the model read; NULL reads as "".
- * @param ok            Whether the call succeeded.
- * @param mutation      Whether a change was observed.
- * @param verification  Whether the call is a relevant verification.
- * @return The observation.
- */
-
-ProgressObservation *
-progress_monitor_observe_core_result(ProgressMonitor *self, const char *tool_name,
-				     const sp_val *arguments, const char *result, bool ok,
-				     bool mutation, bool verification);
 
 #endif

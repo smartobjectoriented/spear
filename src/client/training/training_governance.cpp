@@ -183,14 +183,11 @@ const char *TrainingDataGovernancePolicy::origin_for(const TrainingEpisode *epis
 /**
  * @brief Decides whether one episode may be used, and names every reason it may not.
  *
- * @param self     Policy to apply.
  * @param episode  Episode to assess.
  * @return The decision; NULL with a pending error when the split group cannot be derived.
  */
 
-GovernanceDecision *
-training_data_governance_policy_assess(const TrainingDataGovernancePolicy *self,
-				       const TrainingEpisode *episode)
+GovernanceDecision *TrainingDataGovernancePolicy::assess(const TrainingEpisode *episode) const
 {
 	GovernanceDecision *decision;
 	Strv *reasons = Strv::create();
@@ -206,7 +203,7 @@ training_data_governance_policy_assess(const TrainingDataGovernancePolicy *self,
 	 * just the first, so an operator sees the whole picture at once.
 	 */
 
-	if (!self->allowed_origins->contains(origin)) {
+	if (!this->allowed_origins->contains(origin)) {
 		if (strcmp(origin, data_origin_str(DATA_ORIGIN_BENCHMARK)) == 0)
 			reasons->push("benchmark_excluded");
 		else if (strcmp(origin, data_origin_str(DATA_ORIGIN_TEST_FIXTURE)) == 0)
@@ -219,13 +216,13 @@ training_data_governance_policy_assess(const TrainingDataGovernancePolicy *self,
 			reasons->push("origin_not_allowed");
 	}
 
-	if (self->include_projects->len && !self->include_projects->contains(project))
+	if (this->include_projects->len && !this->include_projects->contains(project))
 		reasons->push("project_not_included");
 
-	if (self->exclude_projects->contains(project))
+	if (this->exclude_projects->contains(project))
 		reasons->push("project_excluded");
 
-	if (self->permanent_holdout_groups->contains(group))
+	if (this->permanent_holdout_groups->contains(group))
 		reasons->push("permanent_holdout");
 
 	decision = SP_NEW(GovernanceDecision);

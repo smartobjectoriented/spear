@@ -205,6 +205,31 @@ public:
 	 */
 
 	ToolResult *preflight_network(const Workspace *workspace);
+
+	/**
+	 * @brief Builds a structured Bubblewrap argv; never invokes a host shell.
+	 *
+	 * The first call binds the session's scratch at /tmp and records it in
+	 * session_tmpdir.
+	 *
+	 * @param workspace     Workspace to mount as the profile grants.
+	 * @param command_argv  Command to confine; not modified.
+	 * @param profile       Execution contract; NULL for the legacy read/write
+	 *                      bind without network.
+	 * @param backend       Network backend the argv is built for.
+	 * @param opts          Limits, network files and control descriptors; NULL
+	 *                      for none of them.
+	 * @return The complete argv, starting with the bwrap binary; NULL with a
+	 *         pending error on failure.
+	 * @exception ValueError when `command_argv` is empty, when the profile holds
+	 *            a capability the sandbox does not implement, or when profile
+	 *            and backend disagree about the network.
+	 * @exception OSError when the workspace root no longer resolves.
+	 */
+
+	Strv *build_argv(const Workspace *workspace, const Strv *command_argv,
+			 const ExecutionProfile *profile, enum network_backend backend,
+			 const struct bubblewrap_sandbox_build_argv_opts *opts);
 };
 
 /**
@@ -246,34 +271,6 @@ struct bubblewrap_sandbox_build_argv_opts {
 	sp_val *block_fd;                                  /**< Int for --block-fd, or NULL. */
 	sp_val *sync_fd;                                   /**< Int for --sync-fd, or NULL. */
 };
-
-/**
- * @brief Builds a structured Bubblewrap argv; never invokes a host shell.
- *
- * The first call binds the session's scratch at /tmp and records it in
- * session_tmpdir.
- *
- * @param self          The sandbox.
- * @param workspace     Workspace to mount as the profile grants.
- * @param command_argv  Command to confine; not modified.
- * @param profile       Execution contract; NULL for the legacy read/write
- *                      bind without network.
- * @param backend       Network backend the argv is built for.
- * @param opts          Limits, network files and control descriptors; NULL
- *                      for none of them.
- * @return The complete argv, starting with the bwrap binary; NULL with a
- *         pending error on failure.
- * @exception ValueError when `command_argv` is empty, when the profile holds
- *            a capability the sandbox does not implement, or when profile
- *            and backend disagree about the network.
- * @exception OSError when the workspace root no longer resolves.
- */
-
-Strv *
-bubblewrap_sandbox_build_argv(BubblewrapSandbox *self, const Workspace *workspace,
-			      const Strv *command_argv,
-			      const ExecutionProfile *profile, enum network_backend backend,
-			      const struct bubblewrap_sandbox_build_argv_opts *opts);
 
 /**
  * @brief Optional arguments of BubblewrapSandbox::run().

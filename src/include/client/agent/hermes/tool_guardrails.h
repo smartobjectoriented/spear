@@ -287,6 +287,94 @@ public:
 	 */
 
 	void record_persisted_result(const char *tool_call_id, const char *file_path);
+
+	/**
+	 * @brief The blocking decision reached in this turn.
+	 *
+	 * @return The last block or halt decision; NULL when there is none.
+	 */
+
+	ToolGuardrailDecision *halt() const;
+
+	/**
+	 * @brief Decides whether a call may run.
+	 *
+	 * The per-turn caps on web_search and on the subagents spawned by
+	 * delegate_task come first and count the call when they let it through.
+	 * With hard stops enabled, a call is then blocked when it already failed
+	 * exact_failure_block_after times with these arguments and nothing landed
+	 * since, or when an idempotent call already returned the same result
+	 * no_progress_block_after times.
+	 *
+	 * @param tool_name  Name of the tool about to run.
+	 * @param args       Its parsed arguments; anything but a dict reads as {}.
+	 * @return An "allow" or a "block" decision, never NULL.
+	 */
+
+	ToolGuardrailDecision *before_call(const char *tool_name, const sp_val *args);
+
+	/**
+	 * @brief Records the outcome of a call and decides what to tell the model.
+	 *
+	 * A failure counts for its exact arguments and for its tool; a mutation that
+	 * landed in between restarts the exact count, the retry being a new attempt.
+	 * A success clears the counts of the call, and an idempotent call that
+	 * returns the same result again counts as no progress. Gives a "halt" when
+	 * hard stops are enabled and a tool that is not failure tolerant failed
+	 * same_tool_failure_halt_after times, a "warn" from the warning thresholds
+	 * on, "allow" otherwise.
+	 *
+	 * @param tool_name  Name of the tool that ran.
+	 * @param args       Its parsed arguments; anything but a dict reads as {}.
+	 * @param result     Its result text; may be NULL.
+	 * @param failed     Whether the call failed, as a bool value; None lets
+	 *                   tool_guardrails_classify_tool_failure() decide.
+	 * @return The decision, never NULL.
+	 */
+
+	ToolGuardrailDecision *after_call(const char *tool_name, const sp_val *args,
+					  const char *result, const sp_val *failed);
+
+	/**
+	 * @brief Tracks the consecutive identical calls, for the loop notice only.
+	 *
+	 * tool_call_guardrail_controller_observe_call() without a call identifier
+	 * and for a call that did not fail.
+	 *
+	 * @param tool_name  Name of the tool that ran.
+	 * @param args       Its parsed arguments; anything but a dict reads as {}.
+	 * @param result     Its result text; NULL never forms a streak.
+	 * @return The notice; NULL when there is none.
+	 */
+
+	const char *observe_identical_call(const char *tool_name, const sp_val *args,
+					   const char *result);
+
+	/**
+	 * @brief Tracks the consecutive identical calls: loop notice and duplicate stub.
+	 *
+	 * The streak is the run of calls with the same tool, the same canonical
+	 * arguments and the same result; any other call or a changed result restarts
+	 * it. From TOOL_GUARDRAILS_STALL_GUARD_IDENTICAL_CALL_THRESHOLD on, a tool
+	 * that is not repeatable gets the notice, and with hard stops enabled a
+	 * streak of no_progress_block_after sets the halt decision. From the second
+	 * call on, a result of TOOL_GUARDRAILS_IDENTICAL_RESULT_STUB_MIN_CHARS or
+	 * more that did not fail gets a stub that refers to the first one; pollers
+	 * are stubbed too. The call itself always ran: only what enters the context
+	 * is deduplicated.
+	 *
+	 * @param tool_name     Name of the tool that ran.
+	 * @param args          Its parsed arguments; anything but a dict reads as {}.
+	 * @param result        Its result text; NULL (a result that is not a plain
+	 *                      string) never forms a streak.
+	 * @param tool_call_id  Identifier of the call; "" or NULL when unknown.
+	 * @param failed        Whether the call failed: a failure is never stubbed.
+	 * @return The observation, never NULL.
+	 */
+
+	IdenticalCallObservation *observe_call(const char *tool_name, const sp_val *args,
+					       const char *result, const char *tool_call_id,
+					       bool failed);
 };
 
 /**
@@ -394,108 +482,6 @@ bool tool_guardrails_classify_tool_failure(const char *tool_name, const char *re
 
 ToolCallGuardrailController *
 tool_call_guardrail_controller_new(ToolCallGuardrailConfig *config);
-
-/**
- * @brief The blocking decision reached in this turn.
- *
- * @param self  The controller.
- * @return The last block or halt decision; NULL when there is none.
- */
-
-ToolGuardrailDecision *
-tool_call_guardrail_controller_halt_decision(const ToolCallGuardrailController *self);
-
-/**
- * @brief Decides whether a call may run.
- *
- * The per-turn caps on web_search and on the subagents spawned by
- * delegate_task come first and count the call when they let it through.
- * With hard stops enabled, a call is then blocked when it already failed
- * exact_failure_block_after times with these arguments and nothing landed
- * since, or when an idempotent call already returned the same result
- * no_progress_block_after times.
- *
- * @param self       The controller.
- * @param tool_name  Name of the tool about to run.
- * @param args       Its parsed arguments; anything but a dict reads as {}.
- * @return An "allow" or a "block" decision, never NULL.
- */
-
-ToolGuardrailDecision *
-tool_call_guardrail_controller_before_call(ToolCallGuardrailController *self,
-					   const char *tool_name, const sp_val *args);
-
-/**
- * @brief Records the outcome of a call and decides what to tell the model.
- *
- * A failure counts for its exact arguments and for its tool; a mutation that
- * landed in between restarts the exact count, the retry being a new attempt.
- * A success clears the counts of the call, and an idempotent call that
- * returns the same result again counts as no progress. Gives a "halt" when
- * hard stops are enabled and a tool that is not failure tolerant failed
- * same_tool_failure_halt_after times, a "warn" from the warning thresholds
- * on, "allow" otherwise.
- *
- * @param self       The controller.
- * @param tool_name  Name of the tool that ran.
- * @param args       Its parsed arguments; anything but a dict reads as {}.
- * @param result     Its result text; may be NULL.
- * @param failed     Whether the call failed, as a bool value; None lets
- *                   tool_guardrails_classify_tool_failure() decide.
- * @return The decision, never NULL.
- */
-
-ToolGuardrailDecision *
-tool_call_guardrail_controller_after_call(ToolCallGuardrailController *self,
-					  const char *tool_name, const sp_val *args,
-					  const char *result, const sp_val *failed);
-
-/**
- * @brief Tracks the consecutive identical calls, for the loop notice only.
- *
- * tool_call_guardrail_controller_observe_call() without a call identifier
- * and for a call that did not fail.
- *
- * @param self       The controller.
- * @param tool_name  Name of the tool that ran.
- * @param args       Its parsed arguments; anything but a dict reads as {}.
- * @param result     Its result text; NULL never forms a streak.
- * @return The notice; NULL when there is none.
- */
-
-const char *
-tool_call_guardrail_controller_observe_identical_call(ToolCallGuardrailController *self,
-						      const char *tool_name, const sp_val *args,
-						      const char *result);
-
-/**
- * @brief Tracks the consecutive identical calls: loop notice and duplicate stub.
- *
- * The streak is the run of calls with the same tool, the same canonical
- * arguments and the same result; any other call or a changed result restarts
- * it. From TOOL_GUARDRAILS_STALL_GUARD_IDENTICAL_CALL_THRESHOLD on, a tool
- * that is not repeatable gets the notice, and with hard stops enabled a
- * streak of no_progress_block_after sets the halt decision. From the second
- * call on, a result of TOOL_GUARDRAILS_IDENTICAL_RESULT_STUB_MIN_CHARS or
- * more that did not fail gets a stub that refers to the first one; pollers
- * are stubbed too. The call itself always ran: only what enters the context
- * is deduplicated.
- *
- * @param self          The controller.
- * @param tool_name     Name of the tool that ran.
- * @param args          Its parsed arguments; anything but a dict reads as {}.
- * @param result        Its result text; NULL (a result that is not a plain
- *                      string) never forms a streak.
- * @param tool_call_id  Identifier of the call; "" or NULL when unknown.
- * @param failed        Whether the call failed: a failure is never stubbed.
- * @return The observation, never NULL.
- */
-
-IdenticalCallObservation *
-tool_call_guardrail_controller_observe_call(ToolCallGuardrailController *self,
-					    const char *tool_name, const sp_val *args,
-					    const char *result, const char *tool_call_id,
-					    bool failed);
 
 /**
  * @brief The tool message content that stands for a blocked call.

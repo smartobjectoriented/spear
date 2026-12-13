@@ -300,6 +300,27 @@ public:
 
 	StandardCitation *cite(const char *standard_id, const char *revision,
 				       const char *source_id);
+
+	/**
+	 * @brief Retrieves against the bound standard, and records how it was retrieved.
+	 *
+	 * A query that is exactly a source identifier is a direct lookup and skips
+	 * scoring. A query that names a section ranks that section first. The
+	 * response is also kept in `last_response`.
+	 *
+	 * @param standard_id  Identifier of the standard.
+	 * @param revision     Revision of the standard.
+	 * @param query        What to search for.
+	 * @param opts         Options; NULL for the defaults.
+	 * @return The response; NULL with a pending error on failure.
+	 * @exception ValueError when the query is blank, or the limit or the mode is invalid.
+	 * @exception StandardStoreError when the store cannot serve the revision, the
+	 *            lexical index or the source a direct lookup names.
+	 */
+
+	StandardSearchResponse *search_response(const char *standard_id, const char *revision,
+						const char *query,
+						const struct standard_retrieval_search_opts *opts);
 };
 
 /**
@@ -314,28 +335,5 @@ struct standard_retrieval_search_opts {
 	const char *mode;                /**< "lexical", "vector" or "hybrid"; NULL: "hybrid". */
 	sp_val *expand_cross_references; /**< Bool; NULL: true. */
 };
-
-/**
- * @brief Retrieves against the bound standard, and records how it was retrieved.
- *
- * A query that is exactly a source identifier is a direct lookup and skips
- * scoring. A query that names a section ranks that section first. The
- * response is also kept in `last_response`.
- *
- * @param self         Retrieval.
- * @param standard_id  Identifier of the standard.
- * @param revision     Revision of the standard.
- * @param query        What to search for.
- * @param opts         Options; NULL for the defaults.
- * @return The response; NULL with a pending error on failure.
- * @exception ValueError when the query is blank, or the limit or the mode is invalid.
- * @exception StandardStoreError when the store cannot serve the revision, the
- *            lexical index or the source a direct lookup names.
- */
-
-StandardSearchResponse *
-standard_retrieval_search_response(StandardRetrieval *self, const char *standard_id,
-				   const char *revision, const char *query,
-				   const struct standard_retrieval_search_opts *opts);
 
 #endif

@@ -1372,8 +1372,7 @@ ToolHandlerResult *StandardToolService::search(StandardToolService *self,
 			.mode = modes->items[i],
 		};
 
-		response = standard_retrieval_search_response(self->retrieval, item->standard_id,
-							      item->revision, query, &opts);
+		response = self->retrieval->search_response(item->standard_id, item->revision, query, &opts);
 
 		if (!response) {
 			const char *message;
@@ -1667,10 +1666,9 @@ ToolHandlerResult *StandardToolService::cite(StandardToolService *self,
  *            longer matches the store.
  */
 
-ToolHandlerResult *
-standard_tool_service_get_structure(StandardToolService *self,
-				    ToolExecutionContext *context,
-				    const sp_val *arguments)
+ToolHandlerResult *StandardToolService::get_structure(StandardToolService *self,
+							ToolExecutionContext *context,
+							const sp_val *arguments)
 {
 	StandardBinding *binding = active_binding(self, context, arguments);
 	ToolHandlerResult *result;
@@ -1830,7 +1828,7 @@ int StandardToolService::register_(ToolRegistry *registry)
 		else if (sp_streq(spec->name, "standard.cite"))
 			answering->handler = StandardToolService::cite;
 		else
-			answering->handler = standard_tool_service_get_structure;
+			answering->handler = StandardToolService::get_structure;
 
 		if (registry->register_(spec, answer, answering) < 0)
 			return -1;

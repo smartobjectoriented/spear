@@ -362,7 +362,6 @@ static RemoteReadinessReport *with_checks(const RemoteReadinessReport *report,
  * verdict is returned, however old it is. A fresh probe also asks a reachable
  * host who holds the GPU, and is cached.
  *
- * @param self           Controller.
  * @param remote         Probes the training host over SSH.
  * @param remote_report  Receives the remote verdict, or NULL when none was
  *                       ever cached; may itself be NULL.
@@ -373,9 +372,7 @@ static RemoteReadinessReport *with_checks(const RemoteReadinessReport *report,
  * @exception OSError when the verdict cannot be cached.
  */
 
-LocalDoctorReport *
-training_controller_doctor(TrainingController *self, bool remote,
-			   RemoteReadinessReport **remote_report)
+LocalDoctorReport *TrainingController::doctor(bool remote, RemoteReadinessReport **remote_report)
 {
 	TrainingExecutionConfiguration *configuration;
 	SshInferenceServiceController *controller;
@@ -392,13 +389,13 @@ training_controller_doctor(TrainingController *self, bool remote,
 	if (remote_report)
 		*remote_report = NULL;
 
-	revision = self->bundle_configuration->model->revision;
+	revision = this->bundle_configuration->model->revision;
 
 	if (sp_empty(revision))
-		revision = self->execution ? self->execution->source_model_revision : NULL;
+		revision = this->execution ? this->execution->source_model_revision : NULL;
 
-	local = remote_readiness_local_doctor(self->training_store, self->training_root,
-					      self->execution, revision);
+	local = remote_readiness_local_doctor(this->training_store, this->training_root,
+					      this->execution, revision);
 
 	if (!local)
 		return NULL;
@@ -408,7 +405,7 @@ training_controller_doctor(TrainingController *self, bool remote,
 	 * both "can this host launch" and "is there anything to launch with".
 	 */
 
-	data = self->readiness();
+	data = this->readiness();
 
 	if (!data)
 		return NULL;
@@ -434,7 +431,7 @@ training_controller_doctor(TrainingController *self, bool remote,
 	 */
 
 	if (!remote) {
-		report = remote_readiness_load_cached_remote_readiness(self->training_store);
+		report = remote_readiness_load_cached_remote_readiness(this->training_store);
 
 		if (!report && sp_err())
 			return NULL;
@@ -445,8 +442,8 @@ training_controller_doctor(TrainingController *self, bool remote,
 		return local;
 	}
 
-	configuration = self->execution ? self->execution : TrainingExecutionConfiguration::create();
-	probe = self->remote_probe ? self->remote_probe
+	configuration = this->execution ? this->execution : TrainingExecutionConfiguration::create();
+	probe = this->remote_probe ? this->remote_probe
 				   : ssh_remote_probe_new(configuration, NULL, 20);
 
 	if (!probe)
@@ -522,7 +519,7 @@ training_controller_doctor(TrainingController *self, bool remote,
 		}
 	}
 
-	if (!remote_readiness_save_remote_readiness(self->training_store, report))
+	if (!remote_readiness_save_remote_readiness(this->training_store, report))
 		return NULL;
 
 	if (remote_report)

@@ -1174,7 +1174,6 @@ exact_source(StandardRetrieval *self, const char *standard_id, const char *revis
  * scoring. A query that names a section ranks that section first. The
  * response is also kept in `last_response`.
  *
- * @param self         Retrieval.
  * @param standard_id  Identifier of the standard.
  * @param revision     Revision of the standard.
  * @param query        What to search for.
@@ -1185,10 +1184,10 @@ exact_source(StandardRetrieval *self, const char *standard_id, const char *revis
  *            lexical index or the source a direct lookup names.
  */
 
-StandardSearchResponse *
-standard_retrieval_search_response(StandardRetrieval *self, const char *standard_id,
-				   const char *revision, const char *query,
-				   const struct standard_retrieval_search_opts *opts)
+StandardSearchResponse *StandardRetrieval::search_response(const char *standard_id,
+							   const char *revision,
+							   const char *query,
+							   const struct standard_retrieval_search_opts *opts)
 {
 	struct standard_retrieval_search_opts defaults = { 0 };
 	StandardSearchResponse *response;
@@ -1215,13 +1214,13 @@ standard_retrieval_search_response(StandardRetrieval *self, const char *standard
 	if (!*stripped)
 		return static_cast<StandardSearchResponse*>(sp_raise(&ValueError, "standard search query must not be empty"));
 
-	limit = opts->limit ? spv_as_int(opts->limit, 0) : self->policy->final_top_k;
+	limit = opts->limit ? spv_as_int(opts->limit, 0) : this->policy->final_top_k;
 
 	if (!(1 <= limit && limit <= 20) ||
 	    !(sp_streq(mode, "lexical") || sp_streq(mode, "vector") || sp_streq(mode, "hybrid")))
 		return static_cast<StandardSearchResponse*>(sp_raise(&ValueError, "invalid standard retrieval limit or mode"));
 
-	binding = self->store->binding(standard_id, revision, NULL);
+	binding = this->store->binding(standard_id, revision, NULL);
 
 	if (!binding)
 		return NULL;
@@ -1229,10 +1228,10 @@ standard_retrieval_search_response(StandardRetrieval *self, const char *standard
 	/* A bare source id is a direct lookup, not a search. */
 
 	if (source_query()->fullmatch(stripped))
-		return exact_source(self, standard_id, revision, stripped, section, mode, binding);
+		return exact_source(this, standard_id, revision, stripped, section, mode, binding);
 
 	if (!sp_streq(mode, "vector")) {
-		lexical_hits = lexical(self, standard_id, revision, query, section);
+		lexical_hits = lexical(this, standard_id, revision, query, section);
 
 		if (!lexical_hits)
 			return NULL;
@@ -1249,7 +1248,7 @@ standard_retrieval_search_response(StandardRetrieval *self, const char *standard
 	 */
 
 	if (!sp_streq(mode, "lexical")) {
-		Vec *got = vector(self, standard_id, revision, query, section);
+		Vec *got = vector(this, standard_id, revision, query, section);
 
 		if (got) {
 			vector_hits = got;
@@ -1258,7 +1257,7 @@ standard_retrieval_search_response(StandardRetrieval *self, const char *standard
 			used = "lexical_fallback";
 
 			if (sp_streq(mode, "vector")) {
-				lexical_hits = lexical(self, standard_id, revision, query, section);
+				lexical_hits = lexical(this, standard_id, revision, query, section);
 
 				if (!lexical_hits)
 					return NULL;
@@ -1301,18 +1300,18 @@ standard_retrieval_search_response(StandardRetrieval *self, const char *standard
 			double fused = 0;
 
 			if (lr->has(sid))
-				fused += 1.0 / (double)(self->policy->rrf_constant +
+				fused += 1.0 / (double)(this->policy->rrf_constant +
 							(int64_t)(uintptr_t)lr->get(sid));
 
 			if (vr->has(sid))
-				fused += 1.0 / (double)(self->policy->rrf_constant +
+				fused += 1.0 / (double)(this->policy->rrf_constant +
 							(int64_t)(uintptr_t)vr->get(sid));
 
 			ordered->push(scored_new(fused, sid));
 		}
 	}
 
-	all = self->store->load_units(standard_id, revision);
+	all = this->store->load_units(standard_id, revision);
 
 	if (!all)
 		return NULL;
@@ -1332,7 +1331,7 @@ standard_retrieval_search_response(StandardRetrieval *self, const char *standard
 	expanded = Vec::create();
 
 	if (expand && primary->len) {
-		if (expand_cross_references(self, standard_id, revision, primary, expanded) < 0)
+		if (expand_cross_references(this, standard_id, revision, primary, expanded) < 0)
 			return NULL;
 	}
 
@@ -1341,7 +1340,7 @@ standard_retrieval_search_response(StandardRetrieval *self, const char *standard
 	 * never in front of it. Off unless an operator asks for it.
 	 */
 
-	budget = completion_budget(self, standard_id, revision);
+	budget = completion_budget(this, standard_id, revision);
 
 	if (sp_err())
 		return NULL;
@@ -1351,7 +1350,7 @@ standard_retrieval_search_response(StandardRetrieval *self, const char *standard
 	for (i = 0; i < primary->len; i++)
 		primary_ids->push(((const struct scored *)primary->items[i])->source_id);
 
-	found = companions(self, query, primary_ids, expanded, all, budget,
+	found = companions(this, query, primary_ids, expanded, all, budget,
 			   sp_cat(standard_id, "\n", revision, NULL));
 
 	if (!found)
@@ -1470,7 +1469,7 @@ standard_retrieval_search_response(StandardRetrieval *self, const char *standard
 						? STANDARD_RETRIEVAL_STRUCTURAL_COMPLETION
 						: STANDARD_RETRIEVAL_NO_COMPLETION;
 	response->completion_budget = budget;
-	self->last_response = response;
+	this->last_response = response;
 
 	return response;
 }
@@ -1493,7 +1492,7 @@ Vec *StandardRetrieval::search(const char *standard_id, const char *revision,
 					 const struct standard_retrieval_search_opts *opts)
 {
 	StandardSearchResponse *response =
-		standard_retrieval_search_response(this, standard_id, revision, query, opts);
+		this->search_response(standard_id, revision, query, opts);
 
 	return response ? response->results : NULL;
 }

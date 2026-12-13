@@ -569,16 +569,13 @@ static const char *verdict_of(StandardStructureReview *self, const char *table_i
 /**
  * @brief Selects the tables to walk.
  *
- * @param self  The review.
  * @param opts  Which tables to keep; NULL keeps every table.
  * @return The table ids, in the order of the structures; NULL with a pending
  *         error on failure.
  * @exception KeyError when a table lacks a field a filter reads.
  */
 
-Strv *
-standard_structure_review_selection(StandardStructureReview *self,
-				    const struct standard_structure_review_selection_opts *opts)
+Strv *StandardStructureReview::selection(const struct standard_structure_review_selection_opts *opts)
 {
 	static const struct standard_structure_review_selection_opts none = { 0 };
 	Strv *ids, *kept;
@@ -588,22 +585,22 @@ standard_structure_review_selection(StandardStructureReview *self,
 
 	if (opts->sample) {
 		ids = StandardStructureReview::sample_tables(
-			self->tables, STANDARD_STRUCTURE_REVIEW_SAMPLE_PER_STRATUM);
+			this->tables, STANDARD_STRUCTURE_REVIEW_SAMPLE_PER_STRATUM);
 
 		if (!ids)
 			return NULL;
 	} else {
 		ids = Strv::create();
 
-		for (size_t i = 0; i < spv_len(self->tables); i++)
-			ids->push(text_of(spv_get(spv_at(self->tables, (int64_t)i),
+		for (size_t i = 0; i < spv_len(this->tables); i++)
+			ids->push(text_of(spv_get(spv_at(this->tables, (int64_t)i),
 							 "table_id")));
 	}
 
 	kept = Strv::create();
 
 	for (size_t i = 0; i < ids->len; i++) {
-		sp_val *table = self->table(ids->items[i]);
+		sp_val *table = this->table(ids->items[i]);
 
 		if (!table)
 			return NULL;
@@ -623,7 +620,7 @@ standard_structure_review_selection(StandardStructureReview *self,
 		}
 
 		if (opts->only_unreviewed &&
-		    !sp_streq(verdict_of(self, ids->items[i]),
+		    !sp_streq(verdict_of(this, ids->items[i]),
 			      STANDARD_STRUCTURE_REVIEW_UNREVIEWED))
 			continue;
 
@@ -2017,7 +2014,7 @@ int StandardStructureReview::main_io(const Strv *argv, FILE *in, FILE *out)
 	selection.provenance_sufficient =
 		spv_truthy(Args::get(options, "only_provenance_sufficient"));
 	selection.page = Args::get(options, "page");
-	ids = standard_structure_review_selection(review, &selection);
+	ids = review->selection(&selection);
 
 	if (!ids || review->run_review(ids, in, out) < 0) {
 		fprintf(stderr, "%s\n", sp_err_format());

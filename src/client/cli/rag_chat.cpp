@@ -797,9 +797,7 @@ static DiffEvidence *current_diff_evidence(void *ctx, AgentContext *context)
 	DiffEvidence *evidence;
 
 	if (context->checkpoint) {
-		evidence = diff_evidence_service_from_checkpoint(turn->diff_service,
-								 turn->checkpoint_manager,
-								 context->checkpoint);
+		evidence = turn->diff_service->from_checkpoint(turn->checkpoint_manager, context->checkpoint);
 
 		if (evidence || !sp_err_is(&Exception))
 			return evidence;
@@ -2811,8 +2809,7 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 
 	agent_context->provider = trace_provider;
 	agent_context->model = trace_model;
-	agent_context->observer = cli_runtime_observer_as_runtime_observer(
-		CliRuntimeObserver::create());
+	agent_context->observer = CliRuntimeObserver::create();
 	agent_context->task_trace_metadata = spv_dict_of(
 		"project", spv_str(project),
 		"project_kind", spv_str(session_workspace_project_kind()),

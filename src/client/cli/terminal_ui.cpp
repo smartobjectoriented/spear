@@ -1557,19 +1557,6 @@ void CliRuntimeObserver::notice(const char *kind, const sp_val *md)
 }
 
 /**
- * @brief The observer in the form the runtime takes one.
- *
- * @param self  Observer.
- * @return The runtime's observer interface, bound to `self`.
- */
-
-RuntimeObserver *
-cli_runtime_observer_as_runtime_observer(CliRuntimeObserver *self)
-{
-	return self;
-}
-
-/**
  * @brief The compiled patterns of the markdown rendering.
  *
  * @param which  0 for a header, 1 for bold, 2 for inline code.

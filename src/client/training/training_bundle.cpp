@@ -592,18 +592,16 @@ TrainingHardwareReport *TrainingHardwareReport::from_val(const sp_val *value)
  *
  * MAY_FIT means "run the load preflight", not "go".
  *
- * @param self  Report to classify; left untouched.
  * @return A copy carrying the verdict and the memory warning.
  */
 
-TrainingHardwareReport *
-training_hardware_report_classify(const TrainingHardwareReport *self)
+TrainingHardwareReport *TrainingHardwareReport::classify() const
 {
 	TrainingHardwareReport *report = TrainingHardwareReport::create();
 	enum vram_feasibility value;
-	double total = spv_as_float(self->total_vram_gib, 0);
+	double total = spv_as_float(this->total_vram_gib, 0);
 
-	if (!self->total_vram_gib)
+	if (!this->total_vram_gib)
 		value = VRAM_FEASIBILITY_UNKNOWN;
 	else if (total >= 96)
 		value = VRAM_FEASIBILITY_LIKELY_FITS;
@@ -612,9 +610,9 @@ training_hardware_report_classify(const TrainingHardwareReport *self)
 	else
 		value = VRAM_FEASIBILITY_LIKELY_DOES_NOT_FIT;
 
-	*report = *self;
+	*report = *this;
 	report->vram_feasibility = vram_feasibility_str(value);
-	report->warnings = self->warnings->copy();
+	report->warnings = this->warnings->copy();
 	report->warnings->push(
 		     "Peak memory depends on sequence length, batch size, LoRA targets, "
 		     "optimizer, checkpointing, packing, and library versions.");
@@ -1345,8 +1343,7 @@ static struct bundle_inputs *collect_inputs(TrainingBundleBuilder *self)
 		if (!episode)
 			return NULL;
 
-		decision = training_data_governance_policy_assess(self->configuration->governance,
-								  episode);
+		decision = self->configuration->governance->assess(episode);
 
 		if (!decision)
 			return NULL;

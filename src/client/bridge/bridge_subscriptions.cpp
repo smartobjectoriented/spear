@@ -1291,7 +1291,7 @@ static int verify(EventService *self, const char *url, struct sp_bytes *key,
 	headers = bridge_webhooks_signed_headers(keys, sp_cat("msg_verification_",
 							      sp_token_hex(12), NULL),
 						 sub_id, body, NULL);
-	posted = bridge_webhooks_transport_post(self->transport, url, body, headers);
+	posted = self->transport->post(url, body, headers);
 
 	if (!posted) {
 		const char *category, *reason;
@@ -1550,7 +1550,7 @@ static void attempt(void *ctx)
 	headers = bridge_webhooks_signed_headers(keys, delivery->message_id, delivery->sub_id,
 						 delivery->body, NULL);
 
-	if (!bridge_webhooks_transport_post(self->transport, url, delivery->body, headers)) {
+	if (!self->transport->post(url, delivery->body, headers)) {
 		if (!sp_err_is(&DeliveryError))
 			return;
 

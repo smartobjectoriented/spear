@@ -230,14 +230,14 @@ static int run_freeze(const sp_val *args)
 		if (!hardware)
 			return -1;
 
-		hardware = training_hardware_report_classify(hardware);
+		hardware = hardware->classify();
 	} else if (Args::get_bool(args, "hardware_report")) {
 		hardware = TrainingHardwareReport::detect(Args::get_str(args, "output"));
 
 		if (!hardware)
 			return -1;
 
-		hardware = training_hardware_report_classify(hardware);
+		hardware = hardware->classify();
 	}
 
 	configuration = TrainingBundleConfiguration::create();

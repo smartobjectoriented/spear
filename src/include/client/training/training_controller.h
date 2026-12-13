@@ -222,6 +222,25 @@ public:
 	 */
 
 	char *logs(const char *job_id, int64_t lines);
+
+	/**
+	 * @brief Runs the local checks, and optionally one bounded fresh remote probe.
+	 *
+	 * Probing the remote host is never implicit: without remote the last cached
+	 * verdict is returned, however old it is. A fresh probe also asks a reachable
+	 * host who holds the GPU, and is cached.
+	 *
+	 * @param remote         Probes the training host over SSH.
+	 * @param remote_report  Receives the remote verdict, or NULL when none was
+	 *                       ever cached; may itself be NULL.
+	 * @return The local report, data readiness included; NULL with a pending
+	 *         error on failure.
+	 * @exception TrainingLauncherError when the execution configuration does not
+	 *            validate for a remote probe.
+	 * @exception OSError when the verdict cannot be cached.
+	 */
+
+	LocalDoctorReport *doctor(bool remote, RemoteReadinessReport **remote_report);
 };
 
 /**
@@ -237,27 +256,5 @@ public:
 TrainingController *
 training_controller_new(TrainingStore *training_store, const char *training_root,
 			const struct training_controller_new_opts *opts);
-
-/**
- * @brief Runs the local checks, and optionally one bounded fresh remote probe.
- *
- * Probing the remote host is never implicit: without remote the last cached
- * verdict is returned, however old it is. A fresh probe also asks a reachable
- * host who holds the GPU, and is cached.
- *
- * @param self           Controller.
- * @param remote         Probes the training host over SSH.
- * @param remote_report  Receives the remote verdict, or NULL when none was
- *                       ever cached; may itself be NULL.
- * @return The local report, data readiness included; NULL with a pending
- *         error on failure.
- * @exception TrainingLauncherError when the execution configuration does not
- *            validate for a remote probe.
- * @exception OSError when the verdict cannot be cached.
- */
-
-LocalDoctorReport *
-training_controller_doctor(TrainingController *self, bool remote,
-			   RemoteReadinessReport **remote_report);
 
 #endif

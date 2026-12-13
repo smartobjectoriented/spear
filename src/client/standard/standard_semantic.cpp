@@ -474,18 +474,16 @@ int StandardBitfieldApproval::validate() const
 /**
  * @brief Gives the links the reviewer accepted.
  *
- * @param self  Approval.
  * @return Vector of StandardReviewedLink *, in review order.
  */
 
-Vec *
-standard_bitfield_approval_accepted_links(const StandardBitfieldApproval *self)
+Vec *StandardBitfieldApproval::accepted_links() const
 {
 	Vec *out = Vec::create();
 	size_t i;
 
-	for (i = 0; i < self->reviewed_links->len; i++) {
-		StandardReviewedLink *link = static_cast<StandardReviewedLink*>(self->reviewed_links->items[i]);
+	for (i = 0; i < this->reviewed_links->len; i++) {
+		StandardReviewedLink *link = static_cast<StandardReviewedLink*>(this->reviewed_links->items[i]);
 
 		if (link->accepted)
 			out->push(link);
@@ -497,20 +495,17 @@ standard_bitfield_approval_accepted_links(const StandardBitfieldApproval *self)
 /**
  * @brief Finds the reviewer's decision about the link positioning one cell.
  *
- * @param self     Approval.
  * @param cell_id  Cell a link positions.
  * @return The first reviewed link targeting the cell; NULL when the approval
  *         reviews none.
  */
 
-StandardReviewedLink *
-standard_bitfield_approval_reviewed(const StandardBitfieldApproval *self,
-				    const char *cell_id)
+StandardReviewedLink *StandardBitfieldApproval::reviewed(const char *cell_id) const
 {
 	size_t i;
 
-	for (i = 0; i < self->reviewed_links->len; i++) {
-		StandardReviewedLink *link = static_cast<StandardReviewedLink*>(self->reviewed_links->items[i]);
+	for (i = 0; i < this->reviewed_links->len; i++) {
+		StandardReviewedLink *link = static_cast<StandardReviewedLink*>(this->reviewed_links->items[i]);
 
 		if (sp_streq(link->target_cell_id, cell_id))
 			return link;
@@ -1894,7 +1889,7 @@ standard_semantic_promote_bitfield(const StandardBitfieldCandidate *candidate,
 		const char *cell_id = keys->items[i];
 		const StandardNormativeRangeLink *link = static_cast<const StandardNormativeRangeLink*>(available->get(cell_id));
 		StandardReviewedLink *decision =
-			standard_bitfield_approval_reviewed(approval, cell_id);
+			approval->reviewed(cell_id);
 
 		/* Silence is not consent. */
 

@@ -41,19 +41,6 @@ typedef Strv *(*bridge_webhooks_resolver_fn)(void *ctx, const char *host,
 							int64_t port);
 
 /**
- * @brief Posts one body in place of the transport's own HTTPS exchange.
- *
- * @param ctx      The replacement's own state.
- * @param url      The callback URL.
- * @param body     The bytes to post.
- * @param headers  Dict of header name to value.
- * @return The 2xx answer; NULL with a pending DeliveryError otherwise.
- */
-
-typedef struct bridge_webhooks_post_result *(*bridge_webhooks_post_fn)(
-	void *ctx, const char *url, const struct sp_bytes *body, const sp_val *headers);
-
-/**
  * @brief One unit of scheduled work.
  *
  * A task that wants another attempt schedules itself again. An error it
@@ -261,7 +248,7 @@ struct bridge_webhooks_transport_opts {
  *        request forgery at every connection.
  */
 
-class BridgeWebhooksTransport {
+class BridgeWebhooksTransport : public Object {
 public:
 	bool allow_private;
 	const char *ca_file;		/**< CA bundle certificates are checked against. */
@@ -269,8 +256,6 @@ public:
 	bridge_webhooks_resolver_fn resolver;
 	void *resolver_ctx;
 	Strv *hosts;
-	bridge_webhooks_post_fn post;	/**< Replaces the HTTPS exchange; NULL normally. */
-	void *post_ctx;
 
 	/**
 	 * @brief Picks the address a delivery connects to.
@@ -287,6 +272,32 @@ public:
 	 */
 
 	char *resolve(const char *host, int64_t port);
+
+	/**
+	 * @brief Posts one body to a callback URL.
+	 *
+	 * The URL is validated again, its host resolved and checked, and the
+	 * connection pinned to the checked address. A redirect is not followed: it
+	 * is the endpoint's failure.
+	 *
+	 * @param url      The callback URL.
+	 * @param body     The bytes to post, at most BRIDGE_WEBHOOKS_MAX_BODY.
+	 * @param headers  Dict of header name to value; User-Agent is added.
+	 * @return The answer of a 2xx; NULL with a pending error for anything else.
+	 * @exception DeliveryError with the category of the failure, and the HTTP
+	 *            status in its payload when the endpoint answered.
+	 */
+
+	virtual struct bridge_webhooks_post_result *post(const char *url, const struct sp_bytes *body,
+						 const sp_val *headers);
+
+	/**
+	 * @brief Applies a transport's settings.
+	 *
+	 * @param opts  Its settings; NULL for the defaults.
+	 */
+
+	void setup(const struct bridge_webhooks_transport_opts *opts);
 };
 
 /**
@@ -298,26 +309,6 @@ public:
 
 BridgeWebhooksTransport *
 bridge_webhooks_transport_new(const struct bridge_webhooks_transport_opts *opts);
-
-/**
- * @brief Posts one body to a callback URL.
- *
- * The URL is validated again, its host resolved and checked, and the
- * connection pinned to the checked address. A redirect is not followed: it
- * is the endpoint's failure.
- *
- * @param self     The transport.
- * @param url      The callback URL.
- * @param body     The bytes to post, at most BRIDGE_WEBHOOKS_MAX_BODY.
- * @param headers  Dict of header name to value; User-Agent is added.
- * @return The answer of a 2xx; NULL with a pending error for anything else.
- * @exception DeliveryError with the category of the failure, and the HTTP
- *            status in its payload when the endpoint answered.
- */
-
-struct bridge_webhooks_post_result *
-bridge_webhooks_transport_post(BridgeWebhooksTransport *self, const char *url,
-			       const struct sp_bytes *body, const sp_val *headers);
 
 /**
  * @brief A bounded schedule of tasks, run when due by a few worker threads.

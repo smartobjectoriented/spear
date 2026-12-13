@@ -137,8 +137,7 @@ static void test_transport_refusals(void)
 	BridgeWebhooksTransport *transport = bridge_webhooks_transport_new(NULL);
 	struct sp_bytes body = { (const uint8_t *)"{}", 2 };
 
-	SP_EXPECT(!bridge_webhooks_transport_post(transport, "https://127.0.0.1:9/x", &body,
-						  spv_dict()));
+	SP_EXPECT(!transport->post("https://127.0.0.1:9/x", &body, spv_dict()));
 	SP_EXPECT(sp_err_is(&DeliveryError));
 	SP_EXPECT_STR(spv_get_str(sp_err_payload(), "category"),
 		      BRIDGE_WEBHOOKS_CONNECTION_REFUSED);
@@ -147,8 +146,7 @@ static void test_transport_refusals(void)
 
 	transport = bridge_webhooks_transport_new(
 		SP_TEMP(struct bridge_webhooks_transport_opts, { .allow_private = true, .timeout = 2 }));
-	SP_EXPECT(!bridge_webhooks_transport_post(transport, "https://127.0.0.1:9/x", &body,
-						  spv_dict()));
+	SP_EXPECT(!transport->post("https://127.0.0.1:9/x", &body, spv_dict()));
 	SP_EXPECT(sp_err_is(&DeliveryError));
 	SP_EXPECT_STR(sp_err_msg(), BRIDGE_WEBHOOKS_CONNECTION_REFUSED);
 	sp_err_clear();

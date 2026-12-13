@@ -21,20 +21,48 @@ struct endpoint {
 };
 
 /**
+ * @brief A transport that delivers to an in-memory endpoint.
+ */
+
+class EndpointTransport : public BridgeWebhooksTransport {
+public:
+	struct endpoint *endpoint; /**< Where the deliveries land. */
+
+	struct bridge_webhooks_post_result *post(const char *url, const struct sp_bytes *body,
+						 const sp_val *headers) override;
+};
+
+/**
+ * @brief A transport over an endpoint, with the default settings.
+ *
+ * @param endpoint  Where the deliveries land.
+ * @return The transport.
+ */
+
+static EndpointTransport *endpoint_transport(struct endpoint *endpoint)
+{
+	EndpointTransport *transport = new EndpointTransport();
+
+	transport->setup(NULL);
+	transport->endpoint = endpoint;
+
+	return transport;
+}
+
+/**
  * @brief A callback endpoint that echoes a challenge and accepts events.
  *
- * @param ctx      The struct endpoint.
  * @param url      The callback URL.
  * @param body     The posted bytes.
  * @param headers  The posted headers.
  * @return The answer; NULL with a DeliveryError when told to refuse.
  */
 
-static struct bridge_webhooks_post_result *fake_post(void *ctx, const char *url,
-						     const struct sp_bytes *body,
-						     const sp_val *headers)
+struct bridge_webhooks_post_result *EndpointTransport::post(const char *url,
+							   const struct sp_bytes *body,
+							   const sp_val *headers)
 {
-	struct endpoint *endpoint = static_cast<struct endpoint*>(ctx);
+	struct endpoint *endpoint = this->endpoint;
 	struct bridge_webhooks_post_result *out = SP_NEW(struct bridge_webhooks_post_result);
 	char *text = sp_strndup((const char *)body->data, body->len);
 	sp_val *posted = sp_json_loads(text);
@@ -139,7 +167,7 @@ static void test_service(void)
 	char *dir = sp_fs_mkdtemp("bridge-events-", "", NULL);
 	char *path = sp_path_join(dir, "events", "subscriptions.json", NULL);
 	struct endpoint endpoint = { Lock::create(), spv_list(), 0 };
-	BridgeWebhooksTransport *transport = bridge_webhooks_transport_new(NULL);
+	BridgeWebhooksTransport *transport = endpoint_transport(&endpoint);
 	double now = 1000.0;
 	EventService *service;
 	char *secret = sp_cat("whsec_", sp_b64encode("kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk", 32),
@@ -147,8 +175,6 @@ static void test_service(void)
 	sp_val *params, *result, *stored, *event;
 	struct stat info;
 
-	transport->post = fake_post;
-	transport->post_ctx = &endpoint;
 	service = EventService::create(Set::of("g", NULL), path, "me",
 				    SP_TEMP(struct event_service_opts, { .transport = transport,
 								  .clock = fixed_clock,
@@ -235,7 +261,7 @@ static void test_load_terminates(void)
 	char *dir = sp_fs_mkdtemp("bridge-events-", "", NULL);
 	char *path = sp_path_join(dir, "subscriptions.json", NULL);
 	struct endpoint endpoint = { Lock::create(), spv_list(), 0 };
-	BridgeWebhooksTransport *transport = bridge_webhooks_transport_new(NULL);
+	BridgeWebhooksTransport *transport = endpoint_transport(&endpoint);
 	char *secret = sp_cat("whsec_", sp_b64encode("kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk", 32),
 			      NULL);
 	EventService *service;
@@ -257,8 +283,6 @@ static void test_load_terminates(void)
 		"verified", spv_list(), NULL);
 
 	sp_fs_write_text(path, sp_json_dumps(store));
-	transport->post = fake_post;
-	transport->post_ctx = &endpoint;
 	service = EventService::create(Set::of("g", NULL), path, "me",
 				    SP_TEMP(struct event_service_opts, { .transport = transport,
 								  .clock = fixed_clock,

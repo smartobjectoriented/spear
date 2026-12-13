@@ -337,17 +337,15 @@ ProgressMonitor *ProgressMonitor::create()
  * verification, or evidence it had not seen. A repeat or a fruitless action
  * accumulates; a different action that is not known to be fruitless resets.
  *
- * @param self       Monitor.
  * @param tool_name  Tool name.
  * @param arguments  Arguments of the call, a dict.
  * @param opts       Evidence and flags; NULL for the defaults.
  * @return The observation.
  */
 
-ProgressObservation *
-progress_monitor_observe_action(ProgressMonitor *self, const char *tool_name,
-				const sp_val *arguments,
-				const struct progress_monitor_observe_action_opts *opts)
+ProgressObservation *ProgressMonitor::observe_action(const char *tool_name,
+						     const sp_val *arguments,
+						     const struct progress_monitor_observe_action_opts *opts)
 {
 	static const struct progress_monitor_observe_action_opts defaults =
 		PROGRESS_MONITOR_OBSERVE_ACTION_DEFAULTS;
@@ -377,15 +375,15 @@ progress_monitor_observe_action(ProgressMonitor *self, const char *tool_name,
 		evidence->extend(ProgressMonitor::read_evidence(command->u.s));
 
 	for (size_t i = 0; i < evidence->len; i++)
-		if (!sp_empty(evidence->items[i]) && !Set::has(self->evidence, evidence->items[i]))
+		if (!sp_empty(evidence->items[i]) && !Set::has(this->evidence, evidence->items[i]))
 			new_evidence = true;
 
 	for (size_t i = 0; i < evidence->len; i++)
 		if (!sp_empty(evidence->items[i]))
-			Set::add(self->evidence, evidence->items[i]);
+			Set::add(this->evidence, evidence->items[i]);
 
 	progress = opts->mutation || opts->verification || new_evidence;
-	repeated = sp_streq(fingerprint, self->last_fingerprint) && !progress;
+	repeated = sp_streq(fingerprint, this->last_fingerprint) && !progress;
 
 	/*
 	 * A repeat with nothing gained accumulates; a different action that
@@ -395,18 +393,18 @@ progress_monitor_observe_action(ProgressMonitor *self, const char *tool_name,
 	 */
 
 	if (progress)
-		self->without_progress = 0;
+		this->without_progress = 0;
 	else if (repeated || opts->fruitless)
-		self->without_progress += 1;
+		this->without_progress += 1;
 	else
-		self->without_progress = 0;
+		this->without_progress = 0;
 
-	self->last_fingerprint = fingerprint;
+	this->last_fingerprint = fingerprint;
 	observation = ProgressObservation::create();
 	observation->fingerprint = fingerprint;
 	observation->repeated = repeated;
-	observation->consecutive_without_progress = self->without_progress;
-	observation->stalled = self->without_progress >= self->stall_threshold - 1;
+	observation->consecutive_without_progress = this->without_progress;
+	observation->stalled = this->without_progress >= this->stall_threshold - 1;
 
 	return observation;
 }
@@ -417,7 +415,6 @@ progress_monitor_observe_action(ProgressMonitor *self, const char *tool_name,
  * A successful new nonempty result is evidence of exploration; repeated
  * output, empty output and failures are not progress.
  *
- * @param self          Monitor.
  * @param tool_name     Tool name.
  * @param arguments     Arguments of the call, a dict.
  * @param result        Text the model read; NULL reads as "".
@@ -427,10 +424,10 @@ progress_monitor_observe_action(ProgressMonitor *self, const char *tool_name,
  * @return The observation.
  */
 
-ProgressObservation *
-progress_monitor_observe_core_result(ProgressMonitor *self, const char *tool_name,
-				     const sp_val *arguments, const char *result, bool ok,
-				     bool mutation, bool verification)
+ProgressObservation *ProgressMonitor::observe_core_result(const char *tool_name,
+							  const sp_val *arguments,
+							  const char *result, bool ok,
+							  bool mutation, bool verification)
 {
 	struct progress_monitor_observe_action_opts opts = { 0 };
 	char *body = sp_strip(result ? result : "");
@@ -442,10 +439,10 @@ progress_monitor_observe_core_result(ProgressMonitor *self, const char *tool_nam
 	opts.evidence = evidence;
 	opts.mutation = mutation;
 	opts.verification = verification;
-	opts.fruitless = !evidence->len || Set::has(self->evidence, evidence->items[0]);
+	opts.fruitless = !evidence->len || Set::has(this->evidence, evidence->items[0]);
 	opts.include_read_windows = false;
 
-	return progress_monitor_observe_action(self, tool_name, arguments, &opts);
+	return this->observe_action(tool_name, arguments, &opts);
 }
 
 /**

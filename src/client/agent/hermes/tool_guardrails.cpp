@@ -799,14 +799,12 @@ void ToolCallGuardrailController::reset_for_turn()
 /**
  * @brief The blocking decision reached in this turn.
  *
- * @param self  The controller.
  * @return The last block or halt decision; NULL when there is none.
  */
 
-ToolGuardrailDecision *
-tool_call_guardrail_controller_halt_decision(const ToolCallGuardrailController *self)
+ToolGuardrailDecision *ToolCallGuardrailController::halt() const
 {
-	return self->halt_decision;
+	return this->halt_decision;
 }
 
 static ToolGuardrailDecision *
@@ -827,15 +825,13 @@ static const char *build_result_reference_stub(ToolCallGuardrailController *self
  * since, or when an idempotent call already returned the same result
  * no_progress_block_after times.
  *
- * @param self       The controller.
  * @param tool_name  Name of the tool about to run.
  * @param args       Its parsed arguments; anything but a dict reads as {}.
  * @return An "allow" or a "block" decision, never NULL.
  */
 
-ToolGuardrailDecision *
-tool_call_guardrail_controller_before_call(ToolCallGuardrailController *self,
-					   const char *tool_name, const sp_val *args)
+ToolGuardrailDecision *ToolCallGuardrailController::before_call(const char *tool_name,
+								const sp_val *args)
 {
 	ToolCallSignature *signature;
 	ToolGuardrailDecision *decision;
@@ -846,21 +842,21 @@ tool_call_guardrail_controller_before_call(ToolCallGuardrailController *self,
 
 	/* The caps apply whether hard stops are enabled or not. */
 
-	decision = check_loop_cap(self, tool_name, coerce_args(args), signature);
+	decision = check_loop_cap(this, tool_name, coerce_args(args), signature);
 	if (decision)
 		return decision;
 
-	if (!self->config->hard_stop_enabled)
+	if (!this->config->hard_stop_enabled)
 		return allow_decision(tool_name, 0, signature);
 
 	key = signature_key(signature);
-	exact_count = spv_get_int(self->exact_failure_counts, key, 0);
+	exact_count = spv_get_int(this->exact_failure_counts, key, 0);
 
 	/* Something landed since this call last failed: let it run. */
 
-	if (spv_truthy(spv_get(self->progress_since_failure, key)))
+	if (spv_truthy(spv_get(this->progress_since_failure, key)))
 		exact_count = 0;
-	if (exact_count >= self->config->exact_failure_block_after) {
+	if (exact_count >= this->config->exact_failure_block_after) {
 		decision = decision_of(
 			"block", "repeated_exact_failure_block",
 			sp_fmt("Blocked %s: the same tool call failed %lld times with identical "
@@ -868,18 +864,18 @@ tool_call_guardrail_controller_before_call(ToolCallGuardrailController *self,
 			       "explain the blocker.",
 			       tool_name, (long long)exact_count),
 			tool_name, exact_count, signature);
-		self->halt_decision = decision;
+		this->halt_decision = decision;
 
 		return decision;
 	}
 
-	if (is_idempotent(self, tool_name)) {
-		sp_val *record = spv_get(self->no_progress, key);
+	if (is_idempotent(this, tool_name)) {
+		sp_val *record = spv_get(this->no_progress, key);
 
 		if (record) {
 			int64_t repeat_count = spv_as_int(spv_at(record, 1), 0);
 
-			if (repeat_count >= self->config->no_progress_block_after) {
+			if (repeat_count >= this->config->no_progress_block_after) {
 				decision = decision_of(
 					"block", "idempotent_no_progress_block",
 					sp_fmt("Blocked %s: this read-only call returned the same "
@@ -887,7 +883,7 @@ tool_call_guardrail_controller_before_call(ToolCallGuardrailController *self,
 					       "the result already provided or try a different query.",
 					       tool_name, (long long)repeat_count),
 					tool_name, repeat_count, signature);
-				self->halt_decision = decision;
+				this->halt_decision = decision;
 
 				return decision;
 			}
@@ -908,7 +904,6 @@ tool_call_guardrail_controller_before_call(ToolCallGuardrailController *self,
  * same_tool_failure_halt_after times, a "warn" from the warning thresholds
  * on, "allow" otherwise.
  *
- * @param self       The controller.
  * @param tool_name  Name of the tool that ran.
  * @param args       Its parsed arguments; anything but a dict reads as {}.
  * @param result     Its result text; may be NULL.
@@ -917,10 +912,10 @@ tool_call_guardrail_controller_before_call(ToolCallGuardrailController *self,
  * @return The decision, never NULL.
  */
 
-ToolGuardrailDecision *
-tool_call_guardrail_controller_after_call(ToolCallGuardrailController *self,
-					  const char *tool_name, const sp_val *args,
-					  const char *result, const sp_val *failed_val)
+ToolGuardrailDecision *ToolCallGuardrailController::after_call(const char *tool_name,
+							       const sp_val *args,
+							       const char *result,
+							       const sp_val *failed_val)
 {
 	ToolCallSignature *signature;
 	ToolGuardrailDecision *decision;
@@ -947,35 +942,35 @@ tool_call_guardrail_controller_after_call(ToolCallGuardrailController *self,
 		 * between; otherwise the retry is a new experiment.
 		 */
 
-		progressed = spv_pop_key(self->progress_since_failure, key);
+		progressed = spv_pop_key(this->progress_since_failure, key);
 		if (spv_truthy(progressed))
-			spv_del(self->exact_failure_counts, key);
-		exact_count = spv_get_int(self->exact_failure_counts, key, 0) + 1;
-		spv_set_int(self->exact_failure_counts, key, exact_count);
-		spv_del(self->no_progress, key);
+			spv_del(this->exact_failure_counts, key);
+		exact_count = spv_get_int(this->exact_failure_counts, key, 0) + 1;
+		spv_set_int(this->exact_failure_counts, key, exact_count);
+		spv_del(this->no_progress, key);
 
-		same_count = spv_get_int(self->same_tool_failure_counts, tool_name, 0) + 1;
-		spv_set_int(self->same_tool_failure_counts, tool_name, same_count);
+		same_count = spv_get_int(this->same_tool_failure_counts, tool_name, 0) + 1;
+		spv_set_int(this->same_tool_failure_counts, tool_name, same_count);
 
 		/* A run of distinct red commands is diagnosis for these tools, not a loop. */
 
 		same_tool_halt_eligible =
 			!Set::has(tool_guardrails_failure_tolerant_tool_names(), tool_name);
-		if (self->config->hard_stop_enabled && same_tool_halt_eligible &&
-		    same_count >= self->config->same_tool_failure_halt_after) {
+		if (this->config->hard_stop_enabled && same_tool_halt_eligible &&
+		    same_count >= this->config->same_tool_failure_halt_after) {
 			decision = decision_of(
 				"halt", "same_tool_failure_halt",
 				sp_fmt("Stopped %s: it failed %lld times this turn. Stop retrying "
 				       "the same failing tool path and choose a different approach.",
 				       tool_name, (long long)same_count),
 				tool_name, same_count, signature);
-			self->halt_decision = decision;
+			this->halt_decision = decision;
 
 			return decision;
 		}
 
-		if (self->config->warnings_enabled &&
-		    exact_count >= self->config->exact_failure_warn_after)
+		if (this->config->warnings_enabled &&
+		    exact_count >= this->config->exact_failure_warn_after)
 			return decision_of(
 				"warn", "repeated_exact_failure_warning",
 				sp_fmt("%s has failed %lld times with identical arguments. This "
@@ -984,8 +979,8 @@ tool_call_guardrail_controller_after_call(ToolCallGuardrailController *self,
 				       tool_name, (long long)exact_count),
 				tool_name, exact_count, signature);
 
-		if (self->config->warnings_enabled &&
-		    same_count >= self->config->same_tool_failure_warn_after)
+		if (this->config->warnings_enabled &&
+		    same_count >= this->config->same_tool_failure_warn_after)
 			return decision_of("warn", "same_tool_failure_warning",
 					   tool_failure_recovery_hint(tool_name, same_count),
 					   tool_name, same_count, signature);
@@ -993,8 +988,8 @@ tool_call_guardrail_controller_after_call(ToolCallGuardrailController *self,
 		return allow_decision(tool_name, exact_count, signature);
 	}
 
-	spv_del(self->exact_failure_counts, key);
-	spv_del(self->same_tool_failure_counts, tool_name);
+	spv_del(this->exact_failure_counts, key);
+	spv_del(this->same_tool_failure_counts, tool_name);
 
 	/*
 	 * A landed mutation is progress for every failing signature still
@@ -1003,29 +998,29 @@ tool_call_guardrail_controller_after_call(ToolCallGuardrailController *self,
 
 	if (Set::has(tool_guardrails_progress_reset_tool_names(), tool_name) ||
 	    tool_result_classification_file_mutation_result_landed(tool_name, result)) {
-		Strv *sigs = spv_keys(self->exact_failure_counts);
+		Strv *sigs = spv_keys(this->exact_failure_counts);
 		size_t i;
 
 		for (i = 0; i < sigs->len; i++)
-			spv_set_bool(self->progress_since_failure, sigs->items[i], true);
-		self->same_tool_failure_counts = spv_dict();
+			spv_set_bool(this->progress_since_failure, sigs->items[i], true);
+		this->same_tool_failure_counts = spv_dict();
 	}
 
-	if (!is_idempotent(self, tool_name)) {
-		spv_del(self->no_progress, key);
+	if (!is_idempotent(this, tool_name)) {
+		spv_del(this->no_progress, key);
 
 		return allow_decision(tool_name, 0, signature);
 	}
 
 	hash = result_hash(result);
-	previous = spv_get(self->no_progress, key);
+	previous = spv_get(this->no_progress, key);
 	repeat_count = 1;
 	if (previous && sp_streq(spv_as_str(spv_at(previous, 0)), hash))
 		repeat_count = spv_as_int(spv_at(previous, 1), 0) + 1;
-	spv_set(self->no_progress, key, spv_list_of(2, spv_str(hash), spv_int(repeat_count)));
+	spv_set(this->no_progress, key, spv_list_of(2, spv_str(hash), spv_int(repeat_count)));
 
-	if (self->config->warnings_enabled &&
-	    repeat_count >= self->config->no_progress_warn_after)
+	if (this->config->warnings_enabled &&
+	    repeat_count >= this->config->no_progress_warn_after)
 		return decision_of(
 			"warn", "idempotent_no_progress_warning",
 			sp_fmt("%s returned the same result %lld times. Use the result already "
@@ -1059,20 +1054,17 @@ static bool is_idempotent(const ToolCallGuardrailController *self,
  * tool_call_guardrail_controller_observe_call() without a call identifier
  * and for a call that did not fail.
  *
- * @param self       The controller.
  * @param tool_name  Name of the tool that ran.
  * @param args       Its parsed arguments; anything but a dict reads as {}.
  * @param result     Its result text; NULL never forms a streak.
  * @return The notice; NULL when there is none.
  */
 
-const char *
-tool_call_guardrail_controller_observe_identical_call(ToolCallGuardrailController *self,
-						      const char *tool_name, const sp_val *args,
-						      const char *result)
+const char *ToolCallGuardrailController::observe_identical_call(const char *tool_name,
+								const sp_val *args,
+								const char *result)
 {
-	return tool_call_guardrail_controller_observe_call(self, tool_name, args, result, "",
-							   false)->notice;
+	return this->observe_call(tool_name, args, result, "", false)->notice;
 }
 
 /**
@@ -1114,7 +1106,6 @@ static const char *ordinal_suffix(int64_t count)
  * are stubbed too. The call itself always ran: only what enters the context
  * is deduplicated.
  *
- * @param self          The controller.
  * @param tool_name     Name of the tool that ran.
  * @param args          Its parsed arguments; anything but a dict reads as {}.
  * @param result        Its result text; NULL (a result that is not a plain
@@ -1124,11 +1115,11 @@ static const char *ordinal_suffix(int64_t count)
  * @return The observation, never NULL.
  */
 
-IdenticalCallObservation *
-tool_call_guardrail_controller_observe_call(ToolCallGuardrailController *self,
-					    const char *tool_name, const sp_val *args,
-					    const char *result, const char *tool_call_id,
-					    bool failed)
+IdenticalCallObservation *ToolCallGuardrailController::observe_call(const char *tool_name,
+								    const sp_val *args,
+								    const char *result,
+								    const char *tool_call_id,
+								    bool failed)
 {
 	IdenticalCallObservation *obs = IdenticalCallObservation::create();
 	ToolCallSignature *signature;
@@ -1139,19 +1130,19 @@ tool_call_guardrail_controller_observe_call(ToolCallGuardrailController *self,
 	signature = ToolCallSignature::from_call(tool_name, coerce_args(args));
 	hash = is_plain_str ? result_hash(result) : "";
 
-	if (is_plain_str && ToolCallSignature::eq(self->identical_streak_sig, signature) &&
-	    sp_streq(self->identical_streak_result_hash, hash)) {
-		self->identical_streak_count++;
+	if (is_plain_str && ToolCallSignature::eq(this->identical_streak_sig, signature) &&
+	    sp_streq(this->identical_streak_result_hash, hash)) {
+		this->identical_streak_count++;
 	} else {
 		/* A result that is not a plain string never forms a streak. */
 
-		self->identical_streak_sig = is_plain_str ? signature : NULL;
-		self->identical_streak_result_hash = hash;
-		self->identical_streak_count = is_plain_str ? 1 : 0;
-		self->identical_streak_first_call_id = sp_or(tool_call_id, "");
+		this->identical_streak_sig = is_plain_str ? signature : NULL;
+		this->identical_streak_result_hash = hash;
+		this->identical_streak_count = is_plain_str ? 1 : 0;
+		this->identical_streak_first_call_id = sp_or(tool_call_id, "");
 	}
 
-	count = self->identical_streak_count;
+	count = this->identical_streak_count;
 
 	if (!tool_guardrails_is_stall_guard_repeatable(tool_name) &&
 	    count >= TOOL_GUARDRAILS_STALL_GUARD_IDENTICAL_CALL_THRESHOLD) {
@@ -1167,9 +1158,9 @@ tool_call_guardrail_controller_observe_call(ToolCallGuardrailController *self,
 		 * call of any tool that is not a poller.
 		 */
 
-		if (self->config->hard_stop_enabled &&
-		    count >= self->config->no_progress_block_after && !self->halt_decision)
-			self->halt_decision = decision_of(
+		if (this->config->hard_stop_enabled &&
+		    count >= this->config->no_progress_block_after && !this->halt_decision)
+			this->halt_decision = decision_of(
 				"halt", "identical_call_streak_halt",
 				sp_fmt("Stopped %s: the same call with identical arguments returned "
 				       "the same result %lld times in a row. Stop repeating it "
@@ -1181,7 +1172,7 @@ tool_call_guardrail_controller_observe_call(ToolCallGuardrailController *self,
 
 	if (is_plain_str && count >= 2 && !failed &&
 	    sp_cplen(result) >= TOOL_GUARDRAILS_IDENTICAL_RESULT_STUB_MIN_CHARS)
-		obs->stub = build_result_reference_stub(self, tool_name, args);
+		obs->stub = build_result_reference_stub(this, tool_name, args);
 
 	return obs;
 }

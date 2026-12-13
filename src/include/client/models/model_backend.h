@@ -15,6 +15,7 @@
 
 class AnthropicBackend;
 class AnthropicClient;
+class ContentBlock;
 class ConversationMessage;
 class ModelBackend;
 class ModelToolCall;
@@ -344,7 +345,7 @@ public:
 
 	/**
 	 * Completes one call on OpenAI-format messages; NULL when the backend
-	 * has no such entry. See ModelBackend::get_complete_messages().
+	 * has no such entry.
 	 */
 
 	/**
@@ -556,16 +557,20 @@ public:
 				    model_backend_token_fn on_token, void *on_token_ctx) override;
 
 	/**
-	 * @brief Handle entry: complete_messages of the OpenAI-compatible backend.
+	 * @brief The agent core's call: its own history, sent in Hermes' request shape.
 	 *
-	 * @param messages      OpenAI-format messages.
-	 * @param tools         OpenAI tool declarations.
-	 * @param max_tokens    Reply cap.
-	 * @param on_token      Liveness tick.
-	 * @param on_token_ctx  Its context.
-	 * @param stop          Cancellation poll.
-	 * @param stop_ctx      Its context.
+	 * Runs model_backend_complete_raw_messages() with this backend's client,
+	 * model, sleep function and thinking policy.
+	 *
+	 * @param messages      List of OpenAI-format message dicts.
+	 * @param tools         List of OpenAI tool declarations; NULL or empty for none.
+	 * @param max_tokens    Reply cap of this call.
+	 * @param on_token      Liveness tick; may be NULL.
+	 * @param on_token_ctx  Context of on_token.
+	 * @param stop          Polled at each chunk; may be NULL.
+	 * @param stop_ctx      Context of stop.
 	 * @return The raw turn; NULL with a pending error.
+	 * @exception The ones of model_backend_complete_raw_messages().
 	 */
 
 	RawTurn *complete_messages(const sp_val *messages, const sp_val *tools, int64_t max_tokens,
@@ -573,7 +578,7 @@ public:
 				  model_backend_stop_fn stop, void *stop_ctx) override;
 
 	/**
-	 * @brief Handle entry: the attributes of the OpenAI-compatible backend.
+	 * @brief Gives an attribute of the OpenAI-compatible backend.
 	 *
 	 * @param name  Attribute name.
 	 * @return The value, or NULL when there is no such attribute.
@@ -604,31 +609,6 @@ public:
 OpenaiCompatibleBackend *
 openai_compatible_backend_new(OpenaiClient *client,
 			      const struct openai_compatible_backend_opts *opts);
-
-/**
- * @brief The agent core's call: its own history, sent in Hermes' request shape.
- *
- * Runs model_backend_complete_raw_messages() with this backend's client,
- * model, sleep function and thinking policy.
- *
- * @param self          The backend.
- * @param messages      List of OpenAI-format message dicts.
- * @param tools         List of OpenAI tool declarations; NULL or empty for none.
- * @param max_tokens    Reply cap of this call.
- * @param on_token      Liveness tick; may be NULL.
- * @param on_token_ctx  Context of on_token.
- * @param stop          Polled at each chunk; may be NULL.
- * @param stop_ctx      Context of stop.
- * @return The raw turn; NULL with a pending error.
- * @exception The ones of model_backend_complete_raw_messages().
- */
-
-RawTurn *
-openai_compatible_backend_complete_messages(OpenaiCompatibleBackend *self,
-					    const sp_val *messages, const sp_val *tools,
-					    int64_t max_tokens, model_backend_token_fn on_token,
-					    void *on_token_ctx, model_backend_stop_fn stop,
-					    void *stop_ctx);
 
 /** @brief The error of a raw turn whose stream was closed by its stop function. */
 
@@ -792,7 +772,7 @@ public:
 				    model_backend_token_fn on_token, void *on_token_ctx) override;
 
 	/**
-	 * @brief Handle entry: the attributes of the Anthropic backend.
+	 * @brief Gives an attribute of the Anthropic backend.
 	 *
 	 * @param name  Attribute name.
 	 * @return The value, or NULL when there is no such attribute.

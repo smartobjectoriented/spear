@@ -173,6 +173,27 @@ public:
 	 */
 
 	int register_(ToolRegistry *registry);
+
+	/**
+	 * @brief Handles `standard.get_structure`.
+	 *
+	 * Without identifiers, lists every approved structure; with one, hands back
+	 * that reviewed structure. A structure that cannot be given comes back as a
+	 * result carrying the named reason, not as an error.
+	 *
+	 * @param self       The service.
+	 * @param context    Execution context; its metadata carries the binding.
+	 * @param arguments  Dict with the optional "definition_id",
+	 *                   "source_candidate_id", "require_structurally_complete",
+	 *                   "standard_id" and "revision".
+	 * @return The result; NULL with a pending error on failure.
+	 * @exception PermissionError when no standard is bound or a binding no
+	 *            longer matches the store.
+	 */
+
+	static ToolHandlerResult *get_structure(StandardToolService *self,
+						ToolExecutionContext *context,
+						const sp_val *arguments);
 };
 
 /**
@@ -268,27 +289,5 @@ sp_val *standard_tools_shown_fetch(const sp_val *fetched, const char *rendered);
  */
 
 Vec *standard_tools_standard_tool_specs(void);
-
-/**
- * @brief Handles `standard.get_structure`.
- *
- * Without identifiers, lists every approved structure; with one, hands back
- * that reviewed structure. A structure that cannot be given comes back as a
- * result carrying the named reason, not as an error.
- *
- * @param self       The service.
- * @param context    Execution context; its metadata carries the binding.
- * @param arguments  Dict with the optional "definition_id",
- *                   "source_candidate_id", "require_structurally_complete",
- *                   "standard_id" and "revision".
- * @return The result; NULL with a pending error on failure.
- * @exception PermissionError when no standard is bound or a binding no
- *            longer matches the store.
- */
-
-ToolHandlerResult *
-standard_tool_service_get_structure(StandardToolService *self,
-				    ToolExecutionContext *context,
-				    const sp_val *arguments);
 
 #endif

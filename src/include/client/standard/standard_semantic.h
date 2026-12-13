@@ -357,30 +357,25 @@ public:
 	 */
 
 	static StandardBitfieldApproval *from_val(const sp_val *raw);
+
+	/**
+	 * @brief Gives the links the reviewer accepted.
+	 *
+	 * @return Vector of StandardReviewedLink *, in review order.
+	 */
+
+	Vec *accepted_links() const;
+
+	/**
+	 * @brief Finds the reviewer's decision about the link positioning one cell.
+	 *
+	 * @param cell_id  Cell a link positions.
+	 * @return The first reviewed link targeting the cell; NULL when the approval
+	 *         reviews none.
+	 */
+
+	StandardReviewedLink *reviewed(const char *cell_id) const;
 };
-
-/**
- * @brief Gives the links the reviewer accepted.
- *
- * @param self  Approval.
- * @return Vector of StandardReviewedLink *, in review order.
- */
-
-Vec *
-standard_bitfield_approval_accepted_links(const StandardBitfieldApproval *self);
-
-/**
- * @brief Finds the reviewer's decision about the link positioning one cell.
- *
- * @param self     Approval.
- * @param cell_id  Cell a link positions.
- * @return The first reviewed link targeting the cell; NULL when the approval
- *         reviews none.
- */
-
-StandardReviewedLink *
-standard_bitfield_approval_reviewed(const StandardBitfieldApproval *self,
-				    const char *cell_id);
 
 /**
  * @brief One promoted field: its name, its word and its bits.

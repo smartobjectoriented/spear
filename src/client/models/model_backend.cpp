@@ -613,46 +613,6 @@ static sp_val *sampling(const OpenaiCompatibleBackend *self)
 }
 
 /**
- * @brief The agent core's call: its own history, sent in Hermes' request shape.
- *
- * Runs model_backend_complete_raw_messages() with this backend's client,
- * model, sleep function and thinking policy.
- *
- * @param self          The backend.
- * @param messages      List of OpenAI-format message dicts.
- * @param tools         List of OpenAI tool declarations; NULL or empty for none.
- * @param max_tokens    Reply cap of this call.
- * @param on_token      Liveness tick; may be NULL.
- * @param on_token_ctx  Context of on_token.
- * @param stop          Polled at each chunk; may be NULL.
- * @param stop_ctx      Context of stop.
- * @return The raw turn; NULL with a pending error.
- * @exception The ones of model_backend_complete_raw_messages().
- */
-
-RawTurn *
-openai_compatible_backend_complete_messages(OpenaiCompatibleBackend *self,
-					    const sp_val *messages, const sp_val *tools,
-					    int64_t max_tokens, model_backend_token_fn on_token,
-					    void *on_token_ctx, model_backend_stop_fn stop,
-					    void *stop_ctx)
-{
-	struct model_backend_complete_raw_messages_opts opts =
-		MODEL_BACKEND_COMPLETE_RAW_MESSAGES_OPTS_INIT;
-
-	opts.on_token = on_token;
-	opts.on_token_ctx = on_token_ctx;
-	opts.sleep = self->sleep;
-	opts.sleep_ctx = self->sleep_ctx;
-	opts.thinking = self->thinking;
-	opts.stop = stop;
-	opts.stop_ctx = stop_ctx;
-
-	return model_backend_complete_raw_messages(self->client, self->model, messages, tools,
-						   max_tokens, &opts);
-}
-
-/**
  * @brief Asks the server which model it serves.
  *
  * @return The id of the first model the server lists; NULL, with no error
@@ -1118,16 +1078,20 @@ ModelTurn *OpenaiCompatibleBackend::complete(const char *system,
 }
 
 /**
- * @brief Handle entry: complete_messages of the OpenAI-compatible backend.
+ * @brief The agent core's call: its own history, sent in Hermes' request shape.
  *
- * @param messages      OpenAI-format messages.
- * @param tools         OpenAI tool declarations.
- * @param max_tokens    Reply cap.
- * @param on_token      Liveness tick.
- * @param on_token_ctx  Its context.
- * @param stop          Cancellation poll.
- * @param stop_ctx      Its context.
+ * Runs model_backend_complete_raw_messages() with this backend's client,
+ * model, sleep function and thinking policy.
+ *
+ * @param messages      List of OpenAI-format message dicts.
+ * @param tools         List of OpenAI tool declarations; NULL or empty for none.
+ * @param max_tokens    Reply cap of this call.
+ * @param on_token      Liveness tick; may be NULL.
+ * @param on_token_ctx  Context of on_token.
+ * @param stop          Polled at each chunk; may be NULL.
+ * @param stop_ctx      Context of stop.
  * @return The raw turn; NULL with a pending error.
+ * @exception The ones of model_backend_complete_raw_messages().
  */
 
 RawTurn *OpenaiCompatibleBackend::complete_messages(const sp_val *messages,
@@ -1138,12 +1102,23 @@ RawTurn *OpenaiCompatibleBackend::complete_messages(const sp_val *messages,
 						    model_backend_stop_fn stop,
 						    void *stop_ctx)
 {
-	return openai_compatible_backend_complete_messages(this, messages, tools, max_tokens,
-							   on_token, on_token_ctx, stop, stop_ctx);
+	struct model_backend_complete_raw_messages_opts opts =
+		MODEL_BACKEND_COMPLETE_RAW_MESSAGES_OPTS_INIT;
+
+	opts.on_token = on_token;
+	opts.on_token_ctx = on_token_ctx;
+	opts.sleep = this->sleep;
+	opts.sleep_ctx = this->sleep_ctx;
+	opts.thinking = this->thinking;
+	opts.stop = stop;
+	opts.stop_ctx = stop_ctx;
+
+	return model_backend_complete_raw_messages(this->client, this->model, messages, tools,
+						   max_tokens, &opts);
 }
 
 /**
- * @brief Handle entry: the attributes of the OpenAI-compatible backend.
+ * @brief Gives an attribute of the OpenAI-compatible backend.
  *
  * @param name  Attribute name.
  * @return The value, or NULL when there is no such attribute.
@@ -2613,7 +2588,7 @@ ModelTurn *AnthropicBackend::complete(const char *system, const Vec *conversatio
 }
 
 /**
- * @brief Handle entry: the attributes of the Anthropic backend.
+ * @brief Gives an attribute of the Anthropic backend.
  *
  * @param name  Attribute name.
  * @return The value, or NULL when there is no such attribute.

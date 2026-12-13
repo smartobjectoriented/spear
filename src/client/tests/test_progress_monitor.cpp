@@ -63,7 +63,7 @@ static void test_stall(void)
 	int i;
 
 	for (i = 0; i < 3; i++)
-		o = progress_monitor_observe_action(m, "terminal", args, NULL);
+		o = m->observe_action("terminal", args, NULL);
 
 	SP_EXPECT(o->repeated);
 	SP_EXPECT_INT(o->consecutive_without_progress, 2);

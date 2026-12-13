@@ -349,20 +349,17 @@ public:
 	 */
 
 	static int main(int argc, char **argv);
+
+	/**
+	 * @brief Selects the tables to walk.
+	 *
+	 * @param opts  Which tables to keep; NULL keeps every table.
+	 * @return The table ids, in the order of the structures; NULL with a pending
+	 *         error on failure.
+	 * @exception KeyError when a table lacks a field a filter reads.
+	 */
+
+	Strv *selection(const struct standard_structure_review_selection_opts *opts);
 };
-
-/**
- * @brief Selects the tables to walk.
- *
- * @param self  The review.
- * @param opts  Which tables to keep; NULL keeps every table.
- * @return The table ids, in the order of the structures; NULL with a pending
- *         error on failure.
- * @exception KeyError when a table lacks a field a filter reads.
- */
-
-Strv *
-standard_structure_review_selection(StandardStructureReview *self,
-				    const struct standard_structure_review_selection_opts *opts);
 
 #endif

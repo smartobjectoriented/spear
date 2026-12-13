@@ -22,30 +22,20 @@ static void test_controller(void)
 		sp_json_loads("{\"hard_stop_enabled\": \"yes\", \"hard_stop_after\": "
 			      "{\"exact_failure\": 3}, \"warn_after\": {\"exact_failure\": null}}"),
 		"cli"));
-	d = tool_call_guardrail_controller_before_call(
-		ctl, "terminal",
-		sp_json_loads("{\"command\": \"pytest\", \"x\": [1, \"\\u00e9\"]}"));
+	d = ctl->before_call("terminal", sp_json_loads("{\"command\": \"pytest\", \"x\": [1, \"\\u00e9\"]}"));
 	SP_EXPECT_STR(d->action, "allow");
 	SP_EXPECT_STR(d->code, "allow");
 	SP_EXPECT_INT(d->count, 0);
-	d = tool_call_guardrail_controller_after_call(
-		ctl, "terminal",
-		sp_json_loads("{\"command\": \"pytest\", \"x\": [1, \"\\u00e9\"]}"),
-		"{\"exit_code\": 1, \"output\": \"boom\"}", NULL);
+	d = ctl->after_call("terminal", sp_json_loads("{\"command\": \"pytest\", \"x\": [1, \"\\u00e9\"]}"), "{\"exit_code\": 1, \"output\": \"boom\"}", NULL);
 	SP_EXPECT_STR(d->action, "allow");
 	SP_EXPECT_STR(d->code, "allow");
 	SP_EXPECT_INT(d->count, 1);
 	SP_EXPECT_STR(tool_guardrails_append_toolguard_guidance("out", d), "out");
-	d = tool_call_guardrail_controller_before_call(
-		ctl, "terminal",
-		sp_json_loads("{\"command\": \"pytest\", \"x\": [1, \"\\u00e9\"]}"));
+	d = ctl->before_call("terminal", sp_json_loads("{\"command\": \"pytest\", \"x\": [1, \"\\u00e9\"]}"));
 	SP_EXPECT_STR(d->action, "allow");
 	SP_EXPECT_STR(d->code, "allow");
 	SP_EXPECT_INT(d->count, 0);
-	d = tool_call_guardrail_controller_after_call(
-		ctl, "terminal",
-		sp_json_loads("{\"command\": \"pytest\", \"x\": [1, \"\\u00e9\"]}"),
-		"{\"exit_code\": 1, \"output\": \"boom\"}", NULL);
+	d = ctl->after_call("terminal", sp_json_loads("{\"command\": \"pytest\", \"x\": [1, \"\\u00e9\"]}"), "{\"exit_code\": 1, \"output\": \"boom\"}", NULL);
 	SP_EXPECT_STR(d->action, "warn");
 	SP_EXPECT_STR(d->code, "repeated_exact_failure_warning");
 	SP_EXPECT_INT(d->count, 2);
@@ -58,16 +48,11 @@ static void test_controller(void)
 		      "inal has failed 2 times with identical arguments. This looks like a loop"
 		      "; inspect the error and change strategy instead of retrying it unchanged"
 		      ".]");
-	d = tool_call_guardrail_controller_before_call(
-		ctl, "terminal",
-		sp_json_loads("{\"command\": \"pytest\", \"x\": [1, \"\\u00e9\"]}"));
+	d = ctl->before_call("terminal", sp_json_loads("{\"command\": \"pytest\", \"x\": [1, \"\\u00e9\"]}"));
 	SP_EXPECT_STR(d->action, "allow");
 	SP_EXPECT_STR(d->code, "allow");
 	SP_EXPECT_INT(d->count, 0);
-	d = tool_call_guardrail_controller_after_call(
-		ctl, "terminal",
-		sp_json_loads("{\"command\": \"pytest\", \"x\": [1, \"\\u00e9\"]}"),
-		"{\"exit_code\": 1, \"output\": \"boom\"}", NULL);
+	d = ctl->after_call("terminal", sp_json_loads("{\"command\": \"pytest\", \"x\": [1, \"\\u00e9\"]}"), "{\"exit_code\": 1, \"output\": \"boom\"}", NULL);
 	SP_EXPECT_STR(d->action, "warn");
 	SP_EXPECT_STR(d->code, "repeated_exact_failure_warning");
 	SP_EXPECT_INT(d->count, 3);
@@ -80,9 +65,7 @@ static void test_controller(void)
 		      "inal has failed 3 times with identical arguments. This looks like a loop"
 		      "; inspect the error and change strategy instead of retrying it unchanged"
 		      ".]");
-	d = tool_call_guardrail_controller_before_call(
-		ctl, "terminal",
-		sp_json_loads("{\"command\": \"pytest\", \"x\": [1, \"\\u00e9\"]}"));
+	d = ctl->before_call("terminal", sp_json_loads("{\"command\": \"pytest\", \"x\": [1, \"\\u00e9\"]}"));
 	SP_EXPECT_STR(d->action, "block");
 	SP_EXPECT_STR(d->code, "repeated_exact_failure_block");
 	SP_EXPECT_INT(d->count, 3);
@@ -101,39 +84,29 @@ static void test_controller(void)
 		      "_hash\": \"447cf10bef948f86c8677ce6c819122ae18b30ae5782f8de62862a14ff746"
 		      "9f9\"}}}");
 	ctl->reset_for_turn();
-	d = tool_call_guardrail_controller_after_call(
-		ctl, "read_file", sp_json_loads("{\"path\": \"a\"}"),
-		"{\"content\": \"x\", \"n\": 1}", spv_bool(false));
+	d = ctl->after_call("read_file", sp_json_loads("{\"path\": \"a\"}"), "{\"content\": \"x\", \"n\": 1}", spv_bool(false));
 	SP_EXPECT_STR(d->action, "allow");
 	SP_EXPECT_STR(d->code, "allow");
 	SP_EXPECT_INT(d->count, 1);
-	d = tool_call_guardrail_controller_after_call(
-		ctl, "read_file", sp_json_loads("{\"path\": \"a\"}"),
-		"{\"n\": 1, \"content\": \"x\"}", spv_bool(false));
+	d = ctl->after_call("read_file", sp_json_loads("{\"path\": \"a\"}"), "{\"n\": 1, \"content\": \"x\"}", spv_bool(false));
 	SP_EXPECT_STR(d->action, "warn");
 	SP_EXPECT_STR(d->code, "idempotent_no_progress_warning");
 	SP_EXPECT_INT(d->count, 2);
 	SP_EXPECT_STR(d->message,
 		      "read_file returned the same result 2 times. Use the result already provi"
 		      "ded or change the query instead of repeating it unchanged.");
-	d = tool_call_guardrail_controller_after_call(
-		ctl, "read_file", sp_json_loads("{\"path\": \"a\"}"), "{\"n\":1,\"content\":\"x\"}",
-		spv_bool(false));
+	d = ctl->after_call("read_file", sp_json_loads("{\"path\": \"a\"}"), "{\"n\":1,\"content\":\"x\"}", spv_bool(false));
 	SP_EXPECT_STR(d->action, "warn");
 	SP_EXPECT_STR(d->code, "idempotent_no_progress_warning");
 	SP_EXPECT_INT(d->count, 3);
 	SP_EXPECT_STR(d->message,
 		      "read_file returned the same result 3 times. Use the result already provi"
 		      "ded or change the query instead of repeating it unchanged.");
-	obs = tool_call_guardrail_controller_observe_call(ctl, "skill_view",
-							  sp_json_loads("{\"name\": \"s\"}"),
-							  sp_repeat("y", 600), "call_0", false);
+	obs = ctl->observe_call("skill_view", sp_json_loads("{\"name\": \"s\"}"), sp_repeat("y", 600), "call_0", false);
 	ctl->record_persisted_result("call_0", "/tmp/spill.txt");
 	SP_EXPECT_STR(obs->notice, NULL);
 	SP_EXPECT_STR(obs->stub, NULL);
-	obs = tool_call_guardrail_controller_observe_call(ctl, "skill_view",
-							  sp_json_loads("{\"name\": \"s\"}"),
-							  sp_repeat("y", 600), "call_1", false);
+	obs = ctl->observe_call("skill_view", sp_json_loads("{\"name\": \"s\"}"), sp_repeat("y", 600), "call_1", false);
 	SP_EXPECT_STR(obs->notice, NULL);
 	SP_EXPECT_STR(obs->stub,
 		      "[hermes note: this result is byte-identical to the skill_view result ear"
@@ -141,9 +114,7 @@ static void test_controller(void)
 		      "hanged. Args: {\"name\":\"s\"}]\n[The referenced result was persisted to"
 		      ": /tmp/spill.txt \342\200\224 page through it with read_file if you need"
 		      " the full content.]");
-	obs = tool_call_guardrail_controller_observe_call(ctl, "skill_view",
-							  sp_json_loads("{\"name\": \"s\"}"),
-							  sp_repeat("y", 600), "call_2", false);
+	obs = ctl->observe_call("skill_view", sp_json_loads("{\"name\": \"s\"}"), sp_repeat("y", 600), "call_2", false);
 	SP_EXPECT_STR(obs->notice,
 		      "[hermes note: this is the 3rd consecutive identical call to skill_view w"
 		      "ith identical arguments returning the same result. Do not repeat it \342"
@@ -155,9 +126,7 @@ static void test_controller(void)
 		      "hanged. Args: {\"name\":\"s\"}]\n[The referenced result was persisted to"
 		      ": /tmp/spill.txt \342\200\224 page through it with read_file if you need"
 		      " the full content.]");
-	obs = tool_call_guardrail_controller_observe_call(ctl, "skill_view",
-							  sp_json_loads("{\"name\": \"s\"}"),
-							  sp_repeat("y", 600), "call_3", false);
+	obs = ctl->observe_call("skill_view", sp_json_loads("{\"name\": \"s\"}"), sp_repeat("y", 600), "call_3", false);
 	SP_EXPECT_STR(obs->notice,
 		      "[hermes note: this is the 4th consecutive identical call to skill_view w"
 		      "ith identical arguments returning the same result. Do not repeat it \342"
@@ -169,9 +138,7 @@ static void test_controller(void)
 		      "hanged. Args: {\"name\":\"s\"}]\n[The referenced result was persisted to"
 		      ": /tmp/spill.txt \342\200\224 page through it with read_file if you need"
 		      " the full content.]");
-	obs = tool_call_guardrail_controller_observe_call(ctl, "skill_view",
-							  sp_json_loads("{\"name\": \"s\"}"),
-							  sp_repeat("y", 600), "call_4", false);
+	obs = ctl->observe_call("skill_view", sp_json_loads("{\"name\": \"s\"}"), sp_repeat("y", 600), "call_4", false);
 	SP_EXPECT_STR(obs->notice,
 		      "[hermes note: this is the 5th consecutive identical call to skill_view w"
 		      "ith identical arguments returning the same result. Do not repeat it \342"
@@ -183,12 +150,12 @@ static void test_controller(void)
 		      "hanged. Args: {\"name\":\"s\"}]\n[The referenced result was persisted to"
 		      ": /tmp/spill.txt \342\200\224 page through it with read_file if you need"
 		      " the full content.]");
-	SP_EXPECT(tool_call_guardrail_controller_halt_decision(ctl) != NULL);
-	SP_EXPECT_STR(tool_call_guardrail_controller_halt_decision(ctl)->action, "halt");
-	SP_EXPECT_STR(tool_call_guardrail_controller_halt_decision(ctl)->code,
+	SP_EXPECT(ctl->halt() != NULL);
+	SP_EXPECT_STR(ctl->halt()->action, "halt");
+	SP_EXPECT_STR(ctl->halt()->code,
 		      "identical_call_streak_halt");
-	SP_EXPECT_INT(tool_call_guardrail_controller_halt_decision(ctl)->count, 5);
-	SP_EXPECT_STR(tool_call_guardrail_controller_halt_decision(ctl)->message,
+	SP_EXPECT_INT(ctl->halt()->count, 5);
+	SP_EXPECT_STR(ctl->halt()->message,
 		      "Stopped skill_view: the same call with identical arguments returned the "
 		      "same result 5 times in a row. Stop repeating it unchanged; use the resul"
 		      "t already provided or change strategy.");
@@ -196,13 +163,11 @@ static void test_controller(void)
 		sp_json_loads(
 			"{\"loop_caps\": {\"max_subagents\": \"2\", \"max_web_searches\": 1}}"),
 		NULL));
-	d = tool_call_guardrail_controller_before_call(ctl, "web_search",
-						       sp_json_loads("{\"q\": 1}"));
+	d = ctl->before_call("web_search", sp_json_loads("{\"q\": 1}"));
 	SP_EXPECT_STR(d->action, "allow");
 	SP_EXPECT_STR(d->code, "allow");
 	SP_EXPECT_INT(d->count, 0);
-	d = tool_call_guardrail_controller_before_call(ctl, "web_search",
-						       sp_json_loads("{\"q\": 2}"));
+	d = ctl->before_call("web_search", sp_json_loads("{\"q\": 2}"));
 	SP_EXPECT_STR(d->action, "block");
 	SP_EXPECT_STR(d->code, "loop_web_search_cap");
 	SP_EXPECT_INT(d->count, 1);
@@ -210,18 +175,15 @@ static void test_controller(void)
 		      "Blocked web_search: this turn has already made 1 web searches, the per-t"
 		      "urn limit. This looks like a runaway search loop. Work with the results "
 		      "you already have and give the user your answer.");
-	d = tool_call_guardrail_controller_before_call(ctl, "delegate_task",
-						       sp_json_loads("{\"tasks\": [1, 2]}"));
+	d = ctl->before_call("delegate_task", sp_json_loads("{\"tasks\": [1, 2]}"));
 	SP_EXPECT_STR(d->action, "allow");
 	SP_EXPECT_STR(d->code, "allow");
 	SP_EXPECT_INT(d->count, 0);
-	d = tool_call_guardrail_controller_before_call(ctl, "delegate_task",
-						       sp_json_loads("{\"action\": \"Stop\"}"));
+	d = ctl->before_call("delegate_task", sp_json_loads("{\"action\": \"Stop\"}"));
 	SP_EXPECT_STR(d->action, "allow");
 	SP_EXPECT_STR(d->code, "allow");
 	SP_EXPECT_INT(d->count, 0);
-	d = tool_call_guardrail_controller_before_call(ctl, "delegate_task",
-						       sp_json_loads("{\"goal\": \"g\"}"));
+	d = ctl->before_call("delegate_task", sp_json_loads("{\"goal\": \"g\"}"));
 	SP_EXPECT_STR(d->action, "block");
 	SP_EXPECT_STR(d->code, "loop_subagent_cap");
 	SP_EXPECT_INT(d->count, 2);

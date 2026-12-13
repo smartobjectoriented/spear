@@ -221,17 +221,14 @@ static bool decode_text(const struct sp_bytes *value, const char **out)
  * A file that no longer matches what the task left behind is listed in
  * `external_change_paths`. A binary file gets its hashes rather than a diff.
  *
- * @param self        The service.
  * @param manager     Manager that reads the checkpoint's original and current bytes.
  * @param checkpoint  The checkpoint whose mutated paths are compared.
  * @return The evidence, with source "checkpoint"; NULL with a pending error
  *         when the manager or the result store fails.
  */
 
-DiffEvidence *
-diff_evidence_service_from_checkpoint(const DiffEvidenceService *self,
-				      CheckpointManager *manager,
-				      const Checkpoint *checkpoint)
+DiffEvidence *DiffEvidenceService::from_checkpoint(CheckpointManager *manager,
+						   const Checkpoint *checkpoint) const
 {
 	Checkpoint *target = (Checkpoint *)checkpoint;
 	Strv *binary = Strv::create();
@@ -293,7 +290,7 @@ diff_evidence_service_from_checkpoint(const DiffEvidenceService *self,
 		chunks->add(sp_unified_diff_text(before, after, from_name, to_name));
 	}
 
-	return bounded(self, "checkpoint", changed, chunks->str(), checkpoint->task_id,
+	return bounded(this, "checkpoint", changed, chunks->str(), checkpoint->task_id,
 		       binary, external);
 }
 

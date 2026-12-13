@@ -240,19 +240,17 @@ public:
 	 */
 
 	sp_val *to_val() const;
+
+	/**
+	 * @brief Classifies the coarse feasibility of a 4-bit QLoRA run of the source model.
+	 *
+	 * MAY_FIT means "run the load preflight", not "go".
+	 *
+	 * @return A copy carrying the verdict and the memory warning.
+	 */
+
+	TrainingHardwareReport *classify() const;
 };
-
-/**
- * @brief Classifies the coarse feasibility of a 4-bit QLoRA run of the source model.
- *
- * MAY_FIT means "run the load preflight", not "go".
- *
- * @param self  Report to classify; left untouched.
- * @return A copy carrying the verdict and the memory warning.
- */
-
-TrainingHardwareReport *
-training_hardware_report_classify(const TrainingHardwareReport *self);
 
 /**
  * @brief Everything a bundle froze: sources, samples, split and policy versions.

@@ -1311,9 +1311,7 @@ static void record(void *ctx, ToolRecord *item)
 	}
 
 	if (!t->replayed) {
-		ProgressObservation *observation = progress_monitor_observe_core_result(
-			context->progress_monitor, item->name, item->arguments, result, ok, changed,
-			verified);
+		ProgressObservation *observation = context->progress_monitor->observe_core_result(item->name, item->arguments, result, ok, changed, verified);
 
 		if (observation->stalled &&
 		    observation->consecutive_without_progress ==

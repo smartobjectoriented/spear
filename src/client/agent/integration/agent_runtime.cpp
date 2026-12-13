@@ -1058,8 +1058,7 @@ static int run_call(struct legacy_turn *t, const ModelToolCall *call, Map *seen,
 	observe.evidence = produced;
 	observe.mutation = envelope->mutation;
 	observe.fruitless = same >= AGENT_NOTES_REPEAT_NOTICE;
-	*observation = progress_monitor_observe_action(context->progress_monitor, call->name,
-						       arguments, &observe);
+	*observation = context->progress_monitor->observe_action(call->name, arguments, &observe);
 
 	if (!*observation)
 		return -1;

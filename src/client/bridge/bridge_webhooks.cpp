@@ -313,16 +313,28 @@ static Strv *system_resolver(void *ctx, const char *host, int64_t port)
 BridgeWebhooksTransport *
 bridge_webhooks_transport_new(const struct bridge_webhooks_transport_opts *opts)
 {
-	BridgeWebhooksTransport *self = SP_NEW(BridgeWebhooksTransport);
+	BridgeWebhooksTransport *self = new BridgeWebhooksTransport();
 
-	self->allow_private = opts ? opts->allow_private : false;
-	self->ca_file = opts ? opts->ca_file : NULL;
-	self->timeout = opts && opts->timeout > 0 ? opts->timeout : BRIDGE_WEBHOOKS_TIMEOUT;
-	self->resolver = opts && opts->resolver ? opts->resolver : system_resolver;
-	self->resolver_ctx = opts && opts->resolver ? opts->resolver_ctx : NULL;
-	self->hosts = opts && opts->hosts ? opts->hosts->copy() : Strv::create();
+	self->setup(opts);
 
 	return self;
+}
+
+/**
+ * @brief Applies a transport's settings.
+ *
+ * @param opts  Its settings; NULL for the defaults.
+ */
+
+void BridgeWebhooksTransport::setup(const struct bridge_webhooks_transport_opts *opts)
+{
+	this->allow_private = opts ? opts->allow_private : false;
+	this->ca_file = opts ? opts->ca_file : NULL;
+	this->timeout = opts && opts->timeout > 0 ? opts->timeout : BRIDGE_WEBHOOKS_TIMEOUT;
+	this->resolver = opts && opts->resolver ? opts->resolver : system_resolver;
+	this->resolver_ctx = opts && opts->resolver ? opts->resolver_ctx : NULL;
+	this->hosts = opts && opts->hosts ? opts->hosts->copy() : Strv::create();
+
 }
 
 /**
@@ -490,7 +502,6 @@ static int pinned_post(BridgeWebhooksTransport *self,
  * connection pinned to the checked address. A redirect is not followed: it
  * is the endpoint's failure.
  *
- * @param self     The transport.
  * @param url      The callback URL.
  * @param body     The bytes to post, at most BRIDGE_WEBHOOKS_MAX_BODY.
  * @param headers  Dict of header name to value; User-Agent is added.
@@ -499,22 +510,19 @@ static int pinned_post(BridgeWebhooksTransport *self,
  *            status in its payload when the endpoint answered.
  */
 
-struct bridge_webhooks_post_result *
-bridge_webhooks_transport_post(BridgeWebhooksTransport *self, const char *url,
-			       const struct sp_bytes *body, const sp_val *headers)
+struct bridge_webhooks_post_result *BridgeWebhooksTransport::post(const char *url,
+								  const struct sp_bytes *body,
+								  const sp_val *headers)
 {
 	struct bridge_webhooks_post_result *out;
 	struct bridge_webhooks_url *parts;
 	const char *address;
 	int64_t port;
 
-	if (self->post)
-		return self->post(self->post_ctx, url, body, headers);
-
 	if (body->len > BRIDGE_WEBHOOKS_MAX_BODY)
 		return static_cast<struct bridge_webhooks_post_result*>(delivery_error(BRIDGE_WEBHOOKS_HTTP_4XX, "body over 256 KiB", 0));
 
-	parts = bridge_webhooks_check_callback_url(url, self->hosts);
+	parts = bridge_webhooks_check_callback_url(url, this->hosts);
 
 	if (!parts) {
 		if (!sp_err_is(&ValueError))
@@ -526,14 +534,14 @@ bridge_webhooks_transport_post(BridgeWebhooksTransport *self, const char *url,
 	}
 
 	port = parts->port ? parts->port : 443;
-	address = self->resolve(parts->hostname, port);
+	address = this->resolve(parts->hostname, port);
 
 	if (!address)
 		return NULL;
 
 	out = SP_NEW(struct bridge_webhooks_post_result);
 
-	if (pinned_post(self, parts, port, address, body, headers, &out->status, &out->answer) <
+	if (pinned_post(this, parts, port, address, body, headers, &out->status, &out->answer) <
 	    0)
 		return NULL;
 

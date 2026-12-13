@@ -120,24 +120,20 @@ public:
 
 	DiffEvidence *unavailable(const Strv *changed_paths,
 					  const char *reason) const;
+
+	/**
+	 * @brief Gives the diff between a checkpoint's originals and the files as they are now.
+	 *
+	 * A file that no longer matches what the task left behind is listed in
+	 * `external_change_paths`. A binary file gets its hashes rather than a diff.
+	 *
+	 * @param manager     Manager that reads the checkpoint's original and current bytes.
+	 * @param checkpoint  The checkpoint whose mutated paths are compared.
+	 * @return The evidence, with source "checkpoint"; NULL with a pending error
+	 *         when the manager or the result store fails.
+	 */
+
+	DiffEvidence *from_checkpoint(CheckpointManager *manager, const Checkpoint *checkpoint) const;
 };
-
-/**
- * @brief Gives the diff between a checkpoint's originals and the files as they are now.
- *
- * A file that no longer matches what the task left behind is listed in
- * `external_change_paths`. A binary file gets its hashes rather than a diff.
- *
- * @param self        The service.
- * @param manager     Manager that reads the checkpoint's original and current bytes.
- * @param checkpoint  The checkpoint whose mutated paths are compared.
- * @return The evidence, with source "checkpoint"; NULL with a pending error
- *         when the manager or the result store fails.
- */
-
-DiffEvidence *
-diff_evidence_service_from_checkpoint(const DiffEvidenceService *self,
-				      CheckpointManager *manager,
-				      const Checkpoint *checkpoint);
 
 #endif

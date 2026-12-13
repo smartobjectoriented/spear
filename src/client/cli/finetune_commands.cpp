@@ -711,7 +711,7 @@ static char *run_command(const FinetuneCommand *command,
 	if (sp_streq(action, "doctor")) {
 		RemoteReadinessReport *remote = NULL;
 		LocalDoctorReport *local =
-			training_controller_doctor(controller, command->remote, &remote);
+			controller->doctor(command->remote, &remote);
 
 		if (!local)
 			return NULL;

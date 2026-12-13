@@ -875,7 +875,7 @@ static int geometry_of(const sp_val *payload, const char *candidate, sp_val **ta
 
 static int check_links(const sp_val *definition, const StandardBitfieldApproval *approval)
 {
-	Vec *accepted = standard_bitfield_approval_accepted_links(approval);
+	Vec *accepted = approval->accepted_links();
 	Set *allowed = Set::create();
 	sp_val *fields, *field;
 	size_t i;

@@ -621,16 +621,6 @@ public:
 };
 
 /**
- * @brief The observer in the form the runtime takes one.
- *
- * @param self  Observer.
- * @return The runtime's observer interface, bound to `self`.
- */
-
-RuntimeObserver *
-cli_runtime_observer_as_runtime_observer(CliRuntimeObserver *self);
-
-/**
  * @brief Light markdown rendering for the terminal.
  *
  * Bold, coloured inline code, bold headers, code blocks with a side bar.

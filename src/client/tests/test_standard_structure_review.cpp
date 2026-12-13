@@ -87,16 +87,16 @@ static void test_review(void)
 	SP_EXPECT_STR(review->grid_text("t1"),
 		      "   H | Name           | A very long cell text \n     |                | x"
 		      "             ");
-	SP_EXPECT_STR(js(spv_from_strv(standard_structure_review_selection(review, NULL))),
+	SP_EXPECT_STR(js(spv_from_strv(review->selection(NULL))),
 		      "[\"t1\", \"t2\", \"t3\"]");
 	opts.bitfields = true;
-	SP_EXPECT_STR(js(spv_from_strv(standard_structure_review_selection(review, &opts))),
+	SP_EXPECT_STR(js(spv_from_strv(review->selection(&opts))),
 		      "[\"t3\"]");
 	opts = (struct standard_structure_review_selection_opts){ .provenance_sufficient = true };
-	SP_EXPECT_STR(js(spv_from_strv(standard_structure_review_selection(review, &opts))),
+	SP_EXPECT_STR(js(spv_from_strv(review->selection(&opts))),
 		      "[\"t2\", \"t3\"]");
 	opts = (struct standard_structure_review_selection_opts){ .page = page };
-	SP_EXPECT_STR(js(spv_from_strv(standard_structure_review_selection(review, &opts))),
+	SP_EXPECT_STR(js(spv_from_strv(review->selection(&opts))),
 		      "[\"t2\", \"t3\"]");
 
 	SP_EXPECT_INT(review->record("t1", "PASS",
@@ -112,7 +112,7 @@ static void test_review(void)
 		      "\"table_id\": \"t1\", \"verdict\": \"PASS\", \"warnings\": []}");
 
 	opts = (struct standard_structure_review_selection_opts){ .only_unreviewed = true };
-	SP_EXPECT_STR(js(spv_from_strv(standard_structure_review_selection(review, &opts))),
+	SP_EXPECT_STR(js(spv_from_strv(review->selection(&opts))),
 		      "[\"t2\", \"t3\"]");
 	SP_EXPECT_INT(review->resume_at(Strv::of("t1", "t2", NULL)),
 		      1);

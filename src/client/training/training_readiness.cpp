@@ -1026,7 +1026,7 @@ TrainingReadinessReport *TrainingReadinessEvaluator::evaluate(const sp_val *toke
 		if (!episode)
 			return NULL;
 
-		decision = training_data_governance_policy_assess(this->governance, episode);
+		decision = this->governance->assess(episode);
 
 		if (!decision)
 			return NULL;

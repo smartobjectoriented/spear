@@ -822,7 +822,6 @@ static bool bind_reaches(const Strv *argv, const char *path)
  * The first call binds the session's scratch at /tmp and records it in
  * session_tmpdir.
  *
- * @param self          The sandbox.
  * @param workspace     Workspace to mount as the profile grants.
  * @param command_argv  Command to confine; not modified.
  * @param profile       Execution contract; NULL for the legacy read/write
@@ -838,11 +837,9 @@ static bool bind_reaches(const Strv *argv, const char *path)
  * @exception OSError when the workspace root no longer resolves.
  */
 
-Strv *
-bubblewrap_sandbox_build_argv(BubblewrapSandbox *self, const Workspace *workspace,
-			      const Strv *command_argv,
-			      const ExecutionProfile *profile, enum network_backend backend,
-			      const struct bubblewrap_sandbox_build_argv_opts *opts)
+Strv *BubblewrapSandbox::build_argv(const Workspace *workspace, const Strv *command_argv,
+				    const ExecutionProfile *profile, enum network_backend backend,
+				    const struct bubblewrap_sandbox_build_argv_opts *opts)
 {
 	static const struct bubblewrap_sandbox_build_argv_opts defaults = {};
 	Strv *argv, *mounts;
@@ -858,7 +855,7 @@ bubblewrap_sandbox_build_argv(BubblewrapSandbox *self, const Workspace *workspac
 	if (validate_profile(profile, backend) < 0)
 		return NULL;
 
-	argv = Strv::of(self->binary,
+	argv = Strv::of(this->binary,
 			  "--die-with-parent",
 			  "--new-session",
 			  "--unshare-user",
@@ -867,11 +864,11 @@ bubblewrap_sandbox_build_argv(BubblewrapSandbox *self, const Workspace *workspac
 			  "--unshare-uts",
 			  "--unshare-net",
 			  "--clearenv",
-			  "--setenv", "PATH", command_path(self),
-			  "--setenv", "HOME", self->spec->home,
-			  "--setenv", "TMPDIR", self->spec->tmpdir,
-			  "--setenv", "LANG", self->spec->locale,
-			  "--setenv", "LC_ALL", self->spec->locale,
+			  "--setenv", "PATH", command_path(this),
+			  "--setenv", "HOME", this->spec->home,
+			  "--setenv", "TMPDIR", this->spec->tmpdir,
+			  "--setenv", "LANG", this->spec->locale,
+			  "--setenv", "LC_ALL", this->spec->locale,
 			  "--ro-bind", "/usr", "/usr",
 			  "--symlink", "usr/bin", "/bin",
 			  "--symlink", "usr/lib", "/lib",
@@ -879,11 +876,11 @@ bubblewrap_sandbox_build_argv(BubblewrapSandbox *self, const Workspace *workspac
 			  "--proc", "/proc",
 			  "--dev", "/dev",
 			  NULL);
-	argv->extend(tmpdir_argv(self));
+	argv->extend(tmpdir_argv(this));
 	argv->push("--dir");
 	argv->push("/home");
 	argv->push("--dir");
-	argv->push(self->spec->home);
+	argv->push(this->spec->home);
 
 	/*
 	 * A tmpfs rather than a plain --dir: a real mount point, so that it
@@ -900,9 +897,9 @@ bubblewrap_sandbox_build_argv(BubblewrapSandbox *self, const Workspace *workspac
 	 * Every entry is a link into /usr, already visible read-only.
 	 */
 
-	if (sp_fs_is_dir(self->spec->alternatives)) {
+	if (sp_fs_is_dir(this->spec->alternatives)) {
 		argv->push("--ro-bind");
-		argv->push(self->spec->alternatives);
+		argv->push(this->spec->alternatives);
 		argv->push("/etc/alternatives");
 	}
 
@@ -911,8 +908,8 @@ bubblewrap_sandbox_build_argv(BubblewrapSandbox *self, const Workspace *workspac
 	 * They carry no secret; shadow and gshadow stay out.
 	 */
 
-	for (i = 0; i < self->spec->identity_files->len; i++) {
-		const char *identity = self->spec->identity_files->items[i];
+	for (i = 0; i < this->spec->identity_files->len; i++) {
+		const char *identity = this->spec->identity_files->items[i];
 
 		if (sp_fs_is_file(identity)) {
 			argv->push("--ro-bind");
@@ -926,7 +923,7 @@ bubblewrap_sandbox_build_argv(BubblewrapSandbox *self, const Workspace *workspac
 	 * a toolchain is something the build reads, never writes.
 	 */
 
-	mounts = toolchain_dirs(self);
+	mounts = toolchain_dirs(this);
 
 	for (i = 0; i < mounts->len; i++) {
 		argv->push("--ro-bind");
@@ -942,7 +939,7 @@ bubblewrap_sandbox_build_argv(BubblewrapSandbox *self, const Workspace *workspac
 	 * being the one in force.
 	 */
 
-	mounts = workspace_mount_argv(self, workspace, profile);
+	mounts = workspace_mount_argv(this, workspace, profile);
 
 	if (!mounts)
 		return NULL;
@@ -956,12 +953,12 @@ bubblewrap_sandbox_build_argv(BubblewrapSandbox *self, const Workspace *workspac
 
 	scratch_parent = session_scratch_parent();
 
-	if (self->session_tmpdir && scratch_parent && bind_reaches(argv, scratch_parent)) {
+	if (this->session_tmpdir && scratch_parent && bind_reaches(argv, scratch_parent)) {
 		argv->push("--tmpfs");
 		argv->push(scratch_parent);
 	}
 
-	chdir_to = self->mount_root(workspace, profile);
+	chdir_to = this->mount_root(workspace, profile);
 
 	if (!chdir_to)
 		return NULL;
@@ -997,7 +994,7 @@ bubblewrap_sandbox_build_argv(BubblewrapSandbox *self, const Workspace *workspac
 	push_fd(argv, "--sync-fd", opts->sync_fd);
 
 	if (opts->resource_limits && opts->resource_limits->active()) {
-		argv->push(self->prlimit_binary);
+		argv->push(this->prlimit_binary);
 		argv->extend(opts->resource_limits->prlimit_options());
 		argv->push("--");
 	}
@@ -1487,8 +1484,7 @@ ToolResult *BubblewrapSandbox::run(const Workspace *workspace,
 	}
 
 	build.resource_limits = opts->resource_limits;
-	bwrap_argv = bubblewrap_sandbox_build_argv(this, workspace, command_argv, profile, backend,
-						   &build);
+	bwrap_argv = this->build_argv(workspace, command_argv, profile, backend, &build);
 
 	if (!bwrap_argv) {
 		if (!sp_err_is(&ValueError))
@@ -2011,8 +2007,7 @@ static ToolResult *slirp_body(BubblewrapSandbox *self, struct slirp_run *run,
 	build.block_fd = spv_int(run->block_read);
 	build.sync_fd = spv_int(run->release_write);
 	build.resource_limits = limits;
-	bwrap_argv = bubblewrap_sandbox_build_argv(self, workspace, command_argv, profile,
-						   NETWORK_BACKEND_SLIRP4NETNS, &build);
+	bwrap_argv = self->build_argv(workspace, command_argv, profile, NETWORK_BACKEND_SLIRP4NETNS, &build);
 
 	if (!bwrap_argv)
 		return NULL;

@@ -174,10 +174,8 @@ static const char *guardrails(ToolCallGuardrailController *guard, const char *na
 	bool failed;
 
 	failed = tool_guardrails_classify_tool_failure(name, result, NULL);
-	decision = tool_call_guardrail_controller_after_call(guard, name, arguments, result,
-							     spv_bool(failed));
-	observation = tool_call_guardrail_controller_observe_call(guard, name, arguments, result,
-								  call_id, failed);
+	decision = guard->after_call(name, arguments, result, spv_bool(failed));
+	observation = guard->observe_call(name, arguments, result, call_id, failed);
 	*halt = NULL;
 
 	if (observation->stub)
@@ -189,7 +187,7 @@ static const char *guardrails(ToolCallGuardrailController *guard, const char *na
 	if (decision->should_halt()) {
 		*halt = decision;
 	} else {
-		streak = tool_call_guardrail_controller_halt_decision(guard);
+		streak = guard->halt();
 
 		if (streak && sp_streq(streak->code, "identical_call_streak_halt")) {
 			result = tool_guardrails_append_toolguard_guidance(result, streak);
@@ -326,7 +324,7 @@ static int run_calls(struct run *run, ToolCallGuardrailController *guard, sp_val
 		if (!spv_is_dict(arguments))
 			arguments = spv_dict();
 
-		blocked = tool_call_guardrail_controller_before_call(guard, name, arguments);
+		blocked = guard->before_call(name, arguments);
 		if (!blocked->allows_execution()) {
 			output = tool_guardrails_toolguard_synthetic_result(blocked);
 			if (!*halt)

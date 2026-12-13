@@ -260,8 +260,13 @@ base)
     fi
     "$BIN/spear-tools" stage-content --bake "$COMMONS" "${CONTENT[@]}" "$STAGE/content"
 
-    STD_PROFILE=public; [ "$LICENSED" = 1 ] && STD_PROFILE=private
-    "$BIN/spear-tools" stage-standards --profile "$STD_PROFILE" "$STAGE/standards"
+    # A document licensed to the entity (/standard license ID REV reds) is
+    # carried by its base, without the PDF; then the base is not redistributable.
+
+    STD_ARGS=(--profile public)
+    [ "$ENTITY" != local ] && STD_ARGS=(--profile reds --licensee "$ENTITY")
+    [ "$LICENSED" = 1 ] && STD_ARGS=(--profile private)
+    "$BIN/spear-tools" stage-standards "${STD_ARGS[@]}" "$STAGE/standards"
 
     SPEAR_COMMON_STATE_DIR="${SPEAR_COMMON_STATE_DIR:-}" \
         "$BIN/spear-tools" stage-knowledge --workspaces "$KNOWLEDGE" "$STAGE/common"
@@ -273,7 +278,10 @@ base)
     write_manifest "$STAGE/manifest/base-manifest.json" "$COMMONS"
 
     REDIST=false
-    if [ "$LICENSED" = 0 ] && all_public "$COMMONS"; then REDIST=true; fi
+    if [ "$LICENSED" = 0 ] && all_public "$COMMONS" \
+        && ! grep -qs '"source_origin": *"LICENSED_STANDARD"' "$STAGE"/standards/*/*/manifest.json; then
+        REDIST=true
+    fi
 
     echo "== building $TAG (base, entity=$ENTITY, redistributable=$REDIST) =="
     docker build -f "$REPO/docker/Dockerfile.base" \
@@ -328,14 +336,18 @@ project)
     "$BIN/spear-tools" stage-corpora --bake "$BAKE" --restrict-registry \
         --inherit-registry "$STAGE/base-registry.json" "$STAGE/baked" || die "project corpus staging failed"
 
-    # The project's own standards: a licensed document it is entitled to
-    # (--licensed), from its own store (--standards), appended over the base's.
-    # Empty otherwise, so the base's standards are kept untouched.
+    # The project's own standards, appended over the base's: a licensed
+    # document it is entitled to (--licensed), from its own store (--standards),
+    # or else the documents licensed to the project by name
+    # (/standard license ID REV <SPEAR_PROJECT_NAME>). Empty otherwise.
 
     if [ -n "$STANDARDS_STORE" ] || [ "$LICENSED" = 1 ]; then
         STD_PROFILE=public; [ "$LICENSED" = 1 ] && STD_PROFILE=private
         STORE_ARG=(); [ -n "$STANDARDS_STORE" ] && STORE_ARG=(--store "$STANDARDS_STORE")
         "$BIN/spear-tools" stage-standards --profile "$STD_PROFILE" "${STORE_ARG[@]}" "$STAGE/standards"
+    elif [ -n "${SPEAR_PROJECT_NAME:-}" ]; then
+        "$BIN/spear-tools" stage-standards --profile reds --licensee "$SPEAR_PROJECT_NAME" \
+            --licensed-only "$STAGE/standards"
     else
         mkdir -p "$STAGE/standards"
     fi

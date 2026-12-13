@@ -87,6 +87,7 @@ Ingesting a document
    /standard ingest <pdf> --id <id> --revision <revision>
                           [--retain-pdf]
                           [--origin LICENSED_STANDARD|PUBLIC]
+                          [--licensed-to <licensee>]
                           [--offload [<host>]] [--local]
                           [--embed-model <model>] [--embed-revision <revision>]
 
@@ -108,6 +109,10 @@ afterwards, and they are what ``/standard use`` takes.
    * - ``--retain-pdf``
      - keep the original file beside the extracted corpus. Without it the
        store holds the extraction only.
+   * - ``--licensed-to``
+     - who holds the licence of a licensed document: ``reds``, or a project
+       such as ``opencn-ng``. That one's image then carries it
+       (:ref:`image-profiles`). Ingesting the revision again keeps it.
    * - ``--offload [<host>]``
      - build the vector index on the GPU host: the one the corpora embed on
        (``client/active-embed-remote.conf``) unless ``<host>`` names another.
@@ -375,6 +380,9 @@ The rest of the operator commands
    * - ``/standard rebuild [<id> <revision>] [--offload [<host>]] [--local] …``
      - rebuild the indexes without re-extracting; the embedding options are
        those of ``ingest``
+   * - ``/standard license <id> <revision> [<licensee>|--none]``
+     - show or record who holds a licensed document's licence, which decides
+       the images that carry it
    * - ``/standard help [<action>]``
      - the actions, or one of them in full
    * - ``/standard retrieval [<id> <revision>] [<mode>] [--completion <n>]``

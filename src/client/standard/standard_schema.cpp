@@ -1367,6 +1367,7 @@ static const struct field_spec ingestion_fields[] = {
 	M(human_validation_status, F_SPECIAL, true),
 	M(corpus_manifest_sha256, F_STR, true),
 	M(source_origin, F_STR, false),
+	M(licensed_to, F_STR, false),
 	M(raw_pdf_retained, F_BOOL, false),
 	M(corpus_schema_version, F_INT, false),
 	M(schema_version, F_INT, false),
@@ -1425,12 +1426,12 @@ int StandardIngestionManifest::post_init() const
 /**
  * @brief Serializes an ingestion manifest, fields in declaration order.
  *
- * @return A dict with one key per field.
+ * @return A dict with one key per field; licensed_to only when set.
  */
 
 sp_val *StandardIngestionManifest::to_val() const
 {
-	return spv_dict_of(
+	sp_val *value = spv_dict_of(
 		"standard_id", opt_str(this->standard_id),
 		"revision", opt_str(this->revision),
 		"source_pdf_sha256", opt_str(this->source_pdf_sha256),
@@ -1453,6 +1454,13 @@ sp_val *StandardIngestionManifest::to_val() const
 		"raw_pdf_retained", spv_bool(this->raw_pdf_retained),
 		"corpus_schema_version", spv_int(this->corpus_schema_version),
 		"schema_version", spv_int(this->schema_version), NULL);
+
+	/* Written only when said, so a manifest without one still reads everywhere. */
+
+	if (!sp_empty(this->licensed_to))
+		spv_set_str(value, "licensed_to", this->licensed_to);
+
+	return value;
 }
 
 /**

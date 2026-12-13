@@ -1007,6 +1007,33 @@ const char *StandardStore::reclassify_origin(const char *standard_id, const char
 }
 
 /**
+ * @brief Records who holds the licence of a stored corpus.
+ *
+ * @param standard_id  Standard identifier.
+ * @param revision     Revision label.
+ * @param licensee     The holder, e.g. "reds"; NULL or "" forgets it.
+ * @return 0, or -1 with a pending error.
+ * @exception StandardStoreError when the revision's path or manifest is invalid.
+ * @exception FileNotFoundError when the revision has no manifest.
+ */
+
+int StandardStore::set_licensee(const char *standard_id, const char *revision,
+				const char *licensee)
+{
+	StandardIngestionManifest *existing = this->load_manifest(standard_id, revision);
+
+	if (!existing)
+		return -1;
+
+	existing->licensed_to = sp_empty(licensee) ? NULL : licensee;
+
+	return write_json(sp_path_join(StandardStoreRevision::dir(this, standard_id, revision,
+								   false),
+				       "manifest.json", NULL),
+			  existing->to_val());
+}
+
+/**
  * @brief Reads the manifest of the active corpus.
  *
  * @param standard_id  Standard identifier.
@@ -3016,6 +3043,7 @@ StandardIngestionManifest *StandardStore::promote_candidate(const char *standard
 	promoted = SP_NEW(StandardIngestionManifest);
 	*promoted = *candidate;
 	promoted->source_origin = active->source_origin;
+	promoted->licensed_to = active->licensed_to;
 
 	if (write_json(sp_path_join(base, "manifest.json", NULL),
 		       promoted->to_val()) < 0)

@@ -7,6 +7,9 @@
 
 #include <client/standard/standard_commands.h>
 
+#include <ctype.h>
+#include <string.h>
+
 #include <common/sp_fs.h>
 #include <common/sp_shlex.h>
 #include <common/sp_time.h>
@@ -864,7 +867,8 @@ static const struct standard_commands_action standard_actions[] = {
 	  "Lists every ingested document and revision, with the parameters it was\n"
 	  "ingested with (origin, extractor, retrieval mode)." },
 	{ "ingest", "<pdf> --id <id> --revision <revision> [--retain-pdf] "
-		    "[--origin LICENSED_STANDARD|PUBLIC] " EMBED_OPTIONS_USAGE,
+		    "[--origin LICENSED_STANDARD|PUBLIC] [--licensed-to <licensee>] "
+		    EMBED_OPTIONS_USAGE,
 	  "extract a PDF and build its indexes",
 	  "Extracts the PDF into canonical units (sections, requirements, tables),\n"
 	  "then builds the lexical index, the cross references and, when asked, the\n"
@@ -877,6 +881,9 @@ static const struct standard_commands_action standard_actions[] = {
 	  "  --origin <origin>    LICENSED_STANDARD (the default) or PUBLIC. A\n"
 	  "                       licensed text leaves this machine only with\n"
 	  "                       --offload, and stays out of images.\n"
+	  "  --licensed-to <who>  who holds the licence, e.g. reds: a --profile reds\n"
+	  "                       image then carries it, a public one never (see\n"
+	  "                       /standard help license). Ingesting again keeps it.\n"
 	  "  --retain-pdf         keep the original PDF in the store.\n"
 	  EMBED_OPTIONS_HELP "\n"
 	  "\n"
@@ -909,6 +916,19 @@ static const struct standard_commands_action standard_actions[] = {
 	  "in the document: lexical (words), vector (meaning, needs the vector\n"
 	  "index) or hybrid (both). --completion <n> sets how many neighbouring\n"
 	  "units complete a piece of evidence." },
+	{ "license", "<id> <revision> [<licensee>|--none]",
+	  "show or record who holds a document's licence",
+	  "A LICENSED_STANDARD stays out of every image but a private one. Naming\n"
+	  "its licensee lets the image of that licensee carry it: licensed to reds,\n"
+	  "a --profile reds image takes it, a --profile public image still never\n"
+	  "does, and nor does the image of anyone else. The document stays\n"
+	  "LICENSED_STANDARD: this says whose licence it is, not that its text is\n"
+	  "free. The original PDF never travels with it.\n"
+	  "\n"
+	  "Without a licensee, shows the one recorded; --none forgets it.\n"
+	  "\n"
+	  "Example:\n"
+	  "  /standard license ISO-26262 2018 reds" },
 	{ "unbind", "", "bind nothing", "Clears the binding, companions included." },
 	{ "verify", "[<id> <revision>]", "check a document in full",
 	  "Rehashes every unit and recomputes every index fingerprint, then checks\n"
@@ -1277,7 +1297,7 @@ failed:
 /** Actions whose first two arguments are <id> <revision> of a stored document. */
 
 static const char *const targeted_actions[] = {
-	"use", "rebuild", "verify", "candidates", "promote-candidate", "approve",
+	"use", "rebuild", "license", "verify", "candidates", "promote-candidate", "approve",
 	"approve-bitfield", "approval-history", "migrate-approval-history",
 	"build-structure", "retrieval",
 };
@@ -1370,8 +1390,8 @@ Strv *standard_commands_complete_standard(const Strv *words,
 			return Strv::create();
 
 		return starting(Strv::of("--id", "--revision", "--origin", "--retain-pdf",
-					   "--offload", "--local", "--embed-model", "--embed-revision",
-					   "--candidate", "--layout", NULL),
+					   "--licensed-to", "--offload", "--local", "--embed-model",
+					   "--embed-revision", "--candidate", "--layout", NULL),
 				text);
 	}
 
@@ -1768,6 +1788,52 @@ static const char *vector_outcome(const StandardVectorIndexManifest *vector,
 }
 
 /**
+ * @brief Says what a document is, and who holds its licence when that is said.
+ *
+ * @param manifest  The document's manifest.
+ * @return "LICENSED_STANDARD, licensed to reds", or the origin alone.
+ */
+
+static char *origin_label(const StandardIngestionManifest *manifest)
+{
+	if (sp_empty(manifest->licensed_to))
+		return sp_strdup(manifest->source_origin);
+
+	return sp_fmt("%s, licensed to %s", manifest->source_origin, manifest->licensed_to);
+}
+
+/**
+ * @brief Checks a licensee's name.
+ *
+ * The name is matched against an image profile, so it is one lower-case word.
+ *
+ * @param licensee  The name.
+ * @return 0, or -1 with a pending error.
+ * @exception StandardCommandError when the name is not one lower-case word.
+ */
+
+static int check_licensee(const char *licensee)
+{
+	size_t len = strlen(licensee);
+
+	if (!len || len > 64 || !islower((unsigned char)licensee[0]))
+		goto bad;
+
+	for (size_t i = 0; i < len; i++) {
+		unsigned char c = (unsigned char)licensee[i];
+
+		if (!islower(c) && !isdigit(c) && c != '-' && c != '_')
+			goto bad;
+	}
+
+	return 0;
+
+bad:
+	return SP_RAISE_INT(&StandardCommandError,
+			    "licensee '%s': one lower-case word, e.g. reds", licensee);
+}
+
+/**
  * @brief Carries out `/standard list`.
  *
  * Every stored document with the parameters it was ingested with: looking
@@ -1852,7 +1918,7 @@ static char *action_list(StandardOperator *op)
 			continue;
 		}
 
-		lines->push(sp_fmt("    origin      %s  ·  %s", manifest->source_origin,
+		lines->push(sp_fmt("    origin      %s  ·  %s", origin_label(manifest),
 					   manifest->raw_pdf_retained
 						   ? "the document itself is retained"
 						   : "extraction only"));
@@ -1970,7 +2036,7 @@ static char *action_status(StandardOperator *op)
 	if (!disclosures)
 		return NULL;
 
-	disclosure_lines = Strv::of(sp_fmt("Origin: %s", manifest->source_origin), NULL);
+	disclosure_lines = Strv::of(sp_fmt("Origin: %s", origin_label(manifest)), NULL);
 
 	for (size_t i = 0; i < spv_len(disclosures); i++) {
 		sp_val *item = spv_at(disclosures, (int64_t)i);
@@ -2028,6 +2094,54 @@ static char *action_status(StandardOperator *op)
 	}
 
 	return sp_join("\n", lines);
+}
+
+/**
+ * @brief Carries out `/standard license`.
+ *
+ * Without a licensee it shows the one recorded; --none forgets it.
+ *
+ * @param op    The operator.
+ * @param args  The action's arguments.
+ * @return The report; NULL with a pending error.
+ */
+
+static char *action_license(StandardOperator *op, const Strv *args)
+{
+	const char *usage = "usage: /standard license <id> <revision> [<licensee>|--none]";
+	const char *licensee;
+	StandardIngestionManifest *manifest;
+
+	if (args->len != 2 && args->len != 3)
+		return static_cast<char*>(sp_raise(&StandardCommandError, "%s", usage));
+
+	manifest = op->store->load_manifest(args->items[0], args->items[1]);
+
+	if (!manifest)
+		return NULL;
+
+	if (args->len == 2)
+		return sp_fmt("%s %s: %s", args->items[0], args->items[1], origin_label(manifest));
+
+	licensee = sp_streq(args->items[2], "--none") ? NULL : args->items[2];
+
+	if (licensee && check_licensee(licensee) < 0)
+		return NULL;
+
+	if (licensee && !sp_streq(manifest->source_origin, STANDARD_VECTOR_INDEX_LICENSED_ORIGIN))
+		return static_cast<char*>(sp_raise(&StandardCommandError,
+				"%s %s is %s: a licensee applies to a LICENSED_STANDARD",
+				args->items[0], args->items[1], manifest->source_origin));
+
+	if (op->store->set_licensee(args->items[0], args->items[1], licensee) < 0)
+		return NULL;
+
+	if (!licensee)
+		return sp_fmt("%s %s: no licensee recorded; it stays out of every image but a "
+			      "private one.", args->items[0], args->items[1]);
+
+	return sp_fmt("%s %s: licensed to %s; a --profile %s image carries it, a public one "
+		      "never.", args->items[0], args->items[1], licensee, licensee);
 }
 
 /**
@@ -2236,7 +2350,7 @@ static char *action_retrieval(StandardOperator *op, const Strv *args)
 static char *action_ingest(StandardOperator *op, const Strv *args)
 {
 	const char *pdf, *standard_id = NULL, *revision = NULL, *origin = NULL;
-	const char *reclassified = NULL, *vector_error;
+	const char *reclassified = NULL, *vector_error, *licensee = NULL;
 	bool retain = false, candidate = false, layout = false;
 	struct embed_choice choice = {};
 	int taken;
@@ -2283,6 +2397,13 @@ static char *action_ingest(StandardOperator *op, const Strv *args)
 						"--origin must be LICENSED_STANDARD or PUBLIC"));
 
 			index += 2;
+		} else if (sp_streq(option, "--licensed-to") && index + 1 < options->len) {
+			licensee = options->items[index + 1];
+
+			if (check_licensee(licensee) < 0)
+				return NULL;
+
+			index += 2;
 		} else if ((sp_streq(option, "--id") || sp_streq(option, "--revision")) &&
 			   index + 1 < options->len) {
 			if (sp_streq(option, "--id"))
@@ -2318,6 +2439,22 @@ static char *action_ingest(StandardOperator *op, const Strv *args)
 		return static_cast<char*>(sp_raise(&StandardCommandError,
 				"--layout is only available for --candidate"));
 
+	if (licensee && origin && !sp_streq(origin, "LICENSED_STANDARD"))
+		return static_cast<char*>(sp_raise(&StandardCommandError,
+				"--licensed-to applies to a LICENSED_STANDARD"));
+
+	/* Ingesting a revision again keeps who holds its licence. */
+
+	if (!licensee) {
+		StandardIngestionManifest *previous = op->store->load_manifest(standard_id,
+										revision);
+
+		if (previous)
+			licensee = previous->licensed_to;
+		else
+			sp_err_clear();
+	}
+
 	manifest = standard_ingest_ingest_pdf(
 		op->store, pdf, standard_id, revision,
 		SP_TEMP(struct standard_ingest_ingest_pdf_opts, {
@@ -2333,6 +2470,17 @@ static char *action_ingest(StandardOperator *op, const Strv *args)
 								origin);
 
 		if (!reclassified)
+			return NULL;
+
+		manifest = op->store->load_manifest(standard_id, revision);
+
+		if (!manifest)
+			return NULL;
+	}
+
+	if (!sp_empty(licensee) &&
+	    sp_streq(manifest->source_origin, STANDARD_VECTOR_INDEX_LICENSED_ORIGIN)) {
+		if (op->store->set_licensee(standard_id, revision, licensee) < 0)
 			return NULL;
 
 		manifest = op->store->load_manifest(standard_id, revision);
@@ -2370,8 +2518,8 @@ static char *action_ingest(StandardOperator *op, const Strv *args)
 		      standard_id, revision,
 		      !sp_empty(reclassified)
 			      ? sp_fmt("Reclassified: %s -> %s", reclassified,
-				       manifest->source_origin)
-			      : sp_fmt("Origin: %s", manifest->source_origin),
+				       origin_label(manifest))
+			      : sp_fmt("Origin: %s", origin_label(manifest)),
 		      (long long)manifest->page_count, (long long)manifest->canonical_unit_count,
 		      (long long)manifest->section_count,
 		      manifest->warnings ? manifest->warnings->len : 0,
@@ -3043,6 +3191,9 @@ char *standard_commands_handle_standard_command(const char *command,
 
 	if (sp_streq(action, "rebuild"))
 		return action_rebuild(op, args);
+
+	if (sp_streq(action, "license"))
+		return action_license(op, args);
 
 	if (sp_streq(action, "retrieval"))
 		return action_retrieval(op, args);

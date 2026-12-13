@@ -199,6 +199,22 @@ public:
 				      const char *source_origin);
 
 	/**
+	 * @brief Records who holds the licence of a stored corpus.
+	 *
+	 * Like the classification, it is part of no fingerprint and of no
+	 * binding: only the manifest changes.
+	 *
+	 * @param standard_id  Standard identifier.
+	 * @param revision     Revision label.
+	 * @param licensee     The holder, e.g. "reds"; NULL or "" forgets it.
+	 * @return 0, or -1 with a pending error.
+	 * @exception StandardStoreError when the revision's path or manifest is invalid.
+	 * @exception FileNotFoundError when the revision has no manifest.
+	 */
+
+	int set_licensee(const char *standard_id, const char *revision, const char *licensee);
+
+	/**
 	 * @brief Reads the manifest of the active corpus.
 	 *
 	 * @param standard_id  Standard identifier.

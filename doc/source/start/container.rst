@@ -448,7 +448,8 @@ to anyone.
        corpora ``--bake`` names (required), of the index only their
        collections, of rules, skills and benches only what their scopes admit
        (a rule scoped to an absent corpus, a skill written for a customer,
-       stay out), ``PUBLIC`` normative documents only, no notes corpus. The
+       stay out), ``PUBLIC`` normative documents and those licensed to reds
+       (without their PDF), no notes corpus. The
        machine's own content tree is read first; ``SPEAR_CONTENT_TREES``, a
        colon-separated list of further trees (a project checkout's
        ``spear-private/`` with its ``rules.d/``, ``skills/``, ``benches/``),
@@ -460,6 +461,30 @@ to anyone.
      - everything the building host has, licensed documents and the original
        PDFs included where the store retained them. Labelled
        ``redistributable=false``.
+
+A licensed document goes into the image of whoever holds its licence, and
+into no other. The licensee is recorded in the document's manifest, by
+``/standard license <id> <revision> <licensee>`` or ``--licensed-to`` at
+ingestion:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Licensed to
+     - Carried by
+   * - ``reds``
+     - a ``--profile reds`` image, and a tiered base built with
+       ``SPEAR_ENTITY=reds`` (which is then labelled
+       ``redistributable=false``)
+   * - a project, e.g. ``opencn-ng``
+     - the tiered project image whose ``spear-private/local.conf`` sets
+       ``SPEAR_PROJECT_NAME=opencn-ng``, on top of its base
+   * - nobody said
+     - a ``private`` image only
+
+The original PDF never travels this way, and a ``public`` image never carries
+a licensed document whoever holds it.
 
 Which document is which is **never a list kept in this repository**. Every
 ingested document already records ``source_origin`` and ``raw_pdf_retained``

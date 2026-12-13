@@ -180,6 +180,13 @@ ingestion, and would put the whole decision one forgotten edit away from
 shipping a licensed PDF. A document that declares nothing is treated as
 licensed.
 
+A licensed document whose manifest names its licensee (`/standard license ID
+REV reds`, or `--licensed-to` at ingestion) also goes, without its PDF, into
+that licensee's image: `--profile reds` for `reds`, the tiered base of
+`SPEAR_ENTITY`, or the tiered project image of `SPEAR_PROJECT_NAME`
+(`spear-tools stage-standards --profile reds --licensee NAME`). Never into a
+public one.
+
 The build says what it took and what it left:
 
 ```

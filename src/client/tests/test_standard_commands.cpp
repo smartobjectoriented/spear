@@ -66,13 +66,14 @@ static void test_usage(void)
 	Strv *lines = standard_commands_standard_help_lines();
 
 	SP_EXPECT_STR(standard_commands_standard_usage(),
-		      "usage: /standard list|ingest|use|add|drop|status|rebuild|retrieval|unbind|"
+		      "usage: /standard list|ingest|use|add|drop|status|rebuild|retrieval|license|unbind|"
 		      "verify|candidates|promote-candidate|approve|approve-bitfield|"
 		      "approval-history|migrate-approval-history|build-structure");
-	SP_EXPECT_INT(lines->len, 17);
+	SP_EXPECT_INT(lines->len, 18);
 	SP_EXPECT_STR(lines->items[0], "  /standard list");
 	SP_EXPECT_STR(lines->items[1], "  /standard ingest <pdf> --id <id> --revision <revision> "
-		      "[--retain-pdf] [--origin LICENSED_STANDARD|PUBLIC] [--offload [<host>]] "
+		      "[--retain-pdf] [--origin LICENSED_STANDARD|PUBLIC] [--licensed-to <licensee>] "
+		      "[--offload [<host>]] "
 		      "[--local] [--embed-model <model>] [--embed-revision <revision>]");
 	SP_EXPECT_STR(lines->items[2], "  /standard use <id> <revision>");
 }

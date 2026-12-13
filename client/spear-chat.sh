@@ -12,14 +12,6 @@
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-# Call the venv interpreter by path instead of relying on `activate`: the venv
-# hardcodes its own absolute path, so a relocated tree activates into a
-# directory that no longer exists and `python3` silently falls through to the
-# system one — which lacks every dependency.  A direct path cannot drift.
-PY="$SCRIPT_DIR/bin/python3"
-[ -x "$PY" ] || { echo "venv interpreter missing: $PY"; exit 1; }
-export VIRTUAL_ENV="$SCRIPT_DIR"
-export PATH="$SCRIPT_DIR/bin:$PATH"
 
 # Settings specific to THIS machine (untracked): local.conf, or the legacy
 # machine.env if no local.conf has been written yet. Used to point at an
@@ -30,6 +22,12 @@ if [ -r "$SCRIPT_DIR/local.conf" ]; then
 elif [ -r "$SCRIPT_DIR/machine.env" ]; then
 	. "$SCRIPT_DIR/machine.env"
 fi
+
+# The harness's programs by absolute path, resolved once and after local.conf,
+# which may name them (SPEAR_BIN_DIR): this checkout's build otherwise, so the
+# programs and the data files they read come from the same tree.
+. "$SCRIPT_DIR/../scripts/common/spear-bin.sh"
+RAG_CHAT="$(spear_program spear-rag-chat)" || exit 1
 
 # ── move under the user manager when needed ──
 # The sandbox's resource control needs delegated cgroup controllers, and
@@ -52,7 +50,7 @@ fi
 [ -r "$SCRIPT_DIR/../scripts/common/banner.sh" ] && . "$SCRIPT_DIR/../scripts/common/banner.sh"
 
 # ── parse the backend selector + optional pod overrides, keep the rest for
-#    rag_chat.py. --pod-host / --pod-port let you point at a pod on the fly
+#    spear-rag-chat. --pod-host / --pod-port let you point at a pod on the fly
 #    (e.g. after a restart changed the port) without editing pod.conf.
 MODE=""
 ARGS=()
@@ -61,7 +59,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         # Answered here and now: --help must not index a corpus, start
         # llama-server, or open an SSH tunnel on the way to printing text.
-        --help|-h)      exec "$PY" "$SCRIPT_DIR/cli/rag_chat.py" --help ;;
+        --help|-h)      exec "$RAG_CHAT" --help ;;
         --reds)         MODE=reds ;;
         --remote|--pod) MODE=remote ;;
         --local)        MODE=local ;;
@@ -72,6 +70,26 @@ while [ $# -gt 0 ]; do
     shift
 done
 
+# ── embedding endpoint ──
+# Retrieval and indexing compute their vectors on an OpenAI-compatible
+# /v1/embeddings endpoint. One named by SPEAR_EMBED_URL or active-embed-url.conf
+# is used as it is; otherwise, when this machine has llama-server and the GGUF
+# models (client/deploy/install.sh), one is started on loopback and reused by
+# the next sessions. Without either, the session says so at its first search.
+if [ -z "${SPEAR_EMBED_URL:-}" ] && [ ! -s "$SCRIPT_DIR/active-embed-url.conf" ]; then
+    : "${SPEAR_EMBED_MODELS_DIR:=${XDG_CACHE_HOME:-$HOME/.cache}/spear/models}"
+    if [ -d "$SPEAR_EMBED_MODELS_DIR" ]; then
+        EMB="$(cat "$SCRIPT_DIR/active-embedder.conf" 2>/dev/null || true)"
+        case "$EMB" in store-default|chroma-default|"") EMB=all-MiniLM-L6-v2 ;; esac
+        if URL="$(SPEAR_EMBED_MODELS_DIR="$SPEAR_EMBED_MODELS_DIR" SPEAR_EMBED_PRELOAD="$EMB" \
+                  "$SCRIPT_DIR/../server/scripts/serve-embed.sh" --detach)"; then
+            export SPEAR_EMBED_URL="$URL"
+        else
+            echo "(no embedding endpoint: retrieval is unavailable this session)" >&2
+        fi
+    fi
+fi
+
 # ── endpoint already designated? provision nothing over it ──
 # Same rule as for CUDA_VISIBLE_DEVICES: what the caller set explicitly is a
 # choice, not a default to correct. Without this, --local would start a
@@ -79,12 +97,13 @@ done
 # to the very machine we are running on.
 if [ -n "${SPEAR_API_BASE:-}" ] && [ -z "$MODE" ]; then
     echo "→ endpoint pinned: $SPEAR_API_BASE (model ${SPEAR_MODEL_NAME:-?}) — nothing to start"
-    exec "$PY" "$SCRIPT_DIR/cli/rag_chat.py" "${ARGS[@]}"
+    exec "$RAG_CHAT" "${ARGS[@]}"
 fi
 
 # ── which backend? an explicit flag wins; otherwise ask on a TTY, or reuse the
 #    last choice. The picker writes its own persistence and prints ONE token.
-CHOICE=$("$PY" "$SCRIPT_DIR/cli/backend_select.py" "${ARGS[@]}" ${MODE:+--$MODE})
+BACKEND_SELECT="$(spear_program spear-backend-select)" || exit 1
+CHOICE=$("$BACKEND_SELECT" "${ARGS[@]}" ${MODE:+--$MODE})
 BACKEND="${CHOICE%%:*}"
 CHOSEN_MODEL="${CHOICE#*:}"; [ "$CHOSEN_MODEL" = "$CHOICE" ] && CHOSEN_MODEL=""
 case "$BACKEND" in
@@ -110,10 +129,13 @@ case "$BACKEND" in
         exit 1 ;;
 esac
 
-DB_PATH="$SCRIPT_DIR/chromadb"
+# The vector store's directory; a tree indexed before the rename keeps "chromadb".
+DB_PATH="$SCRIPT_DIR/vector-store"
+[ ! -e "$DB_PATH" ] && [ -f "$SCRIPT_DIR/chromadb/vector-store.sqlite3" ] && DB_PATH="$SCRIPT_DIR/chromadb"
 if [ ! -d "$DB_PATH" ]; then
     echo "First launch — indexing the corpus..."
-    "$PY" "$SCRIPT_DIR/retrieval/index_corpus.py"; echo ""
+    INDEX_CORPUS="$(spear_program spear-index-corpus)" || exit 1
+    "$INDEX_CORPUS"; echo ""
 fi
 
 if [ "$MODE" = anthropic ]; then
@@ -137,7 +159,7 @@ elif [ "$MODE" = reds ]; then
     read -r -a REDS_SSH_ARGS <<< "${REDS_SSH_OPTS:-}"
     LPORT=8082                       # 8080 local, 8081 pod, 8082 reds
     export SPEAR_API_BASE="http://127.0.0.1:$LPORT/v1"
-    export SPEAR_MODEL_NAME="${REDS_MODEL:-qwen3}"
+    export SPEAR_MODEL_NAME="${REDS_MODEL:-qwen4}"
     if curl -sf "http://127.0.0.1:$LPORT/v1/models" >/dev/null 2>&1; then
         echo "REDS tunnel already up on :$LPORT → $REDS_HOST"
     else
@@ -179,7 +201,7 @@ elif [ "$MODE" = remote ]; then
     [ -n "$CLI_PORT" ] && POD_PORT="$CLI_PORT"
     LPORT=8081
     export SPEAR_API_BASE="http://127.0.0.1:$LPORT/v1"
-    export SPEAR_MODEL_NAME="${POD_MODEL:-qwen3}"
+    export SPEAR_MODEL_NAME="${POD_MODEL:-qwen4}"
 
     norm_host() {           # accept user@host:port / host:port / ip, add root@
         case "$1" in *:*) POD_PORT="${1##*:}"; POD_HOST="${1%:*}";; *) POD_HOST="$1";; esac
@@ -335,4 +357,4 @@ else
     echo "→ LOCAL model on the laptop"
 fi
 
-exec "$PY" "$SCRIPT_DIR/cli/rag_chat.py" "${ARGS[@]}"
+exec "$RAG_CHAT" "${ARGS[@]}"

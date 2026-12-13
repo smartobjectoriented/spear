@@ -1,0 +1,6 @@
+spear_block(eval client)
+add_subdirectory(abstention)
+add_subdirectory(capabilities)
+add_subdirectory(knowledge)
+add_subdirectory(modeluse)
+add_subdirectory(skill_gate)

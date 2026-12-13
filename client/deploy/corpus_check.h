@@ -1,0 +1,28 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * Reports, when a container starts, which corpora resolved and which of them
+ * have a collection in the index.
+ *
+ * A missing tree is then visible at startup and not three questions later as
+ * an empty retrieval. The image ships its index, so a corpus of the image
+ * without a collection is a packaging fault; a corpus the user registered
+ * without one is a tree nobody has indexed yet. The two are reported apart.
+ */
+
+#ifndef DEPLOY_CORPUS_CHECK_H
+#define DEPLOY_CORPUS_CHECK_H
+
+#include "sp.h"
+
+/**
+ * @brief Entry point of spear-corpus-check.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector; no argument is read.
+ * @return 0 once the report is printed, 1 when the registry or the index
+ *         cannot be read.
+ */
+
+int corpus_check_main(int argc, char **argv);
+
+#endif

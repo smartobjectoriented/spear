@@ -135,7 +135,7 @@ REDS_KEY="${SPEAR_REDS_KEY:-}"
 REDS_PORT="${REDS_PORT:-8010}"
 LPORT="${SPEAR_TUNNEL_PORT:-8082}"
 ENDPOINT="${SPEAR_API_BASE:-}"
-MODEL_NAME="${SPEAR_MODEL_NAME:-qwen3}"
+MODEL_NAME="${SPEAR_MODEL_NAME:-qwen4}"
 PROVIDER="${SPEAR_PROVIDER:-}"
 MODEL="${SPEAR_MODEL:-}"
 STATE="${SPEAR_STATE_DIR:-$HOME/.spear/state}"
@@ -238,12 +238,12 @@ SOURCE_AT=/opt/llm/spear
 
 if [ -z "$SOURCE" ]; then
     own="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)"
-    [ -d "$own/.git" ] && [ -f "$own/client/bridge/chatgpt_bridge.py" ] && SOURCE="$own"
+    [ -d "$own/.git" ] && [ -f "$own/client/bridge/chatgpt_bridge.h" ] && SOURCE="$own"
     # A copied launcher in ~/.local/bin is no longer beside its checkout.
     # Keep self-evolution available from other projects on a workstation
     # with the conventional SPEAR checkout; an explicit setting wins.
     if [ -z "$SOURCE" ] && [ -d /opt/llm/spear/.git ] \
-            && [ -f /opt/llm/spear/client/bridge/chatgpt_bridge.py ]; then
+            && [ -f /opt/llm/spear/client/bridge/chatgpt_bridge.h ]; then
         SOURCE=/opt/llm/spear
     fi
 fi
@@ -295,10 +295,8 @@ if [ -n "$BUILD" ]; then
 fi
 
 # The image's corpora: a name and a path under /corpora on each line.
-REGISTRY="$(docker run --rm --entrypoint /opt/spear/client/bin/python "$IMAGE" -c '
-import json
-for name, spec in sorted(json.load(open("/opt/spear/client/projects.json")).items()):
-    print(name, spec["path"])')"
+REGISTRY="$(docker run --rm --entrypoint jq "$IMAGE" -r \
+    'to_entries | sort_by(.key)[] | select(.value | type == "object") | "\(.key) \(.value.path)"' /opt/spear/client/projects.json)"
 
 if [ "$LIST" = 1 ]; then
     while read -r name rel; do
@@ -417,50 +415,34 @@ EOF
     printf '%s\n' "exec /bin/bash '$TUNNEL_DIR/recover.sh'"
 }
 
-# The checker lives in this repository, under client/cli. $HERE is the repo's
-# scripts/docker only while this file is run from the repository (or a link to
-# it); an installed copy under ~/.local/bin resolves $HERE there instead, so
-# the resolved checkout is asked where its own client/cli/network_watch.py is.
+# The checker is the harness's spear-network-watch. An installed launcher
+# finds it beside itself (spear-init puts it there); one run from the
+# repository finds the checkout's build, then the resolved checkout's, then
+# whatever the PATH has.
 
-resolve_watch_py() {
-    local cand="$HERE/network_watch.py"
-    if [ -f "$cand" ]; then
-        readlink -f "$cand"
-        return 0
-    fi
-    cand="$HERE/../../client/cli/network_watch.py"
-
-    if [ -f "$cand" ]; then
-        readlink -f "$cand"
-        return 0
-    fi
-
-    [ -n "$SOURCE" ] || return 1
-    cand="$SOURCE/client/cli/network_watch.py"
-    [ -f "$cand" ] || return 1
-    readlink -f "$cand"
+resolve_watch() {
+    local cand
+    for cand in "$HERE/spear-network-watch" "$HERE/bin/spear-network-watch" \
+                "$HERE/../../build/bin/spear-network-watch" \
+                ${SOURCE:+"$SOURCE/build/bin/spear-network-watch"}; do
+        if [ -x "$cand" ]; then
+            readlink -f "$cand"
+            return 0
+        fi
+    done
+    command -v spear-network-watch
 }
 
-WATCH_PY="$(resolve_watch_py || true)"
+WATCH_BIN="$(resolve_watch || true)"
 
 start_tunnel_watch() {
-    local py
-
-    if [ -z "$WATCH_PY" ]; then
+    if [ -z "$WATCH_BIN" ]; then
         # A missing watcher is said, not passed: this run then has no
         # automatic tunnel recovery, and the operator should know that
         # before the first VPN drop, not after.
-        echo "spear: no network_watch.py beside $0 or in SPEAR_SOURCE ($SOURCE): no tunnel watcher is started" >&2
+        echo "spear: no spear-network-watch beside $0, in a build of SPEAR_SOURCE ($SOURCE) or on PATH: no tunnel watcher is started" >&2
         return 0
     fi
-
-    for py in python3 /opt/spear/client/bin/python; do
-        command -v "$py" >/dev/null 2>&1 && break
-    done
-    command -v "$py" >/dev/null 2>&1 || {
-        echo "spear: no python to run the tunnel watcher: none found on PATH" >&2
-        return 0
-    }
 
     # One watch per state directory, held by a real lock rather than a
     # recorded pid: the watcher runs under flock for its whole life, so
@@ -479,7 +461,7 @@ start_tunnel_watch() {
            RECOVER_CMD="$(tunnel_recover_cmd)"
            SPEAR_NET_CHECK_INFERENCE="$ENDPOINT" \
            SPEAR_NET_RECOVER_CMD="$RECOVER_CMD" \
-           nohup setsid "$py" "$WATCH_PY" watch \
+           nohup setsid "$WATCH_BIN" watch \
                >>"$TUNNEL_LOG" 2>&1 &
            echo $! > "$TUNNEL_PID" ) 200>"$TUNNEL_DIR/watch.lock"; then
         echo "spear: a tunnel watcher already holds $TUNNEL_DIR: nothing started here" >&2
@@ -734,9 +716,9 @@ NAME="spear-$(printf '%s' "${WORKDIR##*/}" | tr -c 'A-Za-z0-9_.-' '-')-$$"
 
 MEMORY="${SPEAR_CONTAINER_MEMORY:-$(awk '/^MemTotal:/ { printf "%dm", $2 * 3 / 4 / 1024 }' /proc/meminfo)}"
 
-# chromadb opens the image's index read-write, and overlayfs then copies the
+# The store opens the image's index read-write, and overlayfs then copies the
 # whole database into each new container: some 25 GB and tens of seconds at
-# every start, long enough for chromadb to give up waiting. A named volume
+# every start, long enough for the store to give up waiting. A named volume
 # holds it instead, filled from the image once and reused while its content
 # stays the same -- the content image the code was laid on (spear.content),
 # so a new harness alone keeps the volume; base and project volumes have separate identities.

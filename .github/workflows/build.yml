@@ -1,0 +1,35 @@
+# Configure, build and test the harness on every push and pull request.
+name: build
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # The libraries the CMake configuration looks for by pkg-config name,
+      # and what the tests run: bubblewrap, poppler-utils, jq, git, tar.
+      - name: Install the system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake pkg-config \
+            libcurl4-openssl-dev libpcre2-dev libsqlite3-dev libxml2-dev \
+            libssl-dev libedit-dev libgc-dev \
+            bubblewrap poppler-utils jq git tar
+
+      - name: Configure
+        run: cmake -S . -B build -DSPEAR_WERROR=ON
+
+      - name: Build
+        run: cmake --build build -j"$(nproc)"
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure

@@ -13,7 +13,7 @@ The capability is granted by the session's mode — confirmed per command in
 ``ASK``, granted in ``AUTO``, never in ``SAFE`` — and ``--no-network`` takes it
 out of every mode (:doc:`security_model`).  This page covers sandboxed
 commands only: the web pair runs in the chat process under its own boundary
-(``web_fetch.py``), and an :term:`external capability` provider is a host process
+(``harness/web/web_fetch.c``), and an :term:`external capability` provider is a host process
 reached through the capability gateway, not through this backend.
 
 .. figure:: /img/SPEAR-Network.svg
@@ -61,13 +61,11 @@ because bwrap still holds a writer.
 
 The consequence is exactly the property we want:
 
-.. code-block:: python
+.. code-block:: c
 
-   os.write(release_write, b"x")     # the ONLY thing that releases the command
+   sp_proc_fd_write(run->release_write, "x", 1);   /* the ONLY thing that releases the command */
 
 Dropping the supervisor's writer without writing does not release anything.
-There is a test for precisely that, comparing the behaviour with and without
-the release write.
 
 The race this design removes
 ============================
@@ -135,17 +133,20 @@ The pinned attachment
 The moment the info-fd JSON is parsed, and **before** the pidfd, before any
 logging, audit, cgroup inspection or other subprocess:
 
-.. code-block:: python
+.. code-block:: c
 
-   namespace_net_fd = os.open(f"/proc/{child_pid}/ns/net", os.O_RDONLY | os.O_CLOEXEC)
-   if os.stat(namespace_net_fd).st_ino != reported_netns:
-       raise ValueError("pinned network namespace does not match namespace info")
-   if fcntl.ioctl(namespace_net_fd, NS_GET_NSTYPE) != CLONE_NEWNET:
-       raise ValueError("pinned namespace is not a network namespace")
-   namespace_user_fd = fcntl.ioctl(namespace_net_fd, NS_GET_USERNS)
-   if fcntl.ioctl(namespace_user_fd, NS_GET_NSTYPE) != CLONE_NEWUSER:
-       raise ValueError("owning namespace is not a user namespace")
-   sandbox_child_pidfd = os.pidfd_open(sandbox_child_pid)
+   /* harness/sandbox/sandbox.c, condensed: each failed check raises and spawns nothing */
+   run->namespace_net_fd = sp_fd_open(sp_fmt("/proc/%lld/ns/net", (long long)pid),
+                                      O_RDONLY | O_CLOEXEC, 0);
+   sp_fd_stat(run->namespace_net_fd, &st);
+   if ((int64_t)st.ino != spv_as_int(reported_netns, 0))
+       return SP_RAISE_INT(&ValueError, "pinned network namespace does not match namespace info");
+   if (namespace_type(run->namespace_net_fd) != SANDBOX_CLONE_NEWNET)
+       return SP_RAISE_INT(&ValueError, "pinned namespace is not a network namespace");
+   run->namespace_user_fd = ioctl(run->namespace_net_fd, SANDBOX_NS_GET_USERNS, 0);
+   if (namespace_type(run->namespace_user_fd) != SANDBOX_CLONE_NEWUSER)
+       return SP_RAISE_INT(&ValueError, "owning namespace is not a user namespace");
+   run->sandbox_child_pidfd = sp_proc_pidfd_open((pid_t)pid);
 
 Three properties make this timing-independent:
 
@@ -188,7 +189,7 @@ rather than to any PID:
 The user namespace is not optional
 ----------------------------------
 
-Tested explicitly: with ``--netns-type=path`` but **no** ``--userns-path``, the
+Observed directly: with ``--netns-type=path`` but **no** ``--userns-path``, the
 helper skips the user namespace and calls ``setns(CLONE_NEWNET)`` directly —
 which fails with ``EPERM``.  The supervisor cannot enter the sandbox network
 namespace from the initial user namespace.  Both handles are required.

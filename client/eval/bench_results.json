@@ -1,5 +1,5 @@
 {
- "chroma-default": {
+ "store-default": {
   "dense": {
    "prose": 0.5833333333333334,
    "identifier": 0.5833333333333334,
@@ -32,23 +32,6 @@
    "ms": 41.92824363708496
   },
   "build_s": 103
- },
- "Qwen/Qwen3-Embedding-0.6B": {
-  "dense": {
-   "prose": 0.75,
-   "identifier": 0.5833333333333334,
-   "path": 1.0,
-   "global": 0.725,
-   "ms": 2.57565975189209
-  },
-  "hybrid": {
-   "prose": 0.7916666666666666,
-   "identifier": 1.0,
-   "path": 1.0,
-   "global": 0.875,
-   "ms": 41.443806886672974
-  },
-  "build_s": 255
  },
  "intfloat/multilingual-e5-large": {
   "dense": {

@@ -1,83 +1,88 @@
 #!/bin/bash
 # Install the RAG stack on a target machine. Idempotent: safe to re-run.
 # Run it ON the machine, from anywhere:
-#     bash <checkout>/deploy/install.sh
+#     bash <checkout>/client/deploy/install.sh
 #
-# The venv is created INSIDE the checkout (bin/, lib/), as on the original
-# workstation: spear-chat.sh calls "$SCRIPT_DIR/bin/python3" by absolute path,
-# and a venv cannot be copied — it bakes in its own.
+# The programs are built INSIDE the checkout (build/bin), beside the data
+# files they read: spear-chat.sh finds them there by absolute path. Run as
+# root, the missing system packages are installed; otherwise they are named
+# and the install stops.
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PY_BOOT="${PY_BOOT:-python3.12}"
-# Blackwell (RTX PRO 6000, sm_120) is not covered by the default PyPI wheels.
-# cu130 is, and it is also what runs on the original workstation.
-TORCH_INDEX="${TORCH_INDEX:-https://download.pytorch.org/whl/cu130}"
-TORCH_VERSION="${TORCH_VERSION:-2.12.0}"
-export HF_HUB_DISABLE_XET=1     # xet hangs on these networks
+ROOT="$(cd "$APP_DIR/.." && pwd)"
+BUILD="${SPEAR_BUILD_DIR:-$ROOT/build}"
+MODELS="${SPEAR_EMBED_MODELS_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/spear/models}"
 
 step() { printf '\n\033[1m== %s\033[0m\n' "$1"; }
 
-step "interpreter"
-command -v "$PY_BOOT" >/dev/null || { echo "$PY_BOOT not found"; exit 1; }
-"$PY_BOOT" -c 'import sys; sys.exit(0 if sys.version_info[:2] >= (3,12) else 1)' \
-    || { echo "$PY_BOOT < 3.12 — chromadb 1.5.9 requires it"; exit 1; }
-echo "  $PY_BOOT -> $("$PY_BOOT" -V 2>&1)"
+# Build-time libraries by pkg-config name, then the programs the harness runs,
+# each with the Debian/Ubuntu package that provides it.
 
-step "venv in $APP_DIR"
-if [ -x "$APP_DIR/bin/python3" ]; then
-    echo "  already present -> $("$APP_DIR/bin/python3" -V 2>&1)"
+LIBS="libcurl:libcurl4-openssl-dev libpcre2-8:libpcre2-dev sqlite3:libsqlite3-dev
+libxml-2.0:libxml2-dev openssl:libssl-dev libedit:libedit-dev bdw-gc:libgc-dev"
+TOOLS="cmake:cmake cc:build-essential pkg-config:pkg-config git:git curl:curl wget:wget
+jq:jq tar:tar bwrap:bubblewrap pdftotext:poppler-utils"
+
+step "system packages"
+missing=()
+for pair in $TOOLS; do
+    command -v "${pair%%:*}" >/dev/null || missing+=("${pair#*:}")
+done
+for pair in $LIBS; do
+    command -v pkg-config >/dev/null && pkg-config --exists "${pair%%:*}" 2>/dev/null \
+        || missing+=("${pair#*:}")
+done
+if [ "${#missing[@]}" -eq 0 ]; then
+    echo "  all present"
+elif [ "$(id -u)" -eq 0 ] && command -v apt-get >/dev/null; then
+    apt-get update -q && apt-get install -y --no-install-recommends "${missing[@]}"
 else
-    "$PY_BOOT" -m venv "$APP_DIR"
-    echo "  created"
+    echo "  missing: ${missing[*]}"
+    echo "  install them (sudo apt-get install ${missing[*]}), then re-run."
+    exit 1
 fi
-PY="$APP_DIR/bin/python3"
-"$PY" -m pip install -q --upgrade pip
 
-step "torch ($TORCH_VERSION from $(basename "$TORCH_INDEX"))"
-if "$PY" -c 'import torch' 2>/dev/null; then
-    echo "  already installed -> $("$PY" -c 'import torch; print(torch.__version__)')"
+step "harness ($BUILD)"
+cmake -S "$ROOT" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release >/dev/null
+cmake --build "$BUILD" -j"$(nproc)" >/dev/null
+echo "  $(find "$BUILD/bin" -maxdepth 1 -type f -name 'spear-*' | wc -l) programs in $BUILD/bin"
+
+# The embeddings come from llama-server: the one the configuration names, the
+# one on the PATH, or one built here from the manifest's pinned revision.
+
+step "llama-server"
+LLAMA="${SPEAR_EMBED_LLAMA_BIN:-${SPEAR_SERVER_LLAMA_BIN:-$(command -v llama-server || true)}}"
+if [ -n "$LLAMA" ] && [ -x "$LLAMA" ]; then
+    echo "  present -> $LLAMA"
 else
-    "$PY" -m pip install -q "torch==$TORCH_VERSION" --index-url "$TORCH_INDEX"
+    LLAMA="$("$ROOT/server/scripts/build-llama.sh" "$ROOT/llama.cpp-embed")"
+    echo "  built -> $LLAMA"
 fi
-"$PY" - <<'EOF'
-import torch
-print(f"  torch {torch.__version__} | cuda={torch.cuda.is_available()}")
-if torch.cuda.is_available():
-    for i in range(torch.cuda.device_count()):
-        cap = torch.cuda.get_device_capability(i)
-        print(f"    [{i}] {torch.cuda.get_device_name(i)}  sm_{cap[0]}{cap[1]}")
-EOF
+"$LLAMA" --list-devices 2>/dev/null | sed 's/^/    /' || true
 
-step "dependencies"
-"$PY" -m pip install -q -r "$APP_DIR/deploy/requirements.txt"
-echo "  $("$PY" -m pip list 2>/dev/null | wc -l) packages"
+# active-embedder.conf names the embedder; "store-default" (or its former
+# name "chroma-default") leaves the embedding to the vector store's own model,
+# which is fetched in every case.
 
-step "embedding model"
-EMB="$(cat "$APP_DIR/active-embedder.conf" 2>/dev/null || echo chroma-default)"
+step "embedding models ($MODELS)"
+EMB="$(cat "$APP_DIR/active-embedder.conf" 2>/dev/null || echo store-default)"
 echo "  active: $EMB"
-if [ "$EMB" != "chroma-default" ]; then
-    "$PY" - "$EMB" <<'EOF'
-import sys, time
-from sentence_transformers import SentenceTransformer
-t0 = time.time()
-SentenceTransformer(sys.argv[1], device="cpu")   # downloads if absent
-print(f"  cached ({time.time()-t0:.0f} s)")
-EOF
+case "$EMB" in
+    store-default|chroma-default) WANT=(store-default) ;;
+    *) WANT=("$EMB" store-default) ;;
+esac
+"$ROOT/server/scripts/fetch-embed-models.sh" "$MODELS" "${WANT[@]}"
+
+if [ -n "${SPEAR_EMBED_URL:-}" ] || [ -s "$APP_DIR/active-embed-url.conf" ]; then
+    echo "  endpoint: ${SPEAR_EMBED_URL:-$(head -1 "$APP_DIR/active-embed-url.conf")}"
+else
+    echo "  endpoint: started by spear-chat.sh on loopback when needed"
+    echo "    (SPEAR_EMBED_LLAMA_BIN=$LLAMA SPEAR_EMBED_MODELS_DIR=$MODELS in local.conf)"
 fi
 
 step "verification"
 cd "$APP_DIR"
-"$PY" -c "
-import sys; sys.path.insert(0, '.')
-import chromadb
-from retrieval import embedding
-print('  active embedder:', embedding.active_model())
-c = chromadb.PersistentClient(path='chromadb')
-cols = [x for x in c.list_collections() if not x.name.startswith('bench_')]
-print(f'  collections    : {len(cols)}')
-for col in sorted(cols, key=lambda x: x.name):
-    print(f'    {col.name:<24}{col.count():>7}  {(col.metadata or {}).get(\"embed_model\", \"MiniLM\")}')
-" 2>/dev/null || echo "  (no index yet — copy them over or rebuild)"
+"$BUILD/bin/spear-index-status" 2>/dev/null || echo "  (no index yet — copy them over or rebuild)"
 echo
 echo "Install complete. Run: $APP_DIR/spear-chat.sh"

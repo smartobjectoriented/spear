@@ -15,7 +15,7 @@
 # prints its id: the session a plan names. It is the operator's action; the
 # supervisor itself never starts a session.
 #
-# start runs client/supervisor/local_supervisor.py --run detached, under the
+# start runs spear-local-supervisor --run detached, under the
 # canonical per-worker lease and the controller lock the supervisor itself
 # takes, so no second controller dispatches to the same worker. The plan is
 # the operator's: an explicit, finite JSON document naming the worker
@@ -36,12 +36,12 @@
 set -e
 
 SRC="${SPEAR_SOURCE:-/opt/llm/spear}"
-IMAGE_APP="${SPEAR_IMAGE_APP:-/opt/spear/client}"
+IMAGE_BIN="${SPEAR_IMAGE_BIN:-/opt/spear/bin}"
+SRC_BIN="${SPEAR_SOURCE_BIN:-$SRC/build/bin}"
 STATE="${SPEAR_STATE_DIR:-/state}"
 CONF="$STATE/supervisor"
 LOGS="$CONF/logs"
 RUN="${SPEAR_SUPERVISOR_RUN:-/tmp/spear-supervisor}"
-PY="${SPEAR_PYTHON:-/opt/spear/client/bin/python}"
 PORT="${SPEAR_BRIDGE_PORT:-8765}"
 URL="${SPEAR_BRIDGE_URL:-http://127.0.0.1:$PORT/mcp}"
 
@@ -64,27 +64,29 @@ alive() {
     echo "$pid"
 }
 
-supervisor_pid() { alive supervisor "local_supervisor.py"; }
+supervisor_pid() { alive supervisor "spear-local-supervisor"; }
 
 # ── checks ────────────────────────────────────────────────────────────
 
-# The checkout's supervisor when one is bound, as spear-connect serves the
-# checkout's bridge; the image's own otherwise.
+# The checkout's supervisor when one is bound and built, as spear-connect
+# serves the checkout's bridge; the image's own otherwise. Its helpers come
+# from the same directory, so the plan is read by the code that runs it.
 
 check_source() {
-    if [ -f "$SRC/client/supervisor/local_supervisor.py" ]; then
-        APP="$SRC/client"
-    elif [ -f "$IMAGE_APP/supervisor/local_supervisor.py" ]; then
-        APP="$IMAGE_APP"
+    if [ -x "$SRC_BIN/spear-local-supervisor" ]; then
+        BIN="$SRC_BIN"
+        export SPEAR_APP_DIR="$SRC/client"
+    elif [ -x "$IMAGE_BIN/spear-local-supervisor" ]; then
+        BIN="$IMAGE_BIN"
     else
-        die "no supervisor in $SRC/client nor in $IMAGE_APP: set SPEAR_SOURCE"
+        die "no supervisor in $SRC_BIN nor in $IMAGE_BIN: set SPEAR_SOURCE, and build its checkout"
     fi
 }
 
 # The session a plan names, read from the plan itself.
 
 plan_session() {
-    "$PY" -c 'import json, sys; print(json.load(open(sys.argv[1])).get("session", ""))' "$1" 2>/dev/null
+    jq -r '.session // "" | tostring' "$1" 2>/dev/null
 }
 
 # A state directory holds one plan's run. Started with another plan, the
@@ -92,37 +94,7 @@ plan_session() {
 # stopped -- and refused while it is still going or awaits a review.
 
 archive_finished() {
-    "$PY" - "$APP" "$CONF" "$1" <<'PY'
-import json, sys, time
-from pathlib import Path
-sys.path.insert(0, sys.argv[1])
-from supervisor import local_supervisor
-
-conf, plan = Path(sys.argv[2]), sys.argv[3]
-
-try:
-    state = json.loads((conf / "state.json").read_text())
-except (OSError, ValueError):
-    sys.exit(0)
-
-wanted = local_supervisor.plan_fingerprint(local_supervisor.load_plan(plan))
-
-if state.get("plan_fingerprint") == wanted:
-    sys.exit(0)
-
-if state.get("controller") not in ("done", "blocked", "stopped"):
-    sys.exit(f"spear-supervisor: the state holds another plan's run, still "
-             f"{state.get('controller')}: finish or stop it first")
-
-kept = conf / "runs" / time.strftime("%Y%m%d-%H%M%S")
-kept.mkdir(parents=True)
-
-for name in ("state.json", "journal.jsonl"):
-    if (conf / name).exists():
-        (conf / name).rename(kept / name)
-
-print(f"spear-supervisor: the previous run ({state.get('controller')}) is kept in {kept}")
-PY
+    "$BIN/spear-supervisor-archive" "$CONF" "$1"
 }
 
 # ── worker ────────────────────────────────────────────────────────────
@@ -131,47 +103,10 @@ start_worker() {
     check_state
     token_present || die "no bridge token at $STATE/bridge/token: start the bridge first (spear-connect start)"
 
-    "$PY" - "$APP" "$URL" "$STATE" "$WORKER_CWD" "$GROUP" <<'PY'
-import sys
-sys.path.insert(0, sys.argv[1])
-from bridge import bridge_watch
+    # A session takes minutes to open on a new image; the supervisor
+    # dispatches only into an idle one, so the helper waits until it is.
 
-url, state, cwd, group = sys.argv[2:6]
-client = bridge_watch.Client(url, bridge_watch.load_token(state))
-arguments = {"wait_seconds": 20, "args": ["--fresh", "--single-root"]}
-
-if cwd:
-    arguments["cwd"] = cwd
-
-if group:
-    arguments["group"] = group
-
-# A session takes minutes to open on a new image; the supervisor dispatches
-# only into an idle one, so this waits until it is, a page at a time.
-
-try:
-    session = client.call("start_session", arguments)
-    name = session["session"]
-    print(f"spear-supervisor: worker session {name} starting", file=sys.stderr)
-
-    for _ in range(30):
-        if session.get("state") != "running":
-            break
-
-        session = {**session, **client.call("wait", {"session": name, "wait_seconds": 20})}
-except (bridge_watch.WatchError, bridge_watch.BridgeUnreachable) as exc:
-    sys.exit(f"spear-supervisor: {exc}")
-
-if session.get("state") != "idle":
-    last = bridge_watch.Client.call(client, "read_output", {"session": name, "cursor": 0})
-    tail = "\n".join(line for line in (last.get("output") or "").splitlines()[-3:])
-    sys.exit(f"spear-supervisor: worker session {name} is {session.get('state')}, "
-             f"not idle:\n{tail}")
-
-print(f"spear-supervisor: worker session {name} idle, in {session.get('cwd')}",
-      file=sys.stderr)
-print(name)
-PY
+    "$BIN/spear-supervisor-worker" "$URL" "$STATE" "$WORKER_CWD" "$GROUP"
 }
 
 check_state() {
@@ -272,7 +207,7 @@ start_supervisor() {
     # controller lock and the per-worker lease) refuse a second controller;
     # this launcher adds no lock of its own to duplicate them.
 
-    setsid "$PY" "$APP/supervisor/local_supervisor.py" "$(readlink -f "$PLAN")" \
+    setsid "$BIN/spear-local-supervisor" "$(readlink -f "$PLAN")" \
         --state-dir "$STATE" --url "$URL" --interval "$INTERVAL" \
         --run "${args[@]}" >> "$LOGS/supervisor.log" 2>&1 < /dev/null &
     echo $! > "$RUN/supervisor.pid"
@@ -309,7 +244,7 @@ stop_supervisor() {
     done
 
     if [ -n "$plan" ] && [ -f "$plan" ]; then
-        "$PY" "$APP/supervisor/local_supervisor.py" "$plan" \
+        "$BIN/spear-local-supervisor" "$plan" \
             --state-dir "$STATE" --url "$URL" --stop >/dev/null 2>&1 || true
     fi
 
@@ -339,19 +274,17 @@ status() {
     fi
 
     if [ -f "$CONF/state.json" ]; then
-        "$PY" - "$CONF/state.json" <<'EOF' 2>/dev/null || true
-import json, sys
-state = json.load(open(sys.argv[1]))
-items = state.get("items") or []
-print("  state     %s%s, worker %s" % (state.get("controller"),
-      " (%s)" % state["stop_reason"] if state.get("stop_reason") else "",
-      state.get("session")))
-for item in items:
-    verdict = item.get("verdict")
-    told = verdict.get("verdict") if isinstance(verdict, dict) else verdict
-    print("    %-10s %-9s %s" % (item.get("id"), item.get("state"),
-          "" if told is None else "verdict %s" % told))
-EOF
+        jq -r '
+            def shown: if . == null then "None" else tostring end;
+            def pad($n): . + " " * ([$n - length, 0] | max);
+            "  state     \(.controller | shown)"
+              + (if (.stop_reason // "") != "" then " (\(.stop_reason | tostring))" else "" end)
+              + ", worker \(.session | shown)",
+            ((.items // [])[]
+             | (if (.verdict | type) == "object" then .verdict.verdict else .verdict end) as $told
+             | "    \(.id | shown | pad(10)) \(.state | shown | pad(9)) "
+               + (if $told == null then "" else "verdict \($told | shown)" end))
+        ' "$CONF/state.json" 2>/dev/null || true
     else
         echo "  state     none yet (start a plan first)"
     fi

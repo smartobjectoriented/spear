@@ -5,7 +5,7 @@
 <text x="62" y="108" font-family="DejaVu Sans, sans-serif" font-size="23" font-weight="400" fill="#536b81" text-anchor="start">ARCHITECTURE-01  |  Implemented package layout • 27 functional blocks</text>
 <rect x="320" y="145" width="1590" height="1315" rx="18" fill="#f8fafc" stroke="#9fb5ca" stroke-width="2"/>
 <text x="345" y="178" font-family="DejaVu Sans, sans-serif" font-size="26" font-weight="700" fill="#182d42" text-anchor="start">SPEAR Client</text>
-<text x="635" y="178" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="500" fill="#526b81" text-anchor="start">Python source root: client/</text>
+<text x="635" y="178" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="500" fill="#526b81" text-anchor="start">C source root: client/</text>
 <rect x="1940" y="145" width="325" height="730" rx="16" fill="#faf7ff" stroke="#c5b6e0" stroke-width="2"/>
 <text x="1960" y="178" font-family="DejaVu Sans, sans-serif" font-size="22" font-weight="700" fill="#584383" text-anchor="start">SPEAR Server</text>
 <text x="1960" y="202" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#8264bd" text-anchor="start">server/</text>

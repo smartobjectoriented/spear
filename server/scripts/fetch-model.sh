@@ -14,7 +14,7 @@
 # wget rather than a hub client, and this is measured rather than assumed: on
 # the GPU host used here a hub client sustained 1.8 MB/s against 40 MB/s for a
 # plain HTTPS pull.
-# It is also one fewer Python dependency on a machine that only has to serve.
+# It is also one dependency fewer on a machine that only has to serve.
 #
 # -c so an interrupted fetch resumes instead of starting over.
 set -euo pipefail

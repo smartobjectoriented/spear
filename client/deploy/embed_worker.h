@@ -1,0 +1,41 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * Embedding worker: reads texts on the standard input, writes vectors on the
+ * standard output.
+ *
+ * Runs on the GPU machine, started over ssh. Deliberately not a daemon: no
+ * port to expose on a shared host, no service to supervise, and it dies with
+ * the ssh channel.
+ *
+ * One batch per invocation:
+ *     input   JSON: {"model": "...", "texts": [...]}, optionally "batch"
+ *     output  the line "<count> <dim>\n", then count * dim raw float32
+ * Raw floats rather than JSON numbers, which would cost more to transfer
+ * than the GPU saves in compute.
+ */
+
+#ifndef DEPLOY_EMBED_WORKER_H
+#define DEPLOY_EMBED_WORKER_H
+
+#include "sp.h"
+
+/** @brief Name of the executable whose entry point is embed_worker_main(). */
+
+#define EMBED_WORKER_PROGRAM "spear-embed-worker"
+
+/**
+ * @brief Entry point of EMBED_WORKER_PROGRAM.
+ *
+ * Embeds on this machine whatever the offload settings say: SPEAR_EMBED_REMOTE
+ * is emptied first, so a stray configuration cannot ship the batch on again,
+ * and SPEAR_EMBED_DEVICE defaults to "cuda".
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector; no argument is read.
+ * @return 0 on success, 2 when the model resolves to the store's default
+ *         embedder, 1 on any other failure.
+ */
+
+int embed_worker_main(int argc, char **argv);
+
+#endif

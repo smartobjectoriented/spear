@@ -1,13 +1,16 @@
 #!/bin/bash
-# SPEAR running the code of a checkout of SPEAR as it is now, on the image's
-# interpreter, packages and content (registry, index, rules, skills). It is
-# what a session started from ChatGPT runs: a change SPEAR makes to its own
-# harness is in the next session, and never under the one that made it.
+# SPEAR running the code of a checkout of SPEAR as it is now -- the programs
+# of its build and the data files beside its sources -- on the image's
+# libraries and content (registry, index, rules, skills). It is what a session
+# started from ChatGPT runs: a change SPEAR makes to its own harness is in the
+# next session once the checkout is rebuilt (cmake --build build), and never
+# under the one that made it.
 #
 #     spear-chat-source [spear-chat options]     a session
 #     spear-chat-source --snapshot               only print the snapshot's path
 #
-# SPEAR_SOURCE names the checkout, /opt/llm/spear by default.
+# SPEAR_SOURCE names the checkout, /opt/llm/spear by default; its programs
+# are in build/bin unless SPEAR_SOURCE_BIN names another directory.
 #
 # The code is copied, not linked: the harness finds its registry and content
 # beside its own files through their real path, so a link would lead it back
@@ -18,8 +21,10 @@ set -e
 SRC="${SPEAR_SOURCE:-/opt/llm/spear}"
 IMAGE_APP="${SPEAR_IMAGE_APP:-/opt/spear/client}"
 SNAPSHOTS="${SPEAR_SNAPSHOTS:-/tmp/spear-app}"
+SRC_BIN="${SPEAR_SOURCE_BIN:-$SRC/build/bin}"
 
 # The code directories, as Dockerfile.harness copies them into the image.
+# Their sources stay out of the snapshot; their data files go in.
 
 CODE=(agent cli context evidence harness models normative retrieval runtime
       standard training eval deploy
@@ -27,7 +32,8 @@ CODE=(agent cli context evidence harness models normative retrieval runtime
 
 die() { echo "spear-chat-source: $*" >&2; exit 1; }
 
-[ -f "$SRC/client/cli/rag_chat.py" ] || die "no SPEAR checkout at $SRC (set SPEAR_SOURCE)"
+[ -d "$SRC/client/cli" ] || die "no SPEAR checkout at $SRC (set SPEAR_SOURCE)"
+[ -x "$SRC_BIN/spear-rag-chat" ] || die "no build of $SRC in $SRC_BIN: build it there (cmake --build build), or set SPEAR_SOURCE_BIN"
 
 shopt -s nullglob
 cd "$SRC/client"
@@ -39,12 +45,15 @@ done
 
 # One snapshot per state of the code, named by the hash of what it holds and
 # renamed into place whole: sessions started together share it, and none
-# sees one half written.
+# sees one half written. The programs travel in bin/, where the entrypoint
+# looks for them.
 
 mkdir -p "$SNAPSHOTS"
 work="$(mktemp -d "$SNAPSHOTS/.new.XXXXXX")"
+mkdir "$work/bin"
+cp -p "$SRC_BIN"/spear-* "$work/bin/"
 tar -cf "$work/code.tar" --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
-    --exclude=__pycache__ --exclude='*.pyc' "${members[@]}"
+    --exclude='*.[ch]' --exclude=CMakeLists.txt "${members[@]}" -C "$work" bin
 app="$SNAPSHOTS/$(sha256sum "$work/code.tar" | cut -c1-16)"
 
 if [ ! -d "$app" ]; then

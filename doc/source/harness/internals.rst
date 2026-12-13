@@ -38,9 +38,9 @@ reads the tree through its tools; it does not compact, it stops at half the
 window and asks for a summary.  Each of its model responses is bounded by
 ``SPEAR_RESPONSE_MAX_TOKENS`` (:doc:`/using/configuration`).
 
-Workspace knowledge is owned by ``workspace_knowledge.py`` and described in
-:doc:`/using/knowledge`; external capabilities by ``capabilities.py``,
-``capability_gateway.py`` and ``mcp_provider.py``, described in
+Workspace knowledge is owned by ``workspace_knowledge.c`` and described in
+:doc:`/using/knowledge`; external capabilities by ``capabilities.c``,
+``capability_gateway.c`` and ``mcp_provider.c``, described in
 :doc:`/using/capabilities`.
 
 Persistence and retention
@@ -95,7 +95,7 @@ caller explicitly enables them.
 Coding-loop observation and supervision
 =======================================
 
-``agent/integration/agent_core_turn.py`` owns the integration between the coding loop and
+``agent/integration/agent_core_turn.c`` owns the integration between the coding loop and
 SpearHost, including the current objective, evidence record callback,
 progress/exploration advisories from ``exploration/`` and causal, trajectory
 and strategy guidance from ``learning/``.

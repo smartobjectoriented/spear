@@ -286,7 +286,7 @@ The base model
 Two behaviours of the base model are worth knowing before you judge the
 harness by them:
 
-* Qwen3 models have a **thinking mode**.  The chat disables it through
+* Qwen4 models have a **thinking mode**.  The chat disables it through
   ``chat_template_kwargs.enable_thinking=false``; leaving it off is deliberate,
   since here it only burns tokens.
 * The model *uses* the workspace knowledge it is shown but verbally **denies

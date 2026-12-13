@@ -199,7 +199,7 @@ drift silently otherwise):
 
 Two version strings need **no** action: the entry points' release banner and
 the documentation version both come from
-``scripts/spearversion.sh``, reused by ``doc/source/conf.py``.
+``scripts/spearversion.sh``, reused by ``archive/doc/source/conf.py``.
 
 Before tagging: check the tree
 ******************************

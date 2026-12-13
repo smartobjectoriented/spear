@@ -14,7 +14,7 @@
 <path d="M1055.00 230.00 L1055.00 286.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <rect x="34.0" y="114" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
 <rect x="35.0" y="123" width="4" height="98" rx="2" fill="#4875A5"/>
-<text x="47.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Python controller</text>
+<text x="47.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Harness supervisor</text>
 <text x="47.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Outside per-command scope</text>
 <rect x="332.0" y="114" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
 <rect x="333.0" y="123" width="4" height="98" rx="2" fill="#4875A5"/>

@@ -565,7 +565,7 @@
         0,
         0,
         "Application",
-        "cli/rag_chat.py; bridge; operator",
+        "cli/rag_chat.c; bridge; operator",
         "control"
       ],
       [
@@ -581,7 +581,7 @@
         2,
         0,
         "Context selection",
-        "context/; turn_context.py; RAG",
+        "context/; turn_context.c; RAG",
         "data"
       ],
       [
@@ -613,7 +613,7 @@
         2,
         1,
         "Coding core",
-        "agent/loop.py; dispatch; guardrails",
+        "agent/loop.c; dispatch; guardrails",
         "model"
       ],
       [
@@ -1424,7 +1424,7 @@
         "a",
         0,
         0,
-        "Python controller",
+        "Harness supervisor",
         "Outside per-command scope",
         "control"
       ],
@@ -2097,7 +2097,7 @@
         1,
         0,
         "Model call",
-        "agent/loop.py: run()",
+        "agent/loop.c: loop_run()",
         "model"
       ],
       [

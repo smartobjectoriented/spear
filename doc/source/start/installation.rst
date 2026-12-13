@@ -18,8 +18,17 @@ Prerequisites
    * - Linux with systemd
      - the execution harness places each tool call in a transient user scope;
        without a user manager it cannot apply resource control
-   * - Python 3.12 or later
-     - the client runs from its own virtualenv under ``client/``
+   * - A C compiler, CMake 3.20 and ``pkg-config``
+     - the harness is a set of C programs built from the checkout
+   * - The build libraries
+     - libcurl, PCRE2, SQLite 3, libxml2, OpenSSL, libedit and the Boehm
+       collector (``bdw-gc``), with their development headers
+   * - ``jq``, ``pdftotext`` (poppler), ``git``, ``curl``
+     - read at run time: ``jq`` by the launch scripts, ``pdftotext`` to read
+       PDF documents
+   * - ``llama-server``
+     - the embedding endpoint retrieval and indexing use; the installer
+       builds one when none is found
    * - An inference endpoint
      - local, remote or hosted — see :ref:`Model backends <backends>`
    * - ``bubblewrap``
@@ -44,9 +53,11 @@ register a project.
    $ cd ~/spear
    $ client/deploy/install.sh
 
-The installer creates the virtualenv under ``client/``, installs PyTorch and the
-client requirements from ``client/deploy/requirements.txt``, and caches the
-active embedding model. It is idempotent. Check what the :term:`harness` needs before
+The installer checks the system packages (and installs the missing ones with
+``apt-get`` when run as root), builds the programs into ``build/bin``, finds or
+builds a ``llama-server`` for the embeddings, and fetches the GGUF embedding
+models into ``~/.cache/spear/models`` (``SPEAR_EMBED_MODELS_DIR``).  It is
+idempotent. Check what the :term:`harness` needs before
 first use:
 
 .. code-block:: console
@@ -60,10 +71,54 @@ installs the profile that allows it.
 The launcher is ``client/spear-chat.sh``; putting it on your ``PATH`` as
 ``spear-chat`` is the usual arrangement.
 
-.. note::
+Building by hand
+****************
 
-   The virtualenv records its own absolute path, so the tree cannot simply be
-   moved. Re-run the installer after relocating it.
+The installer only wraps the build.  From the root of the checkout, ``make``
+is a thin front end to CMake:
+
+.. code-block:: console
+
+   $ make                         # configure and build into build/
+   $ make test                    # build, then run every test program (ctest)
+   $ sudo make install            # the programs into $(PREFIX)/bin, /usr/local by default
+   $ make CMAKE_ARGS="-DCMAKE_BUILD_TYPE=Debug -DSPEAR_WERROR=ON"
+
+On Debian or Ubuntu the packages are:
+
+.. code-block:: console
+
+   $ sudo apt-get install build-essential cmake pkg-config \
+         libcurl4-openssl-dev libpcre2-dev libsqlite3-dev libxml2-dev \
+         libssl-dev libedit-dev libgc-dev \
+         bubblewrap poppler-utils jq git curl
+
+The programs land in ``build/bin`` as ``spear-<name>``; ``BUILD`` names
+another build directory and ``JOBS`` the parallelism.  The CMake options:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 12 62
+
+   * - Option
+     - Default
+     - Effect
+   * - ``SPEAR_GC``
+     - ``ON``
+     - memory is managed by the Boehm garbage collector; ``OFF`` never frees,
+       for runs under a sanitizer
+   * - ``SPEAR_BUILD_TESTS``
+     - ``ON``
+     - build the test programs ``make test`` runs
+   * - ``SPEAR_WERROR``
+     - ``OFF``
+     - treat compiler warnings as errors
+
+The launchers find the programs in ``build/bin`` of their own checkout, or in
+``SPEAR_BIN_DIR``, or on ``PATH`` after ``make install``.  The programs read
+their data files (prompts, tool schemas, rules) from the tree they were built
+from; ``SPEAR_ROOT`` points them at another.  Moving the tree therefore means
+building again, or setting ``SPEAR_ROOT``.
 
 Container installation
 **********************
@@ -76,7 +131,7 @@ If you have an inference endpoint and only want to use SPEAR, Docker is enough:
    $ cd ~/spear
    $ scripts/docker/build.sh        # spear:<version>-public
 
-The build takes a while, mostly for the embedding model.
+The build takes a while, mostly for ``llama-server`` and the embedding models.
 :ref:`container_run` shows how to run the image, including the security
 options without which the harness refuses to run any command.  Without
 ``--profile`` the build produces the ``public`` image; ``--profile private``

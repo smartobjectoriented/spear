@@ -30,7 +30,7 @@ publish it are in ``scripts/docker/``, and ``scripts/spear-image`` drives them
      - Refuses to start on the two failures that are otherwise silent.
    * - ``docker/projects.docker.json``
      - The corpus registry, in **relative** paths.  *Generated* by
-       ``gen-registry.py`` and not in the repository.
+       ``spear-gen-registry`` and not in the repository.
    * - ``docker/README.md``
      - A pointer to these pages, kept beside the ``Dockerfile``.
    * - ``scripts/spear-image``
@@ -42,7 +42,7 @@ publish it are in ``scripts/docker/``, and ``scripts/spear-image`` drives them
      - Runs, deriving the mounts and carrying the three ``--security-opt`` flags.
    * - ``scripts/docker/push.sh``
      - Publishes, refusing a ``private`` image without ``--allow-push``.
-   * - ``scripts/docker/stage-*.py``, ``gen-registry.py``
+   * - ``spear-stage-*``, ``spear-gen-registry``
      - What ``build.sh`` stages into its contexts.
 
 Managing images
@@ -120,7 +120,7 @@ project root, the maintainer runs:
 The alias ``spear-image init-project`` accepts the same options. The
 initializer creates ``spear-private`` with ``local.conf``, content
 directories, ``env.sh``, the standalone ``scripts/spear`` launcher, its
-``scripts/network_watch.py`` and generated ``image.env``. Existing
+``scripts/spear-network-watch`` and generated ``image.env``. Existing
 configuration and content are preserved. ``--refresh`` updates the
 generated launch files and migrates the former flat script layout;
 conflicting copies are refused. The environment entry point stays at
@@ -195,7 +195,7 @@ For example, OpenCN-NG can use:
    # Optional distinct project image identity:
    #export SPEAR_PROJECT_NAME=opencn-ng
 
-The base and project indexes are separate physical Chroma stores.
+The base and project indexes are separate physical vector stores.
 A project build exports only its own selected collections and inherits
 the base's registry and index. At runtime collection lookup prefers the
 personal store, then the project, then the base; the existing ranking
@@ -204,12 +204,13 @@ remain readable. The launcher uses separate content-keyed Docker volumes,
 so code-only updates and project switches do not copy the base index again
 or delete other projects' volumes.
 
-Index staging uses the local Chroma 1.5.x SQLite/HNSW schema (migration
-versions checked explicitly). It copies only selected database rows and
-vector segment directories, rebuilds their text-search indexes, and never
-opens the source with Chroma or recomputes embeddings. Stop index writers
-before building; an active journal/WAL or a changed source is refused.
-Unknown schemas fail closed rather than exporting unrelated data.
+Index staging (``spear-stage-index``) copies only the selected collections of
+the native vector store (:ref:`vector-store`), their records and their graphs
+as they are: it never opens the source for writing and never recomputes an
+embedding. Stop index writers before building; an active writer or a source
+that changes during the copy is refused, and a staged store that fails its
+integrity check is removed. An index written by the former ChromaDB
+implementation is not a vector store and cannot be staged: rebuild it first.
 Progress is printed during the expensive export phases. An existing base
 can be reused; only the project image must be rebuilt to adopt the split.
 
@@ -311,14 +312,15 @@ What is baked, and what is not
    * - Content
      - Where
      - Why
-   * - harness + venv
+   * - harness (``/opt/spear/bin``)
      - image
-     - pinned, reproducible
-   * - embedder (bge-m3)
-     - image, 4.3 GB
-     - fetching it on first run is a surprise on a machine that may have no
+     - built in the image from the checkout, reproducible
+   * - embedder: ``llama-server`` (CPU build) and the GGUF models
+       ``BAAI/bge-m3`` and ``all-MiniLM-L6-v2``
+     - image, 1.2 GB
+     - fetching them on first run is a surprise on a machine that may have no
        Hugging Face access at all
-   * - ChromaDB index
+   * - vector index
      - ``private`` image *if the building host has one*; as large as what
        the host indexed, several GB
      - re-indexing takes hours *and* needs every corpus tree present — the one
@@ -346,11 +348,15 @@ Two build contexts
 
 ``.`` (default) → ``client/``
    Harness code.  Narrow on purpose: a wider context would be re-transferred
-   on every build and would invalidate the 4.3 GB embedder layer.
+   on every build and would invalidate the embedder layers.
 
 ``repo`` (named) → the repository root
-   Only ``corpora/``, ``docker/entrypoint.sh`` and the generated
-   ``docker/projects.docker.json`` are taken from it.  A named context is
+   The sources the build stage compiles (``CMakeLists.txt``, ``cmake/``,
+   ``support/``, ``server/``, ``client/``, and the tools under
+   ``scripts/docker/`` and ``doc/design/``), the pinned ``manifest.json`` and
+   scripts the ``llama-server`` and embedding-model stages use, ``corpora/``,
+   ``docker/entrypoint.sh`` and the generated ``docker/projects.docker.json``
+   are taken from it.  A named context is
    fetched lazily — BuildKit transfers only the paths actually ``COPY``-ed — so
    pointing it at a tree that also holds model weights costs nothing.
 
@@ -381,7 +387,7 @@ simply carries less.
      - In-tree default
    * - ``index``
      - ``SPEAR_INDEX_DIR``
-     - ``client/chromadb``
+     - ``client/vector-store``
    * - ``rules``
      - ``SPEAR_RULES_DIR``
      - ``client/rules.d``
@@ -458,7 +464,7 @@ to anyone.
 
 Which document is which is **never a list kept in this repository**. Every
 ingested document already records ``source_origin`` and ``raw_pdf_retained``
-in its manifest, and ``stage-standards.py`` reads them. A list here would have
+in its manifest, and ``spear-stage-standards`` reads them. A list here would have
 to name a customer's standard in order to exclude it, would go stale on the
 next ingestion, and would leave the whole decision one forgotten edit away from
 shipping a licensed document. A manifest that declares nothing is treated as
@@ -682,7 +688,7 @@ rather than guessed at.
 Relative corpus paths
 =====================
 
-``projects.docker.json`` is **build output**: ``gen-registry.py`` derives it
+``projects.docker.json`` is **build output**: ``spear-gen-registry`` derives it
 from this machine's ``projects.json`` on every build, and it is gitignored.  A
 committed copy would be a published map of one developer's disk — corpus names,
 federations and the collection hash of each — and stale the moment a corpus was
@@ -746,12 +752,12 @@ Refreshing the index
 ====================
 
 The baked index is a snapshot.  Re-index on the workstation, then rebuild:
-``chromadb/`` is copied late in the ``Dockerfile``, so only that layer and the
-ones after it are rebuilt.
+``vector-store/`` is copied late in the ``Dockerfile``, so only that layer and
+the ones after it are rebuilt.
 
 .. code-block:: sh
 
-   spear-index /path/to/tree     # updates chromadb/ on the workstation
+   spear-index /path/to/tree     # updates vector-store/ on the workstation
    scripts/docker/build.sh --profile private
 
 Design rationale: retrieval stays in the client
@@ -764,7 +770,10 @@ that already serves the model, and keep a thin client here.  It was costed and
 declined; the numbers are worth keeping, because the idea comes back every
 time someone looks at the image size.
 
-What it would save, measured on a development workstation:
+What it would save, measured on a development workstation when the embedder
+still ran in-process on PyTorch (the Python implementation; the GGUF models
+``llama-server`` now serves are about 1.2 GB, which changes the sizes below but
+not the reasons):
 
 .. list-table::
    :header-rows: 1
@@ -772,11 +781,11 @@ What it would save, measured on a development workstation:
 
    * - Removed from the local install
      - Size
-   * - ``nvidia/`` + ``torch/`` + ``transformers`` + sentence-transformers
+   * - the PyTorch embedding stack
      - 4.0 GB
    * - the bge-m3 weights
      - 4.3 GB
-   * - the ChromaDB index (grows with what is indexed)
+   * - the vector index (grows with what is indexed)
      - ~5 GB
    * - **total**, leaving ~0.2 GB of client
      - **~13 GB**
@@ -785,7 +794,7 @@ The image would fall from 17.1 GB to roughly 5 GB, and the ten-second embedder
 load on the first query of a session would disappear, since the model would
 stay resident server-side on a GPU.  Latency is not the objection: a round trip
 through the SSH tunnel that is already open measures **17 ms**, against ~100 ms
-for a local CPU embedding.  (The offload worker, ``server/embed/worker.py``,
+for a local CPU embedding.  (The offload worker, ``spear-embed-server``,
 could not be used as it stands: it serves one request per SSH invocation,
 **350 ms**, which is right for indexing tens of thousands of chunks once and
 wrong for three embeddings a turn (:doc:`/using/retrieval`).  It would need a
@@ -803,11 +812,11 @@ It was declined for three reasons, in increasing order of weight:
 * **A GPU host is often a shared login.**  Collections are named from the
   corpus's absolute path, so two people indexing the same path under one
   account would write into the same collection.  Fixing that means per-user
-  prefixes and a shared ChromaDB on a filesystem other users already fill.
+  prefixes and a shared vector store on a filesystem other users already fill.
 
 The work itself is small -- about a day: a retrieve endpoint doing embedding
-and query in one round trip, a second port forward in ``spear-chat.sh``, ten
-``PersistentClient`` call sites and five embedding ones.  Cheapness was never
+and query in one round trip, a second port forward in ``spear-chat.sh``, the
+vector-store call sites and the embedding ones.  Cheapness was never
 the question.
 
 Source-backed sessions and supervision
@@ -815,6 +824,6 @@ Source-backed sessions and supervision
 
 A packaged image session runs its installed code. The source-backed launcher
 copies the current checkout into a content-addressed code snapshot and uses
-the image's interpreter and content. A running session does not hot-reload
+the image's libraries and content. A running session does not hot-reload
 changes. The optional authenticated session bridge and local supervisor
 operate on real worker sessions; see :doc:`/using/supervision`.

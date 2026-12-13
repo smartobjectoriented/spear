@@ -13,128 +13,83 @@ Testing
 Running the suites
 ==================
 
-Everything uses the application's own virtualenv:
+The tests are C programs built with the rest of the tree; ``make test`` builds
+everything and runs them all through ``ctest``:
 
 .. code-block:: console
 
-   $ cd ~/spear/client
+   $ cd ~/spear
+   $ make test
+   100% tests passed, 0 tests failed out of …
 
-   $ ./bin/python -m compileall -q agent cli context evidence harness models normative retrieval runtime standard training eval deploy
-   $ PYTHONPATH=. ./bin/python -m unittest discover -s tests -p "test_*.py"
-   Ran … tests — OK (skipped=…)
+``ctest`` takes its usual options from the build directory, for one program or
+a family of them:
 
-The discovery command is authoritative: about 4400 tests, a few minutes.  It
-covers the :term:`coding core` and its :term:`control plane`, the evidence plane and its
-verdicts, the :term:`normative runtime` and the :term:`MIXED` orchestration, workspace context,
-knowledge and capabilities, sessions, verification, checkpoints, the tool
-architecture and the security substrate — with scripted backends; it does not
-require a real model API.  The web pair (``test_web_search``, ``test_web_fetch``,
-``test_coding_web``) and the local supervisor (``test_local_supervisor``,
-``test_local_supervisor_review``, ``test_local_supervisor_ops``,
-``test_bridge_supervisor``) are part of the same always-on set: they run
-against a fake transport and test-private temporary directories, with no live
-bridge and no network.
+.. code-block:: console
+
+   $ ctest --test-dir build --output-on-failure -R client_test_command_policy
+   $ ctest --test-dir build -R 'client_test_standard_'
+
+Each ``test_*.c`` is one program, named after its directory: ``support_*`` for
+the support library (``support/tests/``), ``client_*`` for the functional
+blocks (``client/tests/``), ``server_*`` for the embedding worker
+(``server/tests/``) and ``tools_*`` for the documentation and image tools
+(``doc/design/``, ``scripts/docker/``).  A program runs every check it holds
+and reports each failure with its file and line (``support/sp_test.h``); its
+exit status is what ``ctest`` counts.  ``-DSPEAR_BUILD_TESTS=OFF`` leaves them
+out of the build.
+
+Together they cover the :term:`coding core` and its :term:`control plane`, the
+evidence plane and its verdicts, the :term:`normative runtime` and the
+:term:`MIXED` orchestration, workspace context, knowledge and capabilities,
+sessions, verification, checkpoints, the tool architecture, the security
+substrate, retrieval and the vector store — with scripted backends and
+in-process HTTP servers standing in for the model and the embedding endpoint;
+none needs a real model API.  The web pair (``test_web_search``,
+``test_web_fetch``) and the local supervisor (``test_local_supervisor``,
+``test_local_supervisor_review``, ``test_local_supervisor_store``) run against
+a fake transport and test-private temporary directories, with no live bridge
+and no network.
 
 A test never touches the operator's own state.  One that names no state
-directory is given a temporary one (``state_paths.test_state_root``), removed
-when the run exits, and the knowledge store refuses to open its default path
-under test at all.
+directory is given a temporary one (``state_paths_test_state_root()``),
+removed when the run exits, and the knowledge store refuses to open its
+default path under test at all.
 
-Most skips are the opt-in suites below.  The others are tests that need what a
-clean install does not have: the bubblewrap sandbox, or a licensed standard in
-the store.  A checkout with no Internet, no systemd user bus and no patience
-still runs the full always-on set.
+``.github/workflows/build.yml`` configures, builds and runs the whole set on
+every push and pull request, on Ubuntu 24.04 with the packages of
+:ref:`installation`.  Locally the suites are run the same way — the programs a
+change touches while working on it, ``make test`` before a pull request and on
+the commit a release tags (:doc:`/contributing/release_process`).
 
-The server component has its own suite — the runtime manifest, the bootstrap,
-the launcher and the embedding worker — run from the same directory:
+What the suites do not cover
+============================
 
-.. code-block:: console
-
-   $ ./bin/python -m unittest discover -s ../server/tests -p "test_*.py"
-
-No CI workflow runs either suite: the only workflow,
-``.github/workflows/docs.yml``, builds the documentation.  The suites are run
-by hand — the modules a change touches while working on it, the whole suite
-before a pull request and on the commit a release tags
-(:doc:`/contributing/release_process`).
-
-Opt-in suites
-=============
-
-.. list-table::
-   :header-rows: 1
-   :widths: 32 40 28
-
-   * - Flag
-     - What it exercises
-     - Requires
-   * - ``SPEAR_TEST_NETWORK=1``
-     - outbound DNS and TLS through slirp4netns
-     - Internet access
-   * - ``SPEAR_TEST_CGROUP=1``
-     - real transient scopes: memory, pids, cpu, timeout cleanup, membership
-     - a systemd user bus with cpu/memory/pids delegation
-   * - ``SPEAR_TEST_NETWORK_RACE=1``
-     - 40 repetitions per arm with injected delays, plus a CPU-load arm
-     - a few minutes
-   * - ``SPEAR_TEST_EMBED_EQUIVALENCE=1``
-     - the server's embedding worker reproduces, bit for bit, the vectors
-       of the worker it replaced
-     - the embedding model's weights (``BAAI/bge-m3``)
-
-.. code-block:: console
-
-   $ SPEAR_TEST_NETWORK=1     ./bin/python -m unittest tests.test_sandbox_network.Slirp4netnsNetworkTests
-   Ran 29 tests — OK
-   $ SPEAR_TEST_CGROUP=1      ./bin/python -m unittest tests.test_resource_control.OptInRealCgroupTests
-   Ran 6 tests — OK
-   $ SPEAR_TEST_NETWORK_RACE=1 ./bin/python -m unittest tests.test_sandbox_network.OptInNetworkRaceTests
-   Ran 4 tests — OK
-
-What the suites assert
-======================
+The Python implementation had opt-in suites that exercised the real
+mechanisms — outbound DNS and TLS through ``slirp4netns``, real transient
+cgroup scopes, the network attachment race under injected delays, and the
+embedding worker's bit-for-bit equivalence with the one it replaced.  They
+have not been ported: the C tests check the profiles, the argv the harness
+builds and the decisions it takes, not a live sandbox.  After a change to the
+sandbox, the network path or resource control, check them by hand with a
+real session in ``ASK`` or ``AUTO`` mode (a command that needs the network, a
+command that exceeds its memory limit, a command that times out), then look
+for residual state (`Residual state`_).
 
 Negative properties
 -------------------
 
 Much of the value is in asserting that things **do not** happen.  These are
 easy to satisfy by accident with a test that only checks a return status, so
-they are checked at the mechanism level instead:
-
-* ``popen.assert_not_called()`` — a :term:`fail-closed` decision spawned nothing;
-* ``self.assertEqual(writes, [])`` — no release write followed a setup
-  failure, i.e. the sandboxed command never started;
-* the marker file the command would have created does not exist;
-* the supervisor's descriptor count did not grow;
-* no residual ``spear-tool-*`` unit after a real-cgroup test (see
-  `Residual state`_).
-
-Descriptor and namespace hygiene
---------------------------------
-
-``PinnedNamespaceAttachmentTests`` is always on and fast (~0.2 s).  It checks
-the helper argv and its exact ``pass_fds``, that the command's descriptor table
-contains no namespace handle, that the supervisor leaks nothing on success, on
-setup failure or on a Python exception, and that both fail-closed paths — an
-incapable helper, and an inode mismatch — refuse without releasing.
-
-The characterization test
--------------------------
-
-``test_characterization_old_pid_based_attachment_still_races`` deliberately
-asserts that the **old** PID-based attachment *still fails* (10 out of 10 with
-a 20 ms delay).
-
-That looks backwards until you consider what it protects.  The pinned
-attachment exists to work around a real interaction between bwrap's two-step
-user namespace and slirp4netns.  If a future kernel or helper made the simple
-form safe, this test turns red — and tells us the workaround can be revisited
-— instead of leaving a permanent unexplained complication in the code.
+the tests check the effect instead: the marker file a refused command would
+have created does not exist, the refused write left the file as it was, the
+denied call recorded no mutation.
 
 Determinism
 ===========
 
-The always-on suites are deterministic.  One property required care:
+The suites are deterministic.  One property requires care in any test or
+diagnostic that watches a live command:
 
 .. admonition:: Do not instrument the critical window
    :class: warning
@@ -143,30 +98,19 @@ The always-on suites are deterministic.  One property required care:
    network helper breaks the network path (:doc:`/harness/network`).  A test that wants
    to observe the live scope must sample from a **side thread**, and that
    thread must be cheap — an early version scanned all of ``/proc`` every
-   10 ms and made the suite flaky through GIL contention alone.
+   10 ms and made the suite flaky by contention alone.  Sample through
+   ``/proc/self/task/*/children`` rather than a full ``/proc`` walk.
 
-   ``OptInRealCgroupTests`` samples via ``/proc/self/task/*/children`` rather
-   than a full ``/proc`` walk, and stops the watcher between attempts.
-
-A second, pre-existing property is worth knowing: under heavy artificial CPU
-load the network suites can still hit ``slirp4netns failed to become ready``,
+A second property is worth knowing: under heavy artificial CPU load a
+networked command can still hit ``slirp4netns failed to become ready``,
 because the readiness wait is a wall-clock timeout.  That is a property of the
 timeout, not of the attachment.
 
 Residual state
 ==============
 
-Part of it is asserted by the suites themselves:
-
-* ``PinnedNamespaceAttachmentTests`` (always on) checks that the supervisor's
-  descriptor count does not grow — after a successful run, a setup failure and
-  a Python exception — and that the command's descriptor table holds no
-  namespace handle;
-* ``OptInRealCgroupTests`` (``SPEAR_TEST_CGROUP=1``) checks after every test
-  that ``systemctl --user list-units`` lists no ``spear-tool-*`` unit, and
-  that a timed-out command left no descendant alive.
-
-The rest is checked by hand after a full run.  All three must come back empty:
+No test starts a real sandbox, so residual state is checked by hand after a
+session that ran commands.  All three must come back empty:
 
 .. code-block:: console
 
@@ -176,10 +120,6 @@ The rest is checked by hand after a full run.  All three must come back empty:
    (nothing)
    $ ls /sys/fs/cgroup/user.slice/user-*.slice/user@*.service/app.slice/spear-tool-* 2>/dev/null
    (nothing)
-
-No test looks for orphan ``bwrap`` or ``slirp4netns`` processes or for a
-leftover cgroup directory, and without ``SPEAR_TEST_CGROUP=1`` none lists the
-units either.
 
 .. note::
 
@@ -192,5 +132,5 @@ Live smoke test
 ===============
 
 The end-to-end check that serving and the backend contract are both healthy is
-in :ref:`backends_smoke_test`; the expected answer is ``end_turn`` /
-``SPEAR-BACKEND-OK`` / empty tool tuple.
+in :ref:`backends_smoke_test`; the expected answer is ``stop`` /
+``SPEAR-BACKEND-OK`` / no tool call.

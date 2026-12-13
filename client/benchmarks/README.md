@@ -1,26 +1,26 @@
 # Real-model benchmark and ablations
 
-This package measures the configured local model through the normal
-`rag_chat.py` / `ModelBackend` path.  It is separate from the deterministic
+This block measures the configured local model through the normal
+`spear-rag-chat` / model-backend path.  It is separate from the deterministic
 regression tests: `--smoke` checks fixtures and reporting only and is **not** a
 quality result.
 
-Examples (from `spear`):
+Examples (from `spear/client`, with the programs built by `make`):
 
 ```bash
 # Infrastructure smoke run (writes only under audit/benchmarks/)
-/opt/llm/spear/client/bin/python -m benchmarks.runner --smoke \
+spear-runner --smoke \
   --task control-edit --output audit/benchmarks/smoke
 
 # Real local-model trial, one repetition of the control task
-/opt/llm/spear/client/bin/python -m benchmarks.runner --real \
+spear-runner --real \
   --configuration full --task control-edit --repetitions 1 \
   --output audit/benchmarks/real-control
 
 # Resume incomplete runs and aggregate an existing manifest
-/opt/llm/spear/client/bin/python -m benchmarks.runner --real --resume \
+spear-runner --real --resume \
   --output audit/benchmarks/real-control
-/opt/llm/spear/client/bin/python -m benchmarks.runner --report \
+spear-runner --report \
   --output audit/benchmarks/real-control
 ```
 
@@ -37,9 +37,9 @@ classes.
 
 Every task declares at least one oracle, and a task that declares none cannot
 be scored a success — four of them used to declare none, and every run of them
-was recorded as a success.  `tests/test_benchmarks.py` asserts both that
-property and the one that makes the suite a measurement: **no task passes on
-its own untouched fixture.**
+was recorded as a success.  The scorer refuses that
+case, and the property that makes the suite a measurement still holds: **no
+task passes on its own untouched fixture.**
 
 | oracle | what it checks |
 |---|---|
@@ -56,9 +56,8 @@ its own untouched fixture.**
 `functionally_correct` is what the workspace and the hidden oracle say: the
 file the task was about ends up right.  `task_success` is whether the run did
 the task.  They came apart on the first real control-edit run: the fix was
-correct, the oracle green, and the run had tried `python3 -c` twice, never run
-the tests, and ended on *"UNVERIFIED — main.py changed without sufficient
-current verification"*.  It was right about itself; the score said 100%.
+correct, the oracle green, and the run had never run the tests and ended on
+*UNVERIFIED*, a change without sufficient current verification.  It was right about itself; the score said 100%.
 
 Tasks whose objective says to run or test what they changed — `control-edit`,
 `control-test`, `refactor-three`, `recover-test` — carry
@@ -81,8 +80,9 @@ because that is what every reader and every earlier manifest already calls it.
 
 ### The fixture's tests must be runnable, and the command must be stated
 
-They are `unittest.TestCase` files and every fixture carries `tests/__init__.py`,
-so `python3 -m unittest discover` collects and runs them.  The harness *knows*
+Every fixture is a small C tree with a `Makefile`: each `tests/test_*.c` is
+built with the sources at the top of the tree into `.build/` and run by
+`make test`.  The harness *knows*
 the command: it states it in the bash tool description, runs it itself after a
 writing turn, and treats a run of it as the project's own test command rather
 than guessing what it covered.  No turn is spent working the command out.
@@ -92,11 +92,11 @@ Three properties of that deterministic run, all of them load-bearing:
 * **Only a configured command counts.**  A probed `make` is a good guess about
   how to build a tree and a bad basis for telling a turn it has been verified.
   Verification evidence is recorded only for a command the project declared in
-  `projects.json` — or for the `tests/` shape, which the harness may *infer*
-  only when asked: `SPEAR_INFER_TEST_COMMAND=1`, which the benchmark runner
-  sets and a real tree does not.
-* **Confined, or not at all.**  It runs through `CommandRunner` +
-  `BubblewrapSandbox` with a 900 s ceiling of its own
+  `projects.json` — or for the shapes the harness may *infer* only when
+  asked: `SPEAR_INFER_TEST_COMMAND=1`, which the benchmark runner sets and a
+  real tree does not.
+* **Confined, or not at all.**  It runs through the command runner and
+  the bubblewrap sandbox with a 900 s ceiling of its own
   (`SPEAR_PROJECT_VERIFY_TIMEOUT`).  If the sandbox cannot be established the
   result is `not_run`: nothing is claimed, the turn is left *unjudged* rather
   than told its build is broken, and nothing falls back to the host.  Running
@@ -113,12 +113,7 @@ Three properties of that deterministic run, all of them load-bearing:
   `failed`, `not_run` or still not enough.  The v4 run did it the other way
   round: fixed the file, ran a targeted test, was told to verify anyway, and
   the deterministic `build/full/passed` evidence appeared only after the extra
-  actions — nine model calls to learn what the harness could observe for free.  They were bare
-pytest functions, and pytest is not a dependency of this checkout: told to run
-the test, a run reached for `python3 -c` — correctly refused — and finished
-having verified nothing.  `python -m pytest` and `python -m unittest` are the
-only interpreter invocations the command policy allows; everything else about
-the interpreter stays refused.
+  actions — nine model calls to learn what the harness could observe for free.
 
 ### The acceptance tests belong to the task, not to the fixture
 
@@ -129,14 +124,16 @@ are written into a throwaway copy of the finished workspace under
 `.spear-oracle/`, and the run never sees them.  They state the *requirement*,
 so most of them check more than the fixture's test does.
 
-pytest is not a dependency here, so the child runner imports each file and
-calls its `test_*` functions.  A file that collects nothing is a failure, not
-a pass.
+They are C files.  `spear-acceptance-child` is copied beside them and,
+inside the sandbox, compiles each one with the workspace's top-level sources
+and runs every non-static `void test*(void)` function in a process of its
+own.  A file that does not compile is a failed test, and a file that defines
+no test is a failure, not a pass.
 
 The code they exercise was written by the model, so they run under the same
 **Bubblewrap confinement and the same resource contract** as every other
-command the harness runs (`CommandRunner` + `BubblewrapSandbox`, default
-`ResourceLimits`/`CgroupLimits`, network closed).  A sandbox that cannot be
+command the harness runs (the command runner and the bubblewrap sandbox,
+default resource and cgroup limits, network closed).  A sandbox that cannot be
 established is reported as `not_run` and is never a pass: an oracle that could
 not be evaluated has decided nothing.
 
@@ -164,8 +161,8 @@ session accumulates — history, trajectories, sessions, checkpoints, the audit
 trail and the training corpus — stays in the run directory instead of the
 operator's checkout.
 
-The whole campaign also gets its own Chroma database at
-`SPEAR_DB_PATH=<output>/chromadb`, never the production one.  Every fixture is
+The whole campaign also gets its own vector store at
+`SPEAR_DB_PATH=<output>/vector-store`, never the production one.  Every fixture is
 a fresh temporary directory, so its corpus tag — and with it its collection
 name — is unique: a campaign pointed at the real database would leave one dead
 collection in it per task per repetition.  Indexing the fixtures therefore

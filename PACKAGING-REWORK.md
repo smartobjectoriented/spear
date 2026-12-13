@@ -47,15 +47,15 @@ no baked corpus), `reds` (corpora named by `--bake` + cut index, HEIG registry),
 `private` (everything the host has). The reusable machinery already exists:
 
 - **Per-corpus visibility** `"public": true` in `projects.json`
-  (`gen-registry.py`); unmarked ⇒ private (fail-safe).
+  (`spear-gen-registry`); unmarked ⇒ private (fail-safe).
 - **Per-document provenance** `source_origin` PUBLIC | LICENSED_STANDARD
-  (`stage-standards.py`); unknown ⇒ licensed (fail-safe).
+  (`spear-stage-standards`); unknown ⇒ licensed (fail-safe).
 - **Commons vs per-user state already separated**: `/opt/spear/common`
   (`SPEAR_COMMON_STATE_DIR`, read-only seed) vs `/opt/spear/state`
   (`SPEAR_STATE_DIR`, writable, one run's history/memory/audit).
 - **Baked trees land writable**: `COPY --from=baked --chmod=0777 . /corpora/`,
   shadowed by a bind mount when the host has the tree.
-- **Named, lazy build contexts** keep the 4.3 GB embedder and venv cached.
+- **Named, lazy build contexts** keep the harness build, llama-server and the embedding models cached.
 
 The gap: nothing today builds a **company commons** image — harness + the shared
 build system + common corpora + skills + rules + standards +
@@ -69,7 +69,7 @@ Three links in a `FROM` chain, so each layer is reused by the next:
 
 | tier | name | FROM | carries | redistributable |
 |---|---|---|---|---|
-| 0 | `harness` | `ubuntu` | SPEAR app, venv, embedder, empty content dirs | **true** (public, GitHub) |
+| 0 | `harness` | `ubuntu` | SPEAR programs, llama-server, embedding models, empty content dirs | **true** (public, GitHub) |
 | 1 | `base` | `harness` | a company's commons: common corpora **and the build system** (writable + indexed), common skills, rules, standards, knowledge seed | **private** (carries private trees) |
 | 2 | project image | `base` | base + one project's `spear-private` + project corpora, baked | false |
 
@@ -112,7 +112,7 @@ Three links in a `FROM` chain, so each layer is reused by the next:
 ## 4. Concrete changes, file by file
 
 - **`docker/Dockerfile` → a FROM chain of three.**
-  - `Dockerfile.harness`: ubuntu + apt + venv + embedder + the app code + empty
+  - `Dockerfile.harness`: ubuntu + apt + the built programs + embedder + the app data + empty
     `rules.d`/`skills`/`benches`/`corpora`. Public, content-free. This is today's
     Dockerfile minus the content COPYs.
   - `Dockerfile.base`: `FROM ${HARNESS_IMAGE}`, then bake the commons — the
@@ -131,18 +131,18 @@ Three links in a `FROM` chain, so each layer is reused by the next:
   - `project`: `FROM` the base tag, bake `--tree`'s content and `--bake` corpora.
   - Keep `public`/`reds`/`private` as thin aliases for one release (migration).
 
-- **`gen-registry.py`.** A `base` registry = that company's commons corpora
+- **`spear-gen-registry`.** A `base` registry = that company's commons corpora
   (common set, the build system included); a `project` registry overlays the
   project's own corpora on top.
 
-- **`stage-standards.py`.** The base takes the standards its company may carry
+- **`spear-stage-standards`.** The base takes the standards its company may carry
   (PUBLIC always; a company's licensed docs when it owns them); a project adds
   nothing new unless it owns standards of its own.
 
-- **`stage-content.py` / `stage-corpora.py` / `stage-knowledge.py` /
-  `stage-index.py`.** Unchanged logic, invoked once for the base commons and
-  once for a project delta. `stage-corpora.py --bake` already copies a tree
-  writable into `/corpora`; `stage-index.py --bake` cuts the index to a set.
+- **`spear-stage-content` / `spear-stage-corpora` / `spear-stage-knowledge` /
+  `spear-stage-index`.** Unchanged logic, invoked once for the base commons and
+  once for a project delta. `spear-stage-corpora --bake` already copies a tree
+  writable into `/corpora`; `spear-stage-index --bake` cuts the index to a set.
 
 - **`scripts/spear-image`.** New verbs: `build harness`, `build base --entity
   --commons [...]`, `build project --from base --tree [...]`. `run`/`save`/
@@ -169,7 +169,7 @@ Three links in a `FROM` chain, so each layer is reused by the next:
 
 ## 6. Layer reuse, distribution, migration
 
-- **Reuse.** `harness` holds the expensive venv + embedder, shared by every
+- **Reuse.** `harness` holds the expensive build + embedder, shared by every
   base; a base holds the commons, shared by every project image. N projects of a
   company cost `base + N small deltas`.
 - **Distribution.** A base builds `FROM harness`, a project `FROM base`; publish
@@ -200,8 +200,8 @@ Three links in a `FROM` chain, so each layer is reused by the next:
 ## 8. Implementation status (branch `spear-packaging-rework`)
 
 A first implementation is on this branch, built to be **additive and safe**: the
-legacy flat build (`build.sh`, `docker/Dockerfile`, `gen-registry.py`,
-`stage-standards.py`) is **untouched**, so nothing existing breaks. The new tier
+legacy flat build (`build.sh`, `docker/Dockerfile`, `spear-gen-registry`,
+`spear-stage-standards`) is **untouched**, so nothing existing breaks. The new tier
 build lives in its own script.
 
 Added / changed:
@@ -215,8 +215,8 @@ Added / changed:
   the base's (the reds-base + a private standard case).
 - `scripts/docker/build-tiered.sh` — orchestrates `harness` / `base` /
   `project`: stages via the existing `stage-*` scripts (unchanged), maps the
-  profile for `stage-standards.py` (base → public, or private with `--licensed`;
-  project → private) so no Python needed a new profile value, derives
+  profile for `spear-stage-standards` (base → public, or private with `--licensed`;
+  project → private) so no staging program needed a new profile value, derives
   `redistributable` from the baked corpora, and writes the manifest.
 - `scripts/spear-image` — `build harness|base|project` dispatch to
   `build-tiered.sh`; `run`/`inspect`/`save` resolve the new tier names.
@@ -228,7 +228,7 @@ Added / changed:
   behaviour is preserved.
 
 Verified: `bash -n` on all scripts, `--help`, the argument-validation paths, and
-the manifest / redistributable-check Python in isolation. **Not yet run** is a
+the manifest / redistributable-check logic in isolation. **Not yet run** is a
 real `docker build` (it needs the configured build host — the one with
 `client/machine.env`, `client/projects.json` and the index — e.g.
 `/opt/llm/spear`). To validate end to end there:

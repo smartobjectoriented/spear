@@ -25,7 +25,7 @@
 <rect x="332.0" y="114" width="254" height="116" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
 <rect x="333.0" y="123" width="4" height="98" rx="2" fill="#8063AA"/>
 <text x="345.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Model call</text>
-<text x="345.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">agent/loop.py: run()</text>
+<text x="345.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">agent/loop.c: loop_run()</text>
 <rect x="630.0" y="114" width="254" height="116" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
 <rect x="631.0" y="123" width="4" height="98" rx="2" fill="#8063AA"/>
 <text x="643.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Tool proposal</text>

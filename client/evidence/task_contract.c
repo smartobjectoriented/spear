@@ -1,0 +1,425 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * Task-scoped verification contract over recorded tool evidence.
+ *
+ * The contract is declared before execution and evaluated only from recorded
+ * observations: a scoped success stays scoped, stale evidence never passes,
+ * and missing is unverified, not passed.
+ */
+
+#include "evidence/task_contract.h"
+
+const char *check_status_str(enum check_status status)
+{
+	switch (status) {
+	case CHECK_STATUS_VERIFIED:
+		return "verified";
+	case CHECK_STATUS_UNVERIFIED:
+		return "unverified";
+	case CHECK_STATUS_STALE:
+		return "stale";
+	case CHECK_STATUS_FAILED:
+		return "failed";
+	case CHECK_STATUS_BLOCKED:
+		return "blocked";
+	}
+
+	return "";
+}
+
+const char *contract_outcome_str(enum contract_outcome outcome)
+{
+	switch (outcome) {
+	case CONTRACT_OUTCOME_VERIFIED:
+		return "verified";
+	case CONTRACT_OUTCOME_UNVERIFIED:
+		return "unverified";
+	case CONTRACT_OUTCOME_FAILED:
+		return "failed";
+	case CONTRACT_OUTCOME_BLOCKED_EXTERNAL:
+		return "blocked_external";
+	}
+
+	return "";
+}
+
+struct check_spec *check_spec_new(const char *check_id, bool required, const char *scope)
+{
+	struct check_spec *self;
+
+	if (sp_empty(sp_strip(check_id)))
+		return sp_raise(&ValueError, "check_id must be a non-empty string");
+
+	if (sp_empty(sp_strip(scope)))
+		return sp_raise(&ValueError, "scope must be a non-empty string");
+
+	self = SP_NEW(struct check_spec);
+	self->check_id = check_id;
+	self->required = required;
+	self->scope = scope;
+
+	return self;
+}
+
+/**
+ * @brief Gives the type name a value of the wrong kind is reported under.
+ *
+ * @param value  The value.
+ * @return "bool", "float", "str", "list", "dict" or "object".
+ */
+
+static const char *kind_name(const sp_val *value)
+{
+	switch (spv_kind(value)) {
+	case SPV_BOOL:
+		return "bool";
+	case SPV_INT:
+		return "int";
+	case SPV_FLOAT:
+		return "float";
+	case SPV_STR:
+		return "str";
+	case SPV_LIST:
+		return "list";
+	case SPV_DICT:
+		return "dict";
+	case SPV_NONE:
+		return "NoneType";
+	case SPV_PTR:
+		break;
+	}
+
+	return "object";
+}
+
+struct task_contract_observation *task_contract_observation_new(const char *check_id,
+								sp_val *exit_code,
+								int64_t generation,
+								const char *blocked_reason)
+{
+	struct task_contract_observation *self;
+
+	/*
+	 * A float, string or bool exit code is a caller bug, not a recorded
+	 * status; none may silently pass as exit 0, 1, or anything else.
+	 */
+
+	if (exit_code && !spv_is_none(exit_code) && !spv_is_int(exit_code))
+		return sp_raise(&TypeError, "exit_code must be a real int or None, not %s",
+				kind_name(exit_code));
+
+	if (generation < 0)
+		return sp_raise(&ValueError, "generation must be non-negative");
+
+	self = SP_NEW(struct task_contract_observation);
+	self->check_id = check_id;
+	self->exit_code = spv_is_none(exit_code) ? NULL : exit_code;
+	self->generation = generation;
+	self->blocked_reason = blocked_reason;
+
+	return self;
+}
+
+struct check_result *check_result_new(const char *check_id, bool required, const char *scope,
+				      enum check_status status, const char *detail,
+				      struct task_contract_observation *observation)
+{
+	struct check_result *self = SP_NEW(struct check_result);
+
+	self->check_id = check_id;
+	self->required = required;
+	self->scope = scope;
+	self->status = status;
+	self->detail = detail;
+	self->observation = observation;
+
+	return self;
+}
+
+struct contract_evaluation *contract_evaluation_new(enum contract_outcome outcome,
+						    struct sp_vec *results)
+{
+	struct contract_evaluation *self = SP_NEW(struct contract_evaluation);
+
+	self->outcome = outcome;
+	self->results = results ? results : sp_vec_new();
+
+	return self;
+}
+
+/**
+ * @brief Gives the results of an evaluation that have a status.
+ *
+ * @param self           The evaluation.
+ * @param status         The status kept.
+ * @param optional_only  Keep only the results of optional checks.
+ * @return The results (struct check_result *), in declaration order.
+ */
+
+static struct sp_vec *with_status(const struct contract_evaluation *self,
+				  enum check_status status, bool optional_only)
+{
+	struct sp_vec *found = sp_vec_new();
+	size_t i;
+
+	for (i = 0; i < self->results->len; i++) {
+		struct check_result *result = self->results->items[i];
+
+		if (result->status == status && !(optional_only && result->required))
+			sp_vec_push(found, result);
+	}
+
+	return found;
+}
+
+struct sp_vec *contract_evaluation_failed(const struct contract_evaluation *self)
+{
+	return with_status(self, CHECK_STATUS_FAILED, false);
+}
+
+struct sp_vec *contract_evaluation_stale(const struct contract_evaluation *self)
+{
+	return with_status(self, CHECK_STATUS_STALE, false);
+}
+
+struct sp_vec *contract_evaluation_unverified(const struct contract_evaluation *self)
+{
+	return with_status(self, CHECK_STATUS_UNVERIFIED, false);
+}
+
+struct sp_vec *contract_evaluation_blocked_optional(const struct contract_evaluation *self)
+{
+	return with_status(self, CHECK_STATUS_BLOCKED, true);
+}
+
+struct sp_vec *contract_evaluation_verified(const struct contract_evaluation *self)
+{
+	return with_status(self, CHECK_STATUS_VERIFIED, false);
+}
+
+struct task_contract *task_contract_new(const char *contract_id, const struct sp_vec *checks)
+{
+	struct sp_set *seen = sp_set_new();
+	struct task_contract *self;
+	bool any_required = false;
+	struct sp_vec *frozen;
+	size_t i;
+
+	if (sp_empty(sp_strip(contract_id)))
+		return sp_raise(&ValueError, "contract_id must be a non-empty string");
+
+	/*
+	 * A copy, so a caller's later change to the vector they passed cannot
+	 * change a frozen contract.
+	 */
+
+	frozen = checks ? sp_vec_copy(checks) : sp_vec_new();
+
+	for (i = 0; i < frozen->len; i++) {
+		const struct check_spec *spec = frozen->items[i];
+
+		if (sp_set_has(seen, spec->check_id))
+			return sp_raise(&ValueError, "duplicate check id: %s", sp_repr(spec->check_id));
+
+		sp_set_add(seen, spec->check_id);
+		any_required = any_required || spec->required;
+	}
+
+	if (!frozen->len)
+		return sp_raise(&ValueError, "a contract must declare at least one check");
+
+	if (!any_required)
+		return sp_raise(&ValueError, "a contract must declare at least one required check");
+
+	self = SP_NEW(struct task_contract);
+	self->contract_id = contract_id;
+	self->checks = frozen;
+
+	return self;
+}
+
+/**
+ * @brief Gives the checks of a contract that are, or are not, required.
+ *
+ * @param self      The contract.
+ * @param required  Which kind to keep.
+ * @return The checks (struct check_spec *), in declaration order.
+ */
+
+static struct sp_vec *checks_where(const struct task_contract *self, bool required)
+{
+	struct sp_vec *found = sp_vec_new();
+	size_t i;
+
+	for (i = 0; i < self->checks->len; i++) {
+		struct check_spec *spec = self->checks->items[i];
+
+		if (spec->required == required)
+			sp_vec_push(found, spec);
+	}
+
+	return found;
+}
+
+struct sp_vec *task_contract_required_checks(const struct task_contract *self)
+{
+	return checks_where(self, true);
+}
+
+struct sp_vec *task_contract_optional_checks(const struct task_contract *self)
+{
+	return checks_where(self, false);
+}
+
+struct check_spec *task_contract_spec_for(const struct task_contract *self, const char *check_id)
+{
+	size_t i;
+
+	for (i = 0; i < self->checks->len; i++) {
+		struct check_spec *spec = self->checks->items[i];
+
+		if (sp_streq(spec->check_id, check_id))
+			return spec;
+	}
+
+	return sp_raise(&KeyError, "%s", sp_repr(check_id));
+}
+
+/**
+ * @brief Reduces the per-check results to the whole contract's outcome.
+ *
+ * @param results  The results (struct check_result *).
+ * @return The outcome.
+ */
+
+static enum contract_outcome decide(const struct sp_vec *results)
+{
+	bool failed = false, stale_required = false, blocked_required = false;
+	bool unverified_required = false, stale = false, blocked_optional = false;
+	size_t i;
+
+	for (i = 0; i < results->len; i++) {
+		const struct check_result *r = results->items[i];
+
+		failed = failed || r->status == CHECK_STATUS_FAILED;
+		stale = stale || r->status == CHECK_STATUS_STALE;
+
+		if (r->required) {
+			stale_required = stale_required || r->status == CHECK_STATUS_STALE;
+			blocked_required = blocked_required || r->status == CHECK_STATUS_BLOCKED;
+			unverified_required = unverified_required ||
+					      r->status == CHECK_STATUS_UNVERIFIED;
+		} else {
+			blocked_optional = blocked_optional || r->status == CHECK_STATUS_BLOCKED;
+		}
+	}
+
+	/*
+	 * An optional check that actually ran and failed is real evidence of
+	 * failure, not a waiver: the contract is not verified.
+	 */
+
+	if (failed)
+		return CONTRACT_OUTCOME_FAILED;
+
+	if (stale_required)
+		return CONTRACT_OUTCOME_UNVERIFIED;
+
+	/*
+	 * A required check that could not be attempted is unverified: a blocker
+	 * is not a pass, and it is not a failure of the task either.
+	 */
+
+	if (blocked_required)
+		return CONTRACT_OUTCOME_UNVERIFIED;
+
+	if (unverified_required)
+		return CONTRACT_OUTCOME_UNVERIFIED;
+
+	/*
+	 * A stale optional check is missing current evidence: it is not
+	 * "verified" either, so the whole contract is held at unverified.
+	 */
+
+	if (stale)
+		return CONTRACT_OUTCOME_UNVERIFIED;
+
+	if (blocked_optional)
+		return CONTRACT_OUTCOME_BLOCKED_EXTERNAL;
+
+	return CONTRACT_OUTCOME_VERIFIED;
+}
+
+struct contract_evaluation *task_contract_evaluate(const struct task_contract *self,
+						   const struct sp_vec *observations,
+						   int64_t current_generation)
+{
+	struct sp_map *latest = sp_map_new(); /* check id -> struct task_contract_observation * */
+	struct sp_vec *results = sp_vec_new();
+	size_t i;
+
+	if (current_generation < 0)
+		return sp_raise(&ValueError,
+				"current_generation must be a non-negative real int, got %lld",
+				(long long)current_generation);
+
+	for (i = 0; observations && i < observations->len; i++) {
+		struct task_contract_observation *obs = observations->items[i];
+		struct task_contract_observation *current;
+
+		if (obs->generation > current_generation)
+			return sp_raise(&ValueError,
+					"observation for %s is from the future: generation %lld > "
+					"current %lld",
+					sp_repr(obs->check_id), (long long)obs->generation,
+					(long long)current_generation);
+
+		current = sp_map_get(latest, obs->check_id);
+
+		if (!current || obs->generation >= current->generation)
+			sp_map_set(latest, obs->check_id, obs);
+	}
+
+	for (i = 0; i < self->checks->len; i++) {
+		const struct check_spec *spec = self->checks->items[i];
+		struct task_contract_observation *obs = sp_map_get(latest, spec->check_id);
+		enum check_status status;
+		const char *detail;
+
+		if (!obs) {
+			sp_vec_push(results, check_result_new(spec->check_id, spec->required,
+							      spec->scope, CHECK_STATUS_UNVERIFIED,
+							      "no recorded observation", NULL));
+			continue;
+		}
+
+		/*
+		 * Staleness is judged before anything else: evidence older than
+		 * the current tree says nothing about the current tree, not even
+		 * that the check was blocked.
+		 */
+
+		if (obs->generation < current_generation) {
+			status = CHECK_STATUS_STALE;
+			detail = sp_fmt("observation at generation %lld, tree at generation %lld",
+					(long long)obs->generation, (long long)current_generation);
+		} else if (!sp_empty(obs->blocked_reason)) {
+			status = CHECK_STATUS_BLOCKED;
+			detail = obs->blocked_reason;
+		} else if (!obs->exit_code) {
+			status = CHECK_STATUS_UNVERIFIED;
+			detail = "observation recorded no exit status";
+		} else {
+			int64_t code = spv_as_int(obs->exit_code, 0);
+
+			status = code == 0 ? CHECK_STATUS_VERIFIED : CHECK_STATUS_FAILED;
+			detail = sp_fmt("exit %lld at generation %lld", (long long)code,
+					(long long)obs->generation);
+		}
+
+		sp_vec_push(results, check_result_new(spec->check_id, spec->required, spec->scope,
+						      status, detail, obs));
+	}
+
+	return contract_evaluation_new(decide(results), results);
+}

@@ -45,13 +45,10 @@ also learns in the weights, and runs entirely offline.
 Which model is served
 =====================
 
-The project started on Qwen3-Coder-30B-A3B with a homemade QLoRA adapter
-(v1 → v3, retrained on a rented pod).  It migrated on 2026-06-08 to the stock
-**Qwen3.6-35B-A3B**: the newer base beat the fine-tuned Coder outright, so the
-adapter was dropped.  From 2026-11-11 the served model was the dense
-**Qwen3.8-27B**.  Since 2026-12-05 it is **Qwen4-35B-A3B**, in Q8_0, in
-slots of 262144 tokens: on SPEAR's own task bench it solved what Qwen3.8 did,
-two to four times faster (167 against 46 generated tokens per second).
+The project now uses Qwen4 only: the served model is **Qwen4-35B-A3B**, in
+Q8_0, in slots of 262144 tokens, and the same model is the base of the
+training pipeline (:doc:`/model/training`).  The earlier models and the
+adapters trained for them are retired.
 
 Q8 is chosen over Q4 for accuracy.  :doc:`/model/model_serving` describes the
 serving profile and how to override the model or load an adapter for one run.

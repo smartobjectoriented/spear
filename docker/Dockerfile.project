@@ -18,7 +18,9 @@ ARG BASE_IMAGE=scratch
 FROM ${BASE_IMAGE}
 
 ARG APP=/opt/spear/client
-RUN test -x "$APP/bin/python"
+# The parent must be the harness runtime: its llama-server serves the index's
+# embedder.
+RUN test -x /opt/spear/llama/llama-server
 
 # The project's content, merged over the base's commons.
 
@@ -29,8 +31,8 @@ COPY --from=benches . $APP/benches/
 # The registry overlay (commons + project corpora) and project-only index.
 
 COPY --from=repo docker/projects.docker.json $APP/projects.json
-COPY --chmod=0777 --from=index . $APP/chromadb-project/
-ENV SPEAR_PROJECT_DB_PATH=$APP/chromadb-project
+COPY --chmod=0777 --from=index . $APP/vector-store-project/
+ENV SPEAR_PROJECT_DB_PATH=$APP/vector-store-project
 
 # The project's baked corpora, writable, at their registry-resolved paths.
 

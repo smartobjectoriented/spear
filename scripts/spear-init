@@ -81,7 +81,7 @@ install_managed() {
 }
 # Migrate the former flat layout only on an explicit refresh. Never
 # silently discard a conflicting file in the new scripts directory.
-for name in spear network_watch.py; do
+for name in spear; do
     old="$PRIVATE/$name"
     new="$PRIVATE/scripts/$name"
     [ ! -L "$old" ] && [ ! -L "$new" ] || die "unexpected script symlink: $name"
@@ -94,7 +94,11 @@ for name in spear network_watch.py; do
     fi
 done
 install_managed "$HERE/docker/spear" "$PRIVATE/scripts/spear" 755
-install_managed "$REPO/client/cli/network_watch.py" "$PRIVATE/scripts/network_watch.py" 644
+# The launcher's tunnel watcher, a program of the harness's build: the
+# launcher looks for it beside itself.
+. "$HERE/common/spear-bin.sh"
+WATCH="$(spear_program spear-network-watch)" || exit 1
+install_managed "$WATCH" "$PRIVATE/scripts/spear-network-watch" 755
 install_managed "$HERE/docker/project-env.sh" "$PRIVATE/env.sh" 644
 # Refresh image selection only; local.conf remains user-owned.
 [ ! -L "$PRIVATE/image.env" ] || die "unexpected image.env symlink"
@@ -109,10 +113,18 @@ install_managed "$HERE/docker/project-env.sh" "$PRIVATE/env.sh" 644
 } > "$PRIVATE/image.env"
 echo "wrote     $PRIVATE/image.env"
 # Only the two known generated legacy files are retired, after installation.
-for name in spear network_watch.py; do
+for name in spear; do
     if [ -f "$PRIVATE/$name" ]; then
         rm -- "$PRIVATE/$name"
         echo "migrated  $PRIVATE/$name -> scripts/$name"
+    fi
+done
+# The watcher's former script, wherever an earlier spear-init put it; the
+# program installed above replaces it.
+for old in "$PRIVATE/network_watch.py" "$PRIVATE/scripts/network_watch.py"; do
+    if [ -f "$old" ] && [ ! -L "$old" ]; then
+        rm -- "$old"
+        echo "retired   $old"
     fi
 done
 echo "Use: . spear-private/env.sh; spear [--pull]"

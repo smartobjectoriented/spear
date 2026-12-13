@@ -1,0 +1,31 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * Merges users' workspace knowledge into the team's common store.
+ *
+ *     spear-consolidate [--into COMMON] FROM.sqlite3... [--workspaces a,b] [--apply]
+ *
+ * COMMON defaults to $SPEAR_COMMON_STATE_DIR/knowledge.sqlite3 and is created
+ * on the first --apply. Each FROM is a user's own store: ~/.local/state/spear
+ * on a workstation, the state directory mounted on /state in a container.
+ * Without --apply nothing is written and the report says what would be.
+ *
+ * The next image built with --knowledge ships the result.
+ */
+
+#ifndef DEPLOY_CONSOLIDATE_H
+#define DEPLOY_CONSOLIDATE_H
+
+#include "sp.h"
+
+/**
+ * @brief Entry point of spear-consolidate.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector.
+ * @return 0; 1 when a record conflicts or a store cannot be read or written;
+ *         2 on a usage error.
+ */
+
+int consolidate_main(int argc, char **argv);
+
+#endif

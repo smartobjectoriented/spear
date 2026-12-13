@@ -126,8 +126,8 @@ OOM kill or task-limit hit inside a tool call can reach the model server.
 Checking it from a client
 =========================
 
-The :ref:`smoke test <backends_smoke_test>` sends one request through the
-client's backend and confirms that serving and the backend contract are both
+The :ref:`smoke test <backends_smoke_test>` sends one request the way the
+client's backend does and confirms that serving and the backend contract are both
 healthy.
 
 Profile versus observed deployment

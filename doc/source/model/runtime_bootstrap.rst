@@ -10,12 +10,13 @@ The server side of a SPEAR deployment is a directory, not a package:
    <runtime>/
      llama.cpp/        a pinned revision of llama.cpp, built
      models/gguf/      the served weights
-     embed/            an isolated virtualenv and its launcher
+     embed/            the embedding worker (spear-embed-server), built, and its launcher
+     models/embed/     the embedding models, GGUF
      config/           server.conf and gpu.conf
      log/              empty; whatever supervises the server owns the output
 
-Nothing in it is in Git.  It is 85 GB of weights, a CUDA build tree and a
-5 GB virtualenv — a repository that held them is a repository nobody can
+Nothing in it is in Git.  It is 85 GB of weights, a CUDA build tree and the
+embedding models — a repository that held them is a repository nobody can
 clone.  So the contents are *described* in the checkout and reconstructed
 on the machine:
 
@@ -36,7 +37,7 @@ of them is immutable:
 ============================  ==================================================
 llama.cpp                     a full 40-character commit, never a branch
 model shards                  exact byte sizes and the publisher's sha256
-embedding stack               ``constraints-reds-tested.txt``, pinned
+embedding models              exact revisions, byte sizes and sha256
 serving defaults              the numbers the profile was measured at
 ============================  ==================================================
 
@@ -44,8 +45,8 @@ The llama.cpp pin is the one worth dwelling on.  ``git clone`` with no
 revision gives whatever ``master`` holds on the day it runs, so a runtime
 rebuilt next year would serve from a different binary than the one that was
 measured — and nothing would record that it had changed.  A moving reference
-is not a reproducibility contract, and a test refuses one:
-``test_llama_cpp_is_pinned_to_an_immutable_commit``.
+is not a reproducibility contract, and the bootstrap reads only the
+manifest's full commit.
 
 The manifest describes software.  It never names a host, an account, a card
 or a filesystem path.  Those arrive as arguments:
@@ -69,7 +70,7 @@ these under ``layout.excluded`` and the bootstrap reconstructs none of them.
 They are history, not runtime, and a bootstrap that recreated them would be
 asserting that they matter.
 
-It also touches nothing outside ``--root``.  No Chroma collection, no
+It also touches nothing outside ``--root``.  No vector index, no
 training tree, no path the manifest does not name.
 
 
@@ -82,7 +83,10 @@ The bootstrap orchestrates; it does not reimplement.
   resolves a shard set from any one member's name and resumes with ``-c``;
 * the build is ``server/inference/install-llamacpp.sh`` — which already
   picks a CUDA compiler new enough for the target architecture;
-* the serving command is ``server/inference/serve.sh``.
+* the serving command is ``server/inference/serve.sh``;
+* the embedding models come from ``server/scripts/fetch-embed-models.sh``, and
+  the embedding endpoint the worker relays to is started by
+  ``server/scripts/serve-embed.sh``.
 
 That last one matters for verification.  ``--verify`` does not describe what
 it thinks the command line would be: it runs the real launcher against a
@@ -95,7 +99,7 @@ serves; the launcher itself cannot.
 Idempotency
 -----------
 
-The expensive things are an 85 GB download and a 5 GB virtualenv, so the
+The expensive things are an 85 GB download and two builds, so the
 property that matters is not "it can run twice" but "it recognises what is
 already correct and leaves it alone".
 
@@ -107,7 +111,9 @@ llama.cpp            HEAD equals the pinned commit, **and** the built binary
                      reports that build number — the only evidence the checkout
                      was not moved after the build
 model shards         each present at exactly the manifest's byte size
-embedding venv       imports the stack and speaks the manifest's protocol version
+embedding worker     ``spear-embed-server`` and ``spear-embed-probe`` built, the
+                     checkout's protocol version the manifest's, and every
+                     default embedding model present at its byte size
 configuration        present — and then left alone entirely
 ===================  =============================================================
 
@@ -143,7 +149,7 @@ a file that is the correct length and the wrong bytes.
 Proving the embedder
 --------------------
 
-Importing the stack proves the virtualenv.  It does not prove the worker.
+The state check proves the files.  It does not prove the worker.
 
 .. code-block:: sh
 
@@ -151,8 +157,9 @@ Importing the stack proves the virtualenv.  It does not prove the worker.
 
 runs the real launcher, sends one short text through the real wire protocol,
 and checks that the answer has the dimension the profile says it must —
-1024, for ``BAAI/bge-m3``.  Nothing is reimplemented: the request is built by
-``server/embed/protocol.py``, the same module both ends already use.
+1024, for ``BAAI/bge-m3``.  Nothing is reimplemented: the request is sent by
+``spear-embed-probe`` (``client/deploy/embed_probe.c``), built from the same
+protocol code (``server/embed/protocol.c``) both ends already use.
 
 It is opt-in because it loads the model, which on a cold cache is a
 download.  On the deployment this profile was measured against it returns in
@@ -168,9 +175,8 @@ The three modes
    ./scripts/bootstrap-runtime.sh --root PATH --dry-run    # what would happen
    ./scripts/bootstrap-runtime.sh --root PATH --verify     # what is true now
 
-``--dry-run`` and ``--verify`` write nothing whatsoever — asserted by
-running them against a temporary root and comparing the directory tree
-before and after, because a test that only read the source could not tell.
+``--dry-run`` and ``--verify`` write nothing whatsoever: every write in the
+script is behind the install mode.
 
 ``--verify`` exits 0 when the runtime satisfies the manifest and 2 when it
 does not, so it can gate a deployment.  ``--skip-model``, ``--skip-llama``
@@ -178,5 +184,5 @@ and ``--skip-embed`` narrow any of the three to the components you care
 about.
 
 A fresh ``--verify`` reports, in order: the layout, the llama.cpp revision
-and build, every shard, the embedding venv and its protocol, the
+and build, every shard, the embedding worker and its protocol, the
 configuration, and the full serving command line the launcher would produce.

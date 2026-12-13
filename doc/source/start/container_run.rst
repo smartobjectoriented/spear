@@ -138,7 +138,7 @@ container reaches it through an SSH tunnel you open on your machine.
             --network host \
             --user "$(id -u):$(id -g)" \
             -e SPEAR_API_BASE=http://127.0.0.1:8082/v1 \
-            -e SPEAR_MODEL_NAME=qwen3 \
+            -e SPEAR_MODEL_NAME=qwen4 \
             -e SPEAR_STATE_DIR=/state -e HOME=/state/home \
             -v ~/.spear/state:/state \
             -w /corpora/opencn/opencn-ng \
@@ -358,7 +358,7 @@ Running it
          --user "$(id -u):$(id -g)" \
          -e SPEAR_API_BASE=http://127.0.0.1:8080/v1 \
          -e SPEAR_STATE_DIR=/state -e HOME=/state/home \
-         -e SPEAR_DB_PATH=/state/chromadb \
+         -e SPEAR_DB_PATH=/state/vector-store \
          -v ~/.spear/state:/state \
          -v ~/soo:/corpora/soo \
          -w /corpora/soo/so3/so3 \
@@ -409,7 +409,7 @@ its index:
    /reindex
 
 It runs inside the container with the embedder the image carries, and writes
-into ``/state/chromadb`` — your state volume — so it is done once per corpus,
+into ``/state/vector-store`` — your state volume — so it is done once per corpus,
 not once per run.
 On a CPU it takes a while for the larger trees; until then the assistant still
 works, by searching the files with its tools instead of the index.

@@ -3,4 +3,12 @@
 # itself -- the passages retrieved from the corpus index and the workspace's
 # recorded knowledge -- printed for the prompt read on stdin.
 
-exec /opt/spear/client/bin/python /opt/spear/client/cli/claude_context.py "$@"
+# Its searches embed the query: the endpoint is started first when the
+# operator named none. The managed settings name this script by its path
+# under /opt/spear/libexec: the program of the same name comes first on the
+# PATH, and a workstation run mounts the host's /usr/local/bin over the
+# image's.
+
+. /opt/spear/embed-endpoint.sh
+
+exec /opt/spear/bin/spear-claude-context "$@"

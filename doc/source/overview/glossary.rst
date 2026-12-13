@@ -171,7 +171,7 @@ Glossary
       SPEAR's state directory.
 
    Collection
-      The Chroma collection holding one corpus's embeddings, named
+      The vector-store collection holding one corpus's embeddings, named
       ``adhoc_<md5(realpath)[:8]>`` unless the declaration names one
       explicitly. Deriving the name from the absolute path is what lets a
       corpus be re-indexed in place without a registry entry going stale;

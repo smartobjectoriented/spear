@@ -55,7 +55,7 @@ each deployment fills them. Typical fragments look like this:
    * - ``skills/improve-c-code-quality.md``
      - Refactoring guidance for C.
 
-Keeping these as files rather than as strings in ``rag_chat.py`` means the
+Keeping these as files rather than as strings in ``cli/rag_chat.c`` means the
 behaviour of the assistant can be adjusted without touching code, and the
 diff of a behavioural change is readable. Each one says where it applies — a
 rule in its header, a skill in its ``scope`` — and one that says nothing is
@@ -93,7 +93,7 @@ rules are generic by what that command means. A project's own
 The skill library
 =================
 
-``skill_library.py`` owns the format, and the directory is the only source:
+``context/skill_library.c`` owns the format, and the directory is the only source:
 each turn is offered every skill whose ``scope`` admits its workspace and whose
 required commands exist, read from the files at that moment, so a skill added,
 edited or deleted by hand takes effect on the next turn.  Which of them fits
@@ -203,7 +203,7 @@ What the assistant learns, and when it takes effect
      - ``tool-guide.md``
    * - retrieval corpus
      - after ``/reindex``
-     - ``chromadb/``
+     - ``vector-store/``
    * - history search (cross-session recall)
      - continuous
      - the history archive collection

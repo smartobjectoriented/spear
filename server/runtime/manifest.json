@@ -2,7 +2,7 @@
   "spear_runtime_manifest": 1,
   "profile": {
     "name": "qwen4-35b-a3b-q8-cuda13",
-    "description": "The deployment this manifest was measured against: one 96 GB Blackwell card, CUDA 13, a Q8_0 Qwen4-35B-A3B served in slots of 262144 tokens, and a bge-m3 embedding worker whose vectors were shown bit-identical to the worker it replaced.",
+    "description": "The deployment this manifest was measured against: one 96 GB Blackwell card, CUDA 13, a Q8_0 Qwen4-35B-A3B served in slots of 262144 tokens, and a bge-m3 embedding worker.",
     "validated": "2026-12-05",
     "notes": "A profile, not a requirement. Nothing here names a host, an account, a card or a filesystem path: the machine-specific values (root, GPU UUID, port) are supplied to bootstrap-runtime.sh, never written here."
   },
@@ -10,6 +10,7 @@
     "directories": [
       "llama.cpp",
       "models/gguf",
+      "models/embed",
       "embed",
       "config",
       "log"
@@ -72,21 +73,57 @@
     "integrity_policy": "Size is the cheap check and runs every time; sha256 reads the whole file and runs only when asked for. The hash is the one recorded when this file was fetched at the pinned revision, so a file can be proven rather than assumed -- a truncated or half-resumed download has the wrong size, but a corrupted one does not."
   },
   "embedding": {
-    "requirements": "server/embed/requirements.txt",
-    "constraints": "server/embed/constraints-reds-tested.txt",
     "protocol_version": 1,
     "protocol_key": "spear_embed_protocol",
-    "venv": "embed/venv",
+    "protocol_header": "server/embed/protocol.h",
+    "worker": "spear-embed-server",
+    "build": "embed/build",
+    "bin": "embed/bin",
     "launcher": "embed/run-worker.sh",
-    "python_minimum": "3.12",
-    "torch_index": "https://download.pytorch.org/whl/cu130",
-    "torch_pin": "torch==2.12.0+cu130",
+    "models_directory": "models/embed",
+    "endpoint": {
+      "host": "127.0.0.1",
+      "port": 8011,
+      "ctx_size": 8192,
+      "batch_size": 8192,
+      "reason": "One llama-server in router mode serves every model below under its registry name, loading each on first use. The batch holds a whole text: an embedding is computed in one pass, so a text longer than the batch is refused rather than cut."
+    },
+    "models": [
+      {
+        "name": "BAAI/bge-m3",
+        "repository": "gpustack/bge-m3-GGUF",
+        "revision": "2d48f1737679ad900d5c26c5aad5410e9c70fdca",
+        "file": "bge-m3-FP16.gguf",
+        "size": 1157671200,
+        "sha256": "daec91ffb5dd0c27411bd71f29932917c49cf529a641d0168496c3a501e3062c"
+      },
+      {
+        "name": "intfloat/multilingual-e5-large",
+        "repository": "phate334/multilingual-e5-large-gguf",
+        "revision": "080da2e028f5efe9f584b62bfd4f98e3b34ec916",
+        "file": "multilingual-e5-large-f16.gguf",
+        "size": 1126215072,
+        "sha256": "45b7379722c2c1b653d5f01b76fbc5117e714649c425361c6508bcf45602d3a2"
+      },
+      {
+        "name": "all-MiniLM-L6-v2",
+        "repository": "second-state/All-MiniLM-L6-v2-Embedding-GGUF",
+        "revision": "544f204f2eaa2d71361ffc74d6df7170285b286a",
+        "file": "all-MiniLM-L6-v2-ggml-model-f16.gguf",
+        "size": 45949216,
+        "sha256": "797b70c4edf85907fe0a49eb85811256f65fa0f7bf52166b147fd16be2be4662"
+      }
+    ],
+    "default_models": [
+      "BAAI/bge-m3",
+      "all-MiniLM-L6-v2"
+    ],
     "probe": {
       "model": "BAAI/bge-m3",
       "dimension": 1024,
       "max_seq_length": 1024
     },
-    "semantics": "The CLIENT owns model, prefix, cap, normalisation and batching; the server owns device, dtype and loading. The probe values are what this profile's client asks for, recorded so a bootstrap can verify the answer has the right shape."
+    "semantics": "The CLIENT owns model, prefix, cap, normalisation and batching; the server owns device and loading. The models are 16-bit conversions of the client's registry entries, served under the registry's names; the probe values are what this profile's client asks for, recorded so a bootstrap can verify the answer has the right shape."
   },
   "server_defaults": {
     "SPEAR_SERVER_CTX": "262144",

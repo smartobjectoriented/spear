@@ -1,7 +1,9 @@
 #!/bin/bash
 # Write client/local.conf, this machine's configuration, from what the machine
-# already has. See client/cli/machine_config.py, or spear-configure --help.
+# already has. See client/cli/machine_config.h, or spear-configure --help.
 REPO="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 # The release this is: "[spear vX.Y.Z] <script> <args>" on stderr, once.
 [ -r "$REPO/scripts/common/banner.sh" ] && . "$REPO/scripts/common/banner.sh"
-exec "$REPO/client/bin/python" "$REPO/client/cli/machine_config.py" "$@"
+. "$REPO/scripts/common/spear-bin.sh"
+MACHINE_CONFIG="$(spear_program spear-machine-config)" || exit 1
+exec "$MACHINE_CONFIG" "$@"

@@ -5,17 +5,17 @@ one-target SFT samples (FT1), and mines exact-context paired plus grounded
 unpaired preference observations (FT2). It does **not** automatically train
 itself. FT3 adds governed readiness decisions and immutable bundle freezing.
 
-Run `python -m training readiness --source audit/training-data` to inspect the
-real store. Run `python -m training freeze --source audit/training-data
+Run `spear-training readiness --source audit/training-data` to inspect the
+real store. Run `spear-training freeze --source audit/training-data
 --output audit/training-data` only when a snapshot is wanted. The bundle keeps
 semantic OpenAI messages, source checksums, policies, governance, a held-out
 evaluation plan, Axolotl configuration, and a human runbook.
 
-The source is the Transformers checkpoint `Qwen/Qwen3.8-27B` (profile
-`qwen38_27b_sft`), at the revision the operator pins in
-`training-execution.json` (the weights were fetched at
-`8c0b3d30f3ae96f5c7f774de704bf0ada83e422a`), not the deployed GGUF;
-GGUF paths are rejected. The profile is conservative 4-bit QLoRA and targets
+The source is the Transformers checkpoint `Qwen/Qwen4-35B-A3B` (profile
+`qwen4_35b_a3b_sft`, exported with the `qwen_axolotl` profile), at the
+revision the operator pins in `training-execution.json`, not the deployed
+GGUF; GGUF paths are rejected. No revision is built in: an unpinned source is
+a hard gate. The profile is conservative 4-bit QLoRA and targets
 only attention projections.
 
 Every SFT message is annotated with a per-turn `train` flag. Context—including
@@ -144,7 +144,7 @@ UUID and cache paths before executing Axolotl.
 The pinned environment currently contains Axolotl 0.18.0, PyTorch 2.12.1+cu130,
 Transformers 5.14.1, PEFT 0.19.1, bitsandbytes 0.49.1,
 flash-linear-attention 0.4.1, and Cut Cross Entropy 25.1.1. The source model is
-`Qwen/Qwen3.8-27B` at revision `8c0b3d30f3ae96f5c7f774de704bf0ada83e422a`.
+`Qwen/Qwen4-35B-A3B`, at the revision the operator pins.
 
 The assigned RTX PRO 6000 Blackwell has 97,887 MiB total VRAM. A training
 job never stops or signals inference on its own: the controlled handoff below

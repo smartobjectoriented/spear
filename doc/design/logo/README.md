@@ -61,18 +61,18 @@ part of a project mark.
 ## Maintaining it
 
 ```sh
-python3 gen_identity.py    # rewrites the three SVGs in doc/source/img
-python3 proof.py           # renders proof.png: 16/24/32/48/64 px, sidebar,
-                           # light card, dark, monochrome (not committed)
+spear-gen-identity    # rewrites the four SVGs in doc/source/img
+spear-logo-proof      # renders proof.png: 16/24/32/48/64 px, sidebar,
+                      # light card, dark, monochrome (not committed)
 ```
 
-`gen_identity.py` is the single description. The mark's box and the wordmark's
+`gen_identity.c` is the single description. The mark's box and the wordmark's
 cap height are constants there, and the lockups compute their alignment from
 them — a hand-placed offset goes wrong silently the first time either moves.
 
 ## Where it is wired in
 
-- `doc/source/conf.py`: `html_logo` is `spear-mark.svg`, `html_favicon` is
+- `archive/doc/source/conf.py`: `html_logo` is `spear-mark.svg`, `html_favicon` is
   `spear-favicon.svg`.
 - `doc/source/_static/theme_overrides.css`: the light card behind the sidebar
   mark, the same treatment the sibling projects give theirs, because teal on

@@ -1,0 +1,352 @@
+/* SPDX-License-Identifier: GPL-2.0 */
+/* Copyright (C) 2026 heig-vd */
+/*
+ * Effective-connectivity checks and bounded-backoff recovery for tunnels:
+ * `check` prints "ok" or the failure reason, `watch` keeps watching and
+ * recovering until the parent dies.
+ */
+
+#include "cli/network_watch.h"
+
+#include <math.h>
+#include <unistd.h>
+
+#include "sp_args.h"
+#include "sp_fs.h"
+#include "sp_http.h"
+#include "sp_proc.h"
+#include "sp_time.h"
+
+SP_PROGRAM("spear-network-watch", network_watch_main)
+
+/** @brief When the last recovery was attempted, on the monotonic clock. */
+
+static double last_recovery;
+
+/**
+ * @brief Reads a number of seconds from the environment.
+ *
+ * @param name  The variable.
+ * @param dflt  Its default text.
+ * @return The value; 0 with a pending ValueError when it is not a number.
+ */
+
+static double env_seconds(const char *name, const char *dflt)
+{
+	return sp_to_float(sp_env_get(name, dflt));
+}
+
+double network_watch_check_interval(void)
+{
+	return env_seconds("SPEAR_NET_INTERVAL", "5");
+}
+
+double network_watch_backoff_start(void)
+{
+	return env_seconds("SPEAR_NET_BACKOFF_START", "5");
+}
+
+double network_watch_backoff_max(void)
+{
+	return env_seconds("SPEAR_NET_BACKOFF_MAX", "60");
+}
+
+double network_watch_parent_alive_poll(void)
+{
+	return env_seconds("SPEAR_NET_PARENT_POLL", "2");
+}
+
+void network_watch_log(const char *message)
+{
+	sp_eprint("[network-watch %s] %s", sp_time_strftime("%H:%M:%S", sp_time_now(), true),
+		  message);
+	fflush(stderr);
+}
+
+/**
+ * @brief Sends one request and tells whether an HTTP answer came back.
+ *
+ * Any status counts as an answer. A transport failure is described in *why.
+ *
+ * @param req    The request.
+ * @param where  What the failure message names first.
+ * @param resp   Receives the response on success. May be NULL.
+ * @param why    Receives the reason of a failure.
+ * @return Whether the server answered.
+ */
+
+static bool answered(struct sp_http_req *req, const char *where, struct sp_http_resp **resp,
+		     const char **why)
+{
+	struct sp_http_resp *r = sp_http_request(req);
+
+	if (!r) {
+		*why = sp_fmt("%s: %s", where, sp_err_msg());
+		sp_err_clear();
+
+		return false;
+	}
+
+	if (resp)
+		*resp = r;
+
+	return true;
+}
+
+bool network_watch_check_inference(const char *base, double timeout, const char **why)
+{
+	const char *url = sp_cat(sp_rstrip_chars(base, "/"), "/models", NULL);
+	struct sp_http_req *req = sp_http_req_new("GET", url);
+	const char *reason = "";
+	bool ok;
+
+	req->connect_timeout = timeout;
+	req->read_timeout = timeout;
+	req->follow_redirects = true;
+	req->max_bytes = 64;
+	req->truncate = true;
+
+	/* Any HTTP answer, an error status included, proves the path works. */
+
+	ok = answered(req, url, NULL, &reason);
+
+	if (why)
+		*why = ok ? "" : reason;
+
+	return ok;
+}
+
+bool network_watch_check_mcp(const char *port, const char *host, double timeout,
+			     const char **why)
+{
+	sp_val *body = spv_dict_of(
+		"jsonrpc", spv_str("2.0"), "id", spv_int(1), "method", spv_str("initialize"),
+		"params", spv_dict_of("protocolVersion", spv_str("2026-07-28"),
+				      "capabilities", spv_dict(),
+				      "clientInfo", spv_dict_of("name", spv_str("network-watch"),
+								"version", spv_str("1"), NULL),
+				      NULL),
+		NULL);
+	const char *token = sp_env_get("SPEAR_BRIDGE_TOKEN", "");
+	const char *data = sp_json_dumps(body);
+	const char *reason = "";
+	struct sp_http_resp *resp = NULL;
+	struct sp_http_req *req;
+	bool ok;
+
+	req = sp_http_req_new("POST", sp_fmt("http://%s:%s/mcp", host ? host : "127.0.0.1", port));
+	req->body = data;
+	req->body_len = strlen(data);
+	sp_http_req_header(req, "Content-Type", "application/json");
+	sp_http_req_header(req, "Accept", "application/json, text/event-stream");
+	sp_http_req_header(req, "MCP-Protocol-Version", "2026-07-28");
+
+	if (*token)
+		sp_http_req_header(req, "Authorization", sp_cat("Bearer ", token, NULL));
+
+	req->connect_timeout = timeout;
+	req->read_timeout = timeout;
+	req->follow_redirects = true;
+	req->max_bytes = 256;
+	req->truncate = true;
+
+	ok = answered(req, sp_fmt("127.0.0.1:%s", port), &resp, &reason);
+
+	/*
+	 * An HTTP-level refusal (a 401 with no token) still proves the bridge
+	 * serves this port; an empty success is noted, not failed.
+	 */
+
+	if (ok)
+		reason = resp->status < 400 && !resp->body_len ?
+				 sp_fmt("port %s: empty answer", port) :
+				 "";
+
+	if (why)
+		*why = reason;
+
+	return ok;
+}
+
+bool network_watch_run_checks(const char **why)
+{
+	const char *inference = sp_rstrip_chars(sp_env_get("SPEAR_NET_CHECK_INFERENCE", ""), "/");
+	const char *mcp = sp_env_get("SPEAR_NET_CHECK_MCP", "");
+	struct sp_strv *failures = sp_strv_new();
+	const char *reason;
+
+	if (*inference && !network_watch_check_inference(inference, 6.0, &reason))
+		sp_strv_push(failures, sp_cat("inference ", reason, NULL));
+
+	if (*mcp && !network_watch_check_mcp(mcp, NULL, 6.0, &reason))
+		sp_strv_push(failures, sp_cat("mcp ", reason, NULL));
+
+	if (why)
+		*why = failures->len ? sp_join("; ", failures) : "";
+
+	return !failures->len;
+}
+
+bool network_watch_parent_dead(void)
+{
+	return getppid() == 1;
+}
+
+double network_watch_backoff_after(int64_t nth_failure)
+{
+	double wait = network_watch_backoff_start() *
+		      pow(2.0, (double)(nth_failure - 1 > 0 ? nth_failure - 1 : 0));
+	double cap = network_watch_backoff_max();
+
+	return wait < cap ? wait : cap;
+}
+
+/**
+ * @brief Tells whether a new recovery attempt is allowed at this failure count.
+ *
+ * @param failures  Consecutive failures so far.
+ * @return Whether the backoff since the last attempt has passed; the attempt
+ *         is then recorded.
+ */
+
+static bool due(int64_t failures)
+{
+	double now = sp_time_monotonic();
+
+	if (now - last_recovery >= network_watch_backoff_after(failures)) {
+		last_recovery = now;
+
+		return true;
+	}
+
+	return false;
+}
+
+/**
+ * @brief Runs the launcher's recovery callback, if it installed one.
+ */
+
+static void recover(void)
+{
+	const char *command = sp_strip(sp_env_get("SPEAR_NET_RECOVER_CMD", ""));
+	struct sp_proc_opts opts = { .capture_output = true, .timeout = 90 };
+	struct sp_proc_result *result;
+
+	if (!*command)
+		return;
+
+	result = sp_proc_run(sp_strv_of("/bin/sh", "-c", command, NULL), &opts);
+
+	if (!result) {
+		if (!sp_err_is(&OSError)) {
+			sp_err_clear();
+
+			return;
+		}
+
+		network_watch_log(sp_fmt("recovery callback could not run: %s", sp_err_msg()));
+		sp_err_clear();
+
+		return;
+	}
+
+	if (result->timed_out) {
+		network_watch_log("recovery callback timed out");
+
+		return;
+	}
+
+	if (result->returncode) {
+		network_watch_log(sp_fmt("recovery callback exited %d", result->returncode));
+
+		return;
+	}
+
+	network_watch_log("recovery callback ran");
+}
+
+/**
+ * @brief Watches the checks and recovers until the parent ends.
+ *
+ * @return 0 once the parent has ended.
+ */
+
+static int watch(void)
+{
+	int64_t failures = 0;
+
+	while (!network_watch_parent_dead()) {
+		const char *why;
+		bool ok = network_watch_run_checks(&why);
+		double waited = 0.0, limit;
+
+		if (ok) {
+			if (failures)
+				network_watch_log("recovered: the checks pass again");
+
+			failures = 0;
+		} else {
+			failures++;
+			network_watch_log(sp_fmt("unreachable: %s", why));
+
+			/*
+			 * One recovery per backoff window, and a passing check
+			 * resets the count: the next outage starts at the short
+			 * first wait.
+			 */
+
+			if (due(failures))
+				recover();
+		}
+
+		/* Sleep in slices, so a container stop is felt at once. */
+
+		limit = ok ? network_watch_check_interval() : network_watch_backoff_after(failures);
+
+		while (waited < limit && !network_watch_parent_dead()) {
+			if (sp_sleep(1) < 0)
+				return 130;
+
+			waited += 1;
+		}
+	}
+
+	return 0;
+}
+
+int network_watch_main(int argc, char **argv)
+{
+	struct sp_args *parser = sp_args_new(&(struct sp_args_parser_opt){
+		.description = "Effective-connectivity checks and bounded-backoff recovery for "
+			       "tunnels." });
+	sp_val *args;
+
+	sp_args_add(parser, "mode", &(struct sp_args_opt){
+		.choices = spv_list_of(2, spv_str("check"), spv_str("watch")) });
+
+	args = sp_args_parse(parser, sp_strv_slice(sp_app_argv(), 1, INT64_MAX));
+	if (!args)
+		return sp_args_exit_code();
+
+	network_watch_check_interval();
+	network_watch_backoff_start();
+	network_watch_backoff_max();
+	network_watch_parent_alive_poll();
+
+	if (sp_err()) {
+		sp_eprint("%s", sp_err_format());
+
+		return 1;
+	}
+
+	if (sp_streq(spv_str_or(spv_get(args, "mode"), ""), "check")) {
+		const char *why;
+		bool ok = network_watch_run_checks(&why);
+
+		sp_print("%s", ok ? "ok" : why);
+
+		return ok ? 0 : 1;
+	}
+
+	return watch();
+}

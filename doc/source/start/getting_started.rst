@@ -20,7 +20,8 @@ Prerequisites
 
 * Linux with systemd and ``bubblewrap`` — the execution :term:`harness` confines every
   command in a sandbox and refuses to run without one;
-* Python 3.12 or later for a native installation, or Docker for the container;
+* a C compiler, CMake and the build libraries for a native installation
+  (:ref:`installation`), or Docker for the container;
 * a model endpoint: an OpenAI-compatible server, local or remote
   (:ref:`backends`).
 
@@ -39,7 +40,7 @@ only prerequisite:
 
    $ git clone https://github.com/smartobjectoriented/spear ~/spear
    $ cd ~/spear
-   $ scripts/docker/build.sh        # spear:<version>-public, ~20 min, mostly the embedder
+   $ scripts/docker/build.sh        # spear:<version>-public: builds the harness and llama.cpp, fetches the embedding models
 
 Then run it as :doc:`/start/container_run` shows: the image carries the harness
 and the embedder, and you mount your own checkouts and point it at a model

@@ -75,7 +75,7 @@
   "embedding": {
     "protocol_version": 1,
     "protocol_key": "spear_embed_protocol",
-    "protocol_header": "server/embed/protocol.h",
+    "protocol_header": "src/include/common/sp_embed_protocol.h",
     "worker": "spear-embed-server",
     "build": "embed/build",
     "bin": "embed/bin",

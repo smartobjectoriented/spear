@@ -616,10 +616,10 @@ arrangement, and the rest of this documentation uses the names:
      - ``client/spear-corpus.sh``
      - the corpus registry (``/corpus`` in the chat)
    * - ``spear-index``
-     - ``bin/spear-index-dir``
+     - ``bin/spear-corpus index-dir``
      - index any tree
    * - ``spear-reindex``
-     - ``bin/spear-index-corpus``
+     - ``bin/spear-corpus index``
      - rebuild a build-system corpus with the curated walk
    * - ``spear-server``
      - ``server/inference/serve.sh``

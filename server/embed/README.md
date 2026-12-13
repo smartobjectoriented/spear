@@ -1,10 +1,14 @@
 # Embedding worker
 
 The client offloads corpus embedding to a machine with a GPU. This directory
-is what that machine runs: a wire format and a worker that speaks it.
+is what that machine runs: a wire format and a worker that speaks it. The
+sources live under `src/`:
 
-    protocol.h, protocol.cpp   the format, and the whole contract.
-    worker.h, worker.cpp       spear-embed-server: one request in, one
+    src/include/common/sp_embed_protocol.h, src/common/sp_embed_protocol.cpp
+                             EmbedProtocol: the format, and the whole
+                             contract, shared with the client.
+    src/include/server/embed/worker.h, src/server/embed/worker.cpp
+                             spear-embed-server: one request in, one
                              response out, then exit.
 
 The worker computes nothing itself. It relays the request to the

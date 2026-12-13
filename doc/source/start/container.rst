@@ -30,7 +30,7 @@ publish it are in ``scripts/docker/``, and ``scripts/spear-image`` drives them
      - Refuses to start on the two failures that are otherwise silent.
    * - ``docker/projects.docker.json``
      - The corpus registry, in **relative** paths.  *Generated* by
-       ``spear-gen-registry`` and not in the repository.
+       ``spear-tools gen-registry`` and not in the repository.
    * - ``docker/README.md``
      - A pointer to these pages, kept beside the ``Dockerfile``.
    * - ``scripts/spear-image``
@@ -42,7 +42,7 @@ publish it are in ``scripts/docker/``, and ``scripts/spear-image`` drives them
      - Runs, deriving the mounts and carrying the three ``--security-opt`` flags.
    * - ``scripts/docker/push.sh``
      - Publishes, refusing a ``private`` image without ``--allow-push``.
-   * - ``spear-stage-*``, ``spear-gen-registry``
+   * - ``spear-tools stage-*``, ``spear-tools gen-registry``
      - What ``build.sh`` stages into its contexts.
 
 Managing images
@@ -204,7 +204,7 @@ remain readable. The launcher uses separate content-keyed Docker volumes,
 so code-only updates and project switches do not copy the base index again
 or delete other projects' volumes.
 
-Index staging (``spear-stage-index``) copies only the selected collections of
+Index staging (``spear-tools stage-index``) copies only the selected collections of
 the native vector store (:ref:`vector-store`), their records and their graphs
 as they are: it never opens the source for writing and never recomputes an
 embedding. Stop index writers before building; an active writer or a source
@@ -351,9 +351,8 @@ Two build contexts
    on every build and would invalidate the embedder layers.
 
 ``repo`` (named) → the repository root
-   The sources the build stage compiles (``CMakeLists.txt``, ``cmake/``,
-   ``support/``, ``server/``, ``client/``, and the tools under
-   ``scripts/docker/`` and ``doc/design/``), the pinned ``manifest.json`` and
+   The sources the build stage compiles (``CMakeLists.txt``, ``cmake/`` and
+   ``src/``), the pinned ``manifest.json`` and
    scripts the ``llama-server`` and embedding-model stages use, ``corpora/``,
    ``docker/entrypoint.sh`` and the generated ``docker/projects.docker.json``
    are taken from it.  A named context is
@@ -464,7 +463,7 @@ to anyone.
 
 Which document is which is **never a list kept in this repository**. Every
 ingested document already records ``source_origin`` and ``raw_pdf_retained``
-in its manifest, and ``spear-stage-standards`` reads them. A list here would have
+in its manifest, and ``spear-tools stage-standards`` reads them. A list here would have
 to name a customer's standard in order to exclude it, would go stale on the
 next ingestion, and would leave the whole decision one forgotten edit away from
 shipping a licensed document. A manifest that declares nothing is treated as
@@ -688,7 +687,7 @@ rather than guessed at.
 Relative corpus paths
 =====================
 
-``projects.docker.json`` is **build output**: ``spear-gen-registry`` derives it
+``projects.docker.json`` is **build output**: ``spear-tools gen-registry`` derives it
 from this machine's ``projects.json`` on every build, and it is gitignored.  A
 committed copy would be a published map of one developer's disk — corpus names,
 federations and the collection hash of each — and stale the moment a corpus was
@@ -701,7 +700,7 @@ It registers every corpus **relative** to ``SPEAR_CORPUS_ROOT`` (``/corpora``
 in the image), where a workstation registry uses absolute paths under the
 operator's home.  That is what makes one
 image work for someone whose checkouts live elsewhere;
-``resolve_corpus_path()`` leaves absolute paths untouched, so a workstation
+``corpus_registry_resolve_corpus_path()`` leaves absolute paths untouched, so a workstation
 registry works unchanged (:doc:`/using/retrieval`).
 
 A tree the host does not have is not an error.  The entrypoint prints what

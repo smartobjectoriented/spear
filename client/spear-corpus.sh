@@ -29,6 +29,6 @@ fi
 # The registry command by absolute path, for the reason spear-chat.sh gives:
 # the program and the data files it reads come from the same tree.
 . "$SCRIPT_DIR/../scripts/common/spear-bin.sh"
-CORPUS_COMMAND="$(spear_program spear-corpus-command)" || exit 1
+CORPUS_COMMAND="$(spear_program spear-corpus)" || exit 1
 
-exec "$CORPUS_COMMAND" "$@"
+exec "$CORPUS_COMMAND" command "$@"

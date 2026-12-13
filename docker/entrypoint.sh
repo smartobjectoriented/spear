@@ -33,7 +33,7 @@ fi
 #    `bwrap --unshare-user true` needs no /proc, so it says OK inside a
 #    container where mounting proc is forbidden, and every command in the
 #    session then dies on "sandbox unavailable".
-if ! "$BIN/spear-sandbox-probe" 2>/dev/null; then
+if ! "$BIN/spear-setup" sandbox-probe 2>/dev/null; then
     cat >&2 <<'MSG'
 bubblewrap cannot start in this container.
 
@@ -67,9 +67,9 @@ fi
 # absent is a packaging fault, not a user choice: unchecked, the harness says
 # "no index for this corpus yet (optional)" and starts with no retrieval at
 # all. A corpus the user registered without one is a tree nobody indexed yet.
-# spear-corpus-check reports the two apart, every name included.
+# spear-corpus check reports the two apart, every name included.
 printf '%s\n' '  Checking corpora and indexes...' >&2
-"$BIN/spear-corpus-check"
+"$BIN/spear-corpus" check
 
 # The normative store. An image that carries a standard nothing is bound to
 # opens looking capable and answers every normative question from the source
@@ -79,7 +79,7 @@ printf '%s\n' '  Checking corpora and indexes...' >&2
 # The binding is computed by the harness, never written by hand: it carries
 # fingerprints of the corpus and of the retrieval configuration, and a
 # fabricated one passes inspection and fails later.
-"$BIN/spear-standard-check"
+"$BIN/spear-standard" check
 
 # 3. The embedding endpoint every search goes through: the operator's
 #    SPEAR_EMBED_URL, or the image's llama-server started on loopback.

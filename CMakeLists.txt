@@ -1,9 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(spear LANGUAGES C)
+project(spear LANGUAGES CXX)
 
-set(CMAKE_C_STANDARD 11)
-set(CMAKE_C_EXTENSIONS ON)
+set(CMAKE_CXX_STANDARD 11)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
@@ -33,13 +34,9 @@ if(SPEAR_BUILD_TESTS)
   enable_testing()
 endif()
 
-add_subdirectory(support)
-add_subdirectory(client)
-add_subdirectory(server)
+# Every program lands in bin/ at the top of the checkout, whatever the build
+# directory, where the launchers and sp_app_program() find it.
 
-# Build and documentation tools; they use the client library.
+set(SPEAR_BIN_DIR ${CMAKE_SOURCE_DIR}/bin CACHE PATH "Directory of the built programs")
 
-if(TARGET spearclient)
-  add_subdirectory(scripts/docker)
-  add_subdirectory(doc/design)
-endif()
+add_subdirectory(src)

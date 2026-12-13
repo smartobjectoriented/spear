@@ -10,7 +10,7 @@
 #     spear-chat-source --snapshot               only print the snapshot's path
 #
 # SPEAR_SOURCE names the checkout, /opt/llm/spear by default; its programs
-# are in build/bin unless SPEAR_SOURCE_BIN names another directory.
+# are in bin/ unless SPEAR_SOURCE_BIN names another directory.
 #
 # The code is copied, not linked: the harness finds its registry and content
 # beside its own files through their real path, so a link would lead it back
@@ -21,7 +21,7 @@ set -e
 SRC="${SPEAR_SOURCE:-/opt/llm/spear}"
 IMAGE_APP="${SPEAR_IMAGE_APP:-/opt/spear/client}"
 SNAPSHOTS="${SPEAR_SNAPSHOTS:-/tmp/spear-app}"
-SRC_BIN="${SPEAR_SOURCE_BIN:-$SRC/build/bin}"
+SRC_BIN="${SPEAR_SOURCE_BIN:-$SRC/bin}"
 
 # The code directories, as Dockerfile.harness copies them into the image.
 # Their sources stay out of the snapshot; their data files go in.
@@ -32,7 +32,7 @@ CODE=(agent cli context evidence harness models normative retrieval runtime
 
 die() { echo "spear-chat-source: $*" >&2; exit 1; }
 
-[ -d "$SRC/client/cli" ] || die "no SPEAR checkout at $SRC (set SPEAR_SOURCE)"
+[ -d "$SRC/src/client/cli" ] || die "no SPEAR checkout at $SRC (set SPEAR_SOURCE)"
 [ -x "$SRC_BIN/spear-rag-chat" ] || die "no build of $SRC in $SRC_BIN: build it there (cmake --build build), or set SPEAR_SOURCE_BIN"
 
 shopt -s nullglob

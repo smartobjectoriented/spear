@@ -20,7 +20,7 @@ Architecture
    below specify the actual control flows. EXPLORATION-03C is not active.
    The editable source of this illustration is
    ``doc/design/illustration_spec.json`` rendered by
-   ``spear-render-illustration``; edit both in the same change.
+   ``spear-tools render-illustration``; edit both in the same change.
 
 The **SPEAR Client** runs in the operator container. From the host terminal,
 run ``spear`` to enter the container, then ``spear-chat`` to start a local
@@ -169,7 +169,7 @@ The class decides the path:
 **The coding core, behind SpearHost** — every request with no standard engaged.
 This is the **General Implementation Path**: request classification
 (``task/classification/``) routes ``GENERAL`` and ``IMPLEMENTATION`` requests
-through the Task Controller (``task/task_controller.c``) to the coding core
+through the Task Controller (``task/task_controller.cpp``) to the coding core
 (``agent/``), whose every call crosses :term:`SpearHost`. The coding view
 selects the dedicated ``coding`` namespace in ``ToolRegistry`` and passes that
 namespace to ``ToolRouter.authorize``; same-name native and Hermes tool
@@ -207,7 +207,7 @@ sandbox, audit — and none of them lets a model's statement stand as evidence.
 
 Each path is also given only its own context. A turn starts from its workspace
 — the registered project, or an unregistered tree on its own — and a
-deterministic selector (``context_selection.c``) keeps the context its class
+deterministic selector (``context_selection.cpp``) keeps the context its class
 and pass call for, of this workspace or explicitly generic: rules, skills,
 workspace knowledge, project metadata and external capabilities. Every
 eligible skill is offered — there is no similarity gate, only a bound of eight
@@ -229,13 +229,13 @@ Runtime components
 The coding core (``client/agent/``) is separated from SPEAR policy: it calls a
 ``Host`` interface for every read, write and command, and ``SpearHost``
 implements that interface with SPEAR's policy. Its evidence is turned into the
-implementation verdict by ``completion/verdict.c``. In front of every mutation,
-``target_policy.c`` applies the :term:`target policy`
-(:doc:`/harness/security_model`), and ``refusal_breaker.c`` stops a turn that
+implementation verdict by ``completion/verdict.cpp``. In front of every mutation,
+``target_policy.cpp`` applies the :term:`target policy`
+(:doc:`/harness/security_model`), and ``refusal_breaker.cpp`` stops a turn that
 keeps repeating a refused operation (:doc:`/harness/tool_harness`). The capability
-gateway (``capability_gateway.c``) answers the ``spear-capability`` host
+gateway (``capability_gateway.cpp``) answers the ``spear-capability`` host
 command itself, never through a shell. The MIXED orchestration
-(``mixed_orchestration.c``) composes the two runtimes and the normative
+(``mixed_orchestration.cpp``) composes the two runtimes and the normative
 evidence modules (``normative_constraints``, ``normative_coverage``,
 ``normative_predicates``, ``normative_evidence``); it changes neither.
 
@@ -279,7 +279,7 @@ loop. Source-backed sessions use an immutable snapshot of the checkout
 through spear-chat-source; a normal image session uses the packaged code.
 See :doc:`/using/supervision`.
 
-Inside a coding turn, the integration in agent_core_turn.c adds the current
+Inside a coding turn, the integration in agent_core_turn.cpp adds the current
 objective, selected context and advisory feedback from exploration, progress,
 causal review and optional learned observations. These mechanisms observe
 activity, not semantic progress by themselves. See :doc:`/harness/exploration`.

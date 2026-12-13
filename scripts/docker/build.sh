@@ -23,8 +23,8 @@ REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 # The release this is: "[spear vX.Y.Z] <script> <args>" on stderr, once.
 [ -r "$REPO/scripts/common/banner.sh" ] && . "$REPO/scripts/common/banner.sh"
 HERE="$REPO/scripts/docker"
-# The staging programs (spear-gen-registry, spear-stage-*), as the build installs them.
-BIN="${SPEAR_BIN_DIR:-$REPO/build/bin}"
+# The staging programs (spear-tools gen-registry, spear-tools stage-*), as the build installs them.
+BIN="${SPEAR_BIN_DIR:-$REPO/bin}"
 APP="${SPEAR_APP:-$REPO/client}"
 
 # THE PROFILE decides what the image is allowed to carry, and it defaults to
@@ -138,9 +138,9 @@ trap 'rm -rf "$EMPTY"' EXIT
 # it drifting from projects.json — a corpus added on the host would otherwise be
 # absent from the image with no sign but a "missing" line at startup.
 REGISTRY="$REPO/docker/projects.docker.json"
-"$BIN/spear-gen-registry" --profile "$PROFILE" || echo "   (some corpora were skipped, see above)" >&2
+"$BIN/spear-tools" gen-registry --profile "$PROFILE" || echo "   (some corpora were skipped, see above)" >&2
 [ -f "$REGISTRY" ] || {
-    echo "spear-gen-registry produced no $REGISTRY — the image needs one" >&2
+    echo "spear-tools gen-registry produced no $REGISTRY — the image needs one" >&2
     exit 1
 }
 
@@ -206,7 +206,7 @@ for spec in "${OPTIONAL[@]}"; do
         # declares no scope at all.
         case "$name" in
             index)
-                "$BIN/spear-stage-index" --bake "$BAKE" --index "$dir" "$STAGE/optional/index"
+                "$BIN/spear-tools" stage-index --bake "$BAKE" --index "$dir" "$STAGE/optional/index"
                 dir="$STAGE/optional/index" ;;
             notes)
                 printf '   %-8s %s  WITHHELD — a reds image carries no notes corpus\n' \
@@ -241,27 +241,27 @@ if [ "$PROFILE" = reds ] && [ -n "${SPEAR_CONTENT_TREES:-}" ]; then
 fi
 
 if [ "$PROFILE" = reds ]; then
-    "$BIN/spear-stage-content" --bake "$BAKE" "${CONTENT_SRC[@]}" "$STAGE/content"
+    "$BIN/spear-tools" stage-content --bake "$BAKE" "${CONTENT_SRC[@]}" "$STAGE/content"
     CONTEXTS+=(--build-context "rules=$STAGE/content/rules.d"
                --build-context "skills=$STAGE/content/skills"
                --build-context "benches=$STAGE/content/benches")
 fi
 
 # The normative store and the baked trees are staged rather than pointed at:
-# what may travel is a per-document decision (see spear-stage-standards), and
+# what may travel is a per-document decision (see spear-tools stage-standards), and
 # what gets baked is a named subset of a 300 GB registry. Neither is a
 # directory that happens to be in the right shape already.
 
-"$BIN/spear-stage-standards" --profile "$PROFILE" "$STAGE/standards"
+"$BIN/spear-tools" stage-standards --profile "$PROFILE" "$STAGE/standards"
 CONTEXTS+=(--build-context "standards=$STAGE/standards")
 
 SPEAR_COMMON_STATE_DIR="${SPEAR_COMMON_STATE_DIR:-}" \
-    "$BIN/spear-stage-knowledge" --workspaces "$KNOWLEDGE" "$STAGE/common"
+    "$BIN/spear-tools" stage-knowledge --workspaces "$KNOWLEDGE" "$STAGE/common"
 CONTEXTS+=(--build-context "common=$STAGE/common")
 
 RESTRICT=()
 [ -n "$BAKE" ] && RESTRICT=(--restrict-registry)
-"$BIN/spear-stage-corpora" --bake "$BAKE" "${RESTRICT[@]}" "$STAGE/baked" || true
+"$BIN/spear-tools" stage-corpora --bake "$BAKE" "${RESTRICT[@]}" "$STAGE/baked" || true
 CONTEXTS+=(--build-context "baked=$STAGE/baked")
 
 # What the image says about itself. A tarball changes hands and a tag gets

@@ -565,7 +565,7 @@
         0,
         0,
         "Application",
-        "cli/rag_chat.c; bridge; operator",
+        "cli/rag_chat.cpp; bridge; operator",
         "control"
       ],
       [
@@ -581,7 +581,7 @@
         2,
         0,
         "Context selection",
-        "context/; turn_context.c; RAG",
+        "context/; turn_context.cpp; RAG",
         "data"
       ],
       [
@@ -613,7 +613,7 @@
         2,
         1,
         "Coding core",
-        "agent/loop.c; dispatch; guardrails",
+        "agent/loop.cpp; dispatch; guardrails",
         "model"
       ],
       [
@@ -1526,7 +1526,7 @@
         "a",
         0,
         0,
-        "client/agent + task",
+        "src/client/agent + task",
         "Coding core; task controller",
         "control"
       ],
@@ -1534,7 +1534,7 @@
         "b",
         1,
         0,
-        "client/harness + context",
+        "src/client/harness + context",
         "Policy; sandbox; tools; selection",
         "control"
       ],
@@ -1542,7 +1542,7 @@
         "c",
         2,
         0,
-        "client/normative + evidence",
+        "src/client/normative + evidence",
         "Standards; evidence; verification",
         "norm"
       ],
@@ -1550,7 +1550,7 @@
         "d",
         3,
         0,
-        "client/models + retrieval",
+        "src/client/models + retrieval",
         "Inference adapters; indexing",
         "model"
       ],
@@ -2097,7 +2097,7 @@
         1,
         0,
         "Model call",
-        "agent/loop.c: loop_run()",
+        "agent/loop.cpp: loop_run()",
         "model"
       ],
       [
@@ -2586,6 +2586,6 @@
       ]
     ],
     [],
-    "Package map, not a call graph. Paths are relative to client/ except server/. Every block is one source directory; the agent/ Coding Core block owns the nested agent/integration/ adapter and the copied agent/hermes/ code. The operator terminal, the spear-chat launch and the General Implementation Path are routes and external actors, not blocks. Experimental 03C is not enabled."
+    "Package map, not a call graph. Paths are relative to src/client/ except server/. Every block is one source directory; the agent/ Coding Core block owns the nested agent/integration/ adapter and the copied agent/hermes/ code. The operator terminal, the spear-chat launch and the General Implementation Path are routes and external actors, not blocks. Experimental 03C is not enabled."
   ]
 ]

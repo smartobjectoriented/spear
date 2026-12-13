@@ -1,0 +1,101 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * What an agent turn records: session snapshots, state events, start and
+ * completion.
+ *
+ * This is the recording part of the agent runtime. The runtime holds no
+ * state, so these functions take the task's context alone; completing a
+ * task is AgentRuntime::complete_task().
+ */
+
+#ifndef EVIDENCE_AGENT_RECORDING_H
+#define EVIDENCE_AGENT_RECORDING_H
+
+#include <common/sp.h>
+
+#include <client/state/session_store.h>
+
+class AgentContext;
+class AgentResult;
+class AgentRuntime;
+class InFlightOperation;
+class ToolResultEnvelope;
+class VerificationEvidence;
+
+/**
+ * @brief Appends one event to the task's session and saves a snapshot behind it.
+ *
+ * The snapshot is written after every event, so a resume can rebuild the
+ * whole runtime from the last one alone. Does nothing for a task that is not
+ * persisted.
+ *
+ * @param context       Task to persist.
+ * @param event_type    Kind of session event.
+ * @param payload       The event's fields, a dict.
+ * @param in_flight     Operation the event leaves unfinished, or NULL.
+ * @param conversation  Conversation to snapshot, ConversationMessage *;
+ *                      NULL or empty takes the context's own.
+ * @return 0, or -1 with a pending error when the session could not be written.
+ */
+
+int recording_mixin_persist_session(AgentContext *context,
+				    enum session_event_type event_type, sp_val *payload,
+				    InFlightOperation *in_flight,
+				    const Vec *conversation);
+
+/**
+ * @brief Persists an orchestration boundary through the canonical snapshot path.
+ *
+ * @param context     Task to persist.
+ * @param event_type  Kind of session event.
+ * @param payload     The event's fields, a dict.
+ * @return 0, or -1 with a pending error when the session could not be written.
+ */
+
+int recording_mixin_persist_session_event(AgentContext *context,
+					  enum session_event_type event_type, sp_val *payload);
+
+/**
+ * @brief Applies to the working state what one tool result observed.
+ *
+ * The action's outcome, a repeated action when the result came from the
+ * cache, the files read, and the files created or modified. When the
+ * mutation generation moved, every verification recorded so far describes
+ * code that has just changed, and that is traced as an invalidation.
+ *
+ * @param context   Task the call belongs to.
+ * @param envelope  Result of the call.
+ * @return 0, or -1 with a pending error when the state refused an event.
+ */
+
+int recording_mixin_record_tool_result(AgentContext *context,
+				       ToolResultEnvelope *envelope);
+
+/**
+ * @brief Records one verification in the working state, the trace and the session.
+ *
+ * Only evidence that says something about the change is traced as passed or
+ * failed; anything else is traced as classified, whatever its exit status.
+ *
+ * @param context   Task the verification belongs to.
+ * @param evidence  What was observed.
+ * @return 0, or -1 with a pending error when the state or the session refused it.
+ */
+
+int recording_mixin_record_verification(AgentContext *context,
+					const VerificationEvidence *evidence);
+
+/**
+ * @brief Traces and persists the start of a task, once.
+ *
+ * A session with nothing appended yet is a new one and gets its start event;
+ * any other is traced as resumed or started according to the task's trace
+ * metadata.
+ *
+ * @param context  Task that starts.
+ * @return 0, or -1 with a pending error when the session could not be written.
+ */
+
+int recording_mixin_start_task(AgentContext *context);
+
+#endif

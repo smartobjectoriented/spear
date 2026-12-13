@@ -3,7 +3,7 @@
 # Run it ON the machine, from anywhere:
 #     bash <checkout>/client/deploy/install.sh
 #
-# The programs are built INSIDE the checkout (build/bin), beside the data
+# The programs are built INSIDE the checkout (bin/), beside the data
 # files they read: spear-chat.sh finds them there by absolute path. Run as
 # root, the missing system packages are installed; otherwise they are named
 # and the install stops.
@@ -46,7 +46,7 @@ fi
 step "harness ($BUILD)"
 cmake -S "$ROOT" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release >/dev/null
 cmake --build "$BUILD" -j"$(nproc)" >/dev/null
-echo "  $(find "$BUILD/bin" -maxdepth 1 -type f -name 'spear-*' | wc -l) programs in $BUILD/bin"
+echo "  $(find "$ROOT/bin" -maxdepth 1 -type f -name 'spear-*' | wc -l) programs in $ROOT/bin"
 
 # The embeddings come from llama-server: the one the configuration names, the
 # one on the PATH, or one built here from the manifest's pinned revision.
@@ -83,6 +83,6 @@ fi
 
 step "verification"
 cd "$APP_DIR"
-"$BUILD/bin/spear-index-status" 2>/dev/null || echo "  (no index yet — copy them over or rebuild)"
+"$ROOT/bin/spear-corpus" status 2>/dev/null || echo "  (no index yet — copy them over or rebuild)"
 echo
 echo "Install complete. Run: $APP_DIR/spear-chat.sh"

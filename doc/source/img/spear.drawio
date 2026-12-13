@@ -551,16 +551,16 @@
         <mxCell id="note" value="Paths vary by deployment. Source edits are not automatically installed in the image or an already-running session." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=14;fontColor=#16395C;">
           <mxGeometry x="34" y="614" width="1148" height="58" as="geometry" />
         </mxCell>
-        <mxCell id="a" value="&lt;b&gt;client/agent + task&lt;/b&gt;&lt;br&gt;Coding core; task controller" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
+        <mxCell id="a" value="&lt;b&gt;src/client/agent + task&lt;/b&gt;&lt;br&gt;Coding core; task controller" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
           <mxGeometry x="34.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="b" value="&lt;b&gt;client/harness + context&lt;/b&gt;&lt;br&gt;Policy; sandbox; tools; selection" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
+        <mxCell id="b" value="&lt;b&gt;src/client/harness + context&lt;/b&gt;&lt;br&gt;Policy; sandbox; tools; selection" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
           <mxGeometry x="332.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="c" value="&lt;b&gt;client/normative + evidence&lt;/b&gt;&lt;br&gt;Standards; evidence; verification" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#FFF1DF;strokeColor=#B57B35;fontColor=#70420F;">
+        <mxCell id="c" value="&lt;b&gt;src/client/normative + evidence&lt;/b&gt;&lt;br&gt;Standards; evidence; verification" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#FFF1DF;strokeColor=#B57B35;fontColor=#70420F;">
           <mxGeometry x="630.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="d" value="&lt;b&gt;client/models + retrieval&lt;/b&gt;&lt;br&gt;Inference adapters; indexing" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#F0EAF8;strokeColor=#8063AA;fontColor=#4D346D;">
+        <mxCell id="d" value="&lt;b&gt;src/client/models + retrieval&lt;/b&gt;&lt;br&gt;Inference adapters; indexing" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#F0EAF8;strokeColor=#8063AA;fontColor=#4D346D;">
           <mxGeometry x="928.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="e" value="&lt;b&gt;cli/ + bridge/ + supervisor/&lt;/b&gt;&lt;br&gt;REPL; remote sessions; plans" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
@@ -1059,13 +1059,13 @@
         <mxCell id="note" value="Feedback is advisory unless an explicit guard or budget enforces a stop. Explorer/Reviewer are separate optional roles." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=14;fontColor=#16395C;">
           <mxGeometry x="34" y="614" width="1148" height="58" as="geometry" />
         </mxCell>
-        <mxCell id="a" value="&lt;b&gt;Application&lt;/b&gt;&lt;br&gt;cli/rag_chat.c; bridge; operator" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
+        <mxCell id="a" value="&lt;b&gt;Application&lt;/b&gt;&lt;br&gt;cli/rag_chat.cpp; bridge; operator" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
           <mxGeometry x="34.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="b" value="&lt;b&gt;TaskController&lt;/b&gt;&lt;br&gt;Class, binding, lifecycle" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
           <mxGeometry x="332.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="c" value="&lt;b&gt;Context selection&lt;/b&gt;&lt;br&gt;context/; turn_context.c; RAG" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
+        <mxCell id="c" value="&lt;b&gt;Context selection&lt;/b&gt;&lt;br&gt;context/; turn_context.cpp; RAG" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
           <mxGeometry x="630.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="d" value="&lt;b&gt;Model backend&lt;/b&gt;&lt;br&gt;models/; inference transport" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#F0EAF8;strokeColor=#8063AA;fontColor=#4D346D;">
@@ -1077,7 +1077,7 @@
         <mxCell id="f" value="&lt;b&gt;Coding integration&lt;/b&gt;&lt;br&gt;agent/integration/; callbacks" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
           <mxGeometry x="332.0" y="286" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="g" value="&lt;b&gt;Coding core&lt;/b&gt;&lt;br&gt;agent/loop.c; dispatch; guardrails" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#F0EAF8;strokeColor=#8063AA;fontColor=#4D346D;">
+        <mxCell id="g" value="&lt;b&gt;Coding core&lt;/b&gt;&lt;br&gt;agent/loop.cpp; dispatch; guardrails" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#F0EAF8;strokeColor=#8063AA;fontColor=#4D346D;">
           <mxGeometry x="630.0" y="286" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="h" value="&lt;b&gt;Advisory feedback&lt;/b&gt;&lt;br&gt;exploration/ + learning/" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
@@ -1713,7 +1713,7 @@
         <mxCell id="a" value="&lt;b&gt;Current objective&lt;/b&gt;&lt;br&gt;Request; selected history/RAG; rules" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
           <mxGeometry x="34.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="b" value="&lt;b&gt;Model call&lt;/b&gt;&lt;br&gt;agent/loop.c: loop_run()" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#F0EAF8;strokeColor=#8063AA;fontColor=#4D346D;">
+        <mxCell id="b" value="&lt;b&gt;Model call&lt;/b&gt;&lt;br&gt;agent/loop.cpp: loop_run()" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#F0EAF8;strokeColor=#8063AA;fontColor=#4D346D;">
           <mxGeometry x="332.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="c" value="&lt;b&gt;Tool proposal&lt;/b&gt;&lt;br&gt;Schema, arguments; deduplication" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#F0EAF8;strokeColor=#8063AA;fontColor=#4D346D;">
@@ -1933,7 +1933,7 @@
         <mxCell id="subtitle" value="Implemented package boundaries: one directory per functional block." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=15;fontColor=#16395C;">
           <mxGeometry x="34" y="50" width="1446" height="35" as="geometry" />
         </mxCell>
-        <mxCell id="note" value="Package map, not a call graph. Paths are relative to client/ except server/. Every block is one source directory; the agent/ Coding Core block owns the nested agent/integration/ adapter and the copied agent/hermes/ code. The operator terminal, the spear-chat launch and the General Implementation Path are routes and external actors, not blocks. Experimental 03C is not enabled." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=14;fontColor=#16395C;">
+        <mxCell id="note" value="Package map, not a call graph. Paths are relative to src/client/ except server/. Every block is one source directory; the agent/ Coding Core block owns the nested agent/integration/ adapter and the copied agent/hermes/ code. The operator terminal, the spear-chat launch and the General Implementation Path are routes and external actors, not blocks. Experimental 03C is not enabled." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=14;fontColor=#16395C;">
           <mxGeometry x="34" y="1130" width="1446" height="58" as="geometry" />
         </mxCell>
         <mxCell id="cli" value="&lt;b&gt;Interactive CLI&lt;/b&gt;&lt;br&gt;cli/" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">

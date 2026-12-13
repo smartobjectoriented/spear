@@ -54,7 +54,7 @@ register a project.
    $ client/deploy/install.sh
 
 The installer checks the system packages (and installs the missing ones with
-``apt-get`` when run as root), builds the programs into ``build/bin``, finds or
+``apt-get`` when run as root), builds the programs into ``bin/``, finds or
 builds a ``llama-server`` for the embeddings, and fetches the GGUF embedding
 models into ``~/.cache/spear/models`` (``SPEAR_EMBED_MODELS_DIR``).  It is
 idempotent. Check what the :term:`harness` needs before
@@ -93,8 +93,52 @@ On Debian or Ubuntu the packages are:
          libssl-dev libgc-dev \
          bubblewrap poppler-utils jq git curl
 
-The programs land in ``build/bin`` as ``spear-<name>``; ``BUILD`` names
-another build directory and ``JOBS`` the parallelism.  The CMake options:
+The programs land in ``bin/`` as ``spear-<name>``; ``BUILD`` names
+another build directory and ``JOBS`` the parallelism.
+
+A program groups the commands of one use: ``spear-corpus index-dir``,
+``spear-bridge serve``.  ``spear-<program> --help`` lists its commands and
+``spear-<program> <command> --help`` describes one.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 76
+
+   * - Program
+     - Commands
+   * - ``spear-rag-chat``
+     - The chat (started by ``client/spear-chat.sh``).
+   * - ``spear-corpus``
+     - ``check``, ``command``, ``where``, ``index``, ``index-dir``,
+       ``status``, ``mount``, ``mcp``, ``embed-worker``, ``archive-worker``.
+   * - ``spear-bridge``
+     - ``serve`` (the MCP bridge), ``stats``, ``watch``.
+   * - ``spear-supervisor``
+     - ``local`` (the local supervisor), ``worker``, ``archive``.
+   * - ``spear-eval``
+     - ``run``, ``runner``, ``capabilities``, ``knowledge``, ``skill-gate``,
+       ``embedders`` and the ``abstention-*`` steps.
+   * - ``spear-training``
+     - ``readiness``, ``freeze``, ``inspect-bundle``, ``validate-bundle``,
+       ``export``, ``preference-export``.
+   * - ``spear-standard``
+     - ``check``, ``review``, ``structure-review``.
+   * - ``spear-claude``
+     - ``context``, ``export``.
+   * - ``spear-setup``
+     - ``machine-config``, ``backend-select``, ``bake-state``,
+       ``consolidate``, ``sandbox-probe``.
+   * - ``spear-tools``
+     - The image staging (``stage-*``, ``gen-registry``) and documentation
+       (``check-docs``, ``generate-diagrams``, ``render-illustration``,
+       ``gen-identity``, ``logo-proof``) tools.
+   * - ``spear-embed-server``
+     - The embedding server.
+
+Three programs stay on their own because they are shipped on their own:
+``spear-acceptance-child`` is copied into the sandbox that runs a task's
+acceptance tests, ``spear-network-watch`` into an image's bootstrap kit, and
+``spear-embed-probe`` onto an inference host.  The CMake options:
 
 .. list-table::
    :header-rows: 1
@@ -114,7 +158,7 @@ another build directory and ``JOBS`` the parallelism.  The CMake options:
      - ``OFF``
      - treat compiler warnings as errors
 
-The launchers find the programs in ``build/bin`` of their own checkout, or in
+The launchers find the programs in ``bin/`` of their own checkout, or in
 ``SPEAR_BIN_DIR``, or on ``PATH`` after ``make install``.  The programs read
 their data files (prompts, tool schemas, rules) from the tree they were built
 from; ``SPEAR_ROOT`` points them at another.  Moving the tree therefore means

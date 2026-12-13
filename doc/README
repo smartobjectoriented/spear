@@ -40,6 +40,6 @@ the differences above. Do not add project-specific styling or options.
 Architecture diagrams
 ---------------------
 
-Edit doc/design/diagrams.json and run spear-generate-diagrams
+Edit doc/design/diagrams.json and run spear-tools generate-diagrams
 from the checkout. The generated draw.io source and SVG exports must agree;
-use --check and spear-check-docs before the strict Sphinx build.
+use --check and spear-tools check-docs before the strict Sphinx build.

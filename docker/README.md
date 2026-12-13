@@ -174,7 +174,7 @@ the original PDFs where the store retained them. The image is labelled
 
 Which is which is never a list kept here. Each ingested document already
 records `source_origin` and `raw_pdf_retained` in its manifest, and
-`spear-stage-standards` reads them: a list in this repository would have to name
+`spear-tools stage-standards` reads them: a list in this repository would have to name
 a customer's standard in order to exclude it, would go stale on the next
 ingestion, and would put the whole decision one forgotten edit away from
 shipping a licensed PDF. A document that declares nothing is treated as
@@ -260,7 +260,7 @@ becomes `/corpora` and must hold the four names above (whichever you have).
 
 ## ChatGPT: `spear-connect`
 
-ChatGPT reaches SPEAR through the MCP bridge (`client/bridge/chatgpt_bridge.c`, `spear-chatgpt-bridge`)
+ChatGPT reaches SPEAR through the MCP bridge (`src/client/bridge/chatgpt_bridge.cpp`, `spear-bridge serve`)
 and OpenAI's Secure MCP Tunnel. The image carries the tunnel's `tunnel-client`,
 pinned by version and checksum in `Dockerfile.harness`. The launcher binds the
 SPEAR checkout it belongs to, read-write, at `/opt/llm/spear`, so the bridge
@@ -308,7 +308,7 @@ working tree. ChatGPT itself cannot ask for a permission flag: the bridge
 refuses them in `start_session`.
 
 **Self-evolution.** Each session ChatGPT starts runs `spear-chat-source`: a
-snapshot of the checkout's build (`build/bin`) and the data files beside its
+snapshot of the checkout's build (`bin/`) and the data files beside its
 sources, named by its content hash, on the image's libraries, index, rules
 and skills. A change SPEAR makes to its harness takes effect in the next
 session once the checkout is rebuilt (`cmake --build build`), never in the
@@ -335,7 +335,7 @@ version that writes `inputs.jsonl`; under an older bridge, until its next
 `spear-connect restart`, the watcher shows each turn's request from the
 audit instead, and an answer given mid-turn does not appear.
 
-`watch` runs the checkout's own `spear-bridge-watch` (`client/bridge/bridge_watch.c`),
+`watch` runs the checkout's own `spear-bridge watch` (`src/client/bridge/bridge_watch.cpp`),
 so the checkout's `docker/spear-connect` has it before any image rebuild:
 
 ```sh
@@ -350,7 +350,7 @@ session, one shot, and exits — `watch` as a summary. From the container,
 before the command is wired into the image's `spear-connect`:
 
 ```sh
-docker exec -it <container> /opt/llm/spear/build/bin/spear-bridge-stats [SESSION_ID] \
+docker exec -it <container> /opt/llm/spear/bin/spear-bridge stats [SESSION_ID] \
     --state-dir "$SPEAR_STATE_DIR" --url http://127.0.0.1:8765/mcp
 ```
 
@@ -358,7 +358,7 @@ docker exec -it <container> /opt/llm/spear/build/bin/spear-bridge-stats [SESSION
 defaults are the image's.) Without an id it shows the newest session still
 running, or the newest one at all when none is running; an id names its
 session, and an unknown id is an error, not a selection. It is the
-checkout's `spear-bridge-stats` (`client/bridge/bridge_stats.c`), and reads
+checkout's `spear-bridge stats` (`src/client/bridge/bridge_stats.cpp`), and reads
 only the bridge's read-only tools (`list_sessions`, `tool_results`) with the
 bridge's token from `state/bridge/token` (never printed).
 
@@ -457,7 +457,7 @@ Project images inherit the base index and registry and add only their
 project collections in `vector-store-project` (`SPEAR_PROJECT_DB_PATH`). The runtime searches personal,
 project, then base stores, retaining the existing cross-corpus fusion.
 The launcher reuses the base's content-keyed volume across project images.
-Existing single-store images still work. The selective stager (`spear-stage-index`) copies only the selected
+Existing single-store images still work. The selective stager (`spear-tools stage-index`) copies only the selected
 collections of the native vector store, records and graphs as they are,
 without recomputing an embedding. Stop index writers before building: an
 active writer or a source that changes during the copy is refused. An index

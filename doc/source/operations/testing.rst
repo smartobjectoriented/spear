@@ -30,12 +30,12 @@ a family of them:
    $ ctest --test-dir build --output-on-failure -R client_test_command_policy
    $ ctest --test-dir build -R 'client_test_standard_'
 
-Each ``test_*.c`` is one program, named after its directory: ``support_*`` for
-the support library (``support/tests/``), ``client_*`` for the functional
-blocks (``client/tests/``), ``server_*`` for the embedding worker
-(``server/tests/``) and ``tools_*`` for the documentation and image tools
-(``doc/design/``, ``scripts/docker/``).  A program runs every check it holds
-and reports each failure with its file and line (``support/sp_test.h``); its
+Each ``test_*.c`` is one program, named after its directory: ``common_*`` for
+the common library (``src/common/tests/``), ``client_*`` for the functional
+blocks (``src/client/tests/``), ``server_*`` for the embedding worker
+(``src/server/tests/``) and ``tools_*`` for the documentation and image tools
+(``src/tools/``).  A program runs every check it holds
+and reports each failure with its file and line (``src/include/common/sp_test.h``); its
 exit status is what ``ctest`` counts.  ``-DSPEAR_BUILD_TESTS=OFF`` leaves them
 out of the build.
 

@@ -31,16 +31,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY --from=repo CMakeLists.txt /src/
 COPY --from=repo cmake/ /src/cmake/
-COPY --from=repo support/ /src/support/
-COPY --from=repo server/ /src/server/
-COPY --from=repo scripts/docker/ /src/scripts/docker/
-COPY --from=repo doc/design/ /src/doc/design/
-COPY --from=repo client/ /src/client/
+COPY --from=repo src/ /src/src/
 RUN cmake -S /src -B /build -DCMAKE_BUILD_TYPE=Release \
         -DSPEAR_BUILD_TESTS=OFF -DSPEAR_WERROR=OFF \
     && cmake --build /build -j"$(nproc)" \
     && mkdir -p /out/opt/spear \
-    && cp -a /build/bin /out/opt/spear/bin
+    && cp -a /src/bin /out/opt/spear/bin
 
 # llama-server, from the llama.cpp revision the runtime manifest pins. CPU
 # only, for any CPU of the architecture: the index ships prebuilt, so the
@@ -123,23 +119,7 @@ COPY --chmod=0777 --from=index . $APP/vector-store/
 COPY --from=build /out/ /
 COPY *.md $APP/
 COPY agent/ $APP/agent/
-COPY cli/ $APP/cli/
-COPY context/ $APP/context/
-COPY evidence/ $APP/evidence/
-COPY harness/ $APP/harness/
-COPY models/ $APP/models/
-COPY normative/ $APP/normative/
-COPY retrieval/ $APP/retrieval/
 COPY runtime/ $APP/runtime/
-COPY bridge/ $APP/bridge/
-COPY supervisor/ $APP/supervisor/
-COPY task/ $APP/task/
-COPY exploration/ $APP/exploration/
-COPY learning/ $APP/learning/
-COPY completion/ $APP/completion/
-COPY state/ $APP/state/
-COPY standard/ $APP/standard/
-COPY training/ $APP/training/
 # rules.d/, skills/ and benches/ are CONTENT, and a deployment's own copy is
 # usually not in the repository -- see build.sh, which resolves each to the
 # in-tree directory, to its SPEAR_*_DIR, or to an empty one. An empty context
@@ -181,8 +161,8 @@ COPY --from=baked --chmod=0777 . /corpora/
 # THE COMMON STATE: what the image gives everyone who runs it, read under each
 # user's own state and never written. The normative store, so that a harness
 # that can bind a standard has one to bind (which documents travel is decided
-# per document -- see spear-stage-standards), and the workspace
-# knowledge the build was asked to ship (spear-stage-knowledge).
+# per document -- see spear-tools stage-standards), and the workspace
+# knowledge the build was asked to ship (spear-tools stage-knowledge).
 COPY --from=common . /opt/spear/common/
 
 # The launcher for a machine that has this image and nothing else: a recipient

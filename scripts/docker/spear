@@ -238,12 +238,12 @@ SOURCE_AT=/opt/llm/spear
 
 if [ -z "$SOURCE" ]; then
     own="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)"
-    [ -d "$own/.git" ] && [ -f "$own/client/bridge/chatgpt_bridge.h" ] && SOURCE="$own"
+    [ -d "$own/.git" ] && [ -f "$own/src/include/client/bridge/chatgpt_bridge.h" ] && SOURCE="$own"
     # A copied launcher in ~/.local/bin is no longer beside its checkout.
     # Keep self-evolution available from other projects on a workstation
     # with the conventional SPEAR checkout; an explicit setting wins.
     if [ -z "$SOURCE" ] && [ -d /opt/llm/spear/.git ] \
-            && [ -f /opt/llm/spear/client/bridge/chatgpt_bridge.h ]; then
+            && [ -f /opt/llm/spear/src/include/client/bridge/chatgpt_bridge.h ]; then
         SOURCE=/opt/llm/spear
     fi
 fi
@@ -423,8 +423,8 @@ EOF
 resolve_watch() {
     local cand
     for cand in "$HERE/spear-network-watch" "$HERE/bin/spear-network-watch" \
-                "$HERE/../../build/bin/spear-network-watch" \
-                ${SOURCE:+"$SOURCE/build/bin/spear-network-watch"}; do
+                "$HERE/../../bin/spear-network-watch" \
+                ${SOURCE:+"$SOURCE/bin/spear-network-watch"}; do
         if [ -x "$cand" ]; then
             readlink -f "$cand"
             return 0

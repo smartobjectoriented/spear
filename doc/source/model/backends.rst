@@ -105,7 +105,7 @@ can be up at once.
        --local`` starts or reuses
      - ``client/spear-chat.sh`` (``SPEAR_API_BASE`` and the
        ``SPEAR_SERVER_PORT`` it passes to ``serve.sh``); also the default
-       ``SPEAR_API_BASE`` of ``client/cli/chat_settings.c`` and the port
+       ``SPEAR_API_BASE`` of ``src/client/cli/chat_settings.cpp`` and the port
        fallback of ``server/inference/serve.sh``
    * - 8081
      - on the client machine, the local end of the tunnel to a rented pod,
@@ -290,28 +290,29 @@ Every flag and variable above, with its default, is listed in the
 The provider interface
 **********************
 
-``client/models/model_backend.c`` normalises providers behind one interface,
+``src/client/models/model_backend.cpp`` normalises providers behind one interface,
 so the chat never branches on which model is answering.
 
-``struct openai_compatible_backend``
+``OpenaiCompatibleBackend``
    The local ``llama-server``, and any OpenAI-compatible endpoint including
    the remote vLLM pod.
 
-``struct anthropic_backend``
+``AnthropicBackend``
    Optional, selected with ``--provider anthropic``.  Thinking is explicitly
    disabled.  It serves the normative and general runtime only: the coding
    core needs an OpenAI-compatible endpoint.  See `Authenticating against
    Anthropic`_ below.
 
-For the normative and general runtime, both produce a ``struct model_turn``
+For the normative and general runtime, both produce a ``ModelTurn``
 (the coding core reads the OpenAI-compatible reply directly, with its
 ``finish_reason``, as a raw turn from ``complete_messages``):
 
-.. code-block:: c
+.. code-block:: c++
 
-   struct model_turn {
+   class ModelTurn {
+   public:
        const char *text;
-       struct sp_vec *tool_calls;    /* of struct model_tool_call *; never NULL */
+       Vec *tool_calls;              /* of ModelToolCall *; never NULL */
        enum stop_reason stop_reason; /* TOOL_USE | END_TURN | MAX_TOKENS | REFUSAL | ERROR | OTHER */
        sp_val *usage;                /* dict of token counts, or NULL */
        const char *error;            /* what went wrong, or NULL */
@@ -360,7 +361,7 @@ has not been made.
 Authenticating against Anthropic
 ********************************
 
-The client (``client/models/anthropic_client.c``) resolves its credential in
+The client (``src/client/models/anthropic_client.cpp``) resolves its credential in
 one fixed order:
 
 .. code-block:: text

@@ -13,27 +13,29 @@ to understand.
 Language and layout
 *******************
 
-C11 with the GNU extensions, built by CMake with ``-Wall -Wextra``
+C++11 (``-std=c++11``), built by CMake with ``-Wall -Wextra``
 (``SPEAR_WERROR=ON`` makes the warnings errors).  One functional block is one
-directory, and one module is a header and a source file beside it
-(``harness/tool_router.h``, ``harness/tool_router.c``).  Includes are rooted
-at ``client/`` (or ``server/``): ``#include "harness/tool_router.h"``.  What
-every module shares — strings, values, JSON, files, processes, HTTP, regular
-expressions — is the support library under ``support/`` (``sp.h`` and the
-``sp_*.h`` it is split into).
+directory, and one module is a source file in it with its header at the same
+place under ``src/include`` (``src/client/harness/tool_router.cpp``,
+``src/include/client/harness/tool_router.h``).  Includes are rooted at
+``src/include`` and use angle brackets: ``#include
+<client/harness/tool_router.h>``.  What every module shares — strings,
+values, JSON, files, processes, HTTP, regular expressions — is the common
+library, ``src/common/`` (``<common/sp.h>`` and the ``sp_*.h`` it is split
+into).
 
-A module that is a program declares it on a line of its own, at column 0:
-``SP_PROGRAM("spear-index-dir", index_dir_main)``.  The build turns each such
-line into an executable in ``build/bin``; ``git grep '^SP_PROGRAM('`` lists
-them all.
+Each program is one file of its own at the top of its component,
+``src/client/spear-<name>.cpp``, holding its ``main()``; the build makes it
+the executable ``bin/spear-<name>``.
 
 Style
 *****
 
 Linux kernel style: tabs eight columns wide, braces on the same line except
-for functions, ``snake_case``, declarations at the top of a block, a blank
-line after a block of declarations and before a ``return``.  No ``typedef``
-for structures (``sp_val`` is the one exception).
+for functions and classes, ``snake_case`` for functions, members and
+variables, ``CamelCase`` for classes, declarations at the top of a block, a
+blank line after a block of declarations and before a ``return``.  No
+``typedef`` for structures (``sp_val`` is the one exception).
 
 Lines stay within 100 columns.  About one line in ten passes 80; one in two
 hundred and fifty passes 100, almost all long string literals and table rows
@@ -48,20 +50,20 @@ Comments
 Every file opens with its SPDX line and a short comment saying what the module
 is for.  Every function has a Doxygen comment — a public one at its
 declaration in the header, a ``static`` one at its definition — and so does
-every structure and enumeration:
+every class, structure and enumeration.  A method is documented at its
+declaration in the class and again at its definition:
 
-.. code-block:: c
+.. code-block:: c++
 
    /**
     * @brief Authorises one tool call and records what it did.
     *
-    * @param host     Control plane the call crosses.
     * @param call_id  Identifier of the call in the model's message.
     * @return The tool's JSON answer; NULL with a pending error on failure.
     * @exception ValueError when the arguments are not a JSON object.
     */
 
-   char *dispatch_run(struct host *host, const char *call_id);
+   char *run(const char *call_id);
 
 Leave a blank line between a comment block and the code it introduces, inside
 function bodies too:
@@ -126,12 +128,44 @@ Naming
 ******
 
 Modules are nouns for what they hold (``tool_registry``, ``answer_scope``,
-``evidence_handles``), and every public name carries its module's prefix: a
-function ``tool_registry_register()``, a structure ``struct tool_registry``
-with its constructor ``tool_registry_new()``, a constant
-``TOOL_REGISTRY_...``.  A predicate returns a ``bool`` and reads as one at
-the call site — ``answer_scope_withholds_local_tools(scope, standard_bound)`` —
-so that a condition can be read aloud.
+``evidence_handles``).  A module's main type is a class named after it,
+``ToolRegistry``, whose operations are its members: ``registry->register_()``,
+the constructor ``ToolRegistry::create()``, a constant ``TOOL_REGISTRY_...``.
+A free function left in a module still carries its prefix.  A predicate
+returns a ``bool`` and reads as one at the call site —
+``answer_scope_withholds_local_tools(scope, standard_bound)`` — so that a
+condition can be read aloud.
+
+Classes
+*******
+
+Plain C++: classes, single inheritance, virtual methods.  No multiple
+inheritance, no templates of our own, no exceptions; the standard library
+where it fits.
+
+- Every functional block has at least one class.  A type with operations of
+  its own is a class; a record of plain fields stays a ``struct``.
+- A family of implementations is an abstract base with pure virtual methods
+  and classes deriving from it, each method marked ``override``
+  (``ModelBackend``, ``SessionStore``, ``TraceRecorder``, ``Host``,
+  ``CapabilityProvider``, ``RuntimeObserver``).  An operation an
+  implementation may leave out is a virtual with the default behaviour, not
+  a pointer tested for ``NULL``.  ``dynamic_cast`` replaces a kind field.
+- Polymorphic classes derive from ``Object`` (``<common/sp_core.h>``): a
+  virtual destructor and an ``operator new`` that allocates on the collected
+  heap, so that ``new SpearHost()`` is zeroed and never freed by hand.
+- A constructor is a static ``create()``.  An operation that accepts a
+  ``NULL`` object, or is taken by address, stays a static member taking the
+  object as its first parameter.
+- Code both components need lives in ``src/common`` as a class of its own:
+  ``EmbedProtocol`` is the wire format the embedding worker and its clients
+  share.
+
+Objects live on the garbage-collected heap and their destructors do not
+run.  A ``std::`` container inside one would never release its own storage,
+so collections stay the runtime's own (``Vec``, ``Map``, ``Set``, ``Strv``)
+and the standard library is used where its objects live on the stack
+(``std::atomic``, ``std::initializer_list``).
 
 Vendored code
 *************

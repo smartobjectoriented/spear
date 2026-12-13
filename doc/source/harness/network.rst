@@ -13,7 +13,7 @@ The capability is granted by the session's mode — confirmed per command in
 ``ASK``, granted in ``AUTO``, never in ``SAFE`` — and ``--no-network`` takes it
 out of every mode (:doc:`security_model`).  This page covers sandboxed
 commands only: the web pair runs in the chat process under its own boundary
-(``harness/web/web_fetch.c``), and an :term:`external capability` provider is a host process
+(``harness/web/web_fetch.cpp``), and an :term:`external capability` provider is a host process
 reached through the capability gateway, not through this backend.
 
 .. figure:: /img/SPEAR-Network.svg
@@ -135,7 +135,7 @@ logging, audit, cgroup inspection or other subprocess:
 
 .. code-block:: c
 
-   /* harness/sandbox/sandbox.c, condensed: each failed check raises and spawns nothing */
+   /* harness/sandbox/sandbox.cpp, condensed: each failed check raises and spawns nothing */
    run->namespace_net_fd = sp_fd_open(sp_fmt("/proc/%lld/ns/net", (long long)pid),
                                       O_RDONLY | O_CLOEXEC, 0);
    sp_fd_stat(run->namespace_net_fd, &st);

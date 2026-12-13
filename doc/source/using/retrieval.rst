@@ -17,10 +17,10 @@ trees that live elsewhere.
 
 Two ingestion entry points:
 
-``spear-index-corpus`` (``retrieval/index_corpus.c``)
+``spear-corpus index`` (``retrieval/index_corpus.cpp``)
    Full corpus build across the configured project set.
 
-``spear-index-dir`` (``retrieval/index_dir.c``)
+``spear-corpus index-dir`` (``retrieval/index_dir.cpp``)
    Incremental ingestion of a single directory, for when one tree has moved on
    and a full rebuild would be wasteful.
 
@@ -45,7 +45,7 @@ CLI, both calling ``corpus_registry_handle_corpus_command()``.
 A truncated index is a refusal, not a warning
 ---------------------------------------------
 
-``spear-index-dir`` walks until it hits ``--max-files`` (60000 by default,
+``spear-corpus index-dir`` walks until it hits ``--max-files`` (60000 by default,
 ``SPEAR_INDEX_MAX_FILES``).
 Reaching that cap is an **error**: exit 2, nothing embedded, nothing committed,
 and the previous index left intact — the staged collection is only swapped in
@@ -72,7 +72,7 @@ Which trees are corpora, and how a path resolves, is the registry's business
 The vector store
 ================
 
-The store is SPEAR's own (``client/retrieval/vector_store.c``): a directory
+The store is SPEAR's own (``src/client/retrieval/vector_store.cpp``): a directory
 holding a SQLite catalogue of the collections and, per collection, the
 records in SQLite and the vectors and their HNSW graph in memory-mapped files.
 Any number of processes may read it while one writes a collection.  The
@@ -82,8 +82,8 @@ It replaces the ChromaDB store of the Python implementation, and differs from
 it on purpose:
 
 * **Its own format.**  A ChromaDB index is not read.  A tree indexed before
-  the port must be indexed again (``/reindex``, ``spear-index-corpus`` or
-  ``spear-index-dir``).  A directory still named ``chromadb/`` is used only
+  the port must be indexed again (``/reindex``, ``spear-corpus index`` or
+  ``spear-corpus index-dir``).  A directory still named ``chromadb/`` is used only
   when it already holds a native store (``vector-store.sqlite3``); otherwise
   the store is ``vector-store/``, and ``spear-chat`` indexes the corpus on the
   first launch that finds none.
@@ -218,7 +218,7 @@ The client sends the semantics; the worker executes
 ---------------------------------------------------
 
 The client and the worker speak a versioned protocol, defined in
-``server/embed/protocol.h``.  Every field that decides what a vector *means*
+``src/include/common/sp_embed_protocol.h``.  Every field that decides what a vector *means*
 travels in the request:
 
 .. list-table::

@@ -21,4 +21,4 @@ printf "  plain bwrap  : "; sudo -u "${SUDO_USER:-nobody}" bwrap --dev-bind / / 
 printf "  bwrap netns  : "; sudo -u "${SUDO_USER:-nobody}" bwrap --unshare-net --dev-bind / / true 2>&1 && echo OK
 echo
 echo "Then verify, as a normal user:"
-echo "  <checkout>/build/bin/spear-sandbox-probe && echo 'sandbox OK'"
+echo "  <checkout>/bin/spear-setup sandbox-probe && echo 'sandbox OK'"

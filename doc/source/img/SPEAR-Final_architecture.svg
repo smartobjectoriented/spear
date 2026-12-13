@@ -21,7 +21,7 @@
 <rect x="34.0" y="114" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
 <rect x="35.0" y="123" width="4" height="98" rx="2" fill="#4875A5"/>
 <text x="47.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Application</text>
-<text x="47.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">cli/rag_chat.c; bridge;</text>
+<text x="47.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">cli/rag_chat.cpp; bridge;</text>
 <text x="47.0" y="177" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">operator</text>
 <rect x="332.0" y="114" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
 <rect x="333.0" y="123" width="4" height="98" rx="2" fill="#4875A5"/>
@@ -30,7 +30,7 @@
 <rect x="630.0" y="114" width="254" height="116" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
 <rect x="631.0" y="123" width="4" height="98" rx="2" fill="#45897E"/>
 <text x="643.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Context selection</text>
-<text x="643.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">context/; turn_context.c; RAG</text>
+<text x="643.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">context/; turn_context.cpp; RAG</text>
 <rect x="928.0" y="114" width="254" height="116" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
 <rect x="929.0" y="123" width="4" height="98" rx="2" fill="#8063AA"/>
 <text x="941.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Model backend</text>
@@ -46,7 +46,7 @@
 <rect x="630.0" y="286" width="254" height="116" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
 <rect x="631.0" y="295" width="4" height="98" rx="2" fill="#8063AA"/>
 <text x="643.0" y="308" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Coding core</text>
-<text x="643.0" y="331" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">agent/loop.c; dispatch;</text>
+<text x="643.0" y="331" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">agent/loop.cpp; dispatch;</text>
 <text x="643.0" y="349" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">guardrails</text>
 <rect x="928.0" y="286" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
 <rect x="929.0" y="295" width="4" height="98" rx="2" fill="#4875A5"/>

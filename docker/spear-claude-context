@@ -11,4 +11,4 @@
 
 . /opt/spear/embed-endpoint.sh
 
-exec /opt/spear/bin/spear-claude-context "$@"
+exec /opt/spear/bin/spear-claude context "$@"

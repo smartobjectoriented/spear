@@ -46,7 +46,7 @@
 # watch follows a session ChatGPT drives: its console, the messages sent to
 # it and its state, read through the bridge's read-only tools. Without an id
 # it follows the newest running session and waits when there is none. It
-# runs the checkout's own spear-bridge-watch, and Ctrl-C ends only it.
+# runs the checkout's own spear-bridge watch, and Ctrl-C ends only it.
 #
 # The tunnel is the one created on platform.openai.com: its id and a runtime
 # API key with Tunnels Use, asked once (setup, or the first start) and kept in
@@ -64,7 +64,7 @@ CONF="$STATE/connect"
 LOGS="$CONF/logs"
 RUN="${SPEAR_CONNECT_RUN:-/tmp/spear-connect}"
 PORT="${SPEAR_BRIDGE_PORT:-8765}"
-SRC_BIN="${SPEAR_SOURCE_BIN:-$SRC/build/bin}"
+SRC_BIN="${SPEAR_SOURCE_BIN:-$SRC/bin}"
 TUNNEL_CLIENT="${TUNNEL_CLIENT:-tunnel-client}"
 URL="http://127.0.0.1:$PORT/mcp"
 
@@ -92,7 +92,7 @@ alive() {
     echo "$pid"
 }
 
-bridge_pid() { alive bridge "spear-chatgpt-bridge"; }
+bridge_pid() { alive bridge "spear-bridge serve"; }
 
 # ── permission mode ───────────────────────────────────────────────────
 
@@ -397,7 +397,7 @@ wait_for() {
 # ── checks ────────────────────────────────────────────────────────────
 
 check_source() {
-    [ -f "$SRC/client/bridge/chatgpt_bridge.h" ] \
+    [ -f "$SRC/src/include/client/bridge/chatgpt_bridge.h" ] \
         || die "no SPEAR checkout with the bridge at $SRC: run spear from a host with the checkout (SPEAR_SOURCE)"
     git -C "$SRC" rev-parse --git-dir >/dev/null 2>&1 \
         || die "$SRC is not a git checkout: the bind of the host checkout is missing"
@@ -592,7 +592,7 @@ start_bridge() {
     SPEAR_SOURCE="$SRC" SPEAR_SUPERVISOR_LAUNCHER="$SRC/docker/spear-supervisor" \
         SPEAR_APP_DIR="$app" SPEAR_BIN_DIR="$app/bin" \
         setsid flock -n -E 75 "$CONF/bridge.lock" \
-        "$app/bin/spear-chatgpt-bridge" --host 127.0.0.1 --port "$PORT" \
+        "$app/bin/spear-bridge" serve --host 127.0.0.1 --port "$PORT" \
         --state-dir "$STATE" --launcher "$source_launcher" \
         "${args[@]}" >> "$LOGS/bridge.log" 2>&1 < /dev/null &
     echo $! > "$RUN/bridge.pid"
@@ -768,7 +768,7 @@ stop_all() {
         rm -f "$RUN/supervise.pid"
     fi
     stop_one tunnel "$CONF/tunnel-client.yaml"
-    stop_one bridge "spear-chatgpt-bridge"
+    stop_one bridge "spear-bridge serve"
     rm -f "$RUN/mode" "$RUN/thinking" "$RUN/tunnel-health.url" "$RUN/proxy.json"
 }
 
@@ -798,7 +798,7 @@ thinking_status() {
 
 # Read-only diagnostic: the window the model server actually serves, next to
 # the model's trained length, which is a training limit and not what the
-# server has allocated. SPEAR (client/cli/model_io.c) is the only reader of
+# server has allocated. SPEAR (src/client/cli/model_io.cpp) is the only reader of
 # these values for real work; this line is visibility only, never a setting:
 # it sets nothing, starts nothing, and cannot make status fail.
 
@@ -947,8 +947,8 @@ case "${1:-}" in
     watch)
         shift
         watch_bin=/opt/spear/bin
-        [ -x "$SRC_BIN/spear-bridge-watch" ] && watch_bin="$SRC_BIN"
-        exec "$watch_bin/spear-bridge-watch" --state-dir "$STATE" --url "$URL" "$@"
+        [ -x "$SRC_BIN/spear-bridge" ] && watch_bin="$SRC_BIN"
+        exec "$watch_bin/spear-bridge" watch --state-dir "$STATE" --url "$URL" "$@"
         ;;
     -h|--help) sed -n '2,48p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     supervise)

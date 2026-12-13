@@ -1,4 +1,4 @@
 #!/bin/bash
 # The name of the corpus the current directory is in, or nothing.
 
-exec "${SPEAR_BIN_DIR:-/opt/spear/bin}/spear-corpus-where"
+exec "${SPEAR_BIN_DIR:-/opt/spear/bin}/spear-corpus" where

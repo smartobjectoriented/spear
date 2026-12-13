@@ -29,7 +29,7 @@ process, with its sandbox, command policy and permission mode intact.
 The session bridge
 ==================
 
-``spear-bridge`` (``client/bridge/chatgpt_bridge.c``) is an MCP server on the
+``spear-bridge`` (``src/client/bridge/chatgpt_bridge.cpp``) is an MCP server on the
 loopback.  It launches the operator-configured session command (source-backed in the current container deployment) — the launcher an operator
 types, with its stdin and stdout on pipes — so the backend selection, the
 bubblewrap sandbox and the command policy all run exactly as they do at a
@@ -126,8 +126,8 @@ Turn-finished events
 --------------------
 
 The source bridge also implements the MCP Events extension in
-``bridge/bridge_events.c``, ``bridge/bridge_subscriptions.c`` and
-``bridge/bridge_webhooks.c``. A supervised session belongs to an operator-
+``bridge/bridge_events.cpp``, ``bridge/bridge_subscriptions.cpp`` and
+``bridge/bridge_webhooks.cpp``. A supervised session belongs to an operator-
 authorized group. An eligible subscription is bound to the authenticated
 principal, group and optional session, has a finite lifetime, and uses a
 verified HTTPS callback. Signed webhook delivery is bounded and does not
@@ -152,7 +152,7 @@ Source snapshots versus the installed image
 run the code of a checkout as it is now, on the image's libraries and
 content.  It is the code side of the image/content split:
 
-* the **code** — the programs of the checkout's build (``build/bin``, or
+* the **code** — the programs of the checkout's build (``bin/``, or
   ``SPEAR_SOURCE_BIN``) and the data files beside the sources of the
   ``agent``, ``cli``, ``context``, ``harness``, ``runtime``… directories — is
   *copied* from the checkout (``SPEAR_SOURCE``, ``/opt/llm/spear`` by
@@ -172,7 +172,7 @@ content.  It is the code side of the image/content split:
 The local supervisor
 ====================
 
-``client/supervisor/local_supervisor.c`` is an operator-controlled process that
+``src/client/supervisor/local_supervisor.cpp`` is an operator-controlled process that
 drives a finite, operator-authored plan of work items over one session the
 bridge serves.  It is independent of the ChatGPT tunnel: it talks only to the
 authenticated local bridge (``spear-connect``'s endpoint on the loopback),

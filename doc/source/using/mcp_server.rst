@@ -65,7 +65,7 @@ Rules and skills for Claude Code
 ********************************
 
 The index is one half of what an image knows about a project; its rules and
-skills are the other. ``spear-claude-export`` writes the ones that apply to a
+skills are the other. ``spear-claude export`` writes the ones that apply to a
 corpus as Claude Code project files, on stdout as a tar:
 
 .. code-block:: console

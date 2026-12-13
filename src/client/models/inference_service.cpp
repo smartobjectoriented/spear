@@ -1,0 +1,579 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * Operator-only control for the configured inference service.
+ *
+ * The service is found, proven to be ours, stopped and started on the
+ * training host through fixed scripts run over SSH. Nothing here accepts a
+ * PID or a shell fragment from the command line.
+ */
+
+#include <client/models/inference_service.h>
+
+#include <common/sp_re.h>
+#include <common/sp_time.h>
+#include <client/training/training_launcher.h>
+
+SP_EXC_DEFINE(InferenceServiceError, RuntimeError);
+
+static Map *values(const char *output);
+
+/**
+ * @brief The text value of a service status.
+ *
+ * @param status  The status.
+ * @return The value, e.g. "RUNNING".
+ */
+
+const char *inference_service_status_str(enum inference_service_status status)
+{
+	switch (status) {
+	case INFERENCE_SERVICE_STATUS_RUNNING:
+		return "RUNNING";
+	case INFERENCE_SERVICE_STATUS_STOPPED:
+		return "STOPPED";
+	case INFERENCE_SERVICE_STATUS_STARTING:
+		return "STARTING";
+	case INFERENCE_SERVICE_STATUS_STOPPING:
+		return "STOPPING";
+	case INFERENCE_SERVICE_STATUS_UNKNOWN:
+		break;
+	}
+
+	return "UNKNOWN";
+}
+
+/**
+ * @brief The text value of a GPU owner.
+ *
+ * @param owner  The owner.
+ * @return The value, e.g. "AVAILABLE".
+ */
+
+const char *gpu_workload_owner_str(enum gpu_workload_owner owner)
+{
+	switch (owner) {
+	case GPU_WORKLOAD_OWNER_AVAILABLE:
+		return "AVAILABLE";
+	case GPU_WORKLOAD_OWNER_BUSY_BY_MANAGED_INFERENCE:
+		return "BUSY_BY_MANAGED_INFERENCE";
+	case GPU_WORKLOAD_OWNER_BUSY_BY_OTHER_WORKLOAD:
+		return "BUSY_BY_OTHER_WORKLOAD";
+	case GPU_WORKLOAD_OWNER_BUSY_UNKNOWN:
+		break;
+	}
+
+	return "BUSY_UNKNOWN";
+}
+
+/**
+ * @brief Builds a result.
+ *
+ * @param status             Service status value.
+ * @param health             Health value.
+ * @param identity_verified  Whether the process was proven to be ours.
+ * @param process_group      Process group id as text, or NULL.
+ * @param detail             Explanation; NULL is stored as "".
+ * @return The result.
+ */
+
+InferenceServiceResult *InferenceServiceResult::create(const char *status,
+								const char *health,
+								bool identity_verified,
+								const char *process_group,
+								const char *detail)
+{
+	InferenceServiceResult *self = SP_NEW(InferenceServiceResult);
+
+	self->status = status;
+	self->health = health;
+	self->identity_verified = identity_verified;
+	self->process_group = process_group;
+	self->detail = detail ? detail : "";
+
+	return self;
+}
+
+/**
+ * @brief Builds the SSH controller of the configured service.
+ *
+ * Only a wrapper the harness itself declared may be controlled, and the GPU
+ * UUID is what proves a running process is that service and not a lookalike
+ * on another card: both must be configured.
+ *
+ * @param configuration  The validated-on-entry execution configuration.
+ * @param runner         Runs the ssh commands; NULL for the real runner.
+ * @return The controller; NULL with a pending error.
+ * @exception TrainingLauncherError when the configuration is invalid.
+ * @exception InferenceServiceError when no manual wrapper or no GPU UUID is
+ *            configured.
+ */
+
+SshInferenceServiceController *SshInferenceServiceController::create(const TrainingExecutionConfiguration *configuration,
+									       TrainingLauncherCommandRunner *runner)
+{
+	SshInferenceServiceController *self;
+
+	if (configuration->validate() < 0)
+		return NULL;
+
+	/*
+	 * Only a wrapper this harness itself declared may be controlled: the
+	 * whole point is never to stop a process someone else owns.
+	 */
+
+	if (!sp_streq(configuration->inference_service_type, "manual_wrapper") ||
+	    sp_empty(configuration->inference_service_wrapper))
+		return static_cast<SshInferenceServiceController*>(sp_raise(&InferenceServiceError,
+				"manual inference wrapper is not configured"));
+
+	/*
+	 * The GPU UUID is how a running process is proven to be OUR service
+	 * rather than a lookalike on another card.
+	 */
+
+	if (sp_empty(configuration->inference_service_gpu_uuid))
+		return static_cast<SshInferenceServiceController*>(sp_raise(&InferenceServiceError, "inference GPU UUID is not configured"));
+
+	self = new SshInferenceServiceController();
+	self->configuration = configuration;
+	self->runner = runner ? runner : TrainingLauncherCommandRunner::create();
+
+	return self;
+}
+
+/**
+ * @brief Runs a fixed script remotely, passing values as arguments only.
+ *
+ * @param self     The controller.
+ * @param script   The script, fed to the remote shell on its standard input.
+ * @param args     Positional arguments of the script.
+ * @param timeout  Seconds the ssh command may take.
+ * @return What the command returned; NULL with a pending error.
+ * @exception InferenceServiceError when an argument holds a line break.
+ * @exception TimeoutError, OSError from the runner.
+ */
+
+static struct training_launcher_command_result *
+ssh(SshInferenceServiceController *self, const char *script,
+    const Strv *args, int64_t timeout)
+{
+	Strv *argv = Strv::of("ssh", NULL);
+	size_t i;
+
+	for (i = 0; i < args->len; i++) {
+		if (strchr(args->items[i], '\n'))
+			return static_cast<struct training_launcher_command_result*>(sp_raise(&InferenceServiceError, "unsafe inference argument"));
+	}
+
+	if (!sp_empty(self->configuration->ssh_identity_file)) {
+		argv->push("-i");
+		argv->push(self->configuration->ssh_identity_file);
+	}
+
+	argv->extend(Strv::of("-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--",
+					self->configuration->host, "sh", "-s", "--", NULL));
+	argv->extend(args);
+
+	return self->runner->run(argv, script, timeout);
+}
+
+/**
+ * @brief Finds the service and proves it is ours before reporting it as running.
+ *
+ * The process is matched on binary, model and port, then its GPU is compared
+ * with the configured one: a match on the wrong GPU is "UNKNOWN", never our
+ * service.
+ *
+ * @return The result; "UNKNOWN" with detail "remote status failed" when the
+ *         remote script fails. NULL with a pending error.
+ * @exception InferenceServiceError when a configured value is unsafe to pass.
+ * @exception TimeoutError, OSError when ssh cannot be run or does not return.
+ */
+
+InferenceServiceResult *SshInferenceServiceController::status()
+{
+	const TrainingExecutionConfiguration *c = this->configuration;
+	struct training_launcher_command_result *result;
+	Map *found;
+	const char *identity;
+
+	/*
+	 * The process is matched on binary, model and port, and only then is
+	 * its CUDA_VISIBLE_DEVICES compared with the configured card. A match
+	 * on the wrong GPU is reported as UNKNOWN, never as our service.
+	 */
+
+	static const char script[] =
+		"set -u\n"
+		"binary=$1; model=$2; port=$3; gpu=$4; health_path=$5\n"
+		"found=$(ps -eo pid=,pgid=,args= 2>/dev/null | awk -v b=\"$binary\" -v "
+		"m=\"$model\" -v p=\"--port $port\" '$3==b && index($0,m)&&index($0,p){print; "
+		"exit}')\n"
+		"if test -z \"$found\"; then printf "
+		"'status=STOPPED\\nhealth=NOT_READY\\nidentity=absent\\n'; exit 0; fi\n"
+		"pid=$(printf '%s\\n' \"$found\" | awk '{print $1}'); pgid=$(printf '%s\\n' "
+		"\"$found\" | awk '{print $2}')\n"
+		"env_gpu=$(tr '\\0' '\\n' < \"/proc/$pid/environ\" 2>/dev/null | sed -n "
+		"'s/^CUDA_VISIBLE_DEVICES=//p' | head -n 1)\n"
+		"if test \"$env_gpu\" != \"$gpu\"; then printf "
+		"'status=UNKNOWN\\nhealth=UNKNOWN\\nidentity=wrong_gpu\\n'; exit 0; fi\n"
+		"code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 2 "
+		"\"http://127.0.0.1:$port$health_path\" 2>/dev/null || printf 000)\n"
+		"if test \"$code\" = 200; then health=READY; else health=NOT_READY; fi\n"
+		"printf 'status=RUNNING\\nhealth=%s\\nidentity=verified\\npid=%s\\npgid=%s\\n' "
+		"\"$health\" \"$pid\" \"$pgid\"\n";
+
+	result = ssh(this, script,
+		     Strv::of(c->inference_service_binary, c->inference_service_model,
+				sp_int_str(c->inference_service_port),
+				c->inference_service_gpu_uuid, c->inference_service_health_path,
+				NULL),
+		     30);
+
+	if (!result)
+		return NULL;
+
+	if (result->returncode)
+		return InferenceServiceResult::create("UNKNOWN", "UNKNOWN", false, NULL,
+						    "remote status failed");
+
+	found = values(result->stdout_text);
+	identity = static_cast<const char*>(found->get("identity"));
+
+	return InferenceServiceResult::create(
+		static_cast<const char*>(found->has("status") ? found->get("status") : "UNKNOWN"),
+		static_cast<const char*>(found->has("health") ? found->get("health") : "UNKNOWN"),
+		sp_streq(identity, "verified"), static_cast<const char*>(found->get("pgid")),
+		identity ? identity : "");
+}
+
+/**
+ * @brief Stops the verified service: TERM to its whole process group, then wait.
+ *
+ * A service already stopped is returned as it is. Nothing is signalled
+ * unless status positively identified the process as ours.
+ *
+ * @return The state once stopped, or what it still is; NULL with a pending error.
+ * @exception InferenceServiceError when the identity is not verified, the
+ *            process group is invalid, or the remote stop fails.
+ * @exception TimeoutError, OSError when ssh cannot be run or does not return.
+ */
+
+InferenceServiceResult *SshInferenceServiceController::stop()
+{
+	InferenceServiceResult *current;
+	struct training_launcher_command_result *result;
+	const char *pgid;
+	int64_t timeout = this->configuration->inference_stop_timeout_seconds;
+
+	/*
+	 * TERM to the whole group, then wait: the wrapper spawns children, and
+	 * signalling the leader alone would leave them holding the card.
+	 */
+
+	static const char script[] =
+		"set -eu\n"
+		"pgid=$1; timeout=$2\n"
+		"case \"$pgid\" in ''|*[!0-9]*) exit 42;; esac\n"
+		"kill -TERM -- \"-$pgid\"\n"
+		"i=0\n"
+		"while kill -0 -- \"-$pgid\" 2>/dev/null && test \"$i\" -lt \"$timeout\"; do "
+		"sleep 1; i=$((i+1)); done\n"
+		"if kill -0 -- \"-$pgid\" 2>/dev/null; then printf 'status=STOPPING\\n'; else "
+		"printf 'status=STOPPED\\n'; fi\n";
+
+	current = this->status();
+
+	if (!current)
+		return NULL;
+
+	if (sp_streq(current->status, "STOPPED"))
+		return current;
+
+	/*
+	 * Nothing is signalled unless status() positively identified the
+	 * process as ours; an unverified match is refused, not killed.
+	 */
+
+	if (!sp_streq(current->status, "RUNNING") || !current->identity_verified)
+		return static_cast<InferenceServiceResult*>(sp_raise(&InferenceServiceError,
+				"inference identity was not verified; refusing stop"));
+
+	/*
+	 * The process group comes back from the remote host, so it is checked
+	 * here as well before being interpolated into a kill.
+	 */
+
+	pgid = current->process_group ? current->process_group : "";
+
+	if (!Re::fullmatch_p("[1-9][0-9]{0,18}", 0, pgid)) {
+		if (sp_err())
+			return NULL;
+
+		return static_cast<InferenceServiceResult*>(sp_raise(&InferenceServiceError, "verified process group is invalid"));
+	}
+
+	result = ssh(this, script, Strv::of(pgid, sp_int_str(timeout), NULL), timeout + 12);
+
+	if (!result)
+		return NULL;
+
+	if (result->returncode)
+		return static_cast<InferenceServiceResult*>(sp_raise(&InferenceServiceError, "validated inference stop failed"));
+
+	return this->wait_stopped();
+}
+
+/**
+ * @brief Starts the wrapper detached in its own session and waits for readiness.
+ *
+ * @return The state once ready, or what it still is; NULL with a pending error.
+ * @exception InferenceServiceError when the wrapper cannot be started.
+ * @exception TimeoutError, OSError when ssh cannot be run or does not return.
+ */
+
+InferenceServiceResult *SshInferenceServiceController::start()
+{
+	struct training_launcher_command_result *result;
+
+	/*
+	 * setsid detaches the wrapper into its own session, so it survives the
+	 * SSH connection closing and gets the process group stop() will use.
+	 */
+
+	static const char script[] =
+		"set -eu\n"
+		"wrapper=$1; test -x \"$wrapper\"\n"
+		"nohup setsid \"$wrapper\" </dev/null >/dev/null 2>&1 &\n"
+		"printf \"status=STARTING\\n\"\n";
+
+	result = ssh(this, script,
+		     Strv::of(this->configuration->inference_service_wrapper, NULL), 30);
+
+	if (!result)
+		return NULL;
+
+	if (result->returncode)
+		return static_cast<InferenceServiceResult*>(sp_raise(&InferenceServiceError, "inference wrapper start failed"));
+
+	return this->wait_ready();
+}
+
+/**
+ * @brief Polls once a second until the service is gone, for at most the
+ *        configured stop timeout, then reports whatever it still is.
+ *
+ * @return The last status; NULL with a pending error.
+ * @exception The ones of SshInferenceServiceController::status().
+ */
+
+InferenceServiceResult *SshInferenceServiceController::wait_stopped()
+{
+	InferenceServiceResult *result;
+	int64_t rounds = this->configuration->inference_stop_timeout_seconds;
+	int64_t i;
+
+	if (rounds < 1)
+		rounds = 1;
+
+	for (i = 0; i < rounds; i++) {
+		result = this->status();
+
+		if (!result)
+			return NULL;
+
+		if (sp_streq(result->status, "STOPPED"))
+			return result;
+
+		if (sp_sleep(1.0) < 0)
+			return NULL;
+	}
+
+	return this->status();
+}
+
+/**
+ * @brief Polls once a second, up to 30 times, until the service is running
+ *        and its health check answers, then reports whatever it is.
+ *
+ * @return The last status; NULL with a pending error.
+ * @exception The ones of SshInferenceServiceController::status().
+ */
+
+InferenceServiceResult *SshInferenceServiceController::wait_ready()
+{
+	InferenceServiceResult *result;
+	int i;
+
+	/*
+	 * Running is not enough: the model has to be loaded before the service
+	 * is of any use, which is what the health check reports.
+	 */
+
+	for (i = 0; i < 30; i++) {
+		result = this->status();
+
+		if (!result)
+			return NULL;
+
+		if (sp_streq(result->status, "RUNNING") && sp_streq(result->health, "READY"))
+			return result;
+
+		if (sp_sleep(1.0) < 0)
+			return NULL;
+	}
+
+	return this->status();
+}
+
+/**
+ * @brief Reads the script's key=value lines; anything else is ignored.
+ *
+ * @param output  What the remote script printed.
+ * @return Map of key to value (const char *), both stripped.
+ */
+
+static Map *values(const char *output)
+{
+	Map *result = Map::create();
+	Strv *lines = sp_splitlines(output, false);
+	char *key, *value;
+	size_t i;
+
+	for (i = 0; i < lines->len; i++) {
+		if (sp_partition(lines->items[i], "=", &key, &value))
+			result->set(sp_strip(key), sp_strip(value));
+	}
+
+	return result;
+}
+
+/**
+ * @brief Builds the double.
+ *
+ * @param opts  Settings; NULL for FAKE_INFERENCE_SERVICE_CONTROLLER_OPTS_INIT.
+ * @return The double.
+ */
+
+FakeInferenceServiceController *FakeInferenceServiceController::create(const struct fake_inference_service_controller_opts *opts)
+{
+	static const struct fake_inference_service_controller_opts defaults =
+		FAKE_INFERENCE_SERVICE_CONTROLLER_OPTS_INIT;
+	FakeInferenceServiceController *self =
+		new FakeInferenceServiceController();
+
+	if (!opts)
+		opts = &defaults;
+
+	self->running = opts->running;
+	self->owner = opts->owner;
+
+	/*
+	 * The three flags drive the failure paths a test wants to exercise:
+	 * a stop that raises, a start that raises, and -- release_ok -- a stop
+	 * that reports success without actually freeing the card.
+	 */
+
+	self->stop_ok = opts->stop_ok;
+	self->start_ok = opts->start_ok;
+	self->release_ok = opts->release_ok;
+
+	return self;
+}
+
+/**
+ * @brief RUNNING and READY with process group "1" while running, else STOPPED.
+ *
+ * @return The result, identity always verified.
+ */
+
+InferenceServiceResult *FakeInferenceServiceController::status()
+{
+	if (this->running)
+		return InferenceServiceResult::create("RUNNING", "READY", true, "1", NULL);
+
+	return InferenceServiceResult::create("STOPPED", "NOT_READY", true, NULL, NULL);
+}
+
+/**
+ * @brief Counts the call and stops, unless told to fail or not to release.
+ *
+ * @return The status afterwards; NULL with a pending error.
+ * @exception InferenceServiceError when stop_ok is false.
+ */
+
+InferenceServiceResult *FakeInferenceServiceController::stop()
+{
+	this->stop_calls++;
+
+	if (!this->stop_ok)
+		return static_cast<InferenceServiceResult*>(sp_raise(&InferenceServiceError, "fake stop failed"));
+
+	if (this->release_ok)
+		this->running = false;
+
+	return this->status();
+}
+
+/**
+ * @brief Counts the call and starts, unless told to fail.
+ *
+ * @return The status afterwards; NULL with a pending error.
+ * @exception InferenceServiceError when start_ok is false.
+ */
+
+InferenceServiceResult *FakeInferenceServiceController::start()
+{
+	this->start_calls++;
+
+	if (!this->start_ok)
+		return static_cast<InferenceServiceResult*>(sp_raise(&InferenceServiceError, "fake start failed"));
+
+	this->running = true;
+
+	return this->status();
+}
+
+/**
+ * @brief The current status, at once.
+ *
+ * @return The result.
+ */
+
+InferenceServiceResult *FakeInferenceServiceController::wait_stopped()
+{
+	return this->status();
+}
+
+/**
+ * @brief The current status, at once.
+ *
+ * @return The result.
+ */
+
+InferenceServiceResult *FakeInferenceServiceController::wait_ready()
+{
+	return this->status();
+}
+
+/**
+ * @brief Who holds the GPU: unknown to a controller that does not say.
+ *
+ * @return NULL.
+ */
+
+const enum gpu_workload_owner *InferenceServiceController::workload_owner() const
+{
+	return NULL;
+}
+
+/**
+ * @brief Who holds the GPU in the double.
+ *
+ * @return The owner the double was built with or has moved to.
+ */
+
+const enum gpu_workload_owner *FakeInferenceServiceController::workload_owner() const
+{
+	return &this->owner;
+}

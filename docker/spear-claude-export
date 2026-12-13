@@ -5,4 +5,4 @@
 #     docker run --rm --entrypoint spear-claude-export IMAGE --corpus NAME \
 #         | tar -x -C <project tree>
 
-exec /opt/spear/bin/spear-claude-export "$@"
+exec /opt/spear/bin/spear-claude export "$@"

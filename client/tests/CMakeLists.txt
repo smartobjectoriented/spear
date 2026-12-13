@@ -1,1 +1,0 @@
-spear_tests(client)

@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <sys/ioctl.h>
 #include <sys/wait.h>
+#include <termios.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -764,7 +765,11 @@ static const char *child_wait(int master, int reports_fd, const char *marker)
 }
 
 /**
- * @brief Types on the child's terminal.
+ * @brief Types on the child's terminal once the editor is reading it.
+ *
+ * Between two lines the editor puts the terminal back in canonical mode,
+ * where the kernel itself would handle erase and end-of-file keys typed
+ * ahead: like a person, the test waits for the editor first.
  *
  * @param master  The terminal's master side.
  * @param keys    Bytes to send.
@@ -772,6 +777,17 @@ static const char *child_wait(int master, int reports_fd, const char *marker)
 
 static void child_type(int master, const char *keys)
 {
+	struct timespec nap = { 0, 5 * 1000 * 1000 };
+	struct termios mode;
+	int rounds;
+
+	for (rounds = 0; rounds < 400; rounds++) {
+		if (tcgetattr(master, &mode) == 0 && !(mode.c_lflag & ICANON))
+			break;
+
+		nanosleep(&nap, NULL);
+	}
+
 	if (write(master, keys, strlen(keys)) < 0)
 		sp_panic("write: %s", strerror(errno));
 }
@@ -786,7 +802,6 @@ static void test_editor(void)
 	struct winsize ws = { .ws_row = 24, .ws_col = 100 };
 	struct timespec nap = { 0, 20 * 1000 * 1000 };
 	int master, fds[2], status = 0, rounds;
-	const char *eof;
 	pid_t pid;
 
 	if (pipe(fds) != 0)
@@ -843,23 +858,11 @@ static void test_editor(void)
 	child_type(master, "\r");
 	SP_EXPECT_STR(child_wait(master, fds[0], NULL), "VALUE \"/session\"");
 
-	screen = sp_buf_new();
 	child_type(master, "abandoned\003");
 	SP_EXPECT_STR(child_wait(master, fds[0], NULL), "INTERRUPTED");
 
-	/*
-	 * Typed before the editor is reading again, ^D would meet the cooked
-	 * terminal between two prompts: wait for the next prompt first.
-	 */
-
-	SP_EXPECT(child_wait(master, fds[0], "\033[1m> \033[0m") != NULL);
-
-	for (rounds = 0, eof = NULL; rounds < 5 && !eof; rounds++) {
-		child_type(master, "\004");
-		eof = child_wait(master, fds[0], NULL);
-	}
-
-	SP_EXPECT_STR(eof, "EOFError 5 Analyze trajectory now");
+	child_type(master, "\004");
+	SP_EXPECT_STR(child_wait(master, fds[0], NULL), "EOFError 5 Analyze trajectory now");
 
 	for (rounds = 0; rounds < 100 && waitpid(pid, &status, WNOHANG) == 0; rounds++)
 		nanosleep(&nap, NULL);

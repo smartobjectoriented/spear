@@ -7,12 +7,19 @@ configuration that lives outside this checkout.
 ```
 inference/serve.sh              run llama.cpp from configuration
 inference/install-llamacpp.sh   build it, with CUDA, where serve.sh expects it
+inference/render-unit.sh        the systemd unit that supervises serve.sh
 scripts/fetch-model.sh          fetch a GGUF, shards and all
+scripts/serve-embed.sh          the embedding endpoint the worker relays to
+registry/run-registry.sh        the private registry workstations pull images from
+runtime/manifest.json           every pinned version, and the serving profile
 config/server.conf.example      what a deployment must say
 config/gpu.conf.example         which card it may use
 embed/                          the embedding worker's boundary — see its README
-tests/                          runs without a GPU
 ```
+
+`scripts/bootstrap-runtime.sh` rebuilds a host's whole runtime from this tree
+and the manifest; `doc/source/model/inference_host.rst` is the procedure, from
+an empty machine to a verified server.
 
 ## One repository, one commit
 

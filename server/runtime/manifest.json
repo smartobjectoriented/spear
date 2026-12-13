@@ -2,7 +2,7 @@
   "spear_runtime_manifest": 1,
   "profile": {
     "name": "qwen4-35b-a3b-q8-cuda13",
-    "description": "The deployment this manifest was measured against: one 96 GB Blackwell card, CUDA 13, a Q8_0 Qwen4-35B-A3B served in slots of 262144 tokens, and a bge-m3 embedding worker.",
+    "description": "The deployment this manifest was measured against: one 96 GB Blackwell card, CUDA 13, a Q8_0 Qwen4-35B-A3B served in three slots of 1048576 tokens, and a bge-m3 embedding worker.",
     "validated": "2026-12-05",
     "notes": "A profile, not a requirement. Nothing here names a host, an account, a card or a filesystem path: the machine-specific values (root, GPU UUID, port) are supplied to bootstrap-runtime.sh, never written here."
   },
@@ -126,10 +126,10 @@
     "semantics": "The CLIENT owns model, prefix, cap, normalisation and batching; the server owns device and loading. The models are 16-bit conversions of the client's registry entries, served under the registry's names; the probe values are what this profile's client asks for, recorded so a bootstrap can verify the answer has the right shape."
   },
   "server_defaults": {
-    "SPEAR_SERVER_CTX": "262144",
+    "SPEAR_SERVER_CTX": "3145728",
     "SPEAR_SERVER_NATIVE_CTX": "1048576",
     "SPEAR_SERVER_ARCH": "qwen4exp",
-    "SPEAR_SERVER_PARALLEL": "1",
+    "SPEAR_SERVER_PARALLEL": "3",
     "SPEAR_SERVER_NGL": "99",
     "SPEAR_SERVER_THREADS": "16",
     "SPEAR_SERVER_HOST": "127.0.0.1",
@@ -144,6 +144,19 @@
       "--cache-type-k q8_0",
       "--cache-type-v q8_0",
       "--jinja"
+    ]
+  },
+  "model_flags": {
+    "reason": "The model card's sampling and thinking settings. The bootstrap writes them into server.conf as SPEAR_SERVER_MODEL_ARGS, and verification proves the launcher emits them. No server-side reasoning effort: one conflicts with requests that turn thinking off (HTTP 500).",
+    "flags": [
+      "--reasoning-format auto",
+      "--no-reasoning-preserve",
+      "--temp 1.0",
+      "--top-p 0.95",
+      "--top-k 20",
+      "--min-p 0.0",
+      "--presence-penalty 0.0",
+      "--repeat-penalty 1.0"
     ]
   }
 }

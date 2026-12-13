@@ -301,6 +301,16 @@ else
             # The worker and its probe come from this checkout, built apart
             # from any build of the developer's own.
 
+            missing=()
+            for lib in libcurl libpcre2-8 sqlite3 libxml-2.0 openssl bdw-gc; do
+                pkg-config --exists "$lib" 2>/dev/null || missing+=("$lib")
+            done
+            [ "${#missing[@]}" -eq 0 ] || {
+                echo "  missing to build the worker: ${missing[*]}" >&2
+                echo "  sudo apt-get install pkg-config libcurl4-openssl-dev libpcre2-dev libsqlite3-dev libxml2-dev libssl-dev libgc-dev" >&2
+                exit 1
+            }
+
             cmake -S "$REPO" -B "$EMBED_BUILD" -DCMAKE_BUILD_TYPE=Release \
                 -DSPEAR_BUILD_TESTS=OFF -DSPEAR_WERROR=OFF \
                 -DSPEAR_BIN_DIR="$EMBED_BUILD/bin" >/dev/null
@@ -396,6 +406,9 @@ elif writing; then
         echo "SPEAR_SERVER_MODEL=$MODELS/$MODEL_FIRST"
         echo
         jq -r '.server_defaults | to_entries[] | "\(.key)=\(.value)"' "$MANIFEST"
+        echo
+        echo "# The model card's flags (the manifest's model_flags)."
+        echo "SPEAR_SERVER_MODEL_ARGS=\"$(jq -r '.model_flags.flags | join(" ")' "$MANIFEST")\""
     } > "$CONF"
     ok "wrote $CONF"
 elif [ "$MODE" = dryrun ]; then plan "write $CONF from the manifest defaults"
@@ -467,7 +480,7 @@ check_serving() {
                 "$name" "$(shown "$name" "'")" "$flag"
             fails=$((fails + 1))
         fi
-    done < <(jq -r '.server_fixed_flags.flags[]' "$MANIFEST")
+    done < <(jq -r '.server_fixed_flags.flags[], .model_flags.flags[]' "$MANIFEST")
 
     for key in SPEAR_SERVER_CTX:--ctx-size SPEAR_SERVER_PARALLEL:--parallel \
                SPEAR_SERVER_NGL:--n-gpu-layers SPEAR_SERVER_PORT:--port \

@@ -36,8 +36,8 @@ SPEAR_SERVER_MODEL=/srv/spear-runtime/models/gguf/Model-Q8_0-00001-of-00004.gguf
 SPEAR_SERVER_CTX=32768
 
 # The context length the model was TRAINED at (its GGUF `context_length`).
-# When SPEAR_SERVER_CTX exceeds it, serve.sh enables YaRN with the ratio as
-# scale factor. Unset: the window is served as asked, with no scaling -- right
+# When a slot's window, SPEAR_SERVER_CTX / SPEAR_SERVER_PARALLEL, exceeds it,
+# serve.sh enables YaRN with the ratio as scale factor. Unset: the window is served as asked, with no scaling -- right
 # as long as it stays within the trained length.
 #SPEAR_SERVER_NATIVE_CTX=1048576
 # Required with it: the model's GGUF `general.architecture`. llama-server caps
@@ -72,6 +72,10 @@ SPEAR_SERVER_NGL=99
 # a mixture-of-experts model offloads its experts, a dense one does not.
 # 0 forces everything onto the GPU.
 #SPEAR_SERVER_NCPUMOE=
+
+# The model card's sampling and reasoning flags, appended to the command line
+# word by word. The bootstrap writes the manifest's model_flags here.
+#SPEAR_SERVER_MODEL_ARGS="--temp 1.0 --top-p 0.95"
 
 # LoRA adapter served on top of the base model. Unset, or "none", serves the
 # base alone.

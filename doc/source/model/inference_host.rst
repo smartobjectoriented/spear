@@ -56,14 +56,16 @@ too.  Nothing on the host is exposed but ``sshd``.
      - 595.84
    * - CUDA toolkit
      - ``nvcc`` ≥ 12.8, which is the first to target Blackwell (``sm_120``)
-     - 13.0, at ``/usr/local/cuda``
+     - 13.1, at ``/usr/local/cuda``
    * - OS
      - a systemd Linux
-     - Ubuntu 24.04
+     - Ubuntu 26.04
    * - Packages
      - ``git``, ``cmake``, ``build-essential``, ``pkg-config``, ``jq``,
-       ``curl``, ``wget``, and the libraries the SPEAR build looks for
-       (:ref:`installation`)
+       ``curl``, ``wget``, ``openssl``, ``docker`` (for the image registry)
+       and the libraries the embedding worker links: ``libcurl4-openssl-dev``,
+       ``libpcre2-dev``, ``libsqlite3-dev``, ``libxml2-dev``, ``libssl-dev``,
+       ``libgc-dev``.  The bootstrap names those it misses.
      -
    * - Disk, under the account's home
      - ~52 GB: model 49 GB, embedding models 1.2 GB, llama.cpp build 1 GB,
@@ -77,8 +79,8 @@ too.  Nothing on the host is exposed but ``sshd``.
      - see below
 
 **Sizing the GPU.**  The profile serves Qwen4-35B-A3B Q8_0: 46 GiB of
-weights, and the KV cache of three 262 144-token slots beside them.  Measured:
-48.8 of 97.9 GB in use.  On a smaller card, lower ``SPEAR_SERVER_CTX``
+weights, and the KV cache of three 1 048 576-token slots beside them.
+Measured: 91 of 97.9 GB in use.  On a smaller card, lower ``SPEAR_SERVER_CTX``
 (step 4).
 
 **The account.**  Everything below lives in one account's home and needs no
@@ -153,12 +155,14 @@ with the exact command line the launcher would run.
 is the deployment's from then on; no later bootstrap overwrites it.  Every key
 is described in ``server/config/server.conf.example``.  The ones to review:
 
-``SPEAR_SERVER_CTX=262144``
-   The total context allocation in the manifest's single-slot configuration, a quarter of the native length. Deployments can choose a different total allocation and parallel count; the effective per-slot window is reported by the server.
+``SPEAR_SERVER_CTX=3145728`` and ``SPEAR_SERVER_PARALLEL=3``
+   The total context, shared by the slots: three sessions at once, each with
+   the model's full trained window of 1 048 576 tokens.  Fewer tokens or
+   fewer slots fit a smaller card.
 
 ``SPEAR_SERVER_NATIVE_CTX=1048576`` and ``SPEAR_SERVER_ARCH=qwen4exp``
-   The trained length and the model architecture.  Only a window past the
-   first uses them: ``serve.sh`` then adds YaRN RoPE scaling **and** overrides
+   The trained length and the model architecture.  Only a slot's window
+   (``SPEAR_SERVER_CTX / SPEAR_SERVER_PARALLEL``) past the first uses them: ``serve.sh`` then adds YaRN RoPE scaling **and** overrides
    ``qwen4exp.context_length``, because ``llama-server`` caps each slot at the
    trained length it reads from the GGUF.  YaRN is static — it applies to
    short prompts too — which is why it is switched on only past that length.
@@ -168,6 +172,10 @@ is described in ``server/config/server.conf.example``.  The ones to review:
 
 ``SPEAR_SERVER_NCPUMOE=0``
    Everything on the GPU.  Unset, it is guessed from the model's file name.
+
+``SPEAR_SERVER_MODEL_ARGS``
+   The model card's sampling and thinking flags, from the manifest's
+   ``model_flags``; ``--verify`` checks that the launcher still emits them.
 
 5. First run, in the foreground
 ===============================
@@ -186,7 +194,7 @@ Loading takes a minute or two.  From a second shell:
 
    $ until curl -sf http://127.0.0.1:8010/health >/dev/null; do sleep 2; done
    $ curl -s http://127.0.0.1:8010/props | jq .default_generation_settings.n_ctx
-   262144
+   1048576
 
 Stop the server with Ctrl-C.
 
@@ -205,7 +213,9 @@ template for it — account, home, boot target — and prints the result:
    $ sudo systemctl enable --now spear-inference
 
 Add ``--log ~/spear-runtime/log/serve.log`` to send the output to a file
-instead of the journal.  The unit holds **no serving decision**: model, port,
+instead of the journal, and ``--root DIR`` when the runtime is not
+``~/spear-runtime``.  The unit starts ``serve.sh`` from the checkout
+``render-unit.sh`` belongs to.  The unit holds **no serving decision**: model, port,
 context and card all stay in ``config/``, so changing one is an edit there and
 a restart, never an edit of the unit.
 
@@ -316,9 +326,26 @@ What the reference deployment measures:
    :widths: 50 50
 
    * - VRAM in use
-     - 36.9 of 97.9 GB, at the 262 144-token window
+     - 91 of 97.9 GB: three 1 048 576-token slots and the embedding endpoint
 
-10. Updating and rolling back
+10. The image registry
+======================
+
+Workstations pull the SPEAR images (:ref:`container_run`) from a private
+registry on this host, a ``registry:2`` container behind TLS and a password:
+
+.. code-block:: console
+
+   $ server/registry/run-registry.sh --host <host name> --san <short name> --san <address>
+
+It keeps the images in ``~/spear/registry/data`` and creates what is missing
+beside them: a self-signed certificate in ``certs/`` and an account in
+``auth/htpasswd``, whose generated password it prints once.  Workstations get
+``certs/domain.crt`` as ``registry-ca.crt`` beside their ``workstation.conf``
+(``scripts/spear-client-setup.sh``).  A rerun keeps both and only restarts
+the container.
+
+11. Updating and rolling back
 =============================
 
 An update is a new release of the checkout, then whatever the manifest now

@@ -36,6 +36,12 @@ static void test_prompt_text(void)
 		      PROMPT_TEXT_OPENAI_MODEL_EXECUTION_GUIDANCE);
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

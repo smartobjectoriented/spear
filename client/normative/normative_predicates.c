@@ -59,6 +59,18 @@ struct site {
 	const char *size;   /**< the declared size "[...]", or NULL */
 };
 
+/**
+ * @brief Creates a source fact from its fields, taken as given.
+ *
+ * @param path      File, relative to the project root.
+ * @param line      Line number, or NULL.
+ * @param excerpt   Text of the place.
+ * @param digest    Digest of the excerpt.
+ * @param symbol    Name assigned there; NULL reads as "".
+ * @param observed  Value read there; NULL reads as "".
+ * @return The fact.
+ */
+
 struct source_fact *source_fact_new(const char *path, sp_val *line, const char *excerpt,
 				    const char *digest, const char *symbol,
 				    const char *observed)
@@ -75,6 +87,13 @@ struct source_fact *source_fact_new(const char *path, sp_val *line, const char *
 	return self;
 }
 
+/**
+ * @brief Gives a source fact as a dict.
+ *
+ * @param self  Fact.
+ * @return {"path", "line", "excerpt", "digest", "symbol", "observed"}.
+ */
+
 sp_val *source_fact_to_val(const struct source_fact *self)
 {
 	return spv_dict_of("path", spv_str(self->path), "line", self->line,
@@ -82,6 +101,21 @@ sp_val *source_fact_to_val(const struct source_fact *self)
 			   "symbol", spv_str(self->symbol), "observed", spv_str(self->observed),
 			   NULL);
 }
+
+/**
+ * @brief Builds the fact for one place of the source.
+ *
+ * The excerpt is normalised (whitespace runs become one blank, then cut to
+ * 200 code points) and the digest is computed from the result, so two
+ * readings of the same line give the same fact.
+ *
+ * @param path      File, relative to the project root.
+ * @param line      Line number, or NULL.
+ * @param excerpt   Text of the place, as read.
+ * @param symbol    Name assigned there; NULL reads as "".
+ * @param observed  Value read there; NULL reads as "".
+ * @return The fact.
+ */
 
 struct source_fact *normative_predicates_fact(const char *path, sp_val *line,
 					      const char *excerpt, const char *symbol,
@@ -92,6 +126,17 @@ struct source_fact *normative_predicates_fact(const char *path, sp_val *line,
 	return source_fact_new(path, line, text, sp_slice(sp_sha256_hex(text), 0, 16), symbol,
 			       observed);
 }
+
+/**
+ * @brief Creates a predicate result from its fields.
+ *
+ * @param predicate  One of the NORMATIVE_PREDICATES_* names.
+ * @param expected   What the provision states.
+ * @param observed   What the final source gives.
+ * @param holds      Whether they agree.
+ * @param facts      Vector of struct source_fact *; NULL gives an empty one.
+ * @return The result.
+ */
 
 struct predicate_result *predicate_result_new(const char *predicate, const char *expected,
 					      const char *observed, bool holds,
@@ -121,6 +166,23 @@ static struct predicate_result *decide_conditional(const sp_val *expected,
 						   const char *condition,
 						   const struct sp_set *keys,
 						   const struct sp_map *files);
+
+/**
+ * @brief Decides a constraint from the final files, where it can be decided.
+ *
+ * Only a resolved SHALL constraint whose statement is a single affirmative
+ * sentence is read. The subject it names is searched in every file, with
+ * comments and string contents blanked; each plain, unconditional assignment
+ * to it must give the same count or literal. Any other way of changing the
+ * subject (compound assignment, increment, address taken, call argument,
+ * unpacking) leaves the constraint undecided.
+ *
+ * @param constraint  Constraint of the packet.
+ * @param files       Final text of the changed files: map from a path to its
+ *                    content (const char *).
+ * @return The decision, or NULL without a pending error when the constraint
+ *         cannot be decided.
+ */
 
 struct predicate_result *normative_predicates_evaluate(const struct constraint *constraint,
 						       const struct sp_map *files)

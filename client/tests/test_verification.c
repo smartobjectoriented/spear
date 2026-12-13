@@ -176,6 +176,12 @@ static void test_evaluate(void)
 	SP_EXPECT_STR(completion_verification_status_str(e->status), "verified");
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

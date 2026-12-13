@@ -155,10 +155,25 @@ static int name_index(const char *const *names, size_t count, const char *value)
 	return -1;
 }
 
+/**
+ * @brief The category's wire value, e.g. "unit_test".
+ *
+ * @param category  Category to name.
+ * @return A static string.
+ */
+
 const char *verification_category_str(enum verification_category category)
 {
 	return category_names[category];
 }
+
+/**
+ * @brief Reads a category from its wire value.
+ *
+ * @param value     Text to read; NULL matches nothing.
+ * @param category  Receives the category when the text names one.
+ * @return false when the text names no category, and then *category is untouched.
+ */
 
 bool verification_category_parse(const char *value, enum verification_category *category)
 {
@@ -172,10 +187,25 @@ bool verification_category_parse(const char *value, enum verification_category *
 	return true;
 }
 
+/**
+ * @brief The coverage's wire value, e.g. "partial".
+ *
+ * @param coverage  Coverage to name.
+ * @return A static string.
+ */
+
 const char *verification_coverage_str(enum verification_coverage coverage)
 {
 	return coverage_names[coverage];
 }
+
+/**
+ * @brief Reads a coverage from its wire value.
+ *
+ * @param value     Text to read; NULL matches nothing.
+ * @param coverage  Receives the coverage when the text names one.
+ * @return false when the text names no coverage, and then *coverage is untouched.
+ */
 
 bool verification_coverage_parse(const char *value, enum verification_coverage *coverage)
 {
@@ -189,10 +219,25 @@ bool verification_coverage_parse(const char *value, enum verification_coverage *
 	return true;
 }
 
+/**
+ * @brief The status's wire value, e.g. "partially_verified".
+ *
+ * @param status  Status to name.
+ * @return A static string.
+ */
+
 const char *completion_verification_status_str(enum completion_verification_status status)
 {
 	return status_names[status];
 }
+
+/**
+ * @brief Reads a status from its wire value.
+ *
+ * @param value   Text to read; NULL matches nothing.
+ * @param status  Receives the status when the text names one.
+ * @return false when the text names no status, and then *status is untouched.
+ */
 
 bool completion_verification_status_parse(const char *value,
 					  enum completion_verification_status *status)
@@ -207,6 +252,17 @@ bool completion_verification_status_parse(const char *value,
 	return true;
 }
 
+/**
+ * @brief Gives the categories that never stand as evidence that a change works.
+ *
+ * An inspection, an unrelated command and a command nothing recognised all
+ * observe something, but none of them observes the change: they are
+ * recorded, and they never count.
+ *
+ * @return The shared set of wire values ("general_inspection", "unrelated",
+ *         "unknown"), never modified.
+ */
+
 const struct sp_set *verification_non_verifying_categories(void)
 {
 	static struct sp_set *set;
@@ -216,6 +272,12 @@ const struct sp_set *verification_non_verifying_categories(void)
 
 	return set;
 }
+
+/**
+ * @brief Gives the coverages that say something about the change.
+ *
+ * @return The shared set of wire values ("full", "partial"), never modified.
+ */
 
 const struct sp_set *verification_meaningful_coverage(void)
 {
@@ -227,11 +289,38 @@ const struct sp_set *verification_meaningful_coverage(void)
 	return set;
 }
 
+/**
+ * @brief Tells whether a (category, coverage) pair says anything about the change.
+ *
+ * This is the module-level form, on wire values; it is what a stored
+ * verification record carries. verification_evidence_proves_change() asks the
+ * same question of an evidence.
+ *
+ * @param category  Wire value of a category.
+ * @param coverage  Wire value of a coverage.
+ * @return true when the category verifies and the coverage is full or partial.
+ */
+
 bool verification_evidence_proves_change_for(const char *category, const char *coverage)
 {
 	return !sp_set_has(verification_non_verifying_categories(), category) &&
 	       sp_set_has(verification_meaningful_coverage(), coverage);
 }
+
+/**
+ * @brief Creates an evidence from its required members.
+ *
+ * The other members take their defaults: no action, command, result
+ * reference or summary, no affected path, not a project bench.
+ *
+ * @param verification_id      Identifier of the evidence.
+ * @param category             What kind of check it was.
+ * @param coverage             How much of the change it covered.
+ * @param executed             Whether the check actually ran.
+ * @param outcome              What it said.
+ * @param mutation_generation  Generation of changes it was observed on.
+ * @return The evidence.
+ */
 
 struct verification_evidence *verification_evidence_new(const char *verification_id,
 							enum verification_category category,
@@ -253,11 +342,33 @@ struct verification_evidence *verification_evidence_new(const char *verification
 	return self;
 }
 
+/**
+ * @brief Tells whether this evidence can stand as verification of the change.
+ *
+ * An unrecognised command that exits zero exits zero; it does not say the
+ * change works. Callers that report an outcome -- a trace event, a counter,
+ * a completion gate -- must ask this first.
+ *
+ * @param self  Evidence to judge.
+ * @return true when its category verifies and its coverage is full or partial.
+ */
+
 bool verification_evidence_proves_change(const struct verification_evidence *self)
 {
 	return verification_evidence_proves_change_for(verification_category_str(self->category),
 						       verification_coverage_str(self->coverage));
 }
+
+/**
+ * @brief Creates an evaluation.
+ *
+ * @param status               The verdict.
+ * @param mutation_generation  Generation it is about.
+ * @param evidence             Records it rests on, struct verification_record *;
+ *                             NULL for none.
+ * @param reason               Why; NULL reads as "".
+ * @return The evaluation.
+ */
 
 struct completion_evaluation *completion_evaluation_new(enum completion_verification_status status,
 							int64_t mutation_generation,
@@ -274,10 +385,23 @@ struct completion_evaluation *completion_evaluation_new(enum completion_verifica
 	return self;
 }
 
+/**
+ * @brief Tells whether the evaluation is a verified completion.
+ *
+ * @param self  Evaluation to read.
+ * @return true when the status is VERIFIED.
+ */
+
 bool completion_evaluation_meaningfully_verified(const struct completion_evaluation *self)
 {
 	return self->status == COMPLETION_VERIFICATION_STATUS_VERIFIED;
 }
+
+/**
+ * @brief Creates hints that declare nothing.
+ *
+ * @return The hints, with four empty lists.
+ */
 
 struct verification_hints *verification_hints_new(void)
 {
@@ -322,6 +446,17 @@ static struct sp_strv *hint_values(const sp_val *raw, const char *name)
 	return found;
 }
 
+/**
+ * @brief Reads the hints out of a project's declaration.
+ *
+ * Each of "build_commands", "test_commands", "lint_commands" and
+ * "acceptance_commands" may be one string or a list; list items are taken as
+ * text and the blank ones dropped. Anything else declares nothing.
+ *
+ * @param raw  The project's dict; NULL declares nothing.
+ * @return The hints.
+ */
+
 struct verification_hints *verification_hints_from_project(const sp_val *raw)
 {
 	struct verification_hints *self = SP_NEW(struct verification_hints);
@@ -333,6 +468,13 @@ struct verification_hints *verification_hints_from_project(const sp_val *raw)
 
 	return self;
 }
+
+/**
+ * @brief Creates a policy.
+ *
+ * @param hints  The project's own commands; NULL for none.
+ * @return The policy.
+ */
 
 struct verification_policy *verification_policy_new(struct verification_hints *hints)
 {
@@ -413,6 +555,23 @@ static bool general_inspection(const char *normalized)
 
 	return false;
 }
+
+/**
+ * @brief Tells what a command verifies, and how much of the change it covers.
+ *
+ * Project-supplied hints are consulted before the built-in patterns, so a
+ * project's own build or test command always wins over a guess. A command
+ * sent to the background classifies as unknown: whatever it would have
+ * shown, it has not shown it yet.
+ *
+ * @param self           Policy.
+ * @param command        Command line as it was run; NULL reads as "".
+ * @param project_bench  The command is the project's bench; false by default.
+ * @param changed_paths  Files changed so far; NULL for none. A compiler or an
+ *                       interpreter invoked directly is judged against them.
+ * @param coverage       Receives the coverage; may be NULL.
+ * @return The category.
+ */
 
 enum verification_category verification_policy_classify_command(
 	const struct verification_policy *self, const char *command, bool project_bench,
@@ -541,6 +700,22 @@ enum verification_category verification_policy_classify_command(
 	return VERIFICATION_CATEGORY_UNKNOWN;
 }
 
+/**
+ * @brief Builds the evidence of an observed tool result.
+ *
+ * A command that was refused or never started is recorded as not run rather
+ * than as a failure of the code.
+ *
+ * @param self           Policy.
+ * @param envelope       Result of the call.
+ * @param arguments      Arguments of the call, a dict; "command" is read.
+ * @param state          Working state, for the changed files and the generation.
+ * @param project_bench  The call is the project's bench; false by default.
+ * @return The evidence; NULL, without an error, when the result proves
+ *         nothing: the tool is not a command tool, or an unrecognised command
+ *         failed.
+ */
+
 struct verification_evidence *verification_policy_evidence_for_tool(
 	const struct verification_policy *self, struct tool_result_envelope *envelope,
 	const sp_val *arguments, struct working_state *state, bool project_bench)
@@ -596,6 +771,21 @@ struct verification_evidence *verification_policy_evidence_for_tool(
 	return evidence;
 }
 
+/**
+ * @brief Builds the evidence of a run of the project's bench.
+ *
+ * Always an integration test of full coverage.
+ *
+ * @param self              Policy.
+ * @param state             Working state, for the generation.
+ * @param executed          Whether the bench ran.
+ * @param passed            Whether it passed; ignored when it did not run.
+ * @param action_id         Action that ran it, or NULL.
+ * @param result_reference  Stored result, or NULL.
+ * @param summary           What to record; NULL or "" for the standard summary.
+ * @return The evidence.
+ */
+
 struct verification_evidence *verification_policy_project_bench_evidence(
 	const struct verification_policy *self, struct working_state *state, bool executed,
 	bool passed, const char *action_id, const char *result_reference, const char *summary)
@@ -640,6 +830,19 @@ static bool same_record(const struct verification_record *a, const struct verifi
 		sp_streq(a->result_reference, b->result_reference) &&
 		sp_streq(a->command, b->command) && a->project_bench == b->project_bench);
 }
+
+/**
+ * @brief Tells whether the current generation of changes is verified.
+ *
+ * Only evidence from this generation counts: every mutation invalidates what
+ * came before it. A failure stands unless something passed after it, and
+ * VERIFIED needs one passing check of full coverage; any number of partial
+ * ones do not add up to it.
+ *
+ * @param self   Policy.
+ * @param state  Working state holding the recorded verifications.
+ * @return The evaluation.
+ */
 
 struct completion_evaluation *verification_policy_evaluate_completion(
 	const struct verification_policy *self, struct working_state *state)

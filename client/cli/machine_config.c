@@ -29,30 +29,69 @@ const struct machine_config_private_dir
 	{ "SPEAR_BENCH_DIR", "benches" },
 };
 
+/**
+ * @brief The client directory of this install.
+ *
+ * @return Its resolved path.
+ */
+
 const char *machine_config_app_dir(void)
 {
 	return sp_path_resolve(sp_app_dir(), false);
 }
+
+/**
+ * @brief The repository that holds the client directory.
+ *
+ * @return Its path.
+ */
 
 const char *machine_config_repo(void)
 {
 	return sp_path_dirname(machine_config_app_dir());
 }
 
+/**
+ * @brief The file written by default: local.conf in the client directory.
+ *
+ * @return Its path.
+ */
+
 const char *machine_config_target(void)
 {
 	return sp_path_join(machine_config_app_dir(), "local.conf", NULL);
 }
+
+/**
+ * @brief The file a former version wrote: machine.env in the client directory.
+ *
+ * @return Its path.
+ */
 
 const char *machine_config_legacy_target(void)
 {
 	return sp_path_join(machine_config_app_dir(), "machine.env", NULL);
 }
 
+/**
+ * @brief The commented menu seeded below the marker: local.conf.example.
+ *
+ * @return Its path.
+ */
+
 const char *machine_config_example(void)
 {
 	return sp_path_join(machine_config_app_dir(), "local.conf.example", NULL);
 }
+
+/**
+ * @brief Reads what `main` resolves to for a model in this machine's Hub cache.
+ *
+ * @param model  Model identifier, "organisation/name".
+ * @param env    Environment the cache directory is resolved from, name ->
+ *               value (const char *); NULL for the process's own.
+ * @return The revision; NULL when the cache does not hold the model.
+ */
 
 const char *machine_config_local_revision(const char *model, const struct sp_map *env)
 {
@@ -91,6 +130,20 @@ static bool holds_private_dir(const char *tree)
 	return false;
 }
 
+/**
+ * @brief Finds the private tree.
+ *
+ * As named, else a sibling spear-private/ of the repository, else none. A
+ * tree counts when it holds at least one of the resource directories.
+ *
+ * @param private_  The tree's path; NULL to look for the sibling; "" for no
+ *                  private tree at all.
+ * @return The resolved path, or NULL when there is none. NULL is also the
+ *         failure value: test sp_err().
+ * @exception ConfigureError when the named tree holds none of the resource
+ *            directories.
+ */
+
 const char *machine_config_detect_private(const char *private_)
 {
 	const char *candidate;
@@ -124,6 +177,22 @@ static const char *probe_remote(void *ctx, const char *model, const char *target
 {
 	return standard_vector_index_remote_model_revision(model, target);
 }
+
+/**
+ * @brief Finds the embedding model, its pinned revision and its host.
+ *
+ * @param remote_revision  Asks the host for its revision; NULL for the real
+ *                         probe over ssh.
+ * @param ctx              Context of `remote_revision`.
+ * @param verify           Whether the host is asked; when false the result
+ *                         says so.
+ * @return A dict with "model", "revision", "target" and "verified", or NULL
+ *         when no host is configured. NULL is also the failure value: test
+ *         sp_err().
+ * @exception ConfigureError when the model is not in this machine's cache, or
+ *            the two ends resolve it to different revisions.
+ * @exception HostUnreachable when the host does not answer.
+ */
 
 sp_val *machine_config_detect_embedding(machine_config_remote_revision_fn remote_revision,
 					void *ctx, bool verify)
@@ -178,6 +247,19 @@ sp_val *machine_config_detect_embedding(machine_config_remote_revision_fn remote
 	return spv_dict_of("model", spv_str(model), "revision", spv_str(here),
 			   "target", spv_str(target), "verified", spv_bool(true), NULL);
 }
+
+/**
+ * @brief Renders the configuration file.
+ *
+ * @param state     The state directory.
+ * @param private_  The private tree, or NULL.
+ * @param embed     The embedding as machine_config_detect_embedding() gives
+ *                  it, or NULL.
+ * @param local     What goes below the local marker; NULL reads as "".
+ * @param now       Generation time; NULL for the current local time, to the
+ *                  second, in ISO 8601.
+ * @return The file's text.
+ */
 
 char *machine_config_render(const char *state, const char *private_, const sp_val *embed,
 			    const char *local, const char *now)
@@ -260,6 +342,13 @@ char *machine_config_render(const char *state, const char *private_, const sp_va
 
 	return sp_cat(sp_join("\n", lines), "\n", NULL);
 }
+
+/**
+ * @brief Extracts what an existing file holds below the local marker.
+ *
+ * @param text  The file's text.
+ * @return That part without its surrounding newlines; "" without a marker.
+ */
 
 char *machine_config_split_local(const char *text)
 {
@@ -512,6 +601,25 @@ static int run(const sp_val *args, machine_config_remote_revision_fn remote_revi
 	return 0;
 }
 
+/**
+ * @brief Runs spear-configure with an injectable host probe and input.
+ *
+ * `--check` compares and writes nothing; `--yes` replaces a differing file
+ * without asking; `--private DIR` and `--no-private` choose the private tree;
+ * `--state DIR` the state directory; `--no-embed` leaves the embedding host
+ * out; `--output FILE` names the file written. A differing file is shown as a
+ * diff and kept beside the new one with a ".bak" suffix.
+ *
+ * @param argv             The program's arguments, without its name.
+ * @param remote_revision  Asks the host for its revision; NULL for the real
+ *                         probe over ssh.
+ * @param ctx              Context of `remote_revision`.
+ * @param in               Stream the confirmation is read from; NULL for the
+ *                         standard input.
+ * @return The exit status: 0 when the file is written or up to date, 1 when
+ *         it differs and was left, 2 when the configuration cannot be derived.
+ */
+
 int machine_config_main_ex(const struct sp_strv *argv,
 			   machine_config_remote_revision_fn remote_revision, void *ctx, FILE *in)
 {
@@ -532,6 +640,14 @@ int machine_config_main_ex(const struct sp_strv *argv,
 
 	return code;
 }
+
+/**
+ * @brief Entry point of the spear-configure program.
+ *
+ * @param argc  Number of arguments, program name included.
+ * @param argv  The arguments.
+ * @return The exit status, as machine_config_main_ex() gives it.
+ */
 
 int machine_config_main(int argc, char **argv)
 {

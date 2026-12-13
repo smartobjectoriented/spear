@@ -132,6 +132,12 @@ static void test_mutation_text(void)
 		      "change; /undo restores what it held before.");
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

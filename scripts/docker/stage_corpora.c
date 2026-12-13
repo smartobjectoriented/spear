@@ -87,6 +87,15 @@ static sp_val *read_json(const char *path)
 	return text ? sp_json_loads(text) : NULL;
 }
 
+/**
+ * @brief Reads the host registry and the image registry.
+ *
+ * @param host   Receives client/projects.json.
+ * @param image  Receives docker/projects.docker.json.
+ * @return 0, or -1 with a pending error.
+ * @exception OSError, JSONDecodeError when either cannot be read.
+ */
+
 int stage_corpora_registries(sp_val **host, sp_val **image)
 {
 	*host = read_json(sp_path_div(sp_app_root(), "client", "projects.json", NULL));
@@ -98,10 +107,26 @@ int stage_corpora_registries(sp_val **host, sp_val **image)
 	return *image ? 0 : -1;
 }
 
+/**
+ * @brief A size for the build log, in whole megabytes.
+ *
+ * @param n  Bytes.
+ * @return "<n> MB", rounded half to even; "0 MB" for nothing.
+ */
+
 char *stage_corpora_human(int64_t n)
 {
 	return n ? sp_fmt("%.0f MB", (double)n / 1024 / 1024) : sp_strdup("0 MB");
 }
+
+/**
+ * @brief The files git tracks under a directory, relative to it.
+ *
+ * @param src  The tree.
+ * @return The files; NULL for a tree git does not track: a fetched
+ *         component, or a tree outside any repository. No error is left
+ *         pending.
+ */
 
 struct sp_strv *stage_corpora_tracked_files(const char *src)
 {
@@ -131,6 +156,13 @@ struct sp_strv *stage_corpora_tracked_files(const char *src)
 	return files->len ? files : NULL;
 }
 
+/**
+ * @brief Builds the excluder of a corpus.
+ *
+ * @param excludes  The registry's "exclude" list; NULL for none.
+ * @return The excluder.
+ */
+
 struct stage_corpora_excluder *stage_corpora_excluder_new(const sp_val *excludes)
 {
 	struct stage_corpora_excluder *self = SP_NEW(struct stage_corpora_excluder);
@@ -157,6 +189,15 @@ struct stage_corpora_excluder *stage_corpora_excluder_new(const sp_val *excludes
 	return self;
 }
 
+/**
+ * @brief Whether a path of the tree is excluded.
+ *
+ * @param self  The excluder.
+ * @param rel   The path, relative to the tree's root.
+ * @return true when one of its components is an excluded name, or one of its
+ *         leading paths an excluded path.
+ */
+
 bool stage_corpora_excluder_skips(const struct stage_corpora_excluder *self, const char *rel)
 {
 	struct sp_strv *parts = sp_path_parts(rel);
@@ -176,6 +217,19 @@ bool stage_corpora_excluder_skips(const struct stage_corpora_excluder *self, con
 
 	return false;
 }
+
+/**
+ * @brief Copies the tracked files of a tree, links as links.
+ *
+ * Excluded paths and files inside a snapshot directory are left out.
+ *
+ * @param src       The tree.
+ * @param dst       Where it lands.
+ * @param files     Its tracked files, relative to it.
+ * @param excluder  The corpus's exclusions.
+ * @return 0, or -1 with a pending OSError.
+ * @exception OSError when a file cannot be copied.
+ */
 
 int stage_corpora_copy_tracked(const char *src, const char *dst, const struct sp_strv *files,
 			       const struct stage_corpora_excluder *excluder)
@@ -356,6 +410,20 @@ static int copy_dir(const char *root, const char *src, const char *dst,
 	return 0;
 }
 
+/**
+ * @brief Copies a fetched tree whole, links as links, but for its build output.
+ *
+ * Left out: the pruned names, the excluded paths, build directories and
+ * snapshots, files with a build suffix. Existing directories are merged.
+ *
+ * @param src       The tree.
+ * @param dst       Where it lands.
+ * @param excluder  The corpus's exclusions.
+ * @return 0, or -1 with a pending error.
+ * @exception OSError when the tree cannot be listed.
+ * @exception ShutilError with the entries that could not be copied.
+ */
+
 int stage_corpora_copy_fetched(const char *src, const char *dst,
 			       const struct stage_corpora_excluder *excluder)
 {
@@ -369,6 +437,18 @@ int stage_corpora_copy_fetched(const char *src, const char *dst,
 
 	return 0;
 }
+
+/**
+ * @brief Copies one corpus tree.
+ *
+ * @param src      The tree.
+ * @param dst      Where it lands, created.
+ * @param spec     The corpus's host registry entry.
+ * @param written  Receives the bytes the destination grew by.
+ * @param how      Receives how it was copied.
+ * @return 0, or -1 with a pending error.
+ * @exception OSError, ShutilError as the copies raise them.
+ */
 
 int stage_corpora_copy(const char *src, const char *dst, const sp_val *spec, int64_t *written,
 		       const char **how)
@@ -401,6 +481,13 @@ int stage_corpora_copy(const char *src, const char *dst, const sp_val *spec, int
 
 	return 0;
 }
+
+/**
+ * @brief Disk usage of a path, as `du -sb` counts it.
+ *
+ * @param path  The path.
+ * @return The bytes; 0 when du reports nothing.
+ */
 
 int64_t stage_corpora_size(const char *path)
 {
@@ -523,6 +610,16 @@ static int restrict_registry(const sp_val *image, const struct sp_strv *wanted,
 
 	return 0;
 }
+
+/**
+ * @brief Program entry: bakes the named corpora into OUT.
+ *
+ * @param argc  Argument count.
+ * @param argv  Arguments: [--bake a,b] [--restrict-registry]
+ *              [--inherit-registry FILE] OUT.
+ * @return 0; 1 when a named corpus is unknown or absent, or on an error; 2
+ *         on a command-line mistake.
+ */
 
 int stage_corpora_main(int argc, char **argv)
 {

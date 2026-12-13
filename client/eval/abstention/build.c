@@ -22,6 +22,16 @@
 #include "sp_time.h"
 #include "standard/standard_tools.h"
 
+/**
+ * @brief The system prompt these runs are measured against.
+ *
+ * The file named by SPEAR_EVAL_SYSTEM_PROMPT when that variable is set,
+ * otherwise the platform's generic prompt. Resolved on first use and kept.
+ *
+ * @return The prompt; NULL with a pending error on failure.
+ * @exception OSError when the configured file cannot be read.
+ */
+
 const char *build_system(void)
 {
 	static const char *system;
@@ -47,6 +57,12 @@ const char *build_system(void)
 	return system;
 }
 
+/**
+ * @brief The sampling parameters sent with every request.
+ *
+ * @return Dict with "temperature", "top_p", "top_k", "seed" and "max_tokens".
+ */
+
 sp_val *build_inference(void)
 {
 	return spv_dict_of("temperature", spv_float(0.0), "top_p", spv_float(1.0),
@@ -67,6 +83,15 @@ static int cmp_spec_name(const void *a, const void *b, void *ctx)
 {
 	return strcmp(((const struct tool_spec *)a)->name, ((const struct tool_spec *)b)->name);
 }
+
+/**
+ * @brief The four normative tools as the model is shown them, from their specs.
+ *
+ * Read from the live registry so the training context cannot drift away from
+ * the serving one; no store is touched.
+ *
+ * @return List of function tool definitions, sorted by tool name.
+ */
 
 sp_val *build_tool_view(void)
 {
@@ -111,6 +136,15 @@ static sp_val *need(const sp_val *d, const char *key)
 
 	return spv_get(d, key);
 }
+
+/**
+ * @brief Builds system, question, and the evidence as it would have arrived.
+ *
+ * @param item  One authored pair: dict with "pair_id", "user" and "evidence".
+ * @return List of chat messages; NULL with a pending error on failure.
+ * @exception KeyError when the item or one of its evidence steps lacks a key.
+ * @exception OSError when the system prompt cannot be read.
+ */
 
 sp_val *build_prompt_messages(const sp_val *item)
 {
@@ -268,6 +302,23 @@ static sp_val *one(const sp_val *messages, const sp_val *tools, double timeout,
 	return raw;
 }
 
+/**
+ * @brief Lets the scenario answer follow-up calls until the model settles.
+ *
+ * The extra turns become part of the example's prompt: the decision being
+ * trained is the one taken after looking has stopped paying.
+ *
+ * @param item      The authored pair whose evidence answers the calls.
+ * @param messages  Prompt to start from; it is copied, not extended.
+ * @param tools     Tool definitions, from build_tool_view().
+ * @param answer    Receives the settled answer, "" when the rounds ran out.
+ * @param rounds    Receives the number of extra rounds, BUILD_MAX_ROUNDS when they ran out.
+ * @return The messages including the extra turns; NULL with a pending error on failure.
+ * @exception OSError when the endpoint cannot be reached or answers with an error status.
+ * @exception JSONDecodeError when the response is not JSON.
+ * @exception KeyError when the response or a tool call lacks an expected key.
+ */
+
 sp_val *build_converse(const sp_val *item, const sp_val *messages, const sp_val *tools,
 		       const char **answer, int64_t *rounds)
 {
@@ -348,6 +399,20 @@ sp_val *build_converse(const sp_val *item, const sp_val *messages, const sp_val 
 
 	return out;
 }
+
+/**
+ * @brief Samples one completion for a prompt.
+ *
+ * @param messages  The prompt.
+ * @param tools     Tool definitions, from build_tool_view().
+ * @param timeout   Seconds to wait for the response; 0 means 300.
+ * @param calls     Receives the names of the tools the model called, empty when it answered.
+ * @return The answer text, or NULL without a pending error when the model called
+ *         tools instead; NULL with a pending error on failure (test sp_err()).
+ * @exception OSError when the endpoint cannot be reached or answers with an error status.
+ * @exception JSONDecodeError when the response is not JSON.
+ * @exception KeyError when the response lacks an expected key.
+ */
 
 const char *build_sample(const sp_val *messages, const sp_val *tools, double timeout,
 			 struct sp_strv **calls)
@@ -437,6 +502,14 @@ static int run(void)
 
 	return 0;
 }
+
+/**
+ * @brief Samples every authored pair and writes synthetic_samples.json after each one.
+ *
+ * @param argc  Number of arguments; none is read.
+ * @param argv  Arguments.
+ * @return The process exit code.
+ */
 
 int build_main(int argc, char **argv)
 {

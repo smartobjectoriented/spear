@@ -48,10 +48,32 @@ static const char *const task_status_names[] = {
 	"completed", "failed", "interrupted", "blocked", "budget_exhausted",
 };
 
+/**
+ * @brief The wire value of a task status.
+ *
+ * @param status  Status to name.
+ * @return Its lower-case name, e.g. "budget_exhausted".
+ */
+
 const char *task_status_str(enum task_status status)
 {
 	return task_status_names[status];
 }
+
+/**
+ * @brief Builds a task request and validates it.
+ *
+ * A standard binding given here is copied onto the context.
+ *
+ * @param objective      What the user asked for.
+ * @param context        The task's agent context.
+ * @param project_scope  Project roots, the workspace first.
+ * @param opts           Optional fields; NULL for the defaults.
+ * @return The request; NULL with a pending error.
+ * @exception ValueError when the objective is blank, the context and its
+ *            working state name different tasks, or the context already
+ *            carries a different standard binding.
+ */
 
 struct task_request *task_request_new(const char *objective, struct agent_context *context,
 				      const struct sp_strv *project_scope,
@@ -100,6 +122,12 @@ struct task_request *task_request_new(const char *objective, struct agent_contex
 	return self;
 }
 
+/**
+ * @brief An empty task result with no warnings.
+ *
+ * @return The result, for the caller to fill.
+ */
+
 struct task_result *task_result_new(void)
 {
 	struct task_result *self = SP_NEW(struct task_result);
@@ -109,6 +137,17 @@ struct task_result *task_result_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Creates a controller.
+ *
+ * @param runtime            Runtime that runs the agent loop.
+ * @param registry           Registry the tool views are selected from.
+ * @param tool_executor      Executes the tool calls of child agents.
+ * @param tool_executor_ctx  State handed to tool_executor.
+ * @param opts               Optional collaborators; NULL for none.
+ * @return The controller.
+ */
 
 struct task_controller *task_controller_new(struct agent_runtime *runtime,
 					    struct tool_registry *registry,
@@ -835,6 +874,19 @@ static void warn(struct task_controller *self, struct agent_context *context,
 			       agent_result->final_response, NULL);
 	}
 }
+
+/**
+ * @brief Runs one task to its terminal status.
+ *
+ * Pins a bound standard's identity, selects the tool view, plans, optionally
+ * explores, runs the agent, verifies, optionally reviews and repairs once,
+ * then completes the task and derives the training artifacts.
+ *
+ * @param self     Controller.
+ * @param request  The task.
+ * @return The result; NULL with a pending error.
+ * @exception ValueError when the bound standard's canonical source changed.
+ */
 
 struct task_result *task_controller_run(struct task_controller *self,
 					struct task_request *request)
@@ -1667,6 +1719,22 @@ static int capture_training(struct agent_context *context, enum task_status stat
 
 	return 0;
 }
+
+/**
+ * @brief Assembles a task result and finalises learning and training capture.
+ *
+ * Failures of the training capture are reported to the observer and never
+ * fail the task.
+ *
+ * @param request       The task.
+ * @param status        How it ended.
+ * @param result        The agent's result.
+ * @param verification  Completion evaluation; NULL evaluates the working state now.
+ * @param review        Review result; may be NULL.
+ * @param exploration   Exploration report; may be NULL.
+ * @param warnings      Gate warnings; NULL for none.
+ * @return The result; NULL with a pending error.
+ */
 
 struct task_result *task_controller_result(struct task_request *request, enum task_status status,
 					   struct agent_result *result,

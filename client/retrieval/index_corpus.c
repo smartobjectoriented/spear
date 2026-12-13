@@ -21,6 +21,12 @@ static const char *project_root;
 static const char *db_path;
 static const char *collection_name;
 
+/**
+ * @brief Gives the extensions indexed as text.
+ *
+ * @return The extensions, dot included.
+ */
+
 const struct sp_set *index_corpus_text_extensions(void)
 {
 	static struct sp_set *s;
@@ -32,6 +38,12 @@ const struct sp_set *index_corpus_text_extensions(void)
 	return s;
 }
 
+/**
+ * @brief Gives the directory names the walk never enters.
+ *
+ * @return The names.
+ */
+
 const struct sp_set *index_corpus_skip_dirs(void)
 {
 	static struct sp_set *s;
@@ -41,6 +53,12 @@ const struct sp_set *index_corpus_skip_dirs(void)
 
 	return s;
 }
+
+/**
+ * @brief Gives the file names never indexed.
+ *
+ * @return The names.
+ */
 
 const struct sp_set *index_corpus_skip_names(void)
 {
@@ -57,6 +75,12 @@ const struct sp_set *index_corpus_skip_names(void)
  * linux/ and u-boot/ hold whole kernel trees that would drown the index.
  */
 
+/**
+ * @brief Gives the source trees whose .c and .h files are indexed too.
+ *
+ * @return The prefixes, relative to the checkout, each ending with "/".
+ */
+
 const struct sp_strv *index_corpus_source_dirs(void)
 {
 	static struct sp_strv *v;
@@ -66,6 +90,12 @@ const struct sp_strv *index_corpus_source_dirs(void)
 
 	return v;
 }
+
+/**
+ * @brief Gives the embedded third-party trees left out of the source trees.
+ *
+ * @return The prefixes, relative to the checkout.
+ */
 
 const struct sp_strv *index_corpus_source_skip(void)
 {
@@ -78,6 +108,12 @@ const struct sp_strv *index_corpus_source_skip(void)
 	return v;
 }
 
+/**
+ * @brief Gives the directory names skipped under scripts/, besides the general ones.
+ *
+ * @return The names.
+ */
+
 const struct sp_set *index_corpus_scripts_skip_dirs(void)
 {
 	static struct sp_set *s;
@@ -87,6 +123,18 @@ const struct sp_set *index_corpus_scripts_skip_dirs(void)
 
 	return s;
 }
+
+/**
+ * @brief Reads the tree and the collection out of command-line arguments.
+ *
+ * Unknown flags are skipped, not taken as the tree; so is the value of
+ * --exclude.
+ *
+ * @param argv        Arguments, program name excluded.
+ * @param root        Receives the first argument that is not a flag; NULL
+ *                    when there is none.
+ * @param collection  Receives the value of --collection; NULL when absent.
+ */
 
 void index_corpus_parse_args(const struct sp_strv *argv, const char **root,
 			     const char **collection)
@@ -106,6 +154,14 @@ void index_corpus_parse_args(const struct sp_strv *argv, const char **root,
 			*root = a;
 	}
 }
+
+/**
+ * @brief Derives the tree, the store and the collection from arguments.
+ *
+ * Replaces what was derived from the program's own arguments.
+ *
+ * @param argv  Arguments, program name excluded.
+ */
 
 void index_corpus_configure(const struct sp_strv *argv)
 {
@@ -134,12 +190,26 @@ static void ensure_configured(void)
 		index_corpus_configure(sp_strv_slice(sp_app_argv(), 1, SP_END));
 }
 
+/**
+ * @brief Gives the checkout being indexed.
+ *
+ * @return The tree named by the arguments, else the current directory, made
+ *         absolute.
+ */
+
 const char *index_corpus_project_root(void)
 {
 	ensure_configured();
 
 	return project_root;
 }
+
+/**
+ * @brief Gives the directory of the vector store.
+ *
+ * @return SPEAR_DB_PATH, else the store directory of the application
+ *         directory (vector_store_dir_in()).
+ */
 
 const char *index_corpus_db_path(void)
 {
@@ -148,12 +218,27 @@ const char *index_corpus_db_path(void)
 	return db_path;
 }
 
+/**
+ * @brief Gives the collection the index is written to.
+ *
+ * @return The one named by --collection, else "adhoc_" followed by the first
+ *         eight hex digits of the MD5 of the checkout's resolved path.
+ */
+
 const char *index_corpus_collection_name(void)
 {
 	ensure_configured();
 
 	return collection_name;
 }
+
+/**
+ * @brief Tells whether a file is text of reasonable size.
+ *
+ * @param fpath  File.
+ * @return false when the file is larger than INDEX_CORPUS_MAX_SCRIPT_BYTES,
+ *         holds a NUL byte in its first 8192 bytes, or cannot be read.
+ */
 
 bool index_corpus_is_indexable_text(const char *fpath)
 {
@@ -178,6 +263,17 @@ bool index_corpus_is_indexable_text(const char *fpath)
 
 	return memchr(head->data, 0, head->len) == NULL;
 }
+
+/**
+ * @brief Decides whether the curated walk keeps a file.
+ *
+ * Patches are kept only under the buildroot rootfs recipes, .c and .h files
+ * only in the source trees, and otherwise the files with a text extension
+ * that are neither skipped by name nor below a skipped directory.
+ *
+ * @param filepath  File, as a path below the checkout.
+ * @return true to index it.
+ */
 
 bool index_corpus_should_index(const char *filepath)
 {
@@ -250,6 +346,21 @@ static sp_val *chunk_of(const char *text, int64_t start, int64_t end)
 			   spv_int(end), NULL);
 }
 
+/**
+ * @brief Cuts a text into chunks of whole lines that overlap.
+ *
+ * A chunk still larger than INDEX_CORPUS_MAX_CHUNK_CHARS, which a single
+ * very long line produces, is cut every `chunk_size` characters, each piece
+ * keeping the line range of the whole.
+ *
+ * @param text        Text to cut.
+ * @param filepath    Path of the file; not used.
+ * @param chunk_size  Characters per chunk (INDEX_CORPUS_CHUNK_SIZE by default).
+ * @param overlap     Characters repeated (INDEX_CORPUS_CHUNK_OVERLAP by default).
+ * @return A list of dicts with "text", "start_line" and "end_line", the
+ *         lines counted from 1.
+ */
+
 sp_val *index_corpus_chunk_text(const char *text, const char *filepath, int64_t chunk_size,
 				int64_t overlap)
 {
@@ -316,6 +427,13 @@ sp_val *index_corpus_chunk_text(const char *text, const char *filepath, int64_t 
 	return capped;
 }
 
+/**
+ * @brief Names the part of the build system a file belongs to.
+ *
+ * @param relpath  Path relative to the checkout.
+ * @return The category, "other" when no rule matches.
+ */
+
 const char *index_corpus_classify_file(const char *relpath)
 {
 	static const char *const prefixes[][2] = {
@@ -349,6 +467,13 @@ const char *index_corpus_classify_file(const char *relpath)
 
 	return "other";
 }
+
+/**
+ * @brief Names the kind of a file after its extension.
+ *
+ * @param filepath  File.
+ * @return The kind, "unknown" for an extension that has none.
+ */
 
 const char *index_corpus_file_type(const char *filepath)
 {
@@ -499,6 +624,17 @@ static int walk(struct sp_vec *files, const char *top, enum walk_kind kind)
 
 	return sp_fs_walk_each(top, false, walk_visit, &w);
 }
+
+/**
+ * @brief Walks the checkout for the files to index.
+ *
+ * In this order: build/, the source trees, home_assistant/, doc/, a few
+ * files of the root, the image tree sources, then scripts/.
+ *
+ * @return The files (struct index_corpus_file *); NULL with a pending error
+ *         on failure.
+ * @exception OSError when a file of home_assistant/ cannot be examined.
+ */
 
 struct sp_vec *index_corpus_collect_files(void)
 {
@@ -722,6 +858,18 @@ static int run(void)
 
 	return 0;
 }
+
+/**
+ * @brief Entry point of INDEX_CORPUS_PROGRAM: `[checkout] [--collection NAME]`.
+ *
+ * Builds the index in a working collection and swaps it in at the end, so a
+ * failure leaves the previous index intact. --help and -h print the usage
+ * and index nothing.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector.
+ * @return 0 on success, 1 when indexing failed.
+ */
 
 int index_corpus_main(int argc, char **argv)
 {

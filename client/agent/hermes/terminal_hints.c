@@ -307,6 +307,21 @@ static const char *first_token(const char *command)
 	return "";
 }
 
+/**
+ * @brief Warns when an exit code 0 probably hides a failure.
+ *
+ * Both must hold: the command can swallow an upstream status (a pipe into
+ * tail, head, cat and such as last segment, or a `|| echo` style fallback),
+ * and the output shows a failure shape tied to a tool (rustc, cargo, gcc,
+ * npm, make, a test runner's summary, a traceback). Commands that only read
+ * or search are left alone. The note is advice: the exit code is never
+ * changed.
+ *
+ * @param command  Command line that ran and exited with 0; may be NULL.
+ * @param output   Combined output as returned to the model; may be NULL.
+ * @return The warning, or NULL.
+ */
+
 const char *terminal_hints_annotate_masked_success(const char *command, const char *output)
 {
 	const char *cmd = sp_or(command, "");
@@ -338,6 +353,18 @@ const char *terminal_hints_annotate_masked_success(const char *command, const ch
 
 	return NULL;
 }
+
+/**
+ * @brief One short recovery hint for a failed command.
+ *
+ * Output patterns come first, in order of observed frequency; a few exit
+ * codes (124, 126, 137) have a hint of their own after them.
+ *
+ * @param command    Command line that ran; may be NULL.
+ * @param exit_code  Its exit status.
+ * @param output     Combined output as returned to the model; may be NULL.
+ * @return The hint; NULL when exit_code is 0 or nothing matches.
+ */
 
 const char *terminal_hints_annotate_failure(const char *command, int64_t exit_code,
 					     const char *output)

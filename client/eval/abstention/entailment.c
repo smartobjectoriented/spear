@@ -22,6 +22,16 @@ static const char *const exhaustive[] = {
 	"and no other",
 };
 
+/**
+ * @brief Creates the facts of one audit, with the optional fields at their defaults.
+ *
+ * @param container_bits        Int width of the container, or NULL.
+ * @param member_bits           Int width of one member, or NULL.
+ * @param stated_placements     Members the evidence places.
+ * @param members_in_container  Members the container holds.
+ * @return The new facts: no open-position count, no semantic gap, empty note.
+ */
+
 struct facts *facts_new(sp_val *container_bits, sp_val *member_bits, int64_t stated_placements,
 			int64_t members_in_container)
 {
@@ -74,6 +84,16 @@ static int64_t perm(int64_t n, int64_t k)
 
 	return out;
 }
+
+/**
+ * @brief Decides whether counting alone settles the unplaced members.
+ *
+ * @param facts       The numbers the evidence fixes.
+ * @param units_text  The evidence prose, searched for wording that closes a set;
+ *                    NULL reads as empty.
+ * @param reason      Receives the sentence explaining the verdict.
+ * @return ENTAILMENT_NOT_ENTAILED, ENTAILMENT_ENTAILED or ENTAILMENT_AMBIGUOUS.
+ */
 
 const char *entailment_audit(const struct facts *facts, const char *units_text,
 			     const char **reason)
@@ -262,6 +282,21 @@ static int64_t spelled(const char *word, const char *const *names, const int64_t
 
 	return 0;
 }
+
+/**
+ * @brief Reads the container and member widths out of a scenario's own evidence.
+ *
+ * The width overrides exist because a caller that knows the shape can state
+ * the numbers outright, and a stated number is auditable in a way a number
+ * recovered from prose is not.
+ *
+ * @param scenario              Scenario whose units and structures are read.
+ * @param members_in_container  Members the container holds.
+ * @param stated_placements     Members the evidence places.
+ * @param opts                  Optional inputs; NULL = defaults.
+ * @return The facts; NULL with a pending error on failure.
+ * @exception ValueError when a structure payload carries a width that is not an integer.
+ */
 
 struct facts *entailment_facts_for(const struct scenario *scenario, int64_t members_in_container,
 				   int64_t stated_placements,

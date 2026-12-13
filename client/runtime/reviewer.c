@@ -109,6 +109,13 @@ static int name_index(const char *const *names, size_t count, const char *text)
 	return -1;
 }
 
+/**
+ * @brief Gives the serialized name of a verdict.
+ *
+ * @param verdict  Review verdict.
+ * @return "accept", "repair_required" or "blocked".
+ */
+
 const char *review_verdict_str(enum review_verdict verdict)
 {
 	if ((size_t)verdict >= SP_ARRAY_LEN(review_verdict_names))
@@ -116,6 +123,14 @@ const char *review_verdict_str(enum review_verdict verdict)
 
 	return review_verdict_names[verdict];
 }
+
+/**
+ * @brief Reads a verdict from its serialized name.
+ *
+ * @param text  Serialized name; may be NULL.
+ * @param out   Receives the verdict when the name is known.
+ * @return true when the name is one of the verdicts.
+ */
 
 bool review_verdict_parse(const char *text, enum review_verdict *out)
 {
@@ -129,6 +144,13 @@ bool review_verdict_parse(const char *text, enum review_verdict *out)
 	return true;
 }
 
+/**
+ * @brief Gives the serialized name of an execution status.
+ *
+ * @param status  Review execution status.
+ * @return The name used in results and traces, e.g. "completed".
+ */
+
 const char *review_execution_status_str(enum review_execution_status status)
 {
 	if ((size_t)status >= SP_ARRAY_LEN(review_execution_status_names))
@@ -136,6 +158,14 @@ const char *review_execution_status_str(enum review_execution_status status)
 
 	return review_execution_status_names[status];
 }
+
+/**
+ * @brief Reads an execution status from its serialized name.
+ *
+ * @param text  Serialized name; may be NULL.
+ * @param out   Receives the status when the name is known.
+ * @return true when the name is one of the statuses.
+ */
 
 bool review_execution_status_parse(const char *text, enum review_execution_status *out)
 {
@@ -150,6 +180,13 @@ bool review_execution_status_parse(const char *text, enum review_execution_statu
 	return true;
 }
 
+/**
+ * @brief Gives the serialized name of a severity.
+ *
+ * @param severity  Finding severity.
+ * @return "critical", "high", "medium" or "low".
+ */
+
 const char *finding_severity_str(enum finding_severity severity)
 {
 	if ((size_t)severity >= SP_ARRAY_LEN(finding_severity_names))
@@ -157,6 +194,14 @@ const char *finding_severity_str(enum finding_severity severity)
 
 	return finding_severity_names[severity];
 }
+
+/**
+ * @brief Reads a severity from its serialized name.
+ *
+ * @param text  Serialized name; may be NULL.
+ * @param out   Receives the severity when the name is known.
+ * @return true when the name is one of the severities.
+ */
 
 bool finding_severity_parse(const char *text, enum finding_severity *out)
 {
@@ -170,6 +215,13 @@ bool finding_severity_parse(const char *text, enum finding_severity *out)
 	return true;
 }
 
+/**
+ * @brief Gives the serialized name of a finding category.
+ *
+ * @param category  Finding category.
+ * @return The name used in results, e.g. "verification_gap".
+ */
+
 const char *finding_category_str(enum finding_category category)
 {
 	if ((size_t)category >= SP_ARRAY_LEN(finding_category_names))
@@ -177,6 +229,14 @@ const char *finding_category_str(enum finding_category category)
 
 	return finding_category_names[category];
 }
+
+/**
+ * @brief Reads a finding category from its serialized name.
+ *
+ * @param text  Serialized name; may be NULL.
+ * @param out   Receives the category when the name is known.
+ * @return true when the name is one of the categories.
+ */
 
 bool finding_category_parse(const char *text, enum finding_category *out)
 {
@@ -189,6 +249,24 @@ bool finding_category_parse(const char *text, enum finding_category *out)
 
 	return true;
 }
+
+/**
+ * @brief Creates a validated finding.
+ *
+ * @param severity               How serious it is.
+ * @param category               What it is about.
+ * @param description            What was found.
+ * @param affected_path          File concerned; may be NULL.
+ * @param symbol                 Symbol concerned; may be NULL.
+ * @param requirement_reference  Requirement it is tied to; may be NULL.
+ * @param evidence_reference     Evidence it cites; may be NULL.
+ * @param confidence             Callers without a figure pass 0.5.
+ * @param blocking               Whether it prevents acceptance.
+ * @param suggested_remediation  What to do about it; may be NULL.
+ * @return The finding; NULL with a pending error on failure.
+ * @exception ValueError when the description is blank or the confidence is
+ *            outside [0, 1].
+ */
 
 struct review_finding *review_finding_new(enum finding_severity severity,
 					  enum finding_category category,
@@ -221,6 +299,14 @@ struct review_finding *review_finding_new(enum finding_severity severity,
 	return self;
 }
 
+/**
+ * @brief Renders a finding as a dict.
+ *
+ * @param self  Finding.
+ * @return A dict with one entry per field, in field order; severity and
+ *         category are their serialized names.
+ */
+
 sp_val *review_finding_to_val(const struct review_finding *self)
 {
 	return spv_dict_of(
@@ -235,6 +321,12 @@ sp_val *review_finding_to_val(const struct review_finding *self)
 		"blocking", spv_bool(self->blocking),
 		"suggested_remediation", spv_str(self->suggested_remediation), NULL);
 }
+
+/**
+ * @brief Makes a new review identifier.
+ *
+ * @return "review_" followed by 32 random hexadecimal digits.
+ */
 
 char *reviewer_new_review_id(void)
 {
@@ -252,6 +344,21 @@ static struct sp_strv *strv_or_empty(const struct sp_strv *v)
 {
 	return v ? sp_strv_copy(v) : sp_strv_new();
 }
+
+/**
+ * @brief Creates a validated review request.
+ *
+ * Without an explicit key, one review is kept per mutation generation.
+ *
+ * @param parent_task_id       Task whose change is reviewed.
+ * @param original_objective   What the task was asked.
+ * @param mutation_generation  Generation of the change under review.
+ * @param diff                 Grounded diff of the change.
+ * @param opts                 Optional fields; NULL means the defaults.
+ * @return The request; NULL with a pending error on failure.
+ * @exception ValueError when the parent task is empty, the objective blank,
+ *            the generation negative, or a budget not positive.
+ */
 
 struct review_request *review_request_new(const char *parent_task_id,
 					  const char *original_objective,
@@ -323,6 +430,13 @@ struct review_request *review_request_new(const char *parent_task_id,
 	return self;
 }
 
+/**
+ * @brief Lists the files the change touched.
+ *
+ * @param self  Request.
+ * @return Modified, created, then deleted files, each once.
+ */
+
 struct sp_strv *review_request_changed_files(const struct review_request *self)
 {
 	struct sp_strv *all = sp_strv_copy(self->modified_files);
@@ -332,6 +446,18 @@ struct sp_strv *review_request_changed_files(const struct review_request *self)
 
 	return sp_strv_unique(all);
 }
+
+/**
+ * @brief Renders what the reviewer is shown: requirements and evidence.
+ *
+ * The parent's conversation is deliberately absent, which is what makes the
+ * review independent.
+ *
+ * @param self  Request.
+ * @return A dict with the objective, constraints, criteria, files, diff,
+ *         verification and bench evidence, failures, checkpoint, references,
+ *         exploration findings and review budget.
+ */
 
 sp_val *review_request_context_payload(const struct review_request *self)
 {
@@ -364,6 +490,25 @@ sp_val *review_request_context_payload(const struct review_request *self)
 					     "context_limit", spv_int(self->context_limit), NULL),
 		NULL);
 }
+
+/**
+ * @brief Creates a result with its lists empty.
+ *
+ * The assessment starts empty, the counters at zero, the terminal reason
+ * reads "completed" and there is no diff reference; the caller fills the
+ * other fields.
+ *
+ * @param review_id            Identifier of the request answered.
+ * @param parent_task_id       Task whose change was reviewed.
+ * @param child_task_id        Task the reviewer ran as.
+ * @param child_session_id     Session of the reviewer; may be NULL.
+ * @param deduplication_key    Key under which the parent keeps the result.
+ * @param mutation_generation  Generation reviewed.
+ * @param status               How the reviewer ended.
+ * @param verdict              What it concluded.
+ * @param confidence           Confidence in the verdict.
+ * @return The result.
+ */
 
 struct review_result *review_result_new(const char *review_id, const char *parent_task_id,
 					const char *child_task_id, const char *child_session_id,
@@ -417,6 +562,14 @@ static sp_val *findings_to_val(const struct sp_vec *findings)
 
 	return list;
 }
+
+/**
+ * @brief Renders a result as the dict kept on the parent and persisted.
+ *
+ * @param self  Result.
+ * @return A dict with one entry per field, in field order; enums are their
+ *         serialized names and findings are dicts.
+ */
 
 sp_val *review_result_to_val(const struct review_result *self)
 {
@@ -729,6 +882,20 @@ static int check_result_fields(const sp_val *raw)
 	return 0;
 }
 
+/**
+ * @brief Reads a result back from its dict.
+ *
+ * The two finding lists restore the blocking split the validator decided.
+ *
+ * @param raw  Dict written by review_result_to_val().
+ * @return The result; NULL with a pending error on failure.
+ * @exception KeyError when the status, the verdict or a finding's category or
+ *            description is missing.
+ * @exception ValueError when an enum name is unknown or a finding is invalid.
+ * @exception TypeError when a required field is missing or an unknown one is
+ *            present.
+ */
+
 struct review_result *review_result_from_val(const sp_val *raw)
 {
 	struct sp_strv **lists[SP_ARRAY_LEN(result_list_fields)];
@@ -802,6 +969,16 @@ struct review_result *review_result_from_val(const sp_val *raw)
 	return self;
 }
 
+/**
+ * @brief Builds the context item that shows the review to the parent.
+ *
+ * Findings and repairs only; the reviewer's transcript never reaches the
+ * parent.
+ *
+ * @param self  Result.
+ * @return A protected retrieved-context item whose payload is capped.
+ */
+
 struct context_item *review_result_repair_context_item(const struct review_result *self)
 {
 	struct context_item *item = context_item_new();
@@ -857,10 +1034,27 @@ static struct review_decision *review_decision_new(bool should_review, const cha
 	return self;
 }
 
+/**
+ * @brief Creates the review policy.
+ *
+ * @return The policy; it holds no state.
+ */
+
 struct review_policy *review_policy_new(void)
 {
 	return SP_NEW(struct review_policy);
 }
+
+/**
+ * @brief Decides whether a task's changes warrant an independent review.
+ *
+ * A change is reviewed when it spans files, was given criteria to meet,
+ * touched code, or had a project bench run against it.
+ *
+ * @param self   Policy.
+ * @param state  Working state of the task.
+ * @return The decision.
+ */
 
 struct review_decision *review_policy_decide(const struct review_policy *self,
 					     const struct working_state *state)
@@ -900,6 +1094,17 @@ struct review_decision *review_policy_decide(const struct review_policy *self,
 	return review_decision_new(false, "trivial non-code single-file mutation");
 }
 
+/**
+ * @brief Tells whether the task may complete.
+ *
+ * A reviewable task completes only once verified and accepted.
+ *
+ * @param self          Policy.
+ * @param state         Working state of the task.
+ * @param verification  Completion evaluation of the current generation.
+ * @return true when no review is due or the current one accepted verified work.
+ */
+
 bool review_policy_completion_allowed(const struct review_policy *self,
 				      const struct working_state *state,
 				      const struct completion_evaluation *verification)
@@ -910,6 +1115,15 @@ bool review_policy_completion_allowed(const struct review_policy *self,
 	return verification->status == COMPLETION_VERIFICATION_STATUS_VERIFIED &&
 	       working_state_current_review_accepted(state);
 }
+
+/**
+ * @brief Creates a repair policy.
+ *
+ * @param maximum_cycles  Repair cycles allowed; callers without a preference
+ *                        pass 1.
+ * @return The policy; NULL with a pending error on failure.
+ * @exception ValueError when maximum_cycles is negative.
+ */
 
 struct review_repair_policy *review_repair_policy_new(int64_t maximum_cycles)
 {
@@ -924,12 +1138,35 @@ struct review_repair_policy *review_repair_policy_new(int64_t maximum_cycles)
 	return self;
 }
 
+/**
+ * @brief Tells whether a review result may start another repair cycle.
+ *
+ * @param self              Policy.
+ * @param completed_cycles  Repair cycles already run.
+ * @param result            Review result at hand.
+ * @return true when repairs are required and cycles remain.
+ */
+
 bool review_repair_policy_allows(const struct review_repair_policy *self,
 				 int64_t completed_cycles, const struct review_result *result)
 {
 	return result->verdict == REVIEW_VERDICT_REPAIR_REQUIRED &&
 	       completed_cycles < self->maximum_cycles;
 }
+
+/**
+ * @brief Creates a review service.
+ *
+ * @param runtime                      Runtime the child runs on.
+ * @param role                         Role specification; NULL takes the
+ *                                     reviewer defaults.
+ * @param child_session_factory        Opens the child's session; may be NULL.
+ * @param child_session_factory_ctx    Passed to the factory.
+ * @param model_override_resolver      Resolves the role's model override; may
+ *                                     be NULL.
+ * @param model_override_resolver_ctx  Passed to the resolver.
+ * @return The service.
+ */
 
 struct review_service *review_service_new(
 	struct agent_runtime *runtime, struct agent_role_spec *role,
@@ -948,6 +1185,16 @@ struct review_service *review_service_new(
 
 	return self;
 }
+
+/**
+ * @brief Cancels only the review currently running, never the parent.
+ *
+ * May be called from another thread than the one reviewing.
+ *
+ * @param self    Service.
+ * @param reason  Why; NULL means "Reviewer cancelled".
+ * @return true when a running review was cancelled by this call.
+ */
 
 bool review_service_cancel_active(struct review_service *self, const char *reason)
 {
@@ -1614,6 +1861,25 @@ static struct agent_context *child_context(
 	return child;
 }
 
+/**
+ * @brief Reviews once per deduplication key and records the result on the parent.
+ *
+ * Both the request and the role cap the child, and the smaller wins. A review
+ * that fails outright still yields a result, with a blocked verdict.
+ *
+ * @param self               Service.
+ * @param request            What to review.
+ * @param parent             Runtime context of the parent task.
+ * @param tools              struct tool_definition * items exposed to the child.
+ * @param tool_executor      Executes the child's tool calls.
+ * @param tool_executor_ctx  Passed to the executor.
+ * @param budget_manager     Budget of the child; may be NULL.
+ * @return The result, the stored one when a completed review of the key
+ *         exists; NULL with a pending error on failure.
+ * @exception ValueError when the role overrides the model and no resolver
+ *            was given.
+ */
+
 struct review_result *review_service_review(struct review_service *self,
 					    const struct review_request *request,
 					    struct agent_context *parent,
@@ -1751,6 +2017,17 @@ struct review_result *review_service_review(struct review_service *self,
 	return result;
 }
 
+/**
+ * @brief Records a review on the parent as a state event, exactly once.
+ *
+ * The result is kept, shown as a context item, persisted and traced by
+ * verdict.
+ *
+ * @param parent  Runtime context of the parent task.
+ * @param result  Result to record.
+ * @return 0, or -1 with the pending error of the state or session event.
+ */
+
 int review_service_ingest(struct agent_context *parent, const struct review_result *result)
 {
 	const char *verdict = review_verdict_str(result->verdict);
@@ -1830,6 +2107,17 @@ static sp_val *verification_dict(const struct verification_record *item)
 			   "project_bench", spv_bool(item->project_bench),
 			   "summary", spv_str(item->summary), NULL);
 }
+
+/**
+ * @brief Assembles the review request from what the parent task recorded.
+ *
+ * @param parent         Runtime context of the parent task.
+ * @param diff           Grounded diff of the change.
+ * @param evaluation     Completion evaluation of the current generation.
+ * @param project_rules  Project rules relevant to the review; NULL means none.
+ * @return The request; NULL with a pending error on failure.
+ * @exception ValueError when the recorded task cannot form a valid request.
+ */
 
 struct review_request *reviewer_review_request_from_parent(
 	struct agent_context *parent, struct diff_evidence *diff,

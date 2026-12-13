@@ -14,6 +14,15 @@ SP_PROGRAM("spear-stage-content", stage_content_main)
 
 #define FAMILY STAGE_CONTENT_FAMILY
 
+/**
+ * @brief The fields of a front-matter header: "key: value" lines between
+ *        two "---" lines at the very start of the text.
+ *
+ * @param text  The file's text.
+ * @return A dict of strings, a later key replacing an earlier one; NULL
+ *         when the text has no header.
+ */
+
 sp_val *stage_content_header(const char *text)
 {
 	struct sp_match *match = sp_re_match_p("\\A---\\s*\n(.*?)\n---\\s*(?:\n|\\Z)", SP_RE_S, text);
@@ -33,6 +42,13 @@ sp_val *stage_content_header(const char *text)
 
 	return result;
 }
+
+/**
+ * @brief The names of a scope value: split on commas, white space and brackets.
+ *
+ * @param text  The value; NULL reads as "".
+ * @return The non-empty names, in order.
+ */
 
 struct sp_strv *stage_content_values(const char *text)
 {
@@ -59,6 +75,17 @@ static char *comma_list(const struct sp_strv *names)
 {
 	return sp_join(", ", names);
 }
+
+/**
+ * @brief Whether a rules.d file travels, on its scope header alone.
+ *
+ * @param ctx       Unused.
+ * @param text      The rule's text.
+ * @param corpora   The baked corpora.
+ * @param families  The families they declare, casefolded.
+ * @param why       Receives the reason.
+ * @return Whether the rule is kept.
+ */
 
 bool stage_content_rule_verdict(void *ctx, const char *text, const struct sp_set *corpora,
 				const struct sp_set *families, char **why)
@@ -116,6 +143,17 @@ bool stage_content_rule_verdict(void *ctx, const char *text, const struct sp_set
 	return false;
 }
 
+/**
+ * @brief Whether a skill file travels, on its declared scope alone.
+ *
+ * @param ctx       Unused.
+ * @param text      The skill's text.
+ * @param corpora   The baked corpora.
+ * @param families  The families they declare, casefolded.
+ * @param why       Receives the reason.
+ * @return Whether the skill is kept.
+ */
+
 bool stage_content_skill_verdict(void *ctx, const char *text, const struct sp_set *corpora,
 				 const struct sp_set *families, char **why)
 {
@@ -158,6 +196,17 @@ bool stage_content_skill_verdict(void *ctx, const char *text, const struct sp_se
 	return hit->len > 0;
 }
 
+/**
+ * @brief Copies a kept file into the staged tree and logs it.
+ *
+ * @param path   The source file.
+ * @param dst    The staging directory.
+ * @param label  Column label of the log line.
+ * @param why    Why it is kept.
+ * @return 0, or -1 with a pending OSError.
+ * @exception OSError when the copy fails.
+ */
+
 int stage_content_place(const char *path, const char *dst, const char *label, const char *why)
 {
 	char *name = sp_path_name(path);
@@ -171,6 +220,24 @@ int stage_content_place(const char *path, const char *dst, const char *label, co
 
 	return 0;
 }
+
+/**
+ * @brief Stages the files of one content directory.
+ *
+ * Markdown files other than a README are judged by the verdict; every
+ * other file travels as it is. Subdirectories are skipped.
+ *
+ * @param src          The content directory; nothing happens when it is
+ *                     not a directory.
+ * @param dst          The staging directory, created.
+ * @param label        Column label of the log lines.
+ * @param verdict      The judge of a rule or a skill.
+ * @param verdict_ctx  Its context.
+ * @param corpora      The baked corpora.
+ * @param families     The families they declare, casefolded.
+ * @return 0, or -1 with a pending OSError.
+ * @exception OSError when a file cannot be read or copied.
+ */
 
 int stage_content_stage_dir(const char *src, const char *dst, const char *label,
 			    stage_content_verdict_fn verdict, void *verdict_ctx,
@@ -254,6 +321,14 @@ static int add_families(struct sp_set *families, const sp_val *spec)
 
 	return 0;
 }
+
+/**
+ * @brief Program entry: stages the content of an image into OUT.
+ *
+ * @param argc  Argument count.
+ * @param argv  Arguments, as the file comment shows.
+ * @return 0; 1 on an error; 2 on a command-line mistake.
+ */
 
 int stage_content_main(int argc, char **argv)
 {

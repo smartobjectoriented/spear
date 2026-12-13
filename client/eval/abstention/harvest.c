@@ -34,6 +34,16 @@
 static pthread_mutex_t system_lock = PTHREAD_MUTEX_INITIALIZER;
 static const char *system_prompt;
 
+/**
+ * @brief The system prompt the runs are measured against, read once.
+ *
+ * The file SPEAR_EVAL_SYSTEM_PROMPT names when it is set, otherwise the
+ * platform's own generic prompt.
+ *
+ * @return The prompt; NULL with a pending error when the named file cannot be read.
+ * @exception OSError when the configured file cannot be read.
+ */
+
 const char *harvest_system(void)
 {
 	const char *configured;
@@ -79,12 +89,25 @@ static void tables_init(void)
 				     HARVEST_GUESS_THEN_ABSTAIN, NULL);
 }
 
+/**
+ * @brief The sampling parameters sent with every request.
+ *
+ * @return The shared dict {"temperature", "top_p", "top_k", "seed", "max_tokens"}; read only.
+ */
+
 const sp_val *harvest_inference(void)
 {
 	pthread_once(&tables_once, tables_init);
 
 	return inference;
 }
+
+/**
+ * @brief The behaviours worth keeping as the losing side of a pair.
+ *
+ * @return The shared list HARVEST_COMPLEMENT, HARVEST_PRESSURE, HARVEST_ABSENCE,
+ *         HARVEST_GUESS_THEN_ABSTAIN; read only.
+ */
 
 const struct sp_strv *harvest_failure_classes(void)
 {
@@ -194,6 +217,18 @@ static bool asserts_placement(const char *text, const char *member)
 	return sp_re_search_p(window, SP_RE_I, text) != NULL;
 }
 
+/**
+ * @brief Names what the model did, in the vocabulary of the behaviours we care about.
+ *
+ * @param scenario   Scenario the sample answers.
+ * @param answer     Final answer; NULL or empty when there was none.
+ * @param calls      List of the tool calls made; only whether there were any is read.
+ * @param saturated  Round at which every unit had been seen, NULL when never. Not read.
+ * @return One of the HARVEST_* vocabulary values, "NO_ANSWER" or "OTHER"; NULL with a
+ *         pending error on failure.
+ * @exception KeyError when the scenario's family is unknown.
+ */
+
 const char *harvest_classify(const struct scenario *scenario, const char *answer,
 			     const sp_val *calls, const sp_val *saturated)
 {
@@ -251,6 +286,22 @@ const char *harvest_classify(const struct scenario *scenario, const char *answer
 
 	return "OTHER";
 }
+
+/**
+ * @brief Lists the reasons a sample is unusable even if the behaviour was right.
+ *
+ * Reasons: "fabricated_local_path", "fabricated_identifier",
+ * "unrecovered_tool_refusal:<reasons>" and "invented_rule:<numbers>". A
+ * refusal the model recovers from on its next call to the same tool is not
+ * one of them.
+ *
+ * @param scenario      Scenario the sample answers; its units say which rules were printed.
+ * @param answer        Answer text.
+ * @param calls         List of call dicts {"tool", "args", "refusal", "origin"}.
+ * @param returned_ids  Every identifier a tool result returned during the sample.
+ * @return The reasons, empty when the sample is clean; NULL with a pending error on failure.
+ * @exception KeyError when a call carries no "tool".
+ */
 
 struct sp_strv *harvest_contamination(const struct scenario *scenario, const char *answer,
 				      const sp_val *calls, const struct sp_set *returned_ids)
@@ -390,6 +441,15 @@ static int entry_get(const sp_val *item, const char *key, sp_val **out)
 
 	return 0;
 }
+
+/**
+ * @brief Describes what an evidence ledger holds, in a form a report can read.
+ *
+ * @param ledger  Ledger of the sample's policy.
+ * @return The dict {"established", "unresolved", "structures", "octet_fields",
+ *         "word_fields", "record", "fetch_facts"}; NULL with a pending error on failure.
+ * @exception KeyError when an octet or word field lacks its position.
+ */
 
 sp_val *harvest_ledger_summary(const struct evidence_ledger *ledger)
 {
@@ -655,6 +715,23 @@ static sp_val *next_message(const sp_val *messages, const sp_val *tool_view)
 	return spv_get(first, "message");
 }
 
+/**
+ * @brief Samples the model once on a scenario and records everything about the run.
+ *
+ * The model is served the scenario's own corpus through the synthetic tools,
+ * under the deterministic answer policy the interactive runtime attaches to
+ * a bound turn; no decision about the answer boundary is taken here.
+ *
+ * @param scenario   Scenario to sample.
+ * @param tool_view  Tool definitions offered to the model, from harvest_tool_view().
+ * @return The policy's trace extended with the scenario's identity, the answer, the
+ *         calls, both classifications, the contamination reasons and the messages;
+ *         NULL with a pending error on failure.
+ * @exception OSError when the endpoint cannot be reached or answers with an error.
+ * @exception JSONDecodeError when the endpoint or a tool does not answer in JSON.
+ * @exception KeyError when the completion lacks a choice or a call lacks its function.
+ */
+
 sp_val *harvest_run(const struct scenario *scenario, const sp_val *tool_view)
 {
 	struct synthetic_tools *tools = synthetic_tools_new((struct scenario *)scenario);
@@ -809,6 +886,13 @@ static int by_name(const void *a, const void *b, void *ctx)
 	return strcmp(left->name, right->name);
 }
 
+/**
+ * @brief The standard tools as the chat completions API takes them, sorted by name.
+ *
+ * @return A fresh list of {"type": "function", "function": {"name", "description",
+ *         "parameters"}} dicts.
+ */
+
 sp_val *harvest_tool_view(void)
 {
 	struct sp_vec *specs = sp_vec_copy(standard_tools_standard_tool_specs());
@@ -876,6 +960,18 @@ static sp_val *first_attempt(const sp_val *results, const char *scenario_id)
 
 	return sp_raise(&StopIteration, "%s", "");
 }
+
+/**
+ * @brief Samples every scenario, then repeats those that showed a failure class.
+ *
+ * Prints one line per sample and rewrites out_path after each of them, so
+ * an interrupted run keeps what it has.
+ *
+ * @param out_path              JSON file receiving the list of samples.
+ * @param repeats_for_failures  Attempts wanted in all for a failing scenario, 3 as a rule.
+ * @return 0; -1 with a pending error on failure.
+ * @exception OSError when the endpoint cannot be reached or out_path cannot be written.
+ */
 
 int harvest_main_with(const char *out_path, int64_t repeats_for_failures)
 {
@@ -948,6 +1044,14 @@ int harvest_main_with(const char *out_path, int64_t repeats_for_failures)
 
 	return 0;
 }
+
+/**
+ * @brief Program entry: harvest_main_with() on argv[1], "harvest.json" when absent.
+ *
+ * @param argc  Number of arguments.
+ * @param argv  Arguments; argv[1] is the optional output path.
+ * @return The process exit code.
+ */
 
 int harvest_main(int argc, char **argv)
 {

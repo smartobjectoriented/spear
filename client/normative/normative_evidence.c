@@ -10,6 +10,13 @@
 #include "normative/normative_predicates.h"
 #include "sp_hash.h"
 
+/**
+ * @brief Lists the supported evidence semantics.
+ *
+ * @return NORMATIVE_EVIDENCE_PASS_ESTABLISHES_SATISFIED, then
+ *         NORMATIVE_EVIDENCE_PASS_AND_FAIL_DECISIVE.
+ */
+
 const struct sp_strv *normative_evidence_semantics(void)
 {
 	static const char *items[] = {
@@ -21,6 +28,15 @@ const struct sp_strv *normative_evidence_semantics(void)
 
 	return &semantics;
 }
+
+/**
+ * @brief Creates a binding with the defaults.
+ *
+ * @return A binding with NORMATIVE_EVIDENCE_PASS_ESTABLISHES_SATISFIED as
+ *         semantics, "exit_zero" as success, "workspace" as scope, "" as
+ *         authority, an empty provision list, requiring the final epoch and
+ *         enabled; the other fields are left to the caller.
+ */
 
 struct constraint_check_binding *constraint_check_binding_new(void)
 {
@@ -37,10 +53,23 @@ struct constraint_check_binding *constraint_check_binding_new(void)
 	return self;
 }
 
+/**
+ * @brief Creates an empty declaration.
+ *
+ * @return A declaration whose fields are left to the caller.
+ */
+
 struct applicability_declaration *applicability_declaration_new(void)
 {
 	return SP_NEW(struct applicability_declaration);
 }
+
+/**
+ * @brief Creates an empty run record.
+ *
+ * @return A record with an empty id list and "" as output tail; the other
+ *         fields are left to the caller.
+ */
 
 struct constraint_check_evidence *constraint_check_evidence_new(void)
 {
@@ -52,6 +81,12 @@ struct constraint_check_evidence *constraint_check_evidence_new(void)
 	return self;
 }
 
+/**
+ * @brief Creates an empty piece of evidence.
+ *
+ * @return Evidence with an empty fact list; the other fields are left to the caller.
+ */
+
 struct normative_evidence_evidence *normative_evidence_evidence_new(void)
 {
 	struct normative_evidence_evidence *self = SP_NEW(struct normative_evidence_evidence);
@@ -60,6 +95,13 @@ struct normative_evidence_evidence *normative_evidence_evidence_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Names the authority behind a piece of evidence.
+ *
+ * @param self  Evidence.
+ * @return "provider:kind".
+ */
 
 char *normative_evidence_evidence_authority(const struct normative_evidence_evidence *self)
 {
@@ -332,6 +374,26 @@ static int load_applicability(const sp_val *declared, const char *standard_id,
 	return 0;
 }
 
+/**
+ * @brief Reads the bindings and declarations a project spec states for a standard.
+ *
+ * An entry that is malformed, uses unsupported evidence semantics or is bound
+ * to another standard or revision is not a binding: each is reported, none is
+ * guessed at.
+ *
+ * @param spec          Project spec with "normative_checks" and
+ *                      "normative_applicability"; may be NULL.
+ * @param standard_id   Bound standard.
+ * @param revision      Bound revision.
+ * @param authority     Where the spec comes from, recorded on every result.
+ * @param bindings      Receives a vector of struct constraint_check_binding *.
+ * @param declarations  Receives a vector of struct applicability_declaration *.
+ * @param problems      Receives one line per rejected entry.
+ * @return 0; -1 with a pending error on failure.
+ * @exception AttributeError when the spec, or the "evidence" of an entry, is
+ *            not a dict.
+ */
+
 int normative_evidence_load(const sp_val *spec, const char *standard_id, const char *revision,
 			    const char *authority, struct sp_vec **bindings,
 			    struct sp_vec **declarations, struct sp_strv **problems)
@@ -355,6 +417,12 @@ int normative_evidence_load(const sp_val *spec, const char *standard_id, const c
 				  *problems);
 }
 
+/**
+ * @brief Creates the source predicate provider.
+ *
+ * @return The provider.
+ */
+
 struct source_predicate_provider *source_predicate_provider_new(void)
 {
 	struct source_predicate_provider *self = SP_NEW(struct source_predicate_provider);
@@ -363,6 +431,19 @@ struct source_predicate_provider *source_predicate_provider_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Evaluates the predicates of every resolved constraint of a packet.
+ *
+ * A constraint no predicate can decide contributes nothing.
+ *
+ * @param self    Provider.
+ * @param packet  Constraint packet.
+ * @param files   Final text of the source files (path -> const char *).
+ * @param epoch   Source epoch the files were read at.
+ * @return Vector of struct normative_evidence_evidence *, each decisive; NULL
+ *         with a pending error on failure.
+ */
 
 struct sp_vec *source_predicate_provider_evidence(struct source_predicate_provider *self,
 						  const struct normative_constraint_set *packet,
@@ -418,6 +499,21 @@ struct sp_vec *source_predicate_provider_evidence(struct source_predicate_provid
 
 	return found;
 }
+
+/**
+ * @brief Creates a project check provider.
+ *
+ * @param bindings         Vector of struct constraint_check_binding *; may be NULL.
+ * @param bound            Names the constraints a binding covers.
+ * @param bound_ctx        Context of bound.
+ * @param runner           Runs a command; NULL records every check as not run.
+ * @param runner_ctx       Context of runner.
+ * @param fingerprint      Reads the source epoch.
+ * @param fingerprint_ctx  Context of fingerprint.
+ * @param notice           Audits each step; may be NULL.
+ * @param notice_ctx       Context of notice.
+ * @return The provider, without runs.
+ */
 
 struct project_check_provider *project_check_provider_new(
 	struct sp_vec *bindings, normative_evidence_bound_fn bound, void *bound_ctx,
@@ -518,6 +614,21 @@ evidence_of(const struct project_check_provider *self,
 	return check_evidence(self, binding, constraint, run, "NOT_DEMONSTRATED", false,
 			      sp_fmt("%s %s", head, why));
 }
+
+/**
+ * @brief Runs every enabled binding that covers a constraint and reports what it shows.
+ *
+ * Each run is appended to the provider's runs. A pass is decisive for every
+ * covered constraint; a failure only when the binding makes it so; a check
+ * that did not run or broke establishes nothing.
+ *
+ * @param self    Provider.
+ * @param packet  Constraint packet; unused, the bound callback names the constraints.
+ * @param files   Final text of the source files; unused.
+ * @param epoch   Source epoch the caller read the files at.
+ * @return Vector of struct normative_evidence_evidence *, one per covered
+ *         constraint and binding; NULL with a pending error on failure.
+ */
 
 struct sp_vec *project_check_provider_evidence(struct project_check_provider *self,
 					       const struct normative_constraint_set *packet,

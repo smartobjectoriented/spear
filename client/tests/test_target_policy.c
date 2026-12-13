@@ -140,6 +140,12 @@ static void test_metadata(void)
 		      sp_path_join(top, "repo/.git/worktrees/wt", NULL));
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	int rc;

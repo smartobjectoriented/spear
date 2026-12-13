@@ -42,10 +42,24 @@ struct reader_job {
 	struct sp_queue *lines;
 };
 
+/**
+ * @brief How this client names itself to a server.
+ *
+ * @return The clientInfo dict: {"name": "spear", "version": "1"}.
+ */
+
 sp_val *mcp_provider_client(void)
 {
 	return spv_dict_of("name", spv_str("spear"), "version", spv_str("1"), NULL);
 }
+
+/**
+ * @brief Builds a provider; the server starts at the first listing or call.
+ *
+ * @param config  The registration.
+ * @param cwd     Directory the server starts in; NULL inherits the current one.
+ * @return The provider.
+ */
 
 struct mcp_provider *mcp_provider_new(const struct provider_config *config, const char *cwd)
 {
@@ -357,6 +371,23 @@ static char *unindexable(const sp_val *tool)
 	return sp_fmt("'%s' object is not subscriptable", type_name(tool));
 }
 
+/**
+ * @brief Every tool the server declares, as capabilities.
+ *
+ * Cached until the connection is renewed. A tool the registration denies is
+ * left out, and so is one whose declaration is unusable, with the reason
+ * added to `skipped`; the rest stand.
+ *
+ * @param self  The provider.
+ * @return A vector of struct capabilities_capability *; NULL with a pending
+ *         error on failure.
+ * @exception CapabilityUnavailable when the server cannot start or is gone.
+ * @exception CapabilityTimeout when the server does not answer in time.
+ * @exception CapabilityProtocolError when the server speaks another protocol
+ *            version or answers without a usable result.
+ * @exception CapabilityError when the server answers with an error.
+ */
+
 struct sp_vec *mcp_provider_list(struct mcp_provider *self)
 {
 	struct sp_vec *found;
@@ -445,6 +476,24 @@ struct sp_vec *mcp_provider_list(struct mcp_provider *self)
 }
 
 static const char *with_linked_files(struct mcp_provider *self, const char *text);
+
+/**
+ * @brief Calls one tool of the server.
+ *
+ * The text blocks of the answer are joined, other blocks are named as
+ * omitted, the files the answer links in the registration's linked-files
+ * directory are shown after it, and the whole is bounded to the
+ * registration's result limit.
+ *
+ * @param self       The provider.
+ * @param name       Tool name, as the server declares it.
+ * @param arguments  The call's arguments, a dict.
+ * @return The invocation result; NULL with a pending error on failure.
+ * @exception CapabilityUnavailable when the server cannot start or is gone.
+ * @exception CapabilityTimeout when the server does not answer in time.
+ * @exception CapabilityProtocolError when the answer has no usable content.
+ * @exception CapabilityError when the server answers with an error.
+ */
 
 struct invocation *mcp_provider_invoke(struct mcp_provider *self, const char *name,
 				       const sp_val *arguments)
@@ -595,6 +644,12 @@ static const char *with_linked_files(struct mcp_provider *self, const char *text
 	return sp_buf_str(shown);
 }
 
+/**
+ * @brief Stops the server and forgets what it listed.
+ *
+ * @param self  The provider.
+ */
+
 void mcp_provider_close(struct mcp_provider *self)
 {
 	struct sp_popen *process = self->io->process;
@@ -674,6 +729,17 @@ static const struct sp_strv *provider_skipped(void *self)
 {
 	return ((struct mcp_provider *)self)->skipped;
 }
+
+/**
+ * @brief The provider for a registration, behind the capability provider interface.
+ *
+ * @param config  The registration.
+ * @param cwd     Directory the server starts in; NULL inherits the current one.
+ * @return The provider, bound to a new struct mcp_provider; NULL with a
+ *         pending error on failure.
+ * @exception CapabilityError when the registration's protocol and transport
+ *            are not MCP over stdio.
+ */
 
 struct capability_provider *mcp_provider_provider_for(const struct provider_config *config,
 						      const char *cwd)

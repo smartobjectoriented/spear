@@ -90,6 +90,16 @@ static const char *content_type(const sp_val *unit)
 	return sp_upper(spv_str_or(spv_get(unit, "content_type"), ""));
 }
 
+/**
+ * @brief Tells whether a unit looks like a row of a table, rather than prose.
+ *
+ * The test is the shape the extractor leaves: a key, then a short name. A
+ * sentence fails it.
+ *
+ * @param unit  A unit; anything but a dict is not a row.
+ * @return true for a row-shaped unit that is not a caption.
+ */
+
 bool evidence_graph_is_row_like(const sp_val *unit)
 {
 	const char *type, *text;
@@ -108,6 +118,13 @@ bool evidence_graph_is_row_like(const sp_val *unit)
 	       !sp_re_match_p(CAPTION, SP_RE_I, text);
 }
 
+/**
+ * @brief Tells whether a unit is a table caption.
+ *
+ * @param unit  A unit; anything but a dict is not a caption.
+ * @return true for a unit of content type TABLE whose text starts with "table".
+ */
+
 bool evidence_graph_is_caption(const sp_val *unit)
 {
 	if (!spv_is_dict(unit))
@@ -116,6 +133,13 @@ bool evidence_graph_is_caption(const sp_val *unit)
 	return sp_streq(content_type(unit), "TABLE") &&
 	       sp_re_match_p(CAPTION, SP_RE_I, clean(spv_as_str(spv_get(unit, "text"))));
 }
+
+/**
+ * @brief Creates a table with no row yet.
+ *
+ * @param caption  The caption unit.
+ * @return The table.
+ */
 
 struct table *table_new(sp_val *caption)
 {
@@ -127,20 +151,49 @@ struct table *table_new(sp_val *caption)
 	return self;
 }
 
+/**
+ * @brief Gives the section the caption sits in.
+ *
+ * @param self  The table.
+ * @return The caption's "section", "" when it has none.
+ */
+
 const char *table_section(const struct table *self)
 {
 	return text_of(self->caption, "section");
 }
+
+/**
+ * @brief Gives the caption's source id.
+ *
+ * @param self  The table.
+ * @return The caption's "source_id", "" when it has none.
+ */
 
 const char *table_source_id(const struct table *self)
 {
 	return text_of(self->caption, "source_id");
 }
 
+/**
+ * @brief Gives the caption's text on one line.
+ *
+ * @param self  The table.
+ * @return The text with every whitespace run folded to one space.
+ */
+
 const char *table_title(const struct table *self)
 {
 	return clean(spv_as_str(spv_get(self->caption, "text")));
 }
+
+/**
+ * @brief Gives the provision key of every row, in the order they were read.
+ *
+ * @param self  The table.
+ * @return The keys (struct table_row_key *); NULL with a pending error when
+ *         reading a row's records fails.
+ */
 
 struct sp_vec *table_keys(const struct table *self)
 {
@@ -166,6 +219,14 @@ struct sp_vec *table_keys(const struct table *self)
 
 	return found;
 }
+
+/**
+ * @brief Gives the row unit whose leading key is `key`.
+ *
+ * @param self  The table.
+ * @param key   The number a row starts with.
+ * @return The first such row; NULL when there is none.
+ */
 
 sp_val *table_row_for(const struct table *self, int64_t key)
 {
@@ -216,6 +277,18 @@ static int document_order(const void *a, const void *b, void *ctx)
 
 	return spv_cmp(or_zero(a, "unit_position"), or_zero(b, "unit_position"));
 }
+
+/**
+ * @brief Gives every table recoverable from a sequence of units.
+ *
+ * Units are ordered by "page" then "unit_position" first, because the
+ * extractor's order is the document's. A bounded number of header-shaped
+ * units may precede the first row; once rows begin, the first non-row unit
+ * ends the table.
+ *
+ * @param units  List of units; items that are not dicts are skipped.
+ * @return The tables (struct table *), in document order.
+ */
 
 struct sp_vec *evidence_graph_tables_in(const sp_val *units)
 {
@@ -277,6 +350,17 @@ struct sp_vec *evidence_graph_tables_in(const sp_val *units)
 
 	return found;
 }
+
+/**
+ * @brief Links rows and captions in both directions.
+ *
+ * A caption hit can reach its rows, and a row hit keeps the table it came
+ * from.
+ *
+ * @param units       List of units, as for evidence_graph_tables_in().
+ * @param to_caption  Receives a dict: row source id -> caption unit.
+ * @param to_rows     Receives a dict: caption source id -> list of row units.
+ */
 
 void evidence_graph_link(const sp_val *units, sp_val **to_caption, sp_val **to_rows)
 {

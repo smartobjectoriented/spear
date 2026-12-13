@@ -26,6 +26,12 @@ static void test_think(void)
 	SP_EXPECT_STR(think_strip_think_blocks(""), "");
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

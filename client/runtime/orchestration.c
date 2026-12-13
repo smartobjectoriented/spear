@@ -76,6 +76,13 @@ static double monotonic_seconds(void)
 	return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
 }
 
+/**
+ * @brief Gives the serialized name of a delegation status.
+ *
+ * @param status  Delegation status.
+ * @return The name used in records and traces, e.g. "budget_exhausted".
+ */
+
 const char *delegation_status_str(enum delegation_status status)
 {
 	if ((size_t)status >= SP_ARRAY_LEN(delegation_status_names))
@@ -83,6 +90,14 @@ const char *delegation_status_str(enum delegation_status status)
 
 	return delegation_status_names[status];
 }
+
+/**
+ * @brief Reads a delegation status from its serialized name.
+ *
+ * @param text  Serialized name; may be NULL.
+ * @param out   Receives the status when the name is known.
+ * @return true when the name is one of the statuses.
+ */
 
 bool delegation_status_parse(const char *text, enum delegation_status *out)
 {
@@ -98,6 +113,22 @@ bool delegation_status_parse(const char *text, enum delegation_status *out)
 
 	return false;
 }
+
+/**
+ * @brief Creates a validated delegation request.
+ *
+ * @param parent_task_id             Task delegating the work.
+ * @param role                       Trusted role to run.
+ * @param objective                  What the child is asked.
+ * @param scope                      Paths the work is limited to; NULL means none.
+ * @param context_manifest           Names of what the child is given; NULL means none.
+ * @param expected_deliverable_type  Name of the typed deliverable.
+ * @param opts                       Optional fields; NULL means the defaults.
+ * @return The request; NULL with a pending error on failure.
+ * @exception ValueError when the role is neither explorer nor reviewer, the
+ *            mode is not "safe", recursion is asked for, or a budget is not
+ *            positive.
+ */
 
 struct delegation_request *delegation_request_new(const char *parent_task_id,
 						  enum agent_role role, const char *objective,
@@ -151,6 +182,16 @@ struct delegation_request *delegation_request_new(const char *parent_task_id,
 	return self;
 }
 
+/**
+ * @brief Creates a usage record.
+ *
+ * @param model_turns    Model turns spent.
+ * @param tool_calls     Tool calls made.
+ * @param input_tokens   Input tokens spent.
+ * @param output_tokens  Output tokens spent.
+ * @return The record.
+ */
+
 struct delegation_usage *delegation_usage_new(int64_t model_turns, int64_t tool_calls,
 					      int64_t input_tokens, int64_t output_tokens)
 {
@@ -163,6 +204,22 @@ struct delegation_usage *delegation_usage_new(int64_t model_turns, int64_t tool_
 
 	return self;
 }
+
+/**
+ * @brief Creates a delegation result.
+ *
+ * @param delegation_id        Identifier of the request answered.
+ * @param role                 Role that ran.
+ * @param status               How it ended.
+ * @param deliverable          spv_ptr() of the typed deliverable, tagged with
+ *                             its struct name; may be NULL.
+ * @param evidence_references  References the deliverable cites; NULL means none.
+ * @param usage                What was consumed.
+ * @param terminal_reason      Why the child stopped.
+ * @param uncertainties        What the child could not settle; NULL means none.
+ * @param errors               Error texts; NULL means none.
+ * @return The result.
+ */
 
 struct delegation_result *delegation_result_new(const char *delegation_id, enum agent_role role,
 						enum delegation_status status,
@@ -188,6 +245,17 @@ struct delegation_result *delegation_result_new(const char *delegation_id, enum 
 
 	return self;
 }
+
+/**
+ * @brief Renders what the parent keeps of a delegation.
+ *
+ * Only a reference to the deliverable is recorded, never the deliverable
+ * itself.
+ *
+ * @param self  Result.
+ * @return A dict with the identifiers, status, deliverable reference,
+ *         evidence references, usage, terminal reason and the two counts.
+ */
 
 sp_val *delegation_result_persistence_record(const struct delegation_result *self)
 {
@@ -229,10 +297,26 @@ struct trusted_role_registry {
 	char unused;
 };
 
+/**
+ * @brief Creates the registry of the explorer and reviewer roles.
+ *
+ * @return The registry.
+ */
+
 struct trusted_role_registry *trusted_role_registry_new(void)
 {
 	return SP_NEW(struct trusted_role_registry);
 }
+
+/**
+ * @brief Gives the specification of a trusted role.
+ *
+ * @param self  Registry.
+ * @param role  Role named by a request.
+ * @return A fresh specification with the role's defaults; NULL with a pending
+ *         error on failure.
+ * @exception ValueError when the role is not a trusted one.
+ */
 
 struct agent_role_spec *trusted_role_registry_resolve(const struct trusted_role_registry *self,
 						      enum agent_role role)
@@ -256,6 +340,13 @@ struct registered_handler {
 	void *ctx;
 };
 
+/**
+ * @brief Creates a delegation manager.
+ *
+ * @param roles  Registry to trust; NULL creates the default one.
+ * @return The manager, with no handler.
+ */
+
 struct delegation_manager *delegation_manager_new(struct trusted_role_registry *roles)
 {
 	struct delegation_manager *self = SP_NEW(struct delegation_manager);
@@ -265,6 +356,17 @@ struct delegation_manager *delegation_manager_new(struct trusted_role_registry *
 
 	return self;
 }
+
+/**
+ * @brief Wires a trusted role to the code that runs it.
+ *
+ * @param self     Manager.
+ * @param role     Role served.
+ * @param handler  Function running the role.
+ * @param ctx      Passed to the handler.
+ * @return 0, or -1 with a pending error.
+ * @exception ValueError when the role is not trusted or already has a handler.
+ */
 
 int delegation_manager_register(struct delegation_manager *self, enum agent_role role,
 				orchestration_delegation_handler_fn handler, void *ctx)
@@ -419,6 +521,21 @@ static struct delegation_result *unfunded(const struct delegation_request *reque
 	return result;
 }
 
+/**
+ * @brief Runs a delegation and records its outcome on the parent.
+ *
+ * The child's budget is carved out of the parent's. However the child ends,
+ * budget exhaustion and handler failures included, the parent gets a result;
+ * it is appended to the parent's delegation results, persisted and traced.
+ *
+ * @param self     Manager.
+ * @param request  Delegation to run.
+ * @param parent   Runtime context of the delegating task.
+ * @return The result; NULL with a pending error on failure.
+ * @exception ValueError when the request belongs to another task, tries to
+ *            widen the trusted role, or names a role without a handler.
+ */
+
 struct delegation_result *delegation_manager_delegate(struct delegation_manager *self,
 						      const struct delegation_request *request,
 						      struct agent_context *parent)
@@ -548,6 +665,13 @@ struct delegation_result *delegation_manager_delegate(struct delegation_manager 
 	return result;
 }
 
+/**
+ * @brief Gives the serialized name of an exploration status.
+ *
+ * @param status  Exploration status.
+ * @return The name used in reports and traces, e.g. "partial".
+ */
+
 const char *exploration_status_str(enum exploration_status status)
 {
 	if ((size_t)status >= SP_ARRAY_LEN(exploration_status_names))
@@ -555,6 +679,14 @@ const char *exploration_status_str(enum exploration_status status)
 
 	return exploration_status_names[status];
 }
+
+/**
+ * @brief Reads an exploration status from its serialized name.
+ *
+ * @param text  Serialized name; may be NULL.
+ * @param out   Receives the status when the name is known.
+ * @return true when the name is one of the statuses.
+ */
 
 bool exploration_status_parse(const char *text, enum exploration_status *out)
 {
@@ -570,6 +702,12 @@ bool exploration_status_parse(const char *text, enum exploration_status *out)
 
 	return false;
 }
+
+/**
+ * @brief Makes a new exploration identifier.
+ *
+ * @return "explore_" followed by 32 random hexadecimal digits.
+ */
 
 char *orchestration_new_exploration_id(void)
 {
@@ -587,6 +725,16 @@ static struct sp_strv *strv_or_empty(const struct sp_strv *v)
 {
 	return v ? sp_strv_copy(v) : sp_strv_new();
 }
+
+/**
+ * @brief Creates a validated exploration request.
+ *
+ * @param parent_task_id  Task asking for the exploration.
+ * @param objective       What to explore.
+ * @param opts            Optional fields; NULL means the defaults.
+ * @return The request; NULL with a pending error on failure.
+ * @exception ValueError when the parent task is empty or the objective blank.
+ */
 
 struct exploration_request *exploration_request_new(const char *parent_task_id,
 						    const char *objective,
@@ -619,6 +767,22 @@ struct exploration_request *exploration_request_new(const char *parent_task_id,
 
 	return self;
 }
+
+/**
+ * @brief Creates a report with its lists empty.
+ *
+ * The counters start at zero and the terminal reason reads "completed"; the
+ * caller fills the other fields.
+ *
+ * @param exploration_id     Identifier of the request answered.
+ * @param parent_task_id     Task that asked.
+ * @param child_task_id      Task the explorer ran as.
+ * @param child_session_id   Session of the explorer; may be NULL.
+ * @param deduplication_key  Key under which the parent keeps the report.
+ * @param status             How the exploration ended.
+ * @param summary            Narrative summary.
+ * @return The report.
+ */
 
 struct exploration_report *exploration_report_new(const char *exploration_id,
 						  const char *parent_task_id,
@@ -676,6 +840,14 @@ static struct sp_strv **report_list(struct exploration_report *self, const char 
 
 	return NULL;
 }
+
+/**
+ * @brief Renders a report as the dict kept on the parent and persisted.
+ *
+ * @param self  Report.
+ * @return A dict with one entry per field, in field order; the status is its
+ *         serialized name.
+ */
 
 sp_val *exploration_report_to_val(const struct exploration_report *self)
 {
@@ -779,6 +951,17 @@ static char *quoted_list(const struct sp_strv *names)
 	return sp_fmt("%s, and %s", sp_join(", ", quoted), last);
 }
 
+/**
+ * @brief Reads a report back from its dict.
+ *
+ * @param raw  Dict written by exploration_report_to_val().
+ * @return The report; NULL with a pending error on failure.
+ * @exception KeyError when the status is missing.
+ * @exception ValueError when the status is not a known one.
+ * @exception TypeError when a required field is missing or an unknown one is
+ *            present.
+ */
+
 struct exploration_report *exploration_report_from_val(const sp_val *raw)
 {
 	static const char *const required[] = {
@@ -864,6 +1047,13 @@ struct exploration_report *exploration_report_from_val(const sp_val *raw)
 	return self;
 }
 
+/**
+ * @brief Builds the context item that shows the report to the parent.
+ *
+ * @param self  Report.
+ * @return An unprotected retrieved-context item whose payload is capped.
+ */
+
 struct context_item *exploration_report_context_item(const struct exploration_report *self)
 {
 	struct context_item *item = context_item_new();
@@ -932,10 +1122,29 @@ static struct exploration_decision *exploration_decision_new(bool should_explore
 	return self;
 }
 
+/**
+ * @brief Creates the exploration policy.
+ *
+ * @return The policy; it holds no state.
+ */
+
 struct exploration_policy *exploration_policy_new(void)
 {
 	return SP_NEW(struct exploration_policy);
 }
+
+/**
+ * @brief Decides whether an objective calls for repository-scale discovery.
+ *
+ * A previous report or a named file settles it against exploring.
+ *
+ * @param self           Policy.
+ * @param objective      Text of the request.
+ * @param known_files    Files already identified; NULL means none.
+ * @param prior_reports  List of report dicts the task already holds; NULL
+ *                       means none.
+ * @return The decision.
+ */
 
 struct exploration_decision *exploration_policy_decide(const struct exploration_policy *self,
 						       const char *objective,
@@ -960,6 +1169,20 @@ struct exploration_decision *exploration_policy_decide(const struct exploration_
 					"task does not require repository-scale discovery");
 }
 
+/**
+ * @brief Creates an exploration service.
+ *
+ * @param runtime                      Runtime the child runs on.
+ * @param role                         Role specification; NULL takes the
+ *                                     explorer defaults.
+ * @param child_session_factory        Opens the child's session; may be NULL.
+ * @param child_session_factory_ctx    Passed to the factory.
+ * @param model_override_resolver      Resolves the role's model override; may
+ *                                     be NULL.
+ * @param model_override_resolver_ctx  Passed to the resolver.
+ * @return The service.
+ */
+
 struct exploration_service *exploration_service_new(
 	struct agent_runtime *runtime, struct agent_role_spec *role,
 	orchestration_child_session_factory_fn child_session_factory,
@@ -978,6 +1201,16 @@ struct exploration_service *exploration_service_new(
 
 	return self;
 }
+
+/**
+ * @brief Cancels only the child currently running, never the parent.
+ *
+ * May be called from another thread than the one exploring.
+ *
+ * @param self    Service.
+ * @param reason  Why; NULL means "Explorer cancelled".
+ * @return true when a running child was cancelled by this call.
+ */
 
 bool exploration_service_cancel_active(struct exploration_service *self, const char *reason)
 {
@@ -1398,6 +1631,26 @@ static struct agent_context *child_context(
 	return child;
 }
 
+/**
+ * @brief Explores once per deduplication key and folds the report into the parent.
+ *
+ * The child shares the parent's project rules and none of its conversation,
+ * has no checkpoint, and is cancelled with the parent. A child that fails
+ * outright still yields a report.
+ *
+ * @param self               Service.
+ * @param request            What to explore.
+ * @param parent             Runtime context of the parent task.
+ * @param tools              struct tool_definition * items exposed to the child.
+ * @param tool_executor      Executes the child's tool calls.
+ * @param tool_executor_ctx  Passed to the executor.
+ * @param budget_manager     Budget of the child; may be NULL.
+ * @return The report, the stored one when the key was already explored; NULL
+ *         with a pending error on failure.
+ * @exception ValueError when the role overrides the model and no resolver
+ *            was given.
+ */
+
 struct exploration_report *exploration_service_explore(
 	struct exploration_service *self, const struct exploration_request *request,
 	struct agent_context *parent, const struct sp_vec *tools,
@@ -1540,6 +1793,17 @@ struct exploration_report *exploration_service_explore(
 
 	return report;
 }
+
+/**
+ * @brief Folds a report into the parent as evidence, exactly once.
+ *
+ * The report is kept, shown as a context item, persisted, and the first 32
+ * files it inspected become discoveries of the parent.
+ *
+ * @param parent  Runtime context of the parent task.
+ * @param report  Report to fold in.
+ * @return 0, or -1 with the pending error of the state or session event.
+ */
 
 int exploration_service_ingest(struct agent_context *parent,
 			       const struct exploration_report *report)

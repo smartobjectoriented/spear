@@ -71,6 +71,13 @@ static const char *const session_secret_keys[] = {
 	"secret", "token", "access_token", "refresh_token",
 };
 
+/**
+ * @brief The string value of a session event type, e.g. "session_started".
+ *
+ * @param type  The event type.
+ * @return The value written in the event log; NULL for a value out of range.
+ */
+
 const char *session_event_type_str(enum session_event_type type)
 {
 	if ((unsigned)type >= SP_ARRAY_LEN(event_type_values))
@@ -78,6 +85,14 @@ const char *session_event_type_str(enum session_event_type type)
 
 	return event_type_values[type];
 }
+
+/**
+ * @brief Finds the session event type that has this string value.
+ *
+ * @param value  A value such as "task_started".
+ * @param out    Receives the event type.
+ * @return false when no event type has this value; *out is then untouched.
+ */
 
 bool session_event_type_parse(const char *value, enum session_event_type *out)
 {
@@ -93,6 +108,12 @@ bool session_event_type_parse(const char *value, enum session_event_type *out)
 
 	return false;
 }
+
+/**
+ * @brief Returns a new opaque session identifier.
+ *
+ * @return "session_" followed by 32 hexadecimal digits.
+ */
 
 char *session_store_new_session_id(void)
 {
@@ -370,6 +391,15 @@ static int check_fields(const char *cls, const sp_val *raw, const char *const *f
 	return 0;
 }
 
+/**
+ * @brief Creates a configuration with the default policy and registry versions.
+ *
+ * @param workspace       Workspace root.
+ * @param project         Project name.
+ * @param execution_mode  Execution mode of the runtime.
+ * @return The configuration, without provider or model.
+ */
+
 struct session_configuration *session_configuration_new(const char *workspace,
 							const char *project,
 							const char *execution_mode)
@@ -387,6 +417,16 @@ struct session_configuration *session_configuration_new(const char *workspace,
 	return self;
 }
 
+/**
+ * @brief Tells whether a session stored under this configuration may resume under another.
+ *
+ * Provider and model are informational and intentionally resume-compatible.
+ *
+ * @param self     The stored configuration.
+ * @param current  The configuration of the resuming process.
+ * @return true when workspace, project, execution mode and both versions match.
+ */
+
 bool session_configuration_compatible_with(const struct session_configuration *self,
 					   const struct session_configuration *current)
 {
@@ -396,6 +436,13 @@ bool session_configuration_compatible_with(const struct session_configuration *s
 	       sp_streq(self->context_policy_version, current->context_policy_version) &&
 	       sp_streq(self->tool_registry_version, current->tool_registry_version);
 }
+
+/**
+ * @brief The configuration as a dict of its seven fields.
+ *
+ * @param self  The configuration.
+ * @return The dict.
+ */
 
 sp_val *session_configuration_to_val(const struct session_configuration *self)
 {
@@ -407,6 +454,15 @@ sp_val *session_configuration_to_val(const struct session_configuration *self)
 			   "provider", spv_str(self->provider),
 			   "model", spv_str(self->model), NULL);
 }
+
+/**
+ * @brief Reads a configuration back from its dict.
+ *
+ * @param raw  A dict as session_configuration_to_val() makes it.
+ * @return The configuration; NULL with a pending error.
+ * @exception TypeError when a required field is missing, a field is unknown
+ *            or raw is not a dict.
+ */
 
 struct session_configuration *session_configuration_from_val(const sp_val *raw)
 {
@@ -435,6 +491,16 @@ struct session_configuration *session_configuration_from_val(const sp_val *raw)
 	return self;
 }
 
+/**
+ * @brief Creates an in-flight operation.
+ *
+ * @param kind          "tool" or "model".
+ * @param operation_id  Tool call id, or id of the model turn's event.
+ * @param name          Tool name, or "model_complete".
+ * @param mutating      Whether the operation could change the workspace.
+ * @return The operation.
+ */
+
 struct in_flight_operation *in_flight_operation_new(const char *kind, const char *operation_id,
 						    const char *name, bool mutating)
 {
@@ -448,6 +514,13 @@ struct in_flight_operation *in_flight_operation_new(const char *kind, const char
 	return self;
 }
 
+/**
+ * @brief The operation as a dict of its four fields.
+ *
+ * @param self  The operation.
+ * @return The dict.
+ */
+
 sp_val *in_flight_operation_to_val(const struct in_flight_operation *self)
 {
 	return spv_dict_of("kind", spv_str(self->kind),
@@ -455,6 +528,16 @@ sp_val *in_flight_operation_to_val(const struct in_flight_operation *self)
 			   "name", spv_str(self->name),
 			   "mutating", spv_bool(self->mutating), NULL);
 }
+
+/**
+ * @brief Reads an operation back from its dict.
+ *
+ * @param raw  A dict as in_flight_operation_to_val() makes it; "mutating" may
+ *             be missing.
+ * @return The operation; NULL with a pending error.
+ * @exception TypeError when a required field is missing, a field is unknown
+ *            or raw is not a dict.
+ */
 
 struct in_flight_operation *in_flight_operation_from_val(const sp_val *raw)
 {
@@ -526,6 +609,21 @@ static struct session_event *event_build(enum session_event_type event_type,
 	return self;
 }
 
+/**
+ * @brief Creates an event stamped with a new id and the current time.
+ *
+ * The payload is copied with its credentials redacted.
+ *
+ * @param event_type  What the event records.
+ * @param session_id  Session the event belongs to.
+ * @param task_id     Task the event belongs to.
+ * @param sequence    Position in the session's log, at least 1.
+ * @param payload     A dict, or NULL for an empty one.
+ * @return The event; NULL with a pending error.
+ * @exception SessionError for an invalid id, sequence or event type, or a
+ *            payload that is not JSON-compatible.
+ */
+
 struct session_event *session_event_new(enum session_event_type event_type,
 					const char *session_id, const char *task_id,
 					int64_t sequence, const sp_val *payload)
@@ -537,6 +635,14 @@ struct session_event *session_event_new(enum session_event_type event_type,
 			   sp_cat("sessionevt_", sp_uuid4_hex(), NULL), now_text(),
 			   SESSION_STORE_SESSION_SCHEMA_VERSION);
 }
+
+/**
+ * @brief The event as the dict written in the log.
+ *
+ * @param self  The event.
+ * @return The dict; NULL with a pending error.
+ * @exception SessionError when the payload is not JSON-compatible.
+ */
 
 sp_val *session_event_to_val(const struct session_event *self)
 {
@@ -558,6 +664,15 @@ sp_val *session_event_to_val(const struct session_event *self)
 
 	return sp_err() ? NULL : result;
 }
+
+/**
+ * @brief Reads an event back from a log line.
+ *
+ * @param raw  The parsed line.
+ * @return The event; NULL with a pending error.
+ * @exception SessionError when raw is not a dict of the supported schema or
+ *            a field is missing or invalid.
+ */
 
 struct session_event *session_event_from_val(const sp_val *raw)
 {
@@ -891,6 +1006,21 @@ malformed:
 	return SP_RAISE_INT(&SessionError, "malformed compaction artifact: %s", message);
 }
 
+/**
+ * @brief Creates a snapshot whose other fields are empty.
+ *
+ * The collections are empty, never NULL; the caller fills in what it has.
+ *
+ * @param session_id     Session the snapshot belongs to.
+ * @param task_id        Task the snapshot belongs to.
+ * @param sequence       Sequence of the last event the snapshot reflects.
+ * @param configuration  What the session runs under.
+ * @param working_state  The task's working state; must be this task's.
+ * @param conversation   The conversation so far (struct conversation_message *).
+ * @return The snapshot; NULL with a pending error.
+ * @exception SessionError for an invalid id or a working state of another task.
+ */
+
 struct session_snapshot *session_snapshot_new(const char *session_id, const char *task_id,
 					      int64_t sequence,
 					      struct session_configuration *configuration,
@@ -957,6 +1087,18 @@ static sp_val *context_item_to_snapshot(const struct context_item *item)
 			   "eviction_group", spv_str(item->eviction_group),
 			   "truncatable", spv_bool(item->truncatable), NULL);
 }
+
+/**
+ * @brief The snapshot as the dict written in snapshot.json.
+ *
+ * Context items of the working-state layer are left out: the working state
+ * is stored once. Credentials are redacted.
+ *
+ * @param self  The snapshot.
+ * @return The dict; NULL with a pending error.
+ * @exception SessionError for a conversation block of an unknown type or a
+ *            value that is not JSON-compatible.
+ */
 
 sp_val *session_snapshot_to_val(const struct session_snapshot *self)
 {
@@ -1419,6 +1561,18 @@ static struct session_snapshot *snapshot_fields(const sp_val *raw)
 	return snapshot;
 }
 
+/**
+ * @brief Reads a snapshot back, re-validating every field.
+ *
+ * A stale or malformed compaction artifact is expendable and dropped; any
+ * other damage refuses the snapshot.
+ *
+ * @param raw  The parsed snapshot.json.
+ * @return The snapshot; NULL with a pending error.
+ * @exception SessionError when raw is not a dict of the supported schema or
+ *            a field is missing or malformed.
+ */
+
 struct session_snapshot *session_snapshot_from_val(const sp_val *raw)
 {
 	struct session_snapshot *snapshot;
@@ -1448,10 +1602,27 @@ struct session_snapshot *session_snapshot_from_val(const sp_val *raw)
 	return sp_raise(&SessionError, "malformed session snapshot: %s", message);
 }
 
+/**
+ * @brief Appends one event to a store.
+ *
+ * @param self   The store.
+ * @param event  The event.
+ * @return 0, or -1 with the store's pending error.
+ */
+
 int session_store_append(struct session_store *self, const struct session_event *event)
 {
 	return self->append(self->self, event);
 }
+
+/**
+ * @brief Reads a session's events from a store.
+ *
+ * @param self            The store.
+ * @param session_id      Session to read.
+ * @param after_sequence  Only events with a greater sequence; 0 for all.
+ * @return The events (struct session_event *); NULL with the store's pending error.
+ */
 
 struct sp_vec *session_store_events(struct session_store *self, const char *session_id,
 				    int64_t after_sequence)
@@ -1459,11 +1630,27 @@ struct sp_vec *session_store_events(struct session_store *self, const char *sess
 	return self->events(self->self, session_id, after_sequence);
 }
 
+/**
+ * @brief Saves a snapshot in a store.
+ *
+ * @param self      The store.
+ * @param snapshot  The snapshot.
+ * @return 0, or -1 with the store's pending error.
+ */
+
 int session_store_save_snapshot(struct session_store *self,
 				const struct session_snapshot *snapshot)
 {
 	return self->save_snapshot(self->self, snapshot);
 }
+
+/**
+ * @brief Loads a session's snapshot from a store.
+ *
+ * @param self        The store.
+ * @param session_id  Session to load.
+ * @return The snapshot; NULL with the store's pending error.
+ */
 
 struct session_snapshot *session_store_load_snapshot(struct session_store *self,
 						     const char *session_id)
@@ -1523,6 +1710,14 @@ static struct session_snapshot *file_load(void *self, const char *session_id)
 {
 	return file_session_store_load_snapshot(self, session_id);
 }
+
+/**
+ * @brief Opens a store, creating its directory (mode 0700) when missing.
+ *
+ * @param root  Directory of the store.
+ * @return The store; NULL with a pending error.
+ * @exception OSError when the directory cannot be created.
+ */
 
 struct file_session_store *file_session_store_new(const char *root)
 {
@@ -1660,6 +1855,20 @@ static int append_locked(struct file_session_store *self, const struct session_e
 	return 0;
 }
 
+/**
+ * @brief Appends one event, repairing a crash-torn tail first.
+ *
+ * The line is flushed to disk before the call returns, and the log is kept
+ * private (mode 0600).
+ *
+ * @param self   The store.
+ * @param event  The event; its sequence must exceed the session's last one.
+ * @return 0, or -1 with a pending error.
+ * @exception SessionError for an invalid session id, a sequence that does
+ *            not increase, or a log that cannot be trusted.
+ * @exception OSError when the log cannot be written.
+ */
+
 int file_session_store_append(struct file_session_store *self,
 			      const struct session_event *event)
 {
@@ -1720,6 +1929,19 @@ static struct session_event *parse_line(const uint8_t *data, size_t len)
 
 	return session_event_from_val(value);
 }
+
+/**
+ * @brief Reads the log, tolerating only a torn final line.
+ *
+ * @param self            The store.
+ * @param session_id      Session to read.
+ * @param after_sequence  Only events with a greater sequence; 0 for all.
+ * @return The events (struct session_event *), empty when there is no log;
+ *         NULL with a pending error.
+ * @exception SessionError for an invalid session id, a malformed line that
+ *            is not the torn last one, an event of another session, or a
+ *            sequence that does not increase.
+ */
 
 struct sp_vec *file_session_store_events(struct file_session_store *self,
 					 const char *session_id, int64_t after_sequence)
@@ -1805,6 +2027,17 @@ struct sp_vec *file_session_store_events(struct file_session_store *self,
 	return result;
 }
 
+/**
+ * @brief Replaces the snapshot atomically; a resume never reads a partial one.
+ *
+ * @param self      The store.
+ * @param snapshot  The snapshot.
+ * @return 0, or -1 with a pending error.
+ * @exception SessionError for an invalid session id or a snapshot that
+ *            cannot be serialized.
+ * @exception OSError when the file cannot be written.
+ */
+
 int file_session_store_save_snapshot(struct file_session_store *self,
 				     const struct session_snapshot *snapshot)
 {
@@ -1840,6 +2073,16 @@ int file_session_store_save_snapshot(struct file_session_store *self,
 
 	return rc;
 }
+
+/**
+ * @brief Loads and validates a session's snapshot.
+ *
+ * @param self        The store.
+ * @param session_id  Session to load.
+ * @return The snapshot; NULL with a pending error.
+ * @exception SessionError when the snapshot is missing, malformed or of
+ *            another session.
+ */
 
 struct session_snapshot *file_session_store_load_snapshot(struct file_session_store *self,
 							  const char *session_id)
@@ -1886,6 +2129,17 @@ struct session_snapshot *file_session_store_load_snapshot(struct file_session_st
 	return snapshot;
 }
 
+/**
+ * @brief Creates a handle.
+ *
+ * @param store          Where the session is kept.
+ * @param session_id     The session's identifier.
+ * @param configuration  What the session runs under.
+ * @param sequence       Sequence of the last event already in the log; 0 for
+ *                       a new session.
+ * @return The handle.
+ */
+
 struct session_handle *session_handle_new(struct session_store *store, const char *session_id,
 					  struct session_configuration *configuration,
 					  int64_t sequence)
@@ -1899,6 +2153,20 @@ struct session_handle *session_handle_new(struct session_store *store, const cha
 
 	return self;
 }
+
+/**
+ * @brief Appends the session's next event.
+ *
+ * The sequence advances only when the store accepted the event.
+ *
+ * @param self        The handle.
+ * @param event_type  What the event records.
+ * @param task_id     Task the event belongs to.
+ * @param payload     A dict, or NULL for an empty one.
+ * @return The appended event; NULL with a pending error.
+ * @exception SessionError for an invalid event, or when the store fails
+ *            ("could not append session event: ...").
+ */
 
 struct session_event *session_handle_append(struct session_handle *self,
 					    enum session_event_type event_type,
@@ -1929,6 +2197,16 @@ struct session_event *session_handle_append(struct session_handle *self,
 	return event;
 }
 
+/**
+ * @brief Saves a snapshot of the session at its current sequence.
+ *
+ * @param self      The handle.
+ * @param snapshot  The snapshot; its session and sequence must be the handle's.
+ * @return 0, or -1 with a pending error.
+ * @exception SessionError for a snapshot that does not match the handle, or
+ *            when the store fails ("could not save session snapshot: ...").
+ */
+
 int session_handle_save(struct session_handle *self, const struct session_snapshot *snapshot)
 {
 	const char *message;
@@ -1949,6 +2227,16 @@ int session_handle_save(struct session_handle *self, const struct session_snapsh
 
 	return 0;
 }
+
+/**
+ * @brief Refuses a stored configuration the session cannot resume under.
+ *
+ * @param self    The handle.
+ * @param stored  The configuration found in the store.
+ * @return 0, or -1 with a pending error.
+ * @exception SessionCompatibilityError when workspace, project or runtime
+ *            configuration differ.
+ */
 
 int session_handle_assert_compatible(const struct session_handle *self,
 				     const struct session_configuration *stored)
@@ -2284,6 +2572,32 @@ static struct session_snapshot *carry_forward(const struct session_snapshot *sto
 
 	return restored;
 }
+
+/**
+ * @brief Restores a snapshot and replays the durable reducer events after it.
+ *
+ * An unmatched tool start becomes a cancelled grounded action and a
+ * synthetic error result; it is deliberately never re-executed. Tool calls
+ * left without a result by a crash are cancelled the same way. The resume is
+ * appended to the log and the restored snapshot is saved.
+ *
+ * When a standard is bound and a standard store is given, the bound source
+ * must still be the one the store holds; an index that changed underneath
+ * is recorded and invalidates the cached retrieval.
+ *
+ * @param store           Where the session is kept.
+ * @param session_id      Session to restore.
+ * @param current         Configuration of the resuming process.
+ * @param standard_store  The normative-standard store, or NULL to skip the
+ *                        check of the bound standard.
+ * @param handle          Receives the handle of the resumed session.
+ * @param snapshot        Receives the restored snapshot.
+ * @return 0, or -1 with a pending error.
+ * @exception SessionCompatibilityError when the configuration differs or the
+ *            bound standard is unavailable or has changed.
+ * @exception SessionError when the snapshot or the log cannot be read, or
+ *            the resume cannot be recorded.
+ */
 
 int session_store_restore_session(struct session_store *store, const char *session_id,
 				  struct session_configuration *current,

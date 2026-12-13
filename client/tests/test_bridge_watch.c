@@ -124,6 +124,12 @@ static void test_newest_running(void)
 	SP_EXPECT(!bridge_watch_newest_running(spv_slice(sessions, 0, 1)));
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

@@ -26,6 +26,17 @@ static const char *take_error_name(void)
 	return type ? type->name : "Exception";
 }
 
+/**
+ * @brief Entry point of spear-standard-check.
+ *
+ * Never fails the start: a store that cannot be read is reported as
+ * unavailable.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector; no argument is read.
+ * @return 0.
+ */
+
 int standard_check_main(int argc, char **argv)
 {
 	struct standard_operator *operator = chat_settings_standard_operator();

@@ -25,6 +25,19 @@ SP_PROGRAM("spear-stage-index", stage_index_main)
 	"exporting: the source is compared before and after the copy, and a change "     \
 	"fails the export.\n"
 
+/**
+ * @brief Copies the selected collections of a store into a new one.
+ *
+ * @param index  Directory of the host store.
+ * @param out    Directory of the staged store; must not exist.
+ * @param keep   Dict mapping collection names to human-readable corpus names.
+ * @return Dict {collection name: number of records} of the collections
+ *         copied; NULL with a pending error, the destination then removed.
+ * @exception RuntimeError when out exists, a writer is active on the source,
+ *            the source changed during the copy or the staged store fails its
+ *            integrity check.
+ */
+
 sp_val *stage_index_export_index(const char *index, const char *out, const sp_val *keep)
 {
 	return vector_store_export(index, out, spv_keys(keep));
@@ -43,6 +56,14 @@ static int by_name(const void *a, const void *b, void *ctx)
 {
 	return strcmp(spv_as_str(spv_at(a, 1)), spv_as_str(spv_at(b, 1)));
 }
+
+/**
+ * @brief Program entry: stages the index of the baked corpora into OUT.
+ *
+ * @param argc  Argument count.
+ * @param argv  Arguments: [--bake a,b] [--registry FILE] [--index DIR] OUT.
+ * @return 0; 1 on an error; 2 on a command-line mistake.
+ */
 
 int stage_index_main(int argc, char **argv)
 {

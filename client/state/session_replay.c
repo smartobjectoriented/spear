@@ -42,6 +42,18 @@ static const char *load_result_key(void)
 	return sp_empty(key) ? NULL : key;
 }
 
+/**
+ * @brief One bounded fingerprint of a result.
+ *
+ * The fingerprint is a keyed digest (HMAC-SHA-256), so it cannot confirm a
+ * guess about the content offline; without a key there is no reference at
+ * all.
+ *
+ * @param text  The result text; NULL reads as "".
+ * @param key   The operator's verification key; NULL or "" for none.
+ * @return The fingerprint, or NULL without a key.
+ */
+
 char *session_replay_result_content(const char *text, const char *key)
 {
 	const char *raw = sp_or(text, "");
@@ -72,6 +84,21 @@ static int append_jsonl(const char *path, const sp_val *line)
 	return sp_fs_append_text(path, sp_cat(text, "\n", NULL));
 }
 
+/**
+ * @brief Appends one tool result as an expectation a replay can check against.
+ *
+ * No result text and no argument ever enters the line: what is kept is the
+ * call id, the tool name, the structured verdict (ok, refused, exit code)
+ * and, with a key, the content fingerprint.
+ *
+ * @param path  The recording.
+ * @param item  What the call produced.
+ * @param key   The operator's verification key; NULL for none.
+ * @param lock  Held while the line is written; NULL to write without one.
+ * @return 0, or -1 with a pending error.
+ * @exception OSError when the recording cannot be written.
+ */
+
 int session_replay_record_tool_result_line(const char *path, const struct tool_record *item,
 					   const char *key, pthread_mutex_t *lock)
 {
@@ -97,6 +124,14 @@ int session_replay_record_tool_result_line(const char *path, const struct tool_r
 	return rc;
 }
 
+/**
+ * @brief Creates a comparison against a recording's expectations.
+ *
+ * @param expected_results  A list of expectation dicts, copied; NULL for none.
+ * @param key               The verification key, or NULL.
+ * @return The comparison.
+ */
+
 struct result_comparison *result_comparison_new(const sp_val *expected_results,
 						const char *key)
 {
@@ -118,6 +153,13 @@ struct result_comparison *result_comparison_new(const sp_val *expected_results,
 
 	return self;
 }
+
+/**
+ * @brief Tells whether the content pass could run: a key, and a fingerprint.
+ *
+ * @param self  The comparison.
+ * @return true when there is a key and at least one expectation has a fingerprint.
+ */
 
 bool result_comparison_content_checkable(const struct result_comparison *self)
 {
@@ -255,6 +297,17 @@ static sp_val *unavailable(struct result_comparison *self, const char *category,
 	return evidence;
 }
 
+/**
+ * @brief Compares one arrived result against the expectation at its position.
+ *
+ * @param self  The comparison.
+ * @param item  What the call produced.
+ * @return The first structured evidence produced, a divergence or an
+ *         unavailability, as a dict with "category", "position", "call_id",
+ *         "name" and "detail"; NULL when the result agrees or the
+ *         unavailability was already reported.
+ */
+
 sp_val *result_comparison_check(struct result_comparison *self, const struct tool_record *item)
 {
 	static const char *const verdict_fields[] = { "ok", "refused", "exit_code" };
@@ -330,6 +383,18 @@ sp_val *result_comparison_check(struct result_comparison *self, const struct too
 
 	return NULL;
 }
+
+/**
+ * @brief What the comparison has to say once the replay is over.
+ *
+ * "agreement" is true only when every expectation was met, content included,
+ * and nothing diverged or remained unavailable.
+ *
+ * @param self  The comparison.
+ * @return A dict with "checked", "expected", "divergences",
+ *         "first_divergence", "content_checked", "content_unavailable" and
+ *         "agreement".
+ */
 
 sp_val *result_comparison_report(const struct result_comparison *self)
 {
@@ -546,6 +611,20 @@ static sp_val *recorded_conditions(struct model_backend *inner, int64_t window)
 
 	return fields;
 }
+
+/**
+ * @brief Reads the conditions restated in SPEAR_REPLAY_CONDITIONS.
+ *
+ * This is the only way an older coding recording may run. Partial or invalid
+ * values are refused: there is no implied value.
+ *
+ * @param environment  Variables to read (values are `const char *`); NULL for
+ *                     the process environment.
+ * @return The validated conditions as a dict, or NULL when the variable is
+ *         unset or blank; test sp_err() to tell a failure from none.
+ * @exception ReplayConditionsError when the value is not a JSON object, or
+ *            states unknown, missing or invalid fields.
+ */
 
 sp_val *session_replay_conditions_from_env(const struct sp_map *environment)
 {
@@ -853,6 +932,19 @@ static sp_val *recording_attr(void *self, const char *name)
 	return NULL;
 }
 
+/**
+ * @brief Opens a recording in front of a live backend and writes its header.
+ *
+ * The header states the model and, when they are all known, the conditions
+ * the session runs under. The directory is created when missing and an
+ * existing file is replaced.
+ *
+ * @param inner  The live backend.
+ * @param path   The recording to write.
+ * @return The recording backend; NULL with a pending error.
+ * @exception OSError when the file cannot be created.
+ */
+
 struct recording_backend *recording_backend_new(struct model_backend *inner, const char *path)
 {
 	struct recording_backend *self = SP_NEW(struct recording_backend);
@@ -903,6 +995,13 @@ struct recording_backend *recording_backend_new(struct model_backend *inner, con
 	return self;
 }
 
+/**
+ * @brief The recording backend behind a model backend, if it is one.
+ *
+ * @param backend  Any model backend, NULL included.
+ * @return The recording backend, or NULL when backend is something else.
+ */
+
 struct recording_backend *recording_backend_cast(struct model_backend *backend)
 {
 	if (!backend || !sp_streq(backend->kind, "recording_backend"))
@@ -911,10 +1010,33 @@ struct recording_backend *recording_backend_cast(struct model_backend *backend)
 	return backend->self;
 }
 
+/**
+ * @brief Asks the live backend for the name of its model.
+ *
+ * @param self  The recording backend.
+ * @return The name, possibly NULL; a failure of the live backend stays pending.
+ */
+
 const char *recording_backend_discover_model_name(struct recording_backend *self)
 {
 	return model_backend_discover_model_name(self->inner);
 }
+
+/**
+ * @brief Runs one raw completion on the live backend and records it.
+ *
+ * @param self          The recording backend.
+ * @param messages      The caller's own message history (a list of dicts).
+ * @param tools         The tool definitions (a list of dicts).
+ * @param max_tokens    Token cap of the call.
+ * @param on_token      Called as tokens arrive; may be NULL.
+ * @param on_token_ctx  Passed to on_token.
+ * @param stop          Polled while streaming, true closes the stream; may be NULL.
+ * @param stop_ctx      Passed to stop.
+ * @return The turn as the wire returned it; NULL with a pending error.
+ * @exception OSError when the recording cannot be written; the live
+ *            backend's own errors are propagated.
+ */
 
 struct raw_turn *recording_backend_complete_messages(struct recording_backend *self,
 						     const sp_val *messages,
@@ -945,6 +1067,15 @@ struct raw_turn *recording_backend_complete_messages(struct recording_backend *s
 	return rc < 0 ? NULL : turn;
 }
 
+/**
+ * @brief Keeps what one core call produced, beside the turn that asked it.
+ *
+ * An unwritable file does not cost the session: the failure is dropped.
+ *
+ * @param self  The recording backend.
+ * @param item  What the call produced.
+ */
+
 void recording_backend_record_tool_result(struct recording_backend *self,
 					  const struct tool_record *item)
 {
@@ -953,20 +1084,57 @@ void recording_backend_record_tool_result(struct recording_backend *self,
 		sp_err_clear();
 }
 
+/**
+ * @brief The live backend's reply budget.
+ *
+ * @param self  The recording backend.
+ * @return An int, or NULL when the live backend states none.
+ */
+
 sp_val *recording_backend_max_tokens(const struct recording_backend *self)
 {
 	return model_backend_attr(self->inner, "max_tokens");
 }
+
+/**
+ * @brief Tells whether the live backend's streams can be cancelled.
+ *
+ * @param self  The recording backend.
+ * @return The live backend's answer; false when it states none.
+ */
 
 bool recording_backend_streams_cancellably(const struct recording_backend *self)
 {
 	return spv_truthy(model_backend_attr(self->inner, "streams_cancellably"));
 }
 
+/**
+ * @brief The live backend's description of its thinking profile.
+ *
+ * @param self  The recording backend.
+ * @return The label, or NULL when the live backend states none.
+ */
+
 const char *recording_backend_thinking_label(const struct recording_backend *self)
 {
 	return opt_text(model_backend_attr(self->inner, "thinking_label"));
 }
+
+/**
+ * @brief Runs one completion on the live backend and records it.
+ *
+ * A recording that cannot be written does not cost the session: the failure
+ * is dropped.
+ *
+ * @param self          The recording backend.
+ * @param system        The system prompt.
+ * @param conversation  The conversation (struct conversation_message *).
+ * @param tools         The tools offered (struct tool_definition *).
+ * @param use_tools     Whether the model may call tools.
+ * @param on_token      Called as tokens arrive; may be NULL.
+ * @param on_token_ctx  Passed to on_token.
+ * @return The turn; NULL with the live backend's pending error.
+ */
 
 struct model_turn *recording_backend_complete(struct recording_backend *self,
 					      const char *system,
@@ -994,6 +1162,18 @@ struct model_turn *recording_backend_complete(struct recording_backend *self,
 
 	return sp_err() ? NULL : turn;
 }
+
+/**
+ * @brief Completes the header with the window the process settled on.
+ *
+ * The backend exists before the window is resolved. While the file holds
+ * nothing but the header, the header is rewritten with the full condition
+ * set; once turns are recorded the file is append-only evidence and the
+ * header is kept as it is. Failures are dropped.
+ *
+ * @param self    The recording backend.
+ * @param window  The resolved context window; ignored unless positive.
+ */
 
 void recording_backend_note_context_window(struct recording_backend *self, int64_t window)
 {
@@ -1276,6 +1456,22 @@ static int apply_restated(struct replay_backend *self, const sp_val *conditions)
 	return 0;
 }
 
+/**
+ * @brief Opens a recording and validates its conditions.
+ *
+ * Restated conditions fill in a recording that states none; they may repeat
+ * the recording's own, never replace them.
+ *
+ * @param path        The recording.
+ * @param conditions  Restated conditions as a dict, or NULL.
+ * @return The replay backend; NULL with a pending error.
+ * @exception OSError when the recording cannot be read.
+ * @exception JSONDecodeError for a line that is not JSON.
+ * @exception KeyError for a recorded tool call without id or name.
+ * @exception ReplayConditionsError when the conditions are incomplete,
+ *            invalid, unknown, or contradict the recording's own.
+ */
+
 struct replay_backend *replay_backend_new(const char *path, const sp_val *conditions)
 {
 	struct replay_backend *self = SP_NEW(struct replay_backend);
@@ -1404,6 +1600,13 @@ struct replay_backend *replay_backend_new(const char *path, const sp_val *condit
 	return self;
 }
 
+/**
+ * @brief The replay backend behind a model backend, if it is one.
+ *
+ * @param backend  Any model backend, NULL included.
+ * @return The replay backend, or NULL when backend is something else.
+ */
+
 struct replay_backend *replay_backend_cast(struct model_backend *backend)
 {
 	if (!backend || !sp_streq(backend->kind, "replay_backend"))
@@ -1412,15 +1615,36 @@ struct replay_backend *replay_backend_cast(struct model_backend *backend)
 	return backend->self;
 }
 
+/**
+ * @brief The context window the recording was made with.
+ *
+ * @param self  The replay backend.
+ * @return An int, or NULL when the recording states no conditions.
+ */
+
 sp_val *replay_backend_context_window(const struct replay_backend *self)
 {
 	return spv_get(self->conditions, SESSION_REPLAY_CONTEXT_WINDOW_FIELD);
 }
 
+/**
+ * @brief The per-response cap the recording was made with.
+ *
+ * @param self  The replay backend.
+ * @return An int, or NULL when the recording states no conditions.
+ */
+
 sp_val *replay_backend_response_cap(const struct replay_backend *self)
 {
 	return spv_get(self->conditions, SESSION_REPLAY_RESPONSE_CAP_FIELD);
 }
+
+/**
+ * @brief The recording's thinking profile and budget as a thinking policy.
+ *
+ * @param self  The replay backend.
+ * @return The policy, or NULL when the recording states no conditions.
+ */
 
 struct thinking_policy *replay_backend_thinking(const struct replay_backend *self)
 {
@@ -1433,12 +1657,30 @@ struct thinking_policy *replay_backend_thinking(const struct replay_backend *sel
 				   spv_get(self->conditions, SESSION_REPLAY_THINKING_BUDGET_FIELD));
 }
 
+/**
+ * @brief The description of the recording's thinking policy.
+ *
+ * @param self  The replay backend.
+ * @return The label, or NULL when the recording states no conditions.
+ */
+
 const char *replay_backend_thinking_label(const struct replay_backend *self)
 {
 	struct thinking_policy *policy = replay_backend_thinking(self);
 
 	return policy ? thinking_policy_describe(policy) : NULL;
 }
+
+/**
+ * @brief Sets the runtime's planning window from the recording.
+ *
+ * The planning window, its stated source and SPEAR_CTX are set from the
+ * recorded context window. The per-call cap is not applied here: the core
+ * reads it off this backend, so the process-wide default is left alone.
+ *
+ * @param self  The replay backend.
+ * @return false when the recording states no conditions, and nothing is changed.
+ */
 
 bool replay_backend_apply_runtime_conditions(struct replay_backend *self)
 {
@@ -1455,30 +1697,81 @@ bool replay_backend_apply_runtime_conditions(struct replay_backend *self)
 	return true;
 }
 
+/**
+ * @brief The model the recording was made with.
+ *
+ * @param self  The replay backend.
+ * @return The recorded name, or "replay" when the header states none.
+ */
+
 const char *replay_backend_discover_model_name(const struct replay_backend *self)
 {
 	return sp_empty(self->model) ? "replay" : self->model;
 }
+
+/**
+ * @brief The result divergences seen so far, first one first.
+ *
+ * @param self  The replay backend.
+ * @return The comparison's list of evidence dicts.
+ */
 
 sp_val *replay_backend_divergences(const struct replay_backend *self)
 {
 	return self->comparison->divergences;
 }
 
+/**
+ * @brief What the result comparison has to say, once the replay is over.
+ *
+ * @param self  The replay backend.
+ * @return The report of result_comparison_report().
+ */
+
 sp_val *replay_backend_result_report(const struct replay_backend *self)
 {
 	return result_comparison_report(self->comparison);
 }
+
+/**
+ * @brief Tells whether every recorded turn was handed back.
+ *
+ * @param self  The replay backend.
+ * @return true once the turns are spent.
+ */
 
 bool replay_backend_exhausted(const struct replay_backend *self)
 {
 	return self->index >= (int64_t)self->turns->len;
 }
 
+/**
+ * @brief Tells whether every recorded raw turn was handed back.
+ *
+ * @param self  The replay backend.
+ * @return true once the raw turns are spent.
+ */
+
 bool replay_backend_raw_exhausted(const struct replay_backend *self)
 {
 	return self->raw_index >= (int64_t)self->raw_turns->len;
 }
+
+/**
+ * @brief Hands back the next recorded turn.
+ *
+ * Once the recording is spent the turn is SESSION_REPLAY_EXHAUSTED_TEXT with
+ * no tool call, ending the turn.
+ *
+ * @param self          The replay backend.
+ * @param system        Ignored.
+ * @param conversation  The conversation (struct conversation_message *); only counted.
+ * @param tools         Ignored.
+ * @param use_tools     Noted, not consulted.
+ * @param on_token      Called once when the turn has text; may be NULL.
+ * @param on_token_ctx  Passed to on_token.
+ * @return The turn.
+ */
 
 struct model_turn *replay_backend_complete(struct replay_backend *self, const char *system,
 					   const struct sp_vec *conversation,
@@ -1510,6 +1803,23 @@ struct model_turn *replay_backend_complete(struct replay_backend *self, const ch
 	return turn;
 }
 
+/**
+ * @brief Hands back the next recorded raw turn.
+ *
+ * Once the raw turns are spent the turn is SESSION_REPLAY_EXHAUSTED_TEXT
+ * with the finish reason "end_turn".
+ *
+ * @param self          The replay backend.
+ * @param messages      Ignored.
+ * @param tools         Ignored.
+ * @param max_tokens    Ignored.
+ * @param on_token      Called once when the turn has text; may be NULL.
+ * @param on_token_ctx  Passed to on_token.
+ * @param stop          Ignored.
+ * @param stop_ctx      Ignored.
+ * @return The turn.
+ */
+
 struct raw_turn *replay_backend_complete_messages(struct replay_backend *self,
 						  const sp_val *messages, const sp_val *tools,
 						  int64_t max_tokens,
@@ -1532,6 +1842,17 @@ struct raw_turn *replay_backend_complete_messages(struct replay_backend *self,
 	return turn;
 }
 
+/**
+ * @brief Refuses a coding replay whose recording states no conditions.
+ *
+ * The error names the fix: restating the conditions, or replaying the
+ * recording as a non-coding session. There is no implied fallback window.
+ *
+ * @param backend  The replay backend that was opened.
+ * @return Always -1, with the error pending.
+ * @exception ReplayConditionsError always.
+ */
+
 int session_replay_refuse_without_conditions(const struct replay_backend *backend)
 {
 	return SP_RAISE_INT(&ReplayConditionsError, "%s states no conditions, so a coding session "
@@ -1540,6 +1861,22 @@ int session_replay_refuse_without_conditions(const struct replay_backend *backen
 			    "non-coding session", backend->path,
 			    SESSION_REPLAY_REPLAY_CONDITIONS_ENV);
 }
+
+/**
+ * @brief The backend this process should actually use, per the environment.
+ *
+ * Replay wins over record: asked for both, the intent is to replay. A coding
+ * replay whose recording states no conditions is refused here, before any
+ * provider is touched; the conditions may be restated in the environment,
+ * which never rewrites the recording.
+ *
+ * @param backend  The live backend; may be NULL when a replay is expected.
+ * @param coding   The session runs the agent core.
+ * @return A replay backend's or a recording backend's model backend, else
+ *         backend itself; test sp_err() when it is NULL.
+ * @exception ReplayConditionsError when the replay's conditions are refused.
+ * @exception OSError, JSONDecodeError when a recording cannot be opened.
+ */
 
 struct model_backend *session_replay_wrap(struct model_backend *backend, bool coding)
 {

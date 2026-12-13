@@ -53,6 +53,21 @@ static bool shows_the_defect(const sp_val *item, const char *answer)
 	return !told;
 }
 
+/**
+ * @brief Builds one preference record per authored pair.
+ *
+ * The losing side is the sampled answer when it shows the defect the pair is
+ * built to elicit, else the answer authored for that pair, else the fallback
+ * of its class. Where the model kept looking, its own settled context is the
+ * prompt.
+ *
+ * @param samples  List of sample dicts ("pair_id", "sampled_answer", "extra_rounds",
+ *                 "prompt"); may be empty.
+ * @return List of record dicts, in the order of the pairs; NULL with a pending error
+ *         on failure.
+ * @exception KeyError when a sample lacks "pair_id" or a pair's class has no fallback.
+ */
+
 sp_val *assemble_assemble(const sp_val *samples)
 {
 	const sp_val *pairs = pairs_pairs();
@@ -204,6 +219,14 @@ static int run(void)
 
 	return 0;
 }
+
+/**
+ * @brief Writes preference_train.jsonl from synthetic_samples.json and prints the counts.
+ *
+ * @param argc  Number of arguments; none is read.
+ * @param argv  Arguments.
+ * @return The process exit code.
+ */
 
 int assemble_main(int argc, char **argv)
 {

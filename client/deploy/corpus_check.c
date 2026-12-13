@@ -188,6 +188,15 @@ static int report_index(const sp_val *projects)
 	return 0;
 }
 
+/**
+ * @brief Entry point of spear-corpus-check.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector; no argument is read.
+ * @return 0 once the report is printed, 1 when the registry or the index
+ *         cannot be read.
+ */
+
 int corpus_check_main(int argc, char **argv)
 {
 	sp_val *projects;

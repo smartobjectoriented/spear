@@ -83,6 +83,12 @@ static void test_context_item(void)
 	SP_EXPECT(exploration_report_from_val(exploration_report_to_val(r)) != NULL);
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

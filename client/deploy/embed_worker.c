@@ -10,6 +10,19 @@
 #include "sp_fs.h"
 #include "retrieval/embedding.h"
 
+/**
+ * @brief Entry point of EMBED_WORKER_PROGRAM.
+ *
+ * Embeds on this machine whatever the offload settings say: SPEAR_EMBED_REMOTE
+ * is emptied first, so a stray configuration cannot ship the batch on again,
+ * and SPEAR_EMBED_DEVICE defaults to "cuda".
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector; no argument is read.
+ * @return 0 on success, 2 when the model resolves to the store's default
+ *         embedder, 1 on any other failure.
+ */
+
 int embed_worker_main(int argc, char **argv)
 {
 	struct sp_bytes *raw;

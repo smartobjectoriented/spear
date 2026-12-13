@@ -39,6 +39,18 @@ static struct sp_strv *paths_or_empty(const struct sp_strv *paths)
 	return paths ? sp_strv_copy(paths) : sp_strv_new();
 }
 
+/**
+ * @brief Creates a diff evidence record.
+ *
+ * @param source         Where the diff comes from.
+ * @param changed_paths  Paths the change touched; NULL reads as none.
+ * @param preview        The bounded diff text.
+ * @param byte_count     Size of the whole diff in bytes.
+ * @param truncated      Whether `preview` is shorter than the whole diff.
+ * @return The record, with no reference, no limitation and empty
+ *         `binary_paths` and `external_change_paths`.
+ */
+
 struct diff_evidence *diff_evidence_new(const char *source, const struct sp_strv *changed_paths,
 					const char *preview, int64_t byte_count, bool truncated)
 {
@@ -69,6 +81,14 @@ static sp_val *str_or_none(const char *s)
 	return s ? spv_str(s) : NULL;
 }
 
+/**
+ * @brief Gives the record as a dict, fields in declaration order.
+ *
+ * @param self             The record.
+ * @param include_preview  false leaves the "preview" key out.
+ * @return The dict; path collections are lists, absent strings are None.
+ */
+
 sp_val *diff_evidence_to_val(const struct diff_evidence *self, bool include_preview)
 {
 	sp_val *result = spv_dict();
@@ -89,6 +109,16 @@ sp_val *diff_evidence_to_val(const struct diff_evidence *self, bool include_prev
 
 	return result;
 }
+
+/**
+ * @brief Creates a diff evidence service.
+ *
+ * @param result_store         Store for diffs too long to show; NULL for none.
+ * @param model_context_chars  Bound of a preview;
+ *                             DIFF_EVIDENCE_MODEL_CONTEXT_CHARS by default.
+ * @return The service; NULL with a pending error on failure.
+ * @exception ValueError when the bound is below 256.
+ */
 
 struct diff_evidence_service *diff_evidence_service_new(struct result_store *result_store,
 							int64_t model_context_chars)
@@ -186,6 +216,19 @@ static bool decode_text(const struct sp_bytes *value, const char **out)
 	return true;
 }
 
+/**
+ * @brief Gives the diff between a checkpoint's originals and the files as they are now.
+ *
+ * A file that no longer matches what the task left behind is listed in
+ * `external_change_paths`. A binary file gets its hashes rather than a diff.
+ *
+ * @param self        The service.
+ * @param manager     Manager that reads the checkpoint's original and current bytes.
+ * @param checkpoint  The checkpoint whose mutated paths are compared.
+ * @return The evidence, with source "checkpoint"; NULL with a pending error
+ *         when the manager or the result store fails.
+ */
+
 struct diff_evidence *
 diff_evidence_service_from_checkpoint(const struct diff_evidence_service *self,
 				      struct checkpoint_manager *manager,
@@ -255,6 +298,20 @@ diff_evidence_service_from_checkpoint(const struct diff_evidence_service *self,
 		       binary, external);
 }
 
+/**
+ * @brief Gives the evidence of a Git diff the caller ran at its own safe boundary.
+ *
+ * Git is never spawned here.
+ *
+ * @param self           The service.
+ * @param task_id        Task the diff belongs to.
+ * @param provider       Produces the diff output.
+ * @param ctx            Context handed to `provider`.
+ * @param changed_paths  Paths the caller knows changed; NULL reads as none.
+ * @return The evidence, with source "git"; NULL with a pending error when the
+ *         provider or the result store fails.
+ */
+
 struct diff_evidence *diff_evidence_service_from_git(const struct diff_evidence_service *self,
 						     const char *task_id,
 						     diff_evidence_git_diff_fn provider, void *ctx,
@@ -270,6 +327,15 @@ struct diff_evidence *diff_evidence_service_from_git(const struct diff_evidence_
 
 	return bounded(self, "git", changed_paths, payload, task_id, NULL, NULL);
 }
+
+/**
+ * @brief Gives the evidence that no diff could be produced.
+ *
+ * @param self           The service.
+ * @param changed_paths  Paths believed changed; NULL reads as none.
+ * @param reason         Why; kept to its first 500 code points.
+ * @return The evidence, with source "unavailable" and an empty preview.
+ */
 
 struct diff_evidence *diff_evidence_service_unavailable(const struct diff_evidence_service *self,
 							const struct sp_strv *changed_paths,

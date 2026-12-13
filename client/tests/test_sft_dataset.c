@@ -100,6 +100,12 @@ static void test_dataset(void)
 	sp_fs_rmtree(root, true);
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

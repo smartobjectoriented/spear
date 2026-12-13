@@ -8,6 +8,16 @@
 
 #include "cli/corpus_registry.h"
 
+/**
+ * @brief Entry point of spear-corpus-where.
+ *
+ * Prints the corpus name, or an empty line when the directory is in none.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector; no argument is read.
+ * @return 0, or 1 when the registry cannot be read.
+ */
+
 int corpus_where_main(int argc, char **argv)
 {
 	const char *name;

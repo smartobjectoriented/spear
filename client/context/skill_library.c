@@ -17,6 +17,12 @@
 
 SP_EXC_DEFINE(SkillError, ValueError);
 
+/**
+ * @brief Allocates a skill with the default field values.
+ *
+ * @return A skill of version 1 scoped to "any", with nothing declared.
+ */
+
 struct skill *skill_new(void)
 {
 	struct skill *self = SP_NEW(struct skill);
@@ -34,6 +40,14 @@ struct skill *skill_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Gives one line for a listing.
+ *
+ * @param self  Skill.
+ * @return The description, else the first non-empty line of the body without
+ *         its heading marks, else "".
+ */
 
 const char *skill_summary(const struct skill *self)
 {
@@ -55,6 +69,14 @@ const char *skill_summary(const struct skill *self)
 	return "";
 }
 
+/**
+ * @brief Gives the text that is embedded and injected, never the frontmatter.
+ *
+ * @param self  Skill.
+ * @return A heading with the name, the description when there is one, then
+ *         the body.
+ */
+
 char *skill_document(const struct skill *self)
 {
 	if (sp_empty(self->description))
@@ -63,10 +85,25 @@ char *skill_document(const struct skill *self)
 	return sp_cat("# Skill: ", self->name, "\n\n", self->description, "\n\n", self->body, NULL);
 }
 
+/**
+ * @brief Identifies what would be indexed, to reconcile file and index.
+ *
+ * @param self  Skill.
+ * @return The first 32 hex digits of the SHA-256 of the document.
+ */
+
 char *skill_digest(const struct skill *self)
 {
 	return sp_slice(sp_sha256_hex(skill_document(self)), 0, 32);
 }
+
+/**
+ * @brief Reduces a name to the form used for the file and the index.
+ *
+ * @param name  Name as given; NULL reads as "".
+ * @return Lower case, runs of other characters replaced by one dash, no dash
+ *         at either end, at most 60 characters.
+ */
 
 char *skill_library_normalize_name(const char *name)
 {
@@ -163,6 +200,14 @@ static const char *field_or_empty(const struct sp_map *fields, const char *key)
 	return sp_or(sp_map_get(fields, key), "");
 }
 
+/**
+ * @brief Reads one skill file; a file with no frontmatter is a valid skill.
+ *
+ * @param name  Name taken from the file, used when the frontmatter gives none.
+ * @param text  Whole text of the file.
+ * @return The skill.
+ */
+
 struct skill *skill_library_parse_skill(const char *name, const char *text)
 {
 	static const char *const known[] = { "name",	"description", "scope", "version",
@@ -208,6 +253,13 @@ struct skill *skill_library_parse_skill(const char *name, const char *text)
 	return skill;
 }
 
+/**
+ * @brief Renders a skill as its file is written: frontmatter, then the procedure.
+ *
+ * @param skill  Skill.
+ * @return The file text.
+ */
+
 char *skill_library_render_skill(const struct skill *skill)
 {
 	struct sp_strv *lines = sp_strv_of(sp_cat("name: ", skill->name, NULL), NULL);
@@ -240,6 +292,16 @@ char *skill_library_render_skill(const struct skill *skill)
 	return sp_cat("---\n", sp_join("\n", lines), "\n---\n\n", sp_strip(skill->body), "\n",
 		      NULL);
 }
+
+/**
+ * @brief Reads every skill of a directory, by file name.
+ *
+ * @param directory  Skill directory; a missing one is an empty one.
+ * @return struct skill *; files that cannot be opened are skipped. NULL with
+ *         a pending error otherwise.
+ * @exception OSError when the directory cannot be listed.
+ * @exception UnicodeDecodeError when a skill file is not UTF-8.
+ */
 
 struct sp_vec *skill_library_load_library(const char *directory)
 {
@@ -282,6 +344,18 @@ struct sp_vec *skill_library_load_library(const char *directory)
 	return skills;
 }
 
+/**
+ * @brief Tells where skills are saved when the library cannot be written.
+ *
+ * An image ships the library read-only, and what a session learns there goes
+ * to the state directory instead.
+ *
+ * @param shipped    Shipped skill directory.
+ * @param state_dir  State directory of the user.
+ * @return The user's own skill directory; NULL when the library itself can
+ *         be written or does not exist.
+ */
+
 char *skill_library_own_directory(const char *shipped, const char *state_dir)
 {
 	if (!sp_fs_is_dir(shipped) || sp_fs_access(shipped, W_OK))
@@ -307,6 +381,16 @@ static void index_by_name(struct sp_map *by_name, const struct sp_vec *skills)
 		sp_map_set(by_name, skill->name, skill);
 	}
 }
+
+/**
+ * @brief Reads the shipped library with the user's own over it, by name.
+ *
+ * @param shipped  Shipped skill directory.
+ * @param own      The user's own directory; NULL or "" when there is none.
+ * @return struct skill *, sorted by name; a skill saved again by the user
+ *         answers for the shipped one. NULL with a pending error as
+ *         skill_library_load_library().
+ */
 
 struct sp_vec *skill_library_load_layered(const char *shipped, const char *own)
 {
@@ -339,6 +423,22 @@ struct sp_vec *skill_library_load_layered(const char *shipped, const char *own)
 	return found;
 }
 
+/**
+ * @brief Saves into the user's layer when there is one.
+ *
+ * A shipped skill saved again starts from the shipped file, so its history
+ * carries over.
+ *
+ * @param shipped  Shipped skill directory.
+ * @param own      The user's own directory; NULL or "" saves into shipped.
+ * @param name     Name of the skill.
+ * @param content  Procedure text.
+ * @param details  Options; NULL for the defaults.
+ * @return The saved skill; NULL with a pending error on failure.
+ * @exception SkillError when the name or the content is empty.
+ * @exception OSError when a file cannot be read, copied or written.
+ */
+
 struct skill *skill_library_save_layered(const char *shipped, const char *own, const char *name,
 					 const char *content,
 					 const struct skill_library_save_opts *details)
@@ -360,6 +460,18 @@ struct skill *skill_library_save_layered(const char *shipped, const char *own, c
 	return skill_library_save(own, name, content, details);
 }
 
+/**
+ * @brief Lists the declared commands this machine does not have.
+ *
+ * Checked on the host: the sandbox binds the same root, so a command absent
+ * here is absent there too.
+ *
+ * @param skill  Skill.
+ * @param which  Command lookup; NULL looks on the PATH.
+ * @param ctx    Context of the lookup.
+ * @return The missing commands, in declaration order.
+ */
+
 struct sp_strv *skill_library_missing_requirements(const struct skill *skill,
 						   skill_library_which_fn which, void *ctx)
 {
@@ -376,6 +488,17 @@ struct sp_strv *skill_library_missing_requirements(const struct skill *skill,
 
 	return missing;
 }
+
+/**
+ * @brief Tells whether a skill belongs in this session's prompt.
+ *
+ * A skill is withheld only where its own frontmatter says it does not apply,
+ * or where a command it declares is not installed.
+ *
+ * @param skill  Skill.
+ * @param opts   Project, kind, families and command lookup; NULL for none.
+ * @return true when the skill applies.
+ */
 
 bool skill_library_applies_to(const struct skill *skill,
 			      const struct skill_library_applies_to_opts *opts)
@@ -409,6 +532,19 @@ bool skill_library_applies_to(const struct skill *skill,
 
 	return false;
 }
+
+/**
+ * @brief Makes the index agree with the directory and reports what moved.
+ *
+ * Only what changed is embedded: the digest of the indexed document is kept
+ * beside it. Records with no file behind them are dropped.
+ *
+ * @param skills      struct skill *, the library on disk.
+ * @param collection  Index to reconcile.
+ * @param project     Project recorded with each indexed skill; NULL reads as "".
+ * @return A dict with the counts indexed, removed and added; NULL with a
+ *         pending error when the collection fails.
+ */
 
 sp_val *skill_library_reconcile(const struct sp_vec *skills,
 				struct skill_library_collection *collection, const char *project)
@@ -496,6 +632,21 @@ sp_val *skill_library_reconcile(const struct sp_vec *skills,
 	return spv_dict_of("indexed", spv_int((int64_t)stale->len), "removed",
 			   spv_int((int64_t)orphaned->len), "added", spv_int(added), NULL);
 }
+
+/**
+ * @brief Writes a skill file, preserving what a previous version established.
+ *
+ * An overwrite keeps the original creation stamp and bumps the version. Scope
+ * and requirements survive an overwrite that does not restate them.
+ *
+ * @param directory  Skill directory, created when missing.
+ * @param name       Name of the skill.
+ * @param content    Procedure text.
+ * @param opts       Options; NULL for the defaults.
+ * @return The saved skill; NULL with a pending error on failure.
+ * @exception SkillError when the name or the content is empty.
+ * @exception OSError when the file cannot be read or written.
+ */
 
 struct skill *skill_library_save(const char *directory, const char *name, const char *content,
 				 const struct skill_library_save_opts *opts)

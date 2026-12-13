@@ -37,10 +37,25 @@ static const char *const EVIDENCE_STATUS_NAMES[] = {
 	[EVIDENCE_STATUS_PREDATES_EVIDENCE_BINDING] = "PREDATES_EVIDENCE_BINDING",
 };
 
+/**
+ * @brief The stored name of an event type.
+ *
+ * @param type  The event type.
+ * @return "INITIAL_APPROVAL", "REAPPROVAL" or "MIGRATED_INITIAL_APPROVAL".
+ */
+
 const char *approval_event_type_str(enum approval_event_type type)
 {
 	return EVENT_TYPE_NAMES[type];
 }
+
+/**
+ * @brief Reads an event type from its stored name.
+ *
+ * @param text  The stored name.
+ * @param type  Receives the event type.
+ * @return false when text names no event type.
+ */
 
 bool approval_event_type_parse(const char *text, enum approval_event_type *type)
 {
@@ -56,10 +71,25 @@ bool approval_event_type_parse(const char *text, enum approval_event_type *type)
 	return false;
 }
 
+/**
+ * @brief The stored name of an evidence status.
+ *
+ * @param status  The evidence status.
+ * @return "BOUND" or "PREDATES_EVIDENCE_BINDING".
+ */
+
 const char *evidence_status_str(enum evidence_status status)
 {
 	return EVIDENCE_STATUS_NAMES[status];
 }
+
+/**
+ * @brief Reads an evidence status from its stored name.
+ *
+ * @param text    The stored name.
+ * @param status  Receives the evidence status.
+ * @return false when text names no evidence status.
+ */
 
 bool evidence_status_parse(const char *text, enum evidence_status *status)
 {
@@ -93,6 +123,13 @@ static char *now(void)
 	return sp_strdup(text);
 }
 
+/**
+ * @brief An event with nothing decided yet.
+ *
+ * @return An event with empty span_roles and reviewed_links, no supersedes,
+ *         and "" as recorded_at and event_id; the other fields are zero or NULL.
+ */
+
 struct standard_approval_event *standard_approval_event_new(void)
 {
 	struct standard_approval_event *self = SP_NEW(struct standard_approval_event);
@@ -104,6 +141,13 @@ struct standard_approval_event *standard_approval_event_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Whether the decision was bound to a review-evidence fingerprint.
+ *
+ * @param self  The event.
+ * @return EVIDENCE_STATUS_BOUND when the event carries a fingerprint.
+ */
 
 enum evidence_status standard_approval_event_evidence_status(
 	const struct standard_approval_event *self)
@@ -142,6 +186,16 @@ static sp_val *links_copy(const sp_val *links)
 	return copy;
 }
 
+/**
+ * @brief Everything that makes this decision the decision that it is.
+ *
+ * recorded_at is outside it, so carrying an existing approval into the log
+ * twice produces the same event and the second carry adds nothing.
+ *
+ * @param self  The event.
+ * @return A dict of the identifying fields; the event id is derived from it.
+ */
+
 sp_val *standard_approval_event_identity(const struct standard_approval_event *self)
 {
 	return spv_dict_of(
@@ -163,6 +217,14 @@ sp_val *standard_approval_event_identity(const struct standard_approval_event *s
 		NULL);
 }
 
+/**
+ * @brief The same decision, with its identity computed and stamped.
+ *
+ * @param self         The event.
+ * @param recorded_at  Time to stamp; NULL for the current UTC time, to the second.
+ * @return A copy carrying recorded_at and its event id.
+ */
+
 struct standard_approval_event *standard_approval_event_sealed(
 	const struct standard_approval_event *self, const char *recorded_at)
 {
@@ -175,6 +237,13 @@ struct standard_approval_event *standard_approval_event_sealed(
 
 	return copy;
 }
+
+/**
+ * @brief The event as one line of the log holds it.
+ *
+ * @param self  The event.
+ * @return A dict of every field, plus "evidence_status".
+ */
 
 sp_val *standard_approval_event_to_val(const struct standard_approval_event *self)
 {
@@ -215,6 +284,8 @@ static const char *type_name(const sp_val *value)
 	}
 }
 
+static void *malformed(const char *fmt, ...) SP_PRINTF(1, 2);
+
 /**
  * @brief Raises the refusal of a malformed event, carrying the underlying reason.
  *
@@ -222,8 +293,6 @@ static const char *type_name(const sp_val *value)
  * @param ...  Arguments of the format.
  * @return Always NULL.
  */
-
-static void *malformed(const char *fmt, ...) SP_PRINTF(1, 2);
 
 static void *malformed(const char *fmt, ...)
 {
@@ -383,6 +452,15 @@ static bool read_int(const sp_val *value, int64_t *out)
 	}
 }
 
+/**
+ * @brief Reads an event from a line of the log.
+ *
+ * @param raw  A dict as standard_approval_event_to_val() writes it.
+ * @return The event; NULL with a pending error on failure.
+ * @exception StandardApprovalHistoryError when a required field is missing
+ *            or has a value that cannot be read.
+ */
+
 struct standard_approval_event *standard_approval_event_from_val(const sp_val *raw)
 {
 	struct standard_approval_event *self = standard_approval_event_new();
@@ -451,6 +529,21 @@ struct standard_approval_event *standard_approval_event_from_val(const sp_val *r
 	return self;
 }
 
+/**
+ * @brief The event that records one approval, taken from the approval itself.
+ *
+ * Nothing is recomputed: the reviewer, the time and the evidence are
+ * whatever the decision already says they are, which is what makes carrying
+ * an existing approval into the log a faithful copy rather than a new claim.
+ *
+ * @param approval     The approval to record.
+ * @param standard_id  Standard identifier.
+ * @param revision     Revision label.
+ * @param event_type   How the decision came to be recorded.
+ * @param supersedes   Event id the decision replaces; NULL for none.
+ * @return The sealed event.
+ */
+
 struct standard_approval_event *standard_approval_history_event_for(
 	const struct standard_bitfield_approval *approval, const char *standard_id,
 	const char *revision, enum approval_event_type event_type, const char *supersedes)
@@ -481,6 +574,13 @@ struct standard_approval_event *standard_approval_history_event_for(
 	return standard_approval_event_sealed(event, NULL);
 }
 
+/**
+ * @brief The approval history over a standard store.
+ *
+ * @param store  The standard store holding the revisions.
+ * @return The history.
+ */
+
 struct standard_approval_history *standard_approval_history_new(struct standard_store *store)
 {
 	struct standard_approval_history *self = SP_NEW(struct standard_approval_history);
@@ -490,6 +590,17 @@ struct standard_approval_history *standard_approval_history_new(struct standard_
 
 	return self;
 }
+
+/**
+ * @brief Path of a revision's log.
+ *
+ * @param self         The history.
+ * @param standard_id  Standard identifier.
+ * @param revision     Revision label.
+ * @return The path; NULL with a pending error on failure.
+ * @exception StandardStructureError when the structures directory is unsafe.
+ * @exception StandardStoreError when the revision's path is invalid.
+ */
 
 char *standard_approval_history_path(struct standard_approval_history *self,
 				     const char *standard_id, const char *revision)
@@ -581,6 +692,24 @@ static int check(const struct sp_vec *events)
 	return 0;
 }
 
+/**
+ * @brief Every recorded decision, oldest first, in the order it was written.
+ *
+ * A line that cannot be read is not skipped: a log that has been truncated
+ * or corrupted is refused whole, because a decision quietly missing from it
+ * is exactly what the log exists to prevent.
+ *
+ * @param self          The history.
+ * @param standard_id   Standard identifier.
+ * @param revision      Revision label.
+ * @param candidate_id  Keep only this candidate's decisions; NULL for all.
+ * @return Elements: struct standard_approval_event *; empty when there is no
+ *         log; NULL with a pending error on failure.
+ * @exception StandardApprovalHistoryError when the log is a symlink, holds
+ *            an unreadable line or an event of another revision, or cannot
+ *            be read as one chain per candidate.
+ */
+
 struct sp_vec *standard_approval_history_events(struct standard_approval_history *self,
 						const char *standard_id, const char *revision,
 						const char *candidate_id)
@@ -659,6 +788,20 @@ struct sp_vec *standard_approval_history_events(struct standard_approval_history
 	return kept;
 }
 
+/**
+ * @brief The one decision for a candidate that nothing has replaced.
+ *
+ * NULL is a valid answer: test sp_err() after the call.
+ *
+ * @param self          The history.
+ * @param standard_id   Standard identifier.
+ * @param revision      Revision label.
+ * @param candidate_id  Candidate whose chain is read.
+ * @return The event, or NULL when the candidate has no recorded decision.
+ * @exception StandardApprovalHistoryError when the log cannot be trusted, or
+ *            the candidate has more than one unsuperseded decision.
+ */
+
 struct standard_approval_event *standard_approval_history_tip(
 	struct standard_approval_history *self, const char *standard_id, const char *revision,
 	const char *candidate_id)
@@ -696,12 +839,40 @@ struct standard_approval_event *standard_approval_history_tip(
 	return tips->items[0];
 }
 
+/**
+ * @brief A candidate's decisions, oldest first, ending at the tip.
+ *
+ * @param self          The history.
+ * @param standard_id   Standard identifier.
+ * @param revision      Revision label.
+ * @param candidate_id  Candidate whose chain is read.
+ * @return Elements: struct standard_approval_event *; NULL with a pending error on failure.
+ * @exception StandardApprovalHistoryError when the log cannot be trusted.
+ */
+
 struct sp_vec *standard_approval_history_chain(struct standard_approval_history *self,
 					       const char *standard_id, const char *revision,
 					       const char *candidate_id)
 {
 	return standard_approval_history_events(self, standard_id, revision, candidate_id);
 }
+
+/**
+ * @brief Adds decisions to the end of the log. Nothing already there moves.
+ *
+ * Written and synced before the active approval is swapped, so a crash can
+ * only leave a decision recorded that never took effect.
+ *
+ * @param self         The history.
+ * @param standard_id  Standard identifier.
+ * @param revision     Revision label.
+ * @param events       Elements: struct standard_approval_event *, sealed. An
+ *                     empty vector writes nothing.
+ * @return 0, or -1 with a pending error.
+ * @exception StandardApprovalHistoryError when the log is a symlink or
+ *            cannot be trusted, or an event is already recorded.
+ * @exception OSError when the log cannot be written.
+ */
 
 int standard_approval_history_append(struct standard_approval_history *self,
 				     const char *standard_id, const char *revision,
@@ -790,6 +961,24 @@ static void add_problem(sp_val *problems, const char *candidate_id, const char *
 					 "detail", spv_str(detail), NULL));
 }
 
+/**
+ * @brief Every way the active approvals and the log fail to agree.
+ *
+ * An active approval naming an event the log does not hold is the serious
+ * case. One naming no event at all is not a fault: it is what every approval
+ * taken before the log existed looks like.
+ *
+ * @param self         The history.
+ * @param standard_id  Standard identifier.
+ * @param revision     Revision label.
+ * @param approvals    Active approvals by candidate id; values:
+ *                     struct standard_bitfield_approval *.
+ * @return A list of dicts with "candidate_id", "reason" and "detail", in
+ *         candidate order, empty when they agree; NULL with a pending error
+ *         on failure.
+ * @exception StandardApprovalHistoryError when the log cannot be trusted.
+ */
+
 sp_val *standard_approval_history_verify(struct standard_approval_history *self,
 					 const char *standard_id, const char *revision,
 					 const struct sp_map *approvals)
@@ -861,6 +1050,22 @@ sp_val *standard_approval_history_verify(struct standard_approval_history *self,
 
 	return problems;
 }
+
+/**
+ * @brief The events that would carry today's approvals into the log.
+ *
+ * One per approval that has none, each a faithful copy. An approval already
+ * in the log produces nothing, so planning twice is the same as planning once.
+ *
+ * @param self         The history.
+ * @param standard_id  Standard identifier.
+ * @param revision     Revision label.
+ * @param approvals    Active approvals by candidate id; values:
+ *                     struct standard_bitfield_approval *.
+ * @return Elements: struct standard_approval_event *, in candidate order;
+ *         NULL with a pending error on failure.
+ * @exception StandardApprovalHistoryError when the log cannot be trusted.
+ */
 
 struct sp_vec *standard_approval_history_migration_plan(struct standard_approval_history *self,
 							const char *standard_id,

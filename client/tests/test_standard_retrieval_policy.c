@@ -20,6 +20,12 @@ static void test_retrievable(void)
 	SP_EXPECT(!standard_retrieval_policy_carries_printed_identity("Section 3.5.1"));
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

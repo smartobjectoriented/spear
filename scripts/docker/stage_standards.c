@@ -14,6 +14,17 @@ SP_PROGRAM("spear-stage-standards", stage_standards_main)
 #define PUBLIC STAGE_STANDARDS_PUBLIC
 #define LICENSED STAGE_STANDARDS_LICENSED
 
+/**
+ * @brief Every ingested document, in path order.
+ *
+ * A manifest that cannot be read or parsed is reported on stderr and skipped.
+ *
+ * @param root  The normative store.
+ * @return Vector of struct stage_standards_document *; NULL with a pending
+ *         error when the store cannot be listed.
+ * @exception OSError when the store cannot be listed.
+ */
+
 struct sp_vec *stage_standards_documents(const char *root)
 {
 	struct sp_strv *manifests = sp_fs_glob(root, "*/*/manifest.json");
@@ -166,6 +177,14 @@ static int stage_binding(const char *store, const char *out, const struct sp_str
 
 	return 0;
 }
+
+/**
+ * @brief Program entry: stages the documents a profile admits into OUT.
+ *
+ * @param argc  Argument count.
+ * @param argv  Arguments: --profile public|reds|private [--store DIR] OUT.
+ * @return 0; 1 on an error; 2 on a command-line mistake.
+ */
 
 int stage_standards_main(int argc, char **argv)
 {

@@ -38,6 +38,13 @@ static int64_t monotonic_ns(void)
 	return (int64_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
 }
 
+/**
+ * @brief Gives the serialized name of a compaction mode.
+ *
+ * @param mode  Compaction mode.
+ * @return "manual" or "automatic".
+ */
+
 const char *compaction_mode_str(enum compaction_mode mode)
 {
 	switch (mode) {
@@ -49,6 +56,14 @@ const char *compaction_mode_str(enum compaction_mode mode)
 		return NULL;
 	}
 }
+
+/**
+ * @brief Reads a compaction mode from its serialized name.
+ *
+ * @param text  Serialized name; may be NULL.
+ * @param out   Receives the mode when the name is known.
+ * @return true for "manual" and "automatic".
+ */
 
 bool compaction_mode_parse(const char *text, enum compaction_mode *out)
 {
@@ -117,6 +132,18 @@ static struct sp_set *evidence_keys(const struct sp_vec *evidence)
 
 	return keys;
 }
+
+/**
+ * @brief Projects a working state.
+ *
+ * Every action that did not succeed is kept whatever its age, plus the twelve
+ * most recent ones. Every action identifier something still points at
+ * survives as an evidence reference.
+ *
+ * @param state  Working state of the task.
+ * @return The projection; NULL with a pending error on failure.
+ * @exception CompactionError when there is no working state.
+ */
 
 struct structured_compaction_state *structured_compaction_state_from_working_state(
 	const struct working_state *state)
@@ -340,6 +367,15 @@ struct structured_compaction_state *structured_compaction_state_from_working_sta
 
 	return self;
 }
+
+/**
+ * @brief Renders the projection as the dict shown to the model and persisted.
+ *
+ * Discoveries and decisions are written with named fields.
+ *
+ * @param self  Projection.
+ * @return A dict with one entry per field, in field order.
+ */
 
 sp_val *structured_compaction_state_to_val(const struct structured_compaction_state *self)
 {
@@ -816,6 +852,18 @@ static struct structured_compaction_state *read_projection(const sp_val *raw)
 	return self;
 }
 
+/**
+ * @brief Reads back a projection a model claimed or a session stored.
+ *
+ * Every field is re-typed, not trusted.
+ *
+ * @param raw  Dict written by structured_compaction_state_to_val().
+ * @return The projection; NULL with a pending error on failure.
+ * @exception CompactionError when raw is not a dict, the schema version is
+ *            another one, or a field is missing or of the wrong type.
+ * @exception ValueError when a verification's mutation generation is not a number.
+ */
+
 struct structured_compaction_state *structured_compaction_state_from_val(const sp_val *raw)
 {
 	struct structured_compaction_state *self;
@@ -834,6 +882,16 @@ struct structured_compaction_state *structured_compaction_state_from_val(const s
 	return self;
 }
 
+/**
+ * @brief Creates a conversation summary.
+ *
+ * @param generation       Number of compactions it stands for.
+ * @param content          Narrative text.
+ * @param token_estimate   Estimated cost of the text in the context.
+ * @param summary_derived  Callers without a preference pass true.
+ * @return The summary.
+ */
+
 struct conversation_summary *conversation_summary_new(int64_t generation, const char *content,
 						       int64_t token_estimate,
 						       bool summary_derived)
@@ -847,6 +905,21 @@ struct conversation_summary *conversation_summary_new(int64_t generation, const 
 
 	return self;
 }
+
+/**
+ * @brief Creates a compaction artifact.
+ *
+ * @param structured_state         Validated projection.
+ * @param conversation_summary     Narrative continuity.
+ * @param compacted_item_ids       Identifiers of the context items replaced.
+ * @param messages_compacted       Conversation items replaced by this pass.
+ * @param tool_evidence_compacted  Tool evidence items replaced by this pass.
+ * @param tokens_before            Estimated context size before.
+ * @param tokens_after             Estimated context size after.
+ * @param trigger_reason           Why the pass ran.
+ * @param retries                  Attempts that failed before this one.
+ * @return The artifact.
+ */
 
 struct compaction_artifact *compaction_artifact_new(
 	struct structured_compaction_state *structured_state,
@@ -868,6 +941,13 @@ struct compaction_artifact *compaction_artifact_new(
 
 	return self;
 }
+
+/**
+ * @brief Builds the context item that carries the summary.
+ *
+ * @param self  Artifact.
+ * @return A protected conversation-summary item named after the task.
+ */
 
 struct context_item *compaction_artifact_summary_context_item(
 	const struct compaction_artifact *self)
@@ -916,6 +996,16 @@ static struct compaction_result *compaction_result_new(bool attempted, bool succ
 	return self;
 }
 
+/**
+ * @brief Creates a validated policy.
+ *
+ * @param init  Values to copy, every field as given; NULL means
+ *              COMPACTION_POLICY_DEFAULT.
+ * @return The policy; NULL with a pending error on failure.
+ * @exception CompactionError when the threshold is outside (0, 1], a count is
+ *            negative, or max_summary_chars is not positive.
+ */
+
 struct compaction_policy *compaction_policy_new(const struct compaction_policy *init)
 {
 	static const struct compaction_policy defaults = COMPACTION_POLICY_DEFAULT;
@@ -945,6 +1035,20 @@ struct compaction_policy *compaction_policy_new(const struct compaction_policy *
 	return self;
 }
 
+/**
+ * @brief Tells whether to compact now.
+ *
+ * In manual mode anything eligible triggers. Otherwise the pressure ratio and
+ * the size floor both have to be met; without any input budget the floor
+ * alone decides.
+ *
+ * @param self              Policy.
+ * @param raw_tokens        Estimated size of the request.
+ * @param available_tokens  Input budget of the request.
+ * @param eligible_tokens   Estimated size of what could be compacted.
+ * @return true when a compaction should run.
+ */
+
 bool compaction_policy_triggered(const struct compaction_policy *self, int64_t raw_tokens,
 				 int64_t available_tokens, int64_t eligible_tokens)
 {
@@ -962,6 +1066,16 @@ bool compaction_policy_triggered(const struct compaction_policy *self, int64_t r
 	return (double)raw_tokens / (double)available_tokens >= self->pressure_threshold &&
 	       eligible_tokens >= self->minimum_compactable_tokens;
 }
+
+/**
+ * @brief Creates a compaction request.
+ *
+ * @param working_state      Authoritative state of the task.
+ * @param context_request    Context to relieve.
+ * @param existing_artifact  Artifact of the previous pass; may be NULL.
+ * @param trigger_reason     Why; NULL means "context_pressure".
+ * @return The request.
+ */
 
 struct compaction_request *compaction_request_new(struct working_state *working_state,
 						  struct context_request *context_request,
@@ -986,10 +1100,27 @@ struct extractive_summarizer {
 	char unused;
 };
 
+/**
+ * @brief Creates the extractive summarizer.
+ *
+ * @return The summarizer; it holds no state.
+ */
+
 struct extractive_summarizer *extractive_summarizer_new(void)
 {
 	return SP_NEW(struct extractive_summarizer);
 }
+
+/**
+ * @brief Keeps the tail of the previous summary followed by the older context.
+ *
+ * @param self               Summarizer.
+ * @param structured_state   Projection; not used.
+ * @param existing_summary   Previous summary; may be NULL.
+ * @param source_text        Context being compacted.
+ * @param max_summary_chars  Characters to keep, counted from the end.
+ * @return A JSON object with the "narrative_summary".
+ */
 
 char *extractive_summarizer_summarize(struct extractive_summarizer *self,
 				      const struct structured_compaction_state *structured_state,
@@ -1040,6 +1171,13 @@ static char *extractive_entry(void *self, const struct structured_compaction_sta
 					       source_text, max_summary_chars);
 }
 
+/**
+ * @brief Presents the extractive summarizer through the summarizer contract.
+ *
+ * @param self  Summarizer.
+ * @return The contract bound to it.
+ */
+
 struct conversation_summarizer *extractive_summarizer_as_conversation_summarizer(
 	struct extractive_summarizer *self)
 {
@@ -1050,6 +1188,17 @@ struct conversation_summarizer *extractive_summarizer_as_conversation_summarizer
 
 	return contract;
 }
+
+/**
+ * @brief Creates a model-backed summarizer.
+ *
+ * @param backend         Backend to call.
+ * @param trace           Where the model call is traced; may be NULL.
+ * @param provider        Provider name; NULL takes the backend's type name.
+ * @param model           Model name; NULL takes the backend's own, if any.
+ * @param budget_manager  Budget the call is charged to; may be NULL.
+ * @return The summarizer.
+ */
 
 struct model_backend_summarizer *model_backend_summarizer_new(
 	struct model_backend *backend, struct trace_emitter *trace, const char *provider,
@@ -1124,6 +1273,23 @@ static struct model_turn *summarizer_call(struct model_backend_summarizer *self,
 				      "or chain-of-thought.",
 				      conversation, sp_vec_new(), false, NULL, NULL);
 }
+
+/**
+ * @brief Asks the model to narrate the older context against the facts.
+ *
+ * The call is auxiliary work: it is charged as an auxiliary model call, then
+ * for its tokens, and traced as a model call without tools.
+ *
+ * @param self               Summarizer.
+ * @param structured_state   Authoritative facts put in the prompt.
+ * @param existing_summary   Previous summary; may be NULL.
+ * @param source_text        Context being compacted.
+ * @param max_summary_chars  Length the model is asked to stay under.
+ * @return The model's raw answer; NULL with a pending error on failure.
+ * @exception CompactionError when the model turn ends in an error.
+ * @exception BudgetExceeded when the budget cannot cover the call.
+ * @exception Exception whatever the backend raises, passed on unchanged.
+ */
 
 char *model_backend_summarizer_summarize(
 	struct model_backend_summarizer *self,
@@ -1249,6 +1415,13 @@ static char *model_entry(void *self, const struct structured_compaction_state *s
 						  source_text, max_summary_chars);
 }
 
+/**
+ * @brief Presents the model-backed summarizer through the summarizer contract.
+ *
+ * @param self  Summarizer.
+ * @return The contract bound to it.
+ */
+
 struct conversation_summarizer *model_backend_summarizer_as_conversation_summarizer(
 	struct model_backend_summarizer *self)
 {
@@ -1276,6 +1449,22 @@ static struct compaction_validation_result *validation_result_new(struct sp_strv
 
 	return self;
 }
+
+/**
+ * @brief Checks a candidate projection and narrative against the working state.
+ *
+ * Every authoritative field must come back identical. Evidence may only gain
+ * unavailable references to compacted context, and the narrative may not
+ * claim a verification passed when the state does not say so.
+ *
+ * @param state                Working state of the task.
+ * @param candidate            Projection to check.
+ * @param narrative            Summary text to check.
+ * @param expected_projection  Projection to compare with; NULL derives it
+ *                             from the state.
+ * @return The verdict; NULL with a pending error when the projection cannot
+ *         be derived.
+ */
 
 struct compaction_validation_result *compaction_validate_compaction(
 	const struct working_state *state, const struct structured_compaction_state *candidate,
@@ -1366,6 +1555,16 @@ struct compaction_validation_result *compaction_validate_compaction(
 
 	return validation_result_new(errors);
 }
+
+/**
+ * @brief Creates a compaction service.
+ *
+ * @param engine      Context engine; NULL creates a default one.
+ * @param summarizer  Summarizer; NULL uses the extractive one.
+ * @param policy      Policy; NULL uses the default one.
+ * @param trace       Where passes are traced; may be NULL.
+ * @return The service.
+ */
 
 struct compaction_service *compaction_service_new(struct context_engine *engine,
 						  struct conversation_summarizer *summarizer,
@@ -1537,6 +1736,18 @@ static int trigger_inputs(struct compaction_service *self, const struct compacti
 
 	return 0;
 }
+
+/**
+ * @brief Tells whether compaction_service_compact() would do anything at all.
+ *
+ * It is the same question asked of the same numbers, so the two cannot
+ * disagree.
+ *
+ * @param self     Service.
+ * @param request  Request to evaluate.
+ * @return true when the policy triggers; false also when the request has no
+ *         working state.
+ */
 
 bool compaction_service_will_compact(struct compaction_service *self,
 				     const struct compaction_request *request)
@@ -1814,6 +2025,19 @@ static struct compaction_artifact *attempt_once(struct compaction_service *self,
 	return artifact;
 }
 
+/**
+ * @brief Compacts the eligible context, or leaves it untouched.
+ *
+ * Nothing is committed until an attempt validates: a summary that overruns
+ * its bound, drops or invents a fact, or still does not fit costs a retry,
+ * never the context. A failed pass is reported in the result and traced.
+ *
+ * @param self     Service.
+ * @param request  Request to serve.
+ * @return The result; NULL with a pending error on failure.
+ * @exception CompactionError when the request has no working state.
+ */
+
 struct compaction_result *compaction_service_compact(struct compaction_service *self,
 						     const struct compaction_request *request)
 {
@@ -1955,6 +2179,17 @@ struct compaction_result *compaction_service_compact(struct compaction_service *
 	return compaction_result_new(true, false, NULL, category, summary,
 				     self->policy->max_retries);
 }
+
+/**
+ * @brief Replaces the compacted items of a request by the artifact's summary.
+ *
+ * The previous summary item is dropped too. The caller commits the artifact.
+ *
+ * @param self             Service.
+ * @param context_request  Request to rewrite; left unchanged.
+ * @param artifact         Artifact to apply.
+ * @return A new request with the same limits.
+ */
 
 struct context_request *compaction_service_apply_artifact(
 	struct compaction_service *self, const struct context_request *context_request,

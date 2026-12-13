@@ -187,6 +187,12 @@ static void test_compose(void)
 	SP_EXPECT(sp_endswith(kept->content, "SSSSS\n\xE2\x80\xA6[context truncated to fit budget]"));
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

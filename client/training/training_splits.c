@@ -51,6 +51,14 @@ static char *normalize_task_text(const sp_val *value)
 	return sp_join(" ", sp_split(text, NULL));
 }
 
+/**
+ * @brief Allocates a split configuration with the default percentages.
+ *
+ * Call split_configuration_validate() after changing a field.
+ *
+ * @return The configuration: 90 / 5 / 5.
+ */
+
 struct split_configuration *split_configuration_new(void)
 {
 	struct split_configuration *self = SP_NEW(struct split_configuration);
@@ -62,6 +70,14 @@ struct split_configuration *split_configuration_new(void)
 	return self;
 }
 
+/**
+ * @brief Checks the percentages of a split configuration.
+ *
+ * @param self  The configuration.
+ * @return 0; -1 with a pending error.
+ * @exception ValueError when a percentage is negative or they do not total 100.
+ */
+
 int split_configuration_validate(const struct split_configuration *self)
 {
 	if (self->train < 0 || self->validation < 0 || self->test < 0)
@@ -72,6 +88,17 @@ int split_configuration_validate(const struct split_configuration *self)
 
 	return 0;
 }
+
+/**
+ * @brief Gives the split a group belongs to, by hash rather than by arrival order.
+ *
+ * Deriving it from the group id alone keeps the assignment stable as the
+ * store grows: adding episodes never moves the existing ones.
+ *
+ * @param self            The configuration.
+ * @param split_group_id  The group, as training_splits_split_group_for_episode() names it.
+ * @return "train", "validation" or "test".
+ */
 
 const char *split_configuration_assign(const struct split_configuration *self,
 				       const char *split_group_id)
@@ -98,6 +125,13 @@ const char *split_configuration_assign(const struct split_configuration *self,
 	return "test";
 }
 
+/**
+ * @brief Gives a split configuration as a dict.
+ *
+ * @param self  The configuration.
+ * @return {"train", "validation", "test"}, in that order.
+ */
+
 sp_val *split_configuration_to_val(const struct split_configuration *self)
 {
 	return spv_dict_of("train", spv_int(self->train),
@@ -105,6 +139,17 @@ sp_val *split_configuration_to_val(const struct split_configuration *self)
 			   "test", spv_int(self->test),
 			   NULL);
 }
+
+/**
+ * @brief Names the family an episode belongs to; a family shares one split.
+ *
+ * The family is the project, the workspace, the fixture and the task text
+ * with its paths, hex identifiers and redaction markers normalised away, so
+ * near-identical work never lands either side of the train/test boundary.
+ *
+ * @param episode  The episode.
+ * @return "split_" followed by 32 hex digits.
+ */
 
 char *training_splits_split_group_for_episode(const struct training_episode *episode)
 {

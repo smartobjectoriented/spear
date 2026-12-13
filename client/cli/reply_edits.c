@@ -64,6 +64,16 @@ static struct sp_re *src_name_re(void)
 	return compiled(&re, REPLY_EDITS_SRC_NAME_RE, 0);
 }
 
+/**
+ * @brief Extracts the largest fenced block, with the language its fence declared.
+ *
+ * The language is the cheapest evidence of what the block is.
+ *
+ * @param text      The reply; may be NULL.
+ * @param language  Receives the language, lower case; "" when the fence gave none.
+ * @return The block without its trailing newlines; "" when there is none.
+ */
+
 char *reply_edits_extract_code_block_with_language(const char *text, char **language)
 {
 	struct sp_vec *matches = sp_re_finditer(code_block_re(), sp_or(text, ""));
@@ -93,10 +103,25 @@ char *reply_edits_extract_code_block_with_language(const char *text, char **lang
 	return sp_rstrip_chars(sp_match_group(best, 2), "\n");
 }
 
+/**
+ * @brief Extracts the largest fenced block.
+ *
+ * @param text  The reply; may be NULL.
+ * @return The block's content; "" when there is none.
+ */
+
 char *reply_edits_extract_code_block(const char *text)
 {
 	return reply_edits_extract_code_block_with_language(text, NULL);
 }
+
+/**
+ * @brief What a fence language says the block is.
+ *
+ * A language absent from the table is not evidence of anything.
+ *
+ * @return A map of language to its file extensions (struct sp_set *).
+ */
 
 const struct sp_map *reply_edits_block_language_extensions(void)
 {
@@ -148,6 +173,12 @@ static struct sp_re *prose_marker_re(void)
 	return compiled(&re, REPLY_EDITS_PROSE_MARKER_RE, SP_RE_M);
 }
 
+/**
+ * @brief Extensions of the files that must compile.
+ *
+ * @return The extensions, dot included.
+ */
+
 const struct sp_set *reply_edits_compiled_source_extensions(void)
 {
 	static struct sp_set *extensions;
@@ -157,6 +188,19 @@ const struct sp_set *reply_edits_compiled_source_extensions(void)
 
 	return extensions;
 }
+
+/**
+ * @brief Tells whether a printed block could plausibly be the target file.
+ *
+ * A file named in the request may be its subject rather than its target.
+ * Refuses on positive evidence of a mismatch only, because this path exists
+ * for models that cannot call tools reliably.
+ *
+ * @param block     The block's content.
+ * @param language  The language its fence declared; may be NULL or "".
+ * @param target    Path of the file the block would be written to.
+ * @return False when the block does not belong in that file.
+ */
 
 bool reply_edits_block_fits_target(const char *block, const char *language, const char *target)
 {
@@ -192,6 +236,17 @@ static struct sp_re *read_cmd_re(void)
 
 	return compiled(&re, REPLY_EDITS_READ_CMD_RE, 0);
 }
+
+/**
+ * @brief Finds the file the user means by a bare name.
+ *
+ * Prefers the file the model read this turn whose base name matches, then a
+ * search of the tree. Never a path in a snapshot tree.
+ *
+ * @param user_input  The operator's message; may be NULL.
+ * @param tool_log    The tool calls of the turn; may be NULL.
+ * @return The file's path, or NULL when none is meant or found.
+ */
 
 const char *reply_edits_guess_target_file(const char *user_input, const struct sp_strv *tool_log)
 {
@@ -274,6 +329,16 @@ static struct sp_re *leaked_param_re(void)
 	return compiled(&re, REPLY_EDITS_LEAKED_PARAM_RE, SP_RE_S);
 }
 
+/**
+ * @brief Recovers the tool calls a model server leaked as raw text.
+ *
+ * Bare JSON calls are recovered too.
+ *
+ * @param text   The reply.
+ * @param calls  Receives a list of [name, arguments dict] pairs, in order.
+ * @return The reply without the calls.
+ */
+
 char *reply_edits_parse_leaked_tool_calls(const char *text, sp_val **calls)
 {
 	struct sp_vec *matches = sp_re_finditer(leaked_call_re(), text);
@@ -319,6 +384,17 @@ static struct sp_re *json_call_re(void)
 
 	return compiled(&re, REPLY_EDITS_JSON_CALL_RE, 0);
 }
+
+/**
+ * @brief Recovers the tool calls a model printed as bare JSON objects.
+ *
+ * Braces are matched over the whole object, so nested JSON parses. An object
+ * that is not a call stays in the text.
+ *
+ * @param text   The reply.
+ * @param calls  Receives a list of [name, arguments dict] pairs, in order.
+ * @return The reply without the calls.
+ */
 
 char *reply_edits_parse_json_tool_calls(const char *text, sp_val **calls)
 {
@@ -410,6 +486,26 @@ static void count_token(void *ctx)
 
 	spinner->tokens++;
 }
+
+/**
+ * @brief Gives the model one chance to express a whole-file rewrite as targeted edits.
+ *
+ * A full rewrite silently drops declarations and third-party headers. Only
+ * edit_file and append_file calls are executed here; another whole-file
+ * write is ignored so the caller falls back to the block.
+ *
+ * @param backend        Model backend of the session; not consulted.
+ * @param system_prompt  System prompt of the turn; not consulted.
+ * @param conversation   Messages so far (struct conversation_message *); not modified.
+ * @param rel            Path of the file, relative to the project root.
+ * @param full_block     The rewrite the model printed.
+ * @param executed       The turn's tool cache, a dict.
+ * @param tool_log       The turn's tool log; receives one entry per call run.
+ * @param context_items  Context items of the turn; not consulted, may be NULL.
+ * @param agent_context  Context of the turn; may be NULL.
+ * @param runtime        Runtime to ask the model through; NULL for a new one.
+ * @return True when at least one targeted edit was applied.
+ */
 
 bool reply_edits_try_surgical_edits(struct model_backend *backend, const char *system_prompt,
 				    const struct sp_vec *conversation, const char *rel,

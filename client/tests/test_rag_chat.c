@@ -63,6 +63,12 @@ static void test_huge_limit(void)
 	SP_EXPECT_STR(budget("/budget 99999999999999999999999"), "9223372036854775807|");
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

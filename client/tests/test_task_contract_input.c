@@ -138,6 +138,12 @@ static void test_check_shape(void)
 		       "duplicate check id: 'b'");
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

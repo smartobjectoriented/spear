@@ -132,6 +132,22 @@ static const char *text_or_empty(const sp_val *value)
 	return spv_truthy(value) ? spv_to_str(value) : "";
 }
 
+/**
+ * @brief The evidence key an approval record names.
+ *
+ * Structural evidence first: a table row is identified by its table and its
+ * own number, a scope block by its section and a local discriminator.
+ * Neither is reduced to a provision key. An ordinal written as a phrase
+ * keeps its trailing number.
+ *
+ * @param entry  One approval record; its "identity" dict names the provision.
+ * @return The identity; NULL with a pending error on failure.
+ * @exception KeyError when a table row's identity has no "row".
+ * @exception ValueError when the row is not a number.
+ * @exception TypeError when the row is neither a number nor text.
+ * @exception AttributeError when the record or its identity is not a dict.
+ */
+
 sp_val *approval_binding_key_of(const sp_val *entry)
 {
 	const sp_val *identity;
@@ -217,6 +233,18 @@ static const char *identity_text(const sp_val *key)
 	return base ? provision_identity_key_id(base) : "";
 }
 
+/**
+ * @brief Reads the approvals of a file, keyed by identity not by unit.
+ *
+ * @param path  JSON document holding an "approvals" list.
+ * @return The approvals, see approval_binding_load_document(); NULL with a
+ *         pending error on failure.
+ * @exception OSError when the file cannot be read.
+ * @exception JSONDecodeError when the file is not JSON.
+ * @exception KeyError, ValueError, TypeError, AttributeError as
+ *            approval_binding_key_of() and approval_binding_load_document().
+ */
+
 struct sp_map *approval_binding_load(const char *path)
 {
 	const char *text = sp_fs_read_text(path);
@@ -232,6 +260,22 @@ struct sp_map *approval_binding_load(const char *path)
 
 	return approval_binding_load_document(document);
 }
+
+/**
+ * @brief The approvals of a document already read, keyed by identity not by unit.
+ *
+ * Two records naming the same identity leave the later one, at the place of
+ * the first. The map's keys are this module's own full text of an identity,
+ * which two identities never share; look an identity up with
+ * approval_binding_status_of() and read the map by its values.
+ *
+ * @param document  Dict holding an "approvals" list; none when it is absent.
+ * @return Identity -> approval record (`sp_val *`), in the order of the
+ *         document; NULL with a pending error on failure.
+ * @exception AttributeError when the document is not a dict.
+ * @exception KeyError, ValueError, TypeError, AttributeError as
+ *            approval_binding_key_of().
+ */
 
 struct sp_map *approval_binding_load_document(const sp_val *document)
 {
@@ -272,6 +316,19 @@ static bool same_text(const char *mine, const sp_val *theirs)
 {
 	return spv_is_str(theirs) && sp_streq(mine, spv_as_str(theirs));
 }
+
+/**
+ * @brief The single declaration an approval names.
+ *
+ * A printed label may name several declarations, so an approval recorded
+ * against the label alone is not enough: the provenance and the text hash
+ * must pick exactly one. More than one match is reported, never chosen.
+ *
+ * @param entry           The approval record.
+ * @param key             The identity it names.
+ * @param ledger_records  Vector of struct provision_record * to pick from.
+ * @return The record, or NULL, with no error, when none or several match.
+ */
 
 const struct provision_record *approval_binding_instance_for(const sp_val *entry,
 							     const sp_val *key,
@@ -332,6 +389,27 @@ static int approval_cmp(const void *a, const void *b, void *ctx)
 
 	return strcmp(x->printed, y->printed);
 }
+
+/**
+ * @brief Checks each approval against the provisions as extracted now.
+ *
+ * The provisions come either as a store keyed by identity, where an
+ * approval's provision is the one filed under its identity, or as a plain
+ * ledger, where it is the single declaration the approval picks. Exactly one
+ * of the two is given.
+ *
+ * @param approvals  What approval_binding_load() returned.
+ * @param records    Printed key -> struct provision_record *, from the live
+ *                   store; NULL when a ledger is given.
+ * @param ledger     Vector of struct provision_record *; NULL when a store
+ *                   is given.
+ * @return A list with one dict per approval, in the order of their printed
+ *         keys: "provision", "instance_id" (None when no record was found),
+ *         "expected_source_id", "status" and "detail". NULL with a pending
+ *         error on failure.
+ * @exception KeyError, ValueError, TypeError, AttributeError as
+ *            approval_binding_key_of().
+ */
 
 sp_val *approval_binding_verify(const struct sp_map *approvals, const struct sp_map *records,
 				const struct sp_vec *ledger)
@@ -421,6 +499,19 @@ sp_val *approval_binding_verify(const struct sp_map *approvals, const struct sp_
 
 	return report;
 }
+
+/**
+ * @brief One provision's status. Never inferred from a neighbour.
+ *
+ * @param key        Identity of the provision.
+ * @param approvals  What approval_binding_load() returned.
+ * @param records    As approval_binding_verify().
+ * @param ledger     As approval_binding_verify().
+ * @return One of the APPROVAL_BINDING_ statuses, UNREVIEWED when no approval
+ *         names the identity; NULL with a pending error on failure.
+ * @exception KeyError, ValueError, TypeError, AttributeError as
+ *            approval_binding_key_of().
+ */
 
 const char *approval_binding_status_of(const sp_val *key, const struct sp_map *approvals,
 				       const struct sp_map *records,

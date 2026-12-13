@@ -73,6 +73,12 @@ static void test_skill_candidates(void)
 	SP_EXPECT_STR(SP_VEC_AT(struct candidate, found, 2)->source_id, "skills/c");
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

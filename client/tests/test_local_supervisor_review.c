@@ -266,6 +266,12 @@ static void test_model_reviewer(void)
 	SP_EXPECT_STR(spv_get_str(verdict, "reason"), "the evidence is incomplete");
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

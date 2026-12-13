@@ -75,6 +75,12 @@ static void test_asks_what_the_document_settles(void)
 	SP_EXPECT(!standard_scope_asks_what_the_document_settles(NULL));
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

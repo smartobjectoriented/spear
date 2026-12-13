@@ -147,6 +147,12 @@ static void test_unified_diff(void)
 		      "--- a//f\n+++ b//f\n@@ -1,2 +1,2 @@\n a\n-b\n+c\n");
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

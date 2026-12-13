@@ -29,6 +29,12 @@ static const char *const textual[] = {
 	"application/javascript", "+json", "+xml",
 };
 
+/**
+ * @brief Builds an empty result: no note, no following pages.
+ *
+ * @return The result; the caller fills the other fields.
+ */
+
 struct fetch_result *fetch_result_new(void)
 {
 	struct fetch_result *self = SP_NEW(struct fetch_result);
@@ -41,6 +47,16 @@ struct fetch_result *fetch_result_new(void)
 
 	return self;
 }
+
+/**
+ * @brief The result as the model reads it: a header, then the text.
+ *
+ * A truncated result names the way forward: the next page range of a PDF,
+ * or a more specific page of the site.
+ *
+ * @param self  The result.
+ * @return The rendered text.
+ */
 
 char *fetch_result_render(const struct fetch_result *self)
 {
@@ -317,6 +333,21 @@ static char *html_to_text(const struct sp_bytes *data)
 
 	return text;
 }
+
+/**
+ * @brief A 1-based inclusive window of PDF pages from a range.
+ *
+ * Accepts "61-121", "61-" and "61". Bounded to WEB_FETCH_MAX_PDF_PAGES so
+ * one call can never be the whole book, and clamped to what the document
+ * has rather than refused.
+ *
+ * @param pages  The range; NULL or "" selects the first window.
+ * @param total  Number of pages in the document.
+ * @param first  Receives the first page.
+ * @param last   Receives the last page.
+ * @return 0 on success; -1 with a pending error on failure.
+ * @exception FetchRefused when the text is not a range or starts past the end.
+ */
 
 int web_fetch_parse_pages(const char *pages, int64_t total, int64_t *first, int64_t *last)
 {
@@ -822,6 +853,17 @@ static struct fetched *request(const char *url, web_fetch_get_fn get, void *get_
 	return found;
 }
 
+/**
+ * @brief The raw bytes of a url, for saving. Never a partial file.
+ *
+ * @param url   The url, http or https.
+ * @param opts  Injection points; NULL for a real request.
+ * @return The download; NULL with a pending error on failure.
+ * @exception FetchRefused when the url is not http(s), a hop is not a public
+ *            address, the request fails, the server answers an error, the
+ *            body is empty or exceeds WEB_FETCH_MAX_SAVE_BYTES.
+ */
+
 struct web_fetch_download_result *web_fetch_download(const char *url,
 						     const struct web_fetch_download_opts *opts)
 {
@@ -854,6 +896,21 @@ struct web_fetch_download_result *web_fetch_download(const char *url,
 
 	return result;
 }
+
+/**
+ * @brief A url as text.
+ *
+ * HTML is reduced to its text, a PDF to the text of a window of pages, and
+ * textual media types are decoded as they are; anything else has no text
+ * to return.
+ *
+ * @param url   The url, http or https.
+ * @param opts  Options; NULL for the defaults and a real request.
+ * @return The result; NULL with a pending error on failure.
+ * @exception FetchRefused when the url is not http(s), a hop is not a public
+ *            address, the request fails, the server answers an error, or the
+ *            document cannot be parsed or holds no text.
+ */
 
 struct fetch_result *web_fetch_fetch(const char *url, const struct web_fetch_fetch_opts *opts)
 {

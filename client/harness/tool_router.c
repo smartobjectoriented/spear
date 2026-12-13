@@ -78,10 +78,26 @@ static double monotonic(void)
 	return (double)now.tv_sec + (double)now.tv_nsec / 1e9;
 }
 
+/**
+ * @brief The status's value: "ok", "failed", "cancelled", "denied",
+ *        "invalid_arguments", "unknown_tool", "timeout" or "cached".
+ *
+ * @param status  Status to name.
+ * @return A static string.
+ */
+
 const char *tool_result_status_str(enum tool_result_status status)
 {
 	return status_values[status];
 }
+
+/**
+ * @brief Reads a status from its value.
+ *
+ * @param value   Text to read; NULL matches nothing.
+ * @param status  Receives the status when the text names one.
+ * @return false when the text names none, and then *status is untouched.
+ */
 
 bool tool_result_status_parse(const char *value, enum tool_result_status *status)
 {
@@ -97,6 +113,15 @@ bool tool_result_status_parse(const char *value, enum tool_result_status *status
 
 	return false;
 }
+
+/**
+ * @brief Builds a handler result with every other field at its default.
+ *
+ * Set the other fields directly.
+ *
+ * @param text  The whole output; NULL reads as "".
+ * @return The result.
+ */
 
 struct tool_handler_result *tool_handler_result_new(const char *text)
 {
@@ -118,6 +143,15 @@ struct tool_handler_result *tool_handler_result_new(const char *text)
 	return self;
 }
 
+/**
+ * @brief Builds an envelope with every field at its zero value.
+ *
+ * Strings start NULL, numbers 0, flags false, the status ok; metadata and
+ * the two path lists start empty. Set the fields directly.
+ *
+ * @return The envelope.
+ */
+
 struct tool_result_envelope *tool_result_envelope_new(void)
 {
 	struct tool_result_envelope *self = SP_NEW(struct tool_result_envelope);
@@ -130,6 +164,15 @@ struct tool_result_envelope *tool_result_envelope_new(void)
 	return self;
 }
 
+/**
+ * @brief Gives the outcomes where the tool never ran.
+ *
+ * "denied", "cancelled", "invalid_arguments" and "unknown_tool": nothing was
+ * written, so nothing is stale.
+ *
+ * @return The shared set of tool_result_status_str() values: do not modify it.
+ */
+
 const struct sp_set *tool_router_not_executed(void)
 {
 	static const struct sp_set *statuses;
@@ -140,6 +183,22 @@ const struct sp_set *tool_router_not_executed(void)
 
 	return statuses;
 }
+
+/**
+ * @brief Tells whether an outcome makes earlier reads stale.
+ *
+ * One answer, for the router's generation counter and for the caller's read
+ * cache alike. The source of truth is the mutation, not the exit code: a
+ * call that never executed changed nothing; an observed mutation, or a
+ * "mutation_count" above zero, changed something whatever the exit code; a
+ * "mutation_count" of zero was measured and changed nothing; without a
+ * measurement "potentially_mutating" decides.
+ *
+ * @param status    How the call ended.
+ * @param mutation  Whether the handler observed a mutation.
+ * @param metadata  The result's metadata dict; NULL reads as empty.
+ * @return true when earlier reads may be stale.
+ */
 
 bool tool_router_invalidates_reads(enum tool_result_status status, bool mutation,
 				   const sp_val *metadata)
@@ -161,6 +220,21 @@ bool tool_router_invalidates_reads(enum tool_result_status status, bool mutation
 
 	return spv_truthy(spv_get(metadata, "potentially_mutating"));
 }
+
+/**
+ * @brief Gives the fingerprint of one call: its tool, its arguments, its generation.
+ *
+ * The arguments are rendered as JSON with sorted keys, so the same arguments
+ * in another order are the same action. The generation is what makes a real
+ * write, and only a real write, forget an observation. The "default" toolset
+ * leaves the name bare; any other prefixes it.
+ *
+ * @param name        Tool name.
+ * @param arguments   The call's arguments; any value.
+ * @param generation  Mutations seen so far; 0 for an identity that ignores them.
+ * @param toolset     Registry namespace; NULL reads as "default".
+ * @return "<generation>:<name>:<arguments>".
+ */
 
 char *tool_router_action_signature(const char *name, const sp_val *arguments, int64_t generation,
 				   const char *toolset)
@@ -185,6 +259,18 @@ char *tool_router_action_signature(const char *name, const sp_val *arguments, in
 
 	return sp_fmt("%lld:%s:%s", (long long)generation, signature_name, rendered);
 }
+
+/**
+ * @brief Builds an execution context with its required fields.
+ *
+ * The other fields start at the defaults struct tool_execution_context
+ * documents. Set them directly.
+ *
+ * @param task_id  Task the calls belong to.
+ * @param trace    Where the calls are traced.
+ * @param cache    The turn's cache, a dict kept by reference.
+ * @return The context.
+ */
 
 struct tool_execution_context *tool_execution_context_new(const char *task_id,
 							  struct trace_emitter *trace,
@@ -252,6 +338,14 @@ static void note_scope_advisory(struct tool_execution_context *context, const ch
 		       sp_cpslice(target, 0, 200), sp_cpslice(refusal, 0, 300));
 }
 
+/**
+ * @brief Builds a router over a registry.
+ *
+ * @param registry  Registry the calls are looked up in.
+ * @param hooks     Hooks told about every call; NULL for a manager with none.
+ * @return The router.
+ */
+
 struct tool_router *tool_router_new(struct tool_registry *registry, struct hook_manager *hooks)
 {
 	struct tool_router *self = SP_NEW(struct tool_router);
@@ -266,6 +360,27 @@ static int policy_gate(struct tool_router *self, struct tool_execution_context *
 		       const char *tool_call_id, const char *action_id, const char *name,
 		       const sp_val *arguments, double started, const char *toolset,
 		       struct gate_result *gate, struct tool_result_envelope **refused);
+
+/**
+ * @brief Gives the hard-policy verdict alone.
+ *
+ * Exactly the gates tool_router_execute() applies before it runs anything
+ * (cancellation, unknown tool, role, read-only and advisory turns, target
+ * and sibling write scope, project and shell scope, the write gate, the
+ * session's mode, argument validation) and none of what follows them: no
+ * repetition ledger, no result cache, no execution. It is what an execution
+ * core that runs its own tools asks first. A refusal is traced as a failed
+ * call and reported to the failure hook.
+ *
+ * @param self       Router.
+ * @param context    Execution context of the call.
+ * @param name       Tool name.
+ * @param arguments  The call's arguments; anything but a dict is refused.
+ * @param toolset    Registry namespace; NULL reads as "default".
+ * @return NULL to allow the call, or the refusal text. NULL is also returned
+ *         with a pending error when the trace, a hook, the write gate or a
+ *         scope check failed: test sp_err().
+ */
 
 const char *tool_router_authorize(struct tool_router *self, struct tool_execution_context *context,
 				  const char *name, const sp_val *arguments, const char *toolset)
@@ -901,6 +1016,29 @@ error:
 	return NULL;
 }
 
+/**
+ * @brief Authorises one call, runs it and reports what it did.
+ *
+ * After the policy gates, the identical call that already failed
+ * TOOL_ROUTER_MAX_FAILED_REPEATS times, or whose answer is still visible in
+ * the context, is refused without running. Otherwise the registered handler
+ * runs (or, for a command without one, the context's command executor), and
+ * whatever it returns or raises becomes an envelope: traced, reported to the
+ * hooks, cut to the tool's result policy and stored when too large. A
+ * mutation moves the ledger's generation on, which makes earlier reads new
+ * actions again.
+ *
+ * @param self          Router.
+ * @param context       Execution context of the call.
+ * @param tool_call_id  Identifier of the call in the model's message.
+ * @param name          Tool name.
+ * @param arguments     The call's arguments; anything but a dict is refused.
+ * @param toolset       Registry namespace; NULL reads as "default".
+ * @return The envelope, whatever the outcome of the tool. NULL with a pending
+ *         error only when the routing itself failed (the trace, a hook, the
+ *         write gate, a scope check, the result store) or was interrupted.
+ */
+
 struct tool_result_envelope *tool_router_execute(struct tool_router *self,
 						 struct tool_execution_context *context,
 						 const char *tool_call_id, const char *name,
@@ -1445,6 +1583,20 @@ static struct tool_result_envelope *early_failure(struct tool_router *self,
 
 	return envelope;
 }
+
+/**
+ * @brief Reads a result out of the text protocol older handlers speak.
+ *
+ * The outcome is encoded in the text: a leading "CANCELLED" is a
+ * cancellation, a leading "ERROR" a failure (a timeout when it says "timed
+ * out"), a non-zero "(exit N)" a failure, a leading "(ALREADY EXECUTED" a
+ * cached answer, anything else a success. A result that is neither ok nor
+ * cached takes its status value as error category and the first 240 code
+ * points of its first line as error summary.
+ *
+ * @param text  What the handler produced; NULL reads as "".
+ * @return The structured result.
+ */
 
 struct tool_handler_result *tool_router_normalize_handler_result(const char *value)
 {

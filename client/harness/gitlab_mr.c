@@ -75,10 +75,26 @@ struct gitlab_mr_client {
 	struct gitlab_mr_transport *transport; /**< Where requests go. */
 };
 
+/**
+ * @brief The value of a mode: "safe", "ask" or "auto".
+ *
+ * @param mode  The mode.
+ * @return Its value, a static string.
+ */
+
 const char *mode_str(enum mode mode)
 {
 	return mode_values[mode];
 }
+
+/**
+ * @brief Reads a mode from its value, ignoring case and surrounding whitespace.
+ *
+ * @param value  The mode as text; NULL is not a mode.
+ * @param out    Receives the mode on success.
+ * @return true on success; false with a pending error otherwise.
+ * @exception GitLabMRDenied when the value names no mode.
+ */
 
 bool mode_parse(const char *value, enum mode *out)
 {
@@ -98,6 +114,15 @@ bool mode_parse(const char *value, enum mode *out)
 	return false;
 }
 
+/**
+ * @brief Builds a reply.
+ *
+ * @param status  HTTP status code.
+ * @param body    Body bytes; NULL for an empty body.
+ * @param len     Number of body bytes.
+ * @return The reply.
+ */
+
 struct transport_reply *transport_reply_new(int64_t status, const uint8_t *body, size_t len)
 {
 	struct transport_reply *self = SP_NEW(struct transport_reply);
@@ -116,6 +141,17 @@ struct transport_reply *transport_reply_new(int64_t status, const uint8_t *body,
 
 	return self;
 }
+
+/**
+ * @brief The reply's body decoded as JSON.
+ *
+ * An empty body reads as an empty object. A JSON null is NULL without a
+ * pending error: test sp_err() to tell it from a failure.
+ *
+ * @param self  The reply.
+ * @return The decoded value; NULL with a pending error on failure.
+ * @exception GitLabMRError when the body is not valid UTF-8 JSON.
+ */
 
 sp_val *transport_reply_json(const struct transport_reply *self)
 {
@@ -144,10 +180,30 @@ sp_val *transport_reply_json(const struct transport_reply *self)
 	return value;
 }
 
+/**
+ * @brief Builds the bare interface, whose request is not implemented.
+ *
+ * @return A transport with no request function.
+ */
+
 struct gitlab_mr_transport *gitlab_mr_transport_new(void)
 {
 	return SP_NEW(struct gitlab_mr_transport);
 }
+
+/**
+ * @brief Sends one request through a transport.
+ *
+ * @param self     The transport.
+ * @param method   HTTP method.
+ * @param url      Absolute URL of the request.
+ * @param headers  Request headers, a dict of strings.
+ * @param body     Request body; NULL when the request has none.
+ * @param timeout  Timeout in seconds; callers wanting the default pass
+ *                 GITLAB_MR_REQUEST_TIMEOUT_SECONDS.
+ * @return The reply; NULL with a pending error on failure.
+ * @exception NotImplementedError when the transport has no request function.
+ */
 
 struct transport_reply *gitlab_mr_transport_request(struct gitlab_mr_transport *self,
 						    const char *method, const char *url,
@@ -179,6 +235,12 @@ static struct transport_reply *urllib_request(void *self, const char *method, co
 	return urllib_transport_request(self, method, url, headers, body, timeout);
 }
 
+/**
+ * @brief Builds the HTTPS transport.
+ *
+ * @return The transport; its base is what a client takes.
+ */
+
 struct urllib_transport *urllib_transport_new(void)
 {
 	struct urllib_transport *self = SP_NEW(struct urllib_transport);
@@ -188,6 +250,24 @@ struct urllib_transport *urllib_transport_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Sends one request over HTTPS, with a bounded response.
+ *
+ * An HTTP error status is returned as a reply with an empty body, so the
+ * client maps it to its sanitized text; the body is discarded, never
+ * returned or logged.
+ *
+ * @param self     The transport.
+ * @param method   HTTP method.
+ * @param url      Absolute URL; must start with "https://".
+ * @param headers  Request headers, a dict of strings.
+ * @param body     Request body; NULL when the request has none.
+ * @param timeout  Timeout in seconds.
+ * @return The reply; NULL with a pending error on failure.
+ * @exception GitLabMRError when the URL is not HTTPS, the API redirects, the
+ *            network fails or the response exceeds GITLAB_MR_MAX_RESPONSE_BYTES.
+ */
 
 struct transport_reply *urllib_transport_request(struct urllib_transport *self,
 						 const char *method, const char *url,
@@ -572,6 +652,20 @@ static int authorize_merge(const char *mode, bool operator_confirmed, bool capab
 	return 0;
 }
 
+/**
+ * @brief Builds a client for one project.
+ *
+ * @param project    Project path of the form group/project.
+ * @param token      Access token; surrounding whitespace is ignored.
+ * @param base_url   HTTPS API base with a path; NULL or blank selects
+ *                   GITLAB_MR_DEFAULT_BASE_URL.
+ * @param transport  Transport to use; NULL selects the HTTPS transport.
+ * @return The client; NULL with a pending error on failure.
+ * @exception GitLabMRConfigError when the project path is malformed, the token
+ *            is empty, or the base URL is not a bare HTTPS host with a path
+ *            and without query or fragment.
+ */
+
 struct gitlab_mr_client *gitlab_mr_client_new(const char *project, const char *token,
 					      const char *base_url,
 					      struct gitlab_mr_transport *transport)
@@ -619,6 +713,19 @@ static const char *env_value(const sp_val *env, const char *name)
 
 	return spv_truthy(value) ? spv_to_str(value) : "";
 }
+
+/**
+ * @brief Builds a client from operator configuration.
+ *
+ * Reads SPEAR_GITLAB_PROJECT, SPEAR_GITLAB_TOKEN, SPEAR_GITLAB_TOKEN_FILE
+ * (only when no token is set; a bounded read) and SPEAR_GITLAB_BASE_URL.
+ *
+ * @param env  A dict standing for the environment; NULL reads the process environment.
+ * @return The client; NULL with a pending error on failure.
+ * @exception GitLabMRConfigError when the project is not configured, the token
+ *            file cannot be read, is empty or too large, or the constructor
+ *            refuses the values.
+ */
 
 struct gitlab_mr_client *gitlab_mr_client_from_env(const sp_val *env)
 {
@@ -806,6 +913,25 @@ static struct sp_strv *check_project_binding(struct gitlab_mr_client *self, cons
 static int require_ci_setting(struct gitlab_mr_client *self, int64_t project_id);
 static bool verified_project_id(const sp_val *mr, int64_t *out);
 
+/**
+ * @brief A sanitized view of one merge request.
+ *
+ * The dict holds, in this order: iid, state, source_branch, target_branch,
+ * sha, detailed_merge_status, pipeline_status, pipeline_sha, web_url and
+ * merged_commit_sha; a field the API did not give, or gave in an unusable
+ * form, is None.
+ *
+ * @param self        The client.
+ * @param iid         Merge request iid: an int of at least 1, not a bool.
+ * @param no_network  True when the session has no network access.
+ * @return The view; NULL with a pending error on failure.
+ * @exception GitLabMRDenied when no_network is set.
+ * @exception ValueError when iid is not a positive integer.
+ * @exception GitLabMRAuthError when the API rejects the credentials.
+ * @exception GitLabMRBlocked when the project or merge request is not found.
+ * @exception GitLabMRError on any other API or transport failure.
+ */
+
 sp_val *gitlab_mr_client_status(struct gitlab_mr_client *self, const sp_val *iid,
 				bool no_network)
 {
@@ -849,6 +975,25 @@ static sp_val *optional(const char *text)
 {
 	return text ? spv_str(text) : NULL;
 }
+
+/**
+ * @brief What stands between one merge request and its merge.
+ *
+ * The dict holds, in this order: ci_required, detailed_merge_status,
+ * merge_status, has_conflicts, blocking_discussions_resolved, can_merge,
+ * pipeline_id and pipeline_status; a field of the wrong type is None.
+ *
+ * @param self        The client.
+ * @param iid         Merge request iid: an int of at least 1, not a bool.
+ * @param no_network  True when the session has no network access.
+ * @return The checks; NULL with a pending error on failure.
+ * @exception GitLabMRDenied when no_network is set.
+ * @exception ValueError when iid is not a positive integer.
+ * @exception GitLabMRBlocked when the merge request does not belong to the
+ *            configured project or the project's CI setting cannot be read.
+ * @exception GitLabMRAuthError when the API rejects the credentials.
+ * @exception GitLabMRError on any other API or transport failure.
+ */
 
 sp_val *gitlab_mr_client_checks(struct gitlab_mr_client *self, const sp_val *iid,
 				bool no_network)
@@ -908,6 +1053,34 @@ static int check_merge_preconditions(struct gitlab_mr_client *self, const sp_val
 				     int64_t iid, const char *expected,
 				     bool allow_ci_only_blocker);
 static sp_val *merge_result(struct gitlab_mr_client *self, int64_t iid, const sp_val *after);
+
+/**
+ * @brief Merges a merge request only if every precondition holds.
+ *
+ * The request must be open, not a draft, from a feature/, fix/ or feat/
+ * branch of the configured project into main, at exactly expected_sha, with
+ * a successful pipeline for that commit and a mergeable status. The SHA is
+ * sent as GitLab's own precondition, and approvals, conflicts and branch
+ * protection are left to the server: no bypass is ever asked for.
+ *
+ * The result reports what the merge request is after the API accepted the
+ * merge. The dict holds iid, accepted, merged, pending, state,
+ * detailed_merge_status, merged_commit_sha, web_url and message.
+ *
+ * @param self          The client.
+ * @param iid           Merge request iid: an int of at least 1, not a bool.
+ * @param expected_sha  Full 40-character hex head SHA that was verified.
+ * @param opts          Session gates; NULL is safe mode with nothing granted.
+ * @return The merge result; NULL with a pending error on failure.
+ * @exception GitLabMRDenied when the mode is unknown or safe, the network is
+ *            disabled, ask mode lacks the confirmation or auto mode lacks the
+ *            capability.
+ * @exception ValueError when iid or expected_sha is malformed.
+ * @exception GitLabMRBlocked when a precondition fails or the API refuses;
+ *            nothing was mutated in the first case.
+ * @exception GitLabMRAuthError when the API rejects the credentials.
+ * @exception GitLabMRError on any other API or transport failure.
+ */
 
 sp_val *gitlab_mr_client_merge(struct gitlab_mr_client *self, const sp_val *iid,
 			       const char *expected_sha,
@@ -1109,6 +1282,36 @@ static int merge_relaxed(struct gitlab_mr_client *self, int64_t number, const ch
 
 	return *after ? 0 : -1;
 }
+
+/**
+ * @brief Operator-only merge under the explicit CI exception.
+ *
+ * Every precondition of the ordinary merge is re-verified, except that the
+ * pipeline requirement alone no longer blocks: the head SHA must still be
+ * exact and a pipeline, when one exists, must belong to it. When the
+ * project requires a successful pipeline, that setting is disabled,
+ * verified, and always restored afterwards, also when the merge fails or the
+ * network answers ambiguously; a restoration that cannot be verified is
+ * raised and never hidden by the merge outcome. A setting that was already
+ * off is never changed.
+ *
+ * The result is the one of gitlab_mr_client_merge() with two more keys:
+ * ci_setting_restored and cancel_pending_pipeline_id.
+ *
+ * @param self          The client.
+ * @param iid           Merge request iid: an int of at least 1, not a bool.
+ * @param expected_sha  Full 40-character hex head SHA that was verified.
+ * @param opts          Session gates and options; NULL is safe mode.
+ * @return The merge result; NULL with a pending error on failure.
+ * @exception GitLabMRDenied as for gitlab_mr_client_merge().
+ * @exception ValueError when iid or expected_sha is malformed.
+ * @exception GitLabMRBlocked when a precondition fails, the cancellation
+ *            preconditions are not met, the CI setting cannot be read or
+ *            verified, or another merge check blocks the request.
+ * @exception GitLabMRAuthError when the API rejects the credentials.
+ * @exception GitLabMRError on any other failure, and with a message starting
+ *            with "CRITICAL:" when the project setting could not be restored.
+ */
 
 sp_val *gitlab_mr_client_merge_skip_ci(struct gitlab_mr_client *self, const sp_val *iid,
 				       const char *expected_sha,
@@ -1707,6 +1910,14 @@ static sp_val *merge_result(struct gitlab_mr_client *self, int64_t iid, const sp
 
 	return result;
 }
+
+/**
+ * @brief Convenience for the registry wiring: builds a client from the environment.
+ *
+ * @param env  A dict standing for the environment; NULL reads the process environment.
+ * @return The client; NULL with a pending error on failure.
+ * @exception GitLabMRConfigError as for gitlab_mr_client_from_env().
+ */
 
 struct gitlab_mr_client *gitlab_mr_configure_from_env(const sp_val *env)
 {

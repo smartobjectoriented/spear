@@ -201,11 +201,25 @@ static const char *exact_section_of(const char *query)
 	return match ? sp_upper(sp_match_group(match, 1)) : NULL;
 }
 
+/**
+ * @brief Gives the tokenizer's configuration, as the index records it.
+ *
+ * @return A fresh dict: {"name": "casefold-alnum-compound", "version": 1}.
+ */
+
 sp_val *standard_retrieval_tokenizer_config(void)
 {
 	return spv_dict_of("name", spv_str("casefold-alnum-compound"), "version", spv_int(1),
 			   NULL);
 }
+
+/**
+ * @brief Creates the default policy.
+ *
+ * @return 20 lexical and 20 vector candidates, 5 final results, a fusion
+ *         constant of 60, 1 neighbour of context, 2 expanded cross references
+ *         and the version "standard-retrieval-policy-v1".
+ */
 
 struct standard_retrieval_policy *standard_retrieval_policy_new(void)
 {
@@ -222,6 +236,13 @@ struct standard_retrieval_policy *standard_retrieval_policy_new(void)
 	return self;
 }
 
+/**
+ * @brief Serializes a policy.
+ *
+ * @param self  Policy.
+ * @return A dict with one key per field, in declaration order.
+ */
+
 sp_val *standard_retrieval_policy_to_val(const struct standard_retrieval_policy *self)
 {
 	return spv_dict_of("lexical_candidate_count", spv_int(self->lexical_candidate_count),
@@ -234,10 +255,27 @@ sp_val *standard_retrieval_policy_to_val(const struct standard_retrieval_policy 
 			   "version", spv_str(self->version), NULL);
 }
 
+/**
+ * @brief Identifies a policy by its content.
+ *
+ * @param self  Policy.
+ * @return SHA-256, in hex, of the canonical JSON of the policy's fields.
+ */
+
 char *standard_retrieval_policy_fingerprint(const struct standard_retrieval_policy *self)
 {
 	return standard_schema_sha256_json(standard_retrieval_policy_to_val(self));
 }
+
+/**
+ * @brief Splits text into index terms.
+ *
+ * A term is a run of ASCII letters and digits, optionally continued through
+ * single '.', '_', '/' or '-' joiners, case-folded.
+ *
+ * @param text  Text to split; NULL reads as "".
+ * @return The terms, in reading order.
+ */
 
 struct sp_strv *standard_retrieval_tokenize(const char *text)
 {
@@ -269,6 +307,23 @@ static sp_val *sorted_dict(const sp_val *d)
 
 	return out;
 }
+
+/**
+ * @brief Rebuilds the BM25 index of one revision from its canonical corpus.
+ *
+ * Only retrievable units are indexed: page furniture and contents entries
+ * stay in the corpus for provenance, but they are navigation. Each unit is
+ * indexed by its section, its heading path, the structural context the
+ * vector side also indexes, and its text.
+ *
+ * @param store        Store holding the corpus; the index is saved into it.
+ * @param standard_id  Identifier of the standard.
+ * @param revision     Revision of the standard.
+ * @param opts         Options; NULL for the defaults.
+ * @return The manifest of the saved index; NULL with a pending error on failure.
+ * @exception StandardStoreError when the corpus does not verify or has no
+ *            retrievable unit.
+ */
 
 struct standard_index_manifest *standard_retrieval_rebuild_lexical_index(
 	struct standard_store *store, const char *standard_id, const char *revision,
@@ -405,6 +460,13 @@ struct standard_index_manifest *standard_retrieval_rebuild_lexical_index(
 	return manifest;
 }
 
+/**
+ * @brief Creates an empty search result.
+ *
+ * @return A zeroed result with an empty heading path and the match reason
+ *         "lexical".
+ */
+
 struct standard_search_result *standard_search_result_new(void)
 {
 	struct standard_search_result *self = SP_NEW(struct standard_search_result);
@@ -426,6 +488,13 @@ static sp_val *str_or_none(const char *s)
 {
 	return s ? spv_str(s) : NULL;
 }
+
+/**
+ * @brief Serializes a search result.
+ *
+ * @param self  Search result.
+ * @return A dict with one key per field, in the order a tool reports them.
+ */
 
 sp_val *standard_search_result_to_val(const struct standard_search_result *self)
 {
@@ -456,6 +525,13 @@ sp_val *standard_search_result_to_val(const struct standard_search_result *self)
 
 	return d;
 }
+
+/**
+ * @brief Creates an empty search response.
+ *
+ * @return A zeroed response with no results, no expanded references, an empty
+ *         capability and STANDARD_RETRIEVAL_NO_COMPLETION.
+ */
 
 struct standard_search_response *standard_search_response_new(void)
 {
@@ -490,6 +566,15 @@ static const char *capability(const char *requested, const char *used)
 
 	return STANDARD_RETRIEVAL_HYBRID_LEXICAL_VECTOR;
 }
+
+/**
+ * @brief Creates a retrieval over a store.
+ *
+ * @param store     Store to search.
+ * @param embedder  Embedder of the vector side; NULL to search lexically only.
+ * @param policy    Numbers to search with; NULL for the default policy.
+ * @return The retrieval.
+ */
 
 struct standard_retrieval *standard_retrieval_new(struct standard_store *store,
 						  struct local_standard_embedder *embedder,
@@ -1084,6 +1169,24 @@ exact_source(struct standard_retrieval *self, const char *standard_id, const cha
 	return response;
 }
 
+/**
+ * @brief Retrieves against the bound standard, and records how it was retrieved.
+ *
+ * A query that is exactly a source identifier is a direct lookup and skips
+ * scoring. A query that names a section ranks that section first. The
+ * response is also kept in `last_response`.
+ *
+ * @param self         Retrieval.
+ * @param standard_id  Identifier of the standard.
+ * @param revision     Revision of the standard.
+ * @param query        What to search for.
+ * @param opts         Options; NULL for the defaults.
+ * @return The response; NULL with a pending error on failure.
+ * @exception ValueError when the query is blank, or the limit or the mode is invalid.
+ * @exception StandardStoreError when the store cannot serve the revision, the
+ *            lexical index or the source a direct lookup names.
+ */
+
 struct standard_search_response *
 standard_retrieval_search_response(struct standard_retrieval *self, const char *standard_id,
 				   const char *revision, const char *query,
@@ -1374,6 +1477,20 @@ standard_retrieval_search_response(struct standard_retrieval *self, const char *
 	return response;
 }
 
+/**
+ * @brief Retrieves against the bound standard and gives the results alone.
+ *
+ * @param self         Retrieval.
+ * @param standard_id  Identifier of the standard.
+ * @param revision     Revision of the standard.
+ * @param query        What to search for.
+ * @param opts         Options; NULL for the defaults.
+ * @return Vector of struct standard_search_result *, by rank; NULL with a
+ *         pending error on failure.
+ * @exception ValueError when the query is blank, or the limit or the mode is invalid.
+ * @exception StandardStoreError as standard_retrieval_search_response().
+ */
+
 struct sp_vec *standard_retrieval_search(struct standard_retrieval *self,
 					 const char *standard_id, const char *revision,
 					 const char *query,
@@ -1447,6 +1564,26 @@ static int cmp_reading_order(const void *a, const void *b, void *ctx)
 
 	return strcmp(x->source_id, y->source_id);
 }
+
+/**
+ * @brief Reads one unit in full, with what surrounds it.
+ *
+ * Every unit handed back carries the citation it would be cited by, rendered,
+ * under "citation_rendered"; a unit whose identity will not make a citation
+ * is returned without one.
+ *
+ * @param self            Retrieval.
+ * @param standard_id     Identifier of the standard.
+ * @param revision        Revision of the standard.
+ * @param source_id       Unit to read.
+ * @param include_parent  Whether the parent unit is read too; true by default.
+ * @param neighbor_limit  Units taken on each side, kept when they share the
+ *                        unit's section; 1 by default.
+ * @return A dict with "unit", "parent" (None when absent), "neighbors",
+ *         "resolved_cross_references", "unresolved_cross_references" and
+ *         "citation"; NULL with a pending error on failure.
+ * @exception StandardStoreError when the source does not resolve.
+ */
 
 sp_val *standard_retrieval_fetch(struct standard_retrieval *self, const char *standard_id,
 				 const char *revision, const char *source_id,
@@ -1552,6 +1689,18 @@ sp_val *standard_retrieval_fetch(struct standard_retrieval *self, const char *st
 			   "unresolved_cross_references", unresolved,
 			   "citation", standard_citation_to_val(citation), NULL);
 }
+
+/**
+ * @brief Builds the citation of one unit.
+ *
+ * @param self         Retrieval.
+ * @param standard_id  Identifier of the standard.
+ * @param revision     Revision of the standard.
+ * @param source_id    Unit to cite.
+ * @return The citation; NULL with a pending error on failure.
+ * @exception StandardStoreError when the source does not resolve.
+ * @exception StandardSchemaError when the unit's identity does not make a citation.
+ */
 
 struct standard_citation *standard_retrieval_cite(struct standard_retrieval *self,
 						  const char *standard_id, const char *revision,

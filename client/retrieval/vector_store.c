@@ -534,6 +534,13 @@ static bool is_uuid(const char *s)
 /* Public enum helpers                                                    */
 /* ---------------------------------------------------------------------- */
 
+/**
+ * @brief Gives the name a distance is stored under.
+ *
+ * @param space  Distance.
+ * @return "l2", "cosine" or "ip".
+ */
+
 const char *vector_store_space_str(enum vector_store_space space)
 {
 	switch (space) {
@@ -545,6 +552,14 @@ const char *vector_store_space_str(enum vector_store_space space)
 		return "l2";
 	}
 }
+
+/**
+ * @brief Reads the name of a distance.
+ *
+ * @param text   "l2", "cosine" or "ip".
+ * @param space  Receives the distance.
+ * @return false when the name is none of the three.
+ */
 
 bool vector_store_space_parse(const char *text, enum vector_store_space *space)
 {
@@ -559,6 +574,17 @@ bool vector_store_space_parse(const char *text, enum vector_store_space *space)
 
 	return true;
 }
+
+/**
+ * @brief Converts field names into a selection.
+ *
+ * @param names    Any of "documents", "metadatas", "embeddings", "distances";
+ *                 NULL gives VECTOR_STORE_INCLUDE_DEFAULT and an empty list
+ *                 VECTOR_STORE_INCLUDE_NOTHING.
+ * @param include  Receives the enum vector_store_include bits.
+ * @return 0; -1 with a pending error on failure.
+ * @exception ValueError when a name is not a field.
+ */
 
 int vector_store_include_parse(const struct sp_strv *names, unsigned *include)
 {
@@ -594,6 +620,14 @@ int vector_store_include_parse(const struct sp_strv *names, unsigned *include)
 	return 0;
 }
 
+/**
+ * @brief Gives one vector of a batch.
+ *
+ * @param vectors  Batch.
+ * @param index    Position of the vector.
+ * @return Its dim components; NULL when index is out of range.
+ */
+
 const float *vector_store_vectors_at(const struct vector_store_vectors *vectors, size_t index)
 {
 	if (!vectors || index >= vectors->count)
@@ -601,6 +635,14 @@ const float *vector_store_vectors_at(const struct vector_store_vectors *vectors,
 
 	return vectors->data + index * vectors->dim;
 }
+
+/**
+ * @brief Gives the embeddings a read included.
+ *
+ * @param result  Result of vector_collection_get().
+ * @return One vector per id, in the order of "ids"; NULL when the embeddings
+ *         were not included.
+ */
 
 const struct vector_store_vectors *vector_store_result_embeddings(const sp_val *result)
 {
@@ -611,6 +653,17 @@ const struct vector_store_vectors *vector_store_result_embeddings(const sp_val *
 
 	return v->u.ptr;
 }
+
+/**
+ * @brief Converts a list of a result into strings, None staying NULL.
+ *
+ * For "ids" and "documents" of vector_collection_get(), and for one query's
+ * list of vector_collection_query().
+ *
+ * @param list  List of str and None values.
+ * @return The strings in order, with a NULL item for each None; an empty
+ *         vector when `list` is not a list.
+ */
 
 struct sp_strv *vector_store_result_strings(const sp_val *list)
 {
@@ -2340,6 +2393,19 @@ static struct vector_store *store_open(const char *path, bool readonly, enum db_
 	return s;
 }
 
+/**
+ * @brief Gives the store directory under a parent directory.
+ *
+ * A tree laid out before the rename keeps its store under
+ * VECTOR_STORE_LEGACY_DIR: that one is used while the new one is absent. A
+ * ChromaDB index left there is not a store and is ignored: it must be built
+ * again.
+ *
+ * @param parent  Application, state or output directory.
+ * @return parent/VECTOR_STORE_DIR, or parent/VECTOR_STORE_LEGACY_DIR when
+ *         only that one holds a store.
+ */
+
 char *vector_store_dir_in(const char *parent)
 {
 	char *current = sp_path_join(parent, VECTOR_STORE_DIR, NULL);
@@ -2348,6 +2414,13 @@ char *vector_store_dir_in(const char *parent)
 	return !sp_fs_exists(current) && vector_store_exists(legacy) ? legacy : current;
 }
 
+/**
+ * @brief Tells whether a directory holds a store.
+ *
+ * @param path  Directory.
+ * @return true when the catalogue file is there.
+ */
+
 bool vector_store_exists(const char *path)
 {
 	struct stat st;
@@ -2355,6 +2428,18 @@ bool vector_store_exists(const char *path)
 	return path && stat(path_join(path, VECTOR_STORE_CATALOG_FILE), &st) == 0 &&
 	       S_ISREG(st.st_mode);
 }
+
+/**
+ * @brief Opens the store kept in a directory, creating both when missing.
+ *
+ * A store that exists but cannot be written is opened read-only, as
+ * vector_store_open_readonly() does.
+ *
+ * @param path  Directory of the store.
+ * @return The store; NULL with a pending error on failure.
+ * @exception OSError when the directory cannot be created or read.
+ * @exception VectorStoreError when the files are of another format version.
+ */
 
 struct vector_store *vector_store_open(const char *path)
 {
@@ -2368,6 +2453,18 @@ struct vector_store *vector_store_open(const char *path)
 
 	return store_open(path, false, DB_WRITE);
 }
+
+/**
+ * @brief Opens an existing store without ever writing to its directory.
+ *
+ * Meant for a store nobody is writing to: its databases are read as immutable
+ * files. Every call that would change the store raises PermissionError.
+ *
+ * @param path  Directory of the store.
+ * @return The store; NULL with a pending error on failure.
+ * @exception FileNotFoundError when the directory holds no store.
+ * @exception VectorStoreError when the files are of another format version.
+ */
 
 struct vector_store *vector_store_open_readonly(const char *path)
 {
@@ -2397,6 +2494,14 @@ static void coll_release(struct vector_collection *c)
 	}
 }
 
+/**
+ * @brief Releases the files and mappings of a store now instead of at collection time.
+ *
+ * The store and the collections obtained from it must not be used afterwards.
+ *
+ * @param store  Store; NULL is accepted.
+ */
+
 void vector_store_close(struct vector_store *store)
 {
 	struct sp_vec *all;
@@ -2422,15 +2527,41 @@ void vector_store_close(struct vector_store *store)
 	pthread_mutex_unlock(&store->lock);
 }
 
+/**
+ * @brief Gives the directory a store was opened on.
+ *
+ * @param store  Store.
+ * @return The path given at opening.
+ */
+
 const char *vector_store_path(const struct vector_store *store)
 {
 	return store->path;
 }
 
+/**
+ * @brief Tells whether a store was opened read-only.
+ *
+ * @param store  Store.
+ * @return true when no call may change it.
+ */
+
 bool vector_store_readonly(const struct vector_store *store)
 {
 	return store->readonly;
 }
+
+/**
+ * @brief Replaces the function that embeds texts given without vectors.
+ *
+ * Applies to the collections obtained from this store, before and after the
+ * call.
+ *
+ * @param store  Store.
+ * @param fn     Embedding function; NULL restores
+ *               vector_store_default_embedding_function().
+ * @param ctx    Context passed to fn.
+ */
 
 void vector_store_set_embedding_function(struct vector_store *store, vector_store_embed_fn fn,
 					 void *ctx)
@@ -2438,6 +2569,21 @@ void vector_store_set_embedding_function(struct vector_store *store, vector_stor
 	store->embed = fn;
 	store->embed_ctx = ctx;
 }
+
+/**
+ * @brief Embeds texts with the store's default model.
+ *
+ * Asks the embedding endpoint (retrieval/embedding.h) for
+ * VECTOR_STORE_DEFAULT_MODEL: no prefix, texts cut at
+ * VECTOR_STORE_DEFAULT_MAX_SEQ tokens, unit-length vectors.
+ *
+ * @param ctx    Unused.
+ * @param texts  Texts to embed.
+ * @param dim    Receives the number of components per vector.
+ * @return texts->len * *dim values; NULL with a pending error on failure.
+ * @exception EmbeddingEndpointError when no endpoint is configured, or it
+ *            fails or does not serve the model.
+ */
 
 float *vector_store_default_embedding_function(void *ctx, const struct sp_strv *texts,
 					       size_t *dim)
@@ -2550,6 +2696,15 @@ static void sweep_orphans(struct vector_store *store)
 		closedir(d);
 }
 
+/**
+ * @brief Lists the collections of a store.
+ *
+ * @param store  Store.
+ * @return The collections in creation order (struct vector_collection *);
+ *         NULL with a pending error on failure.
+ * @exception VectorStoreError when the catalogue cannot be read.
+ */
+
 struct sp_vec *vector_store_list_collections(struct vector_store *store)
 {
 	struct sp_vec *out = sp_vec_new();
@@ -2609,6 +2764,16 @@ static struct vector_collection *catalog_find(struct vector_store *store, const 
 
 	return c;
 }
+
+/**
+ * @brief Opens a collection by name.
+ *
+ * @param store  Store.
+ * @param name   Collection name.
+ * @return The collection; NULL with a pending error on failure.
+ * @exception NotFoundError "Collection [<name>] does not exist".
+ * @exception VectorStoreError when the store cannot be read.
+ */
 
 struct vector_collection *vector_store_get_collection(struct vector_store *store,
 						      const char *name)
@@ -2738,6 +2903,24 @@ static int store_check_writable(const struct vector_store *store)
 	return 0;
 }
 
+/**
+ * @brief Creates an empty collection.
+ *
+ * A name is 3 to 512 characters of [a-zA-Z0-9._-] that starts and ends with
+ * a letter or a digit. The distance is read from the metadata key
+ * VECTOR_STORE_SPACE_KEY and cannot change afterwards.
+ *
+ * @param store     Store.
+ * @param name      Collection name.
+ * @param metadata  Dict of str, int, float and bool values kept with the
+ *                  collection; NULL for none.
+ * @return The collection; NULL with a pending error on failure.
+ * @exception InternalError "Collection [<name>] already exists".
+ * @exception InvalidArgumentError when the name is refused, the metadata is
+ *            an empty dict or names an unknown distance.
+ * @exception PermissionError when the store is read-only.
+ */
+
 struct vector_collection *vector_store_create_collection(struct vector_store *store,
 							 const char *name,
 							 const sp_val *metadata)
@@ -2750,6 +2933,21 @@ struct vector_collection *vector_store_create_collection(struct vector_store *st
 
 	return catalog_create(store, name, metadata, false);
 }
+
+/**
+ * @brief Opens a collection, creating it when it does not exist.
+ *
+ * An existing collection keeps its own metadata: the one given is ignored.
+ *
+ * @param store     Store.
+ * @param name      Collection name.
+ * @param metadata  Metadata of a collection that has to be created; NULL for
+ *                  none.
+ * @return The collection; NULL with a pending error on failure.
+ * @exception InvalidArgumentError as vector_store_create_collection().
+ * @exception PermissionError when the collection is missing and the store is
+ *            read-only.
+ */
 
 struct vector_collection *vector_store_get_or_create_collection(struct vector_store *store,
 								const char *name,
@@ -2774,6 +2972,18 @@ struct vector_collection *vector_store_get_or_create_collection(struct vector_st
 
 	return catalog_create(store, name, metadata, true);
 }
+
+/**
+ * @brief Deletes a collection with its records and its index.
+ *
+ * Handles on the collection raise NotFoundError from then on.
+ *
+ * @param store  Store.
+ * @param name   Collection name.
+ * @return 0; -1 with a pending error on failure.
+ * @exception NotFoundError "Collection [<name>] does not exist".
+ * @exception PermissionError when the store is read-only.
+ */
 
 int vector_store_delete_collection(struct vector_store *store, const char *name)
 {
@@ -2827,20 +3037,50 @@ int vector_store_delete_collection(struct vector_store *store, const char *name)
 	return 0;
 }
 
+/**
+ * @brief Gives the name of a collection.
+ *
+ * @param self  Collection.
+ * @return The name it was opened under, or was last renamed to through this
+ *         handle.
+ */
+
 const char *vector_collection_name(const struct vector_collection *self)
 {
 	return self->name;
 }
+
+/**
+ * @brief Gives the identifier of a collection, which a renaming keeps.
+ *
+ * @param self  Collection.
+ * @return A UUID in its 36-character form.
+ */
 
 const char *vector_collection_id(const struct vector_collection *self)
 {
 	return self->id;
 }
 
+/**
+ * @brief Gives the metadata kept with a collection.
+ *
+ * @param self  Collection.
+ * @return The dict as it was when the handle was obtained or last modified
+ *         through it; NULL when the collection has none.
+ */
+
 sp_val *vector_collection_metadata(const struct vector_collection *self)
 {
 	return self->metadata;
 }
+
+/**
+ * @brief Gives the distance a collection ranks by.
+ *
+ * @param self  Collection.
+ * @return The distance chosen at creation.
+ */
 
 enum vector_store_space vector_collection_space(const struct vector_collection *self)
 {
@@ -3869,6 +4109,33 @@ fail:
 	return -1;
 }
 
+/**
+ * @brief Adds records; an id the collection already has is left as it is.
+ *
+ * Without embeddings the documents are embedded by the store's embedding
+ * function, and every record then needs a document.
+ *
+ * @param self        Collection.
+ * @param ids         One id per record, each of them once.
+ * @param documents   One text per record, NULL items for records without
+ *                    one; NULL for no documents.
+ * @param metadatas   List of one dict (str, int, float, bool values) or None
+ *                    per record; NULL for no metadata.
+ * @param embeddings  ids->len * dim values, one vector after the other; NULL
+ *                    to embed the documents.
+ * @param dim         Components per vector; ignored without embeddings.
+ * @return 0; -1 with a pending error on failure.
+ * @exception ValueError when ids is empty or repeats an id, the lists differ
+ *            in length, a metadata dict is empty, or neither an embedding
+ *            nor a document is given for a record.
+ * @exception InvalidArgumentError "Collection expecting embedding with
+ *            dimension of <n>, got <m>".
+ * @exception EmbeddingEndpointError when the documents have to be embedded
+ *            and the default embedding function fails.
+ * @exception NotFoundError when the collection was deleted.
+ * @exception PermissionError when the store is read-only.
+ */
+
 int vector_collection_add(struct vector_collection *self, const struct sp_strv *ids,
 			  const struct sp_strv *documents, const sp_val *metadatas,
 			  const float *embeddings, size_t dim)
@@ -3876,12 +4143,42 @@ int vector_collection_add(struct vector_collection *self, const struct sp_strv *
 	return coll_write(self, ids, documents, metadatas, embeddings, dim, false);
 }
 
+/**
+ * @brief Adds records, updating the ones whose id the collection already has.
+ *
+ * On an existing record the document and the embedding given replace the
+ * stored ones, the metadata keys given are merged over the stored ones, and
+ * a field that is not given is kept. A document given without an embedding
+ * is embedded again. The record keeps its place in the insertion order.
+ *
+ * @param self        Collection.
+ * @param ids         One id per record, each of them once.
+ * @param documents   As vector_collection_add().
+ * @param metadatas   As vector_collection_add().
+ * @param embeddings  As vector_collection_add().
+ * @param dim         Components per vector; ignored without embeddings.
+ * @return 0; -1 with a pending error on failure.
+ * @exception ValueError as vector_collection_add().
+ * @exception InvalidArgumentError as vector_collection_add().
+ * @exception EmbeddingEndpointError as vector_collection_add().
+ * @exception NotFoundError when the collection was deleted.
+ * @exception PermissionError when the store is read-only.
+ */
+
 int vector_collection_upsert(struct vector_collection *self, const struct sp_strv *ids,
 			     const struct sp_strv *documents, const sp_val *metadatas,
 			     const float *embeddings, size_t dim)
 {
 	return coll_write(self, ids, documents, metadatas, embeddings, dim, true);
 }
+
+/**
+ * @brief Counts the records of a collection.
+ *
+ * @param self  Collection.
+ * @return The count; -1 with a pending error on failure.
+ * @exception NotFoundError when the collection was deleted.
+ */
 
 int64_t vector_collection_count(struct vector_collection *self)
 {
@@ -3963,6 +4260,29 @@ static sqlite3_stmt *coll_select(struct vector_collection *c, const char *select
 
 	return st;
 }
+
+/**
+ * @brief Reads records by id, by filter, or all of them, in insertion order.
+ *
+ * The result is a dict of parallel lists: "ids"; "documents" (str or None
+ * each) and "metadatas" (dict or None each) when included, else None;
+ * "embeddings" when included, read with vector_store_result_embeddings(),
+ * else None; and "included", the names of the fields included. Ids the
+ * collection does not have are left out.
+ *
+ * A metadata filter is {"key": value} or {"key": {op: value}} with op one of
+ * "$eq", "$ne", "$gt", "$gte", "$lt", "$lte", "$in", "$nin" (the last two
+ * take a list), and {"$and": [filters]} or {"$or": [filters]}. A document
+ * filter is {"$contains": text} or {"$not_contains": text}, a case-sensitive
+ * substring test, combined with "$and" and "$or" the same way.
+ *
+ * @param self  Collection.
+ * @param opts  What to read; NULL for every record with the default fields.
+ * @return The result; NULL with a pending error on failure.
+ * @exception ValueError when ids is given empty, a filter is malformed, or
+ *            distances are asked for.
+ * @exception NotFoundError when the collection was deleted.
+ */
 
 sp_val *vector_collection_get(struct vector_collection *self,
 			      const struct vector_store_get_opts *opts)
@@ -4129,6 +4449,28 @@ static uint32_t *coll_allowed(struct vector_collection *c, const char *where, co
 	return slots ? slots : sp_alloc_atomic(sizeof(uint32_t));
 }
 
+/**
+ * @brief Finds the nearest records of each query vector.
+ *
+ * The result is a dict of lists holding one list per query, nearest first:
+ * "ids"; "documents", "metadatas" and "distances" (floats) when included,
+ * else None; and "included". A query gets fewer than n_results entries when
+ * the collection, or the part of it the filters keep, is smaller; an empty
+ * collection gives empty lists.
+ *
+ * @param self  Collection.
+ * @param opts  The queries and what to return.
+ * @return The result; NULL with a pending error on failure.
+ * @exception ValueError when neither vectors nor texts are given, a filter
+ *            is malformed, or embeddings are asked for.
+ * @exception TypeError when n_results is negative.
+ * @exception InvalidArgumentError when a query vector has not the dimension
+ *            of the collection.
+ * @exception EmbeddingEndpointError when the query texts have to be embedded
+ *            and the default embedding function fails.
+ * @exception NotFoundError when the collection was deleted.
+ */
+
 sp_val *vector_collection_query(struct vector_collection *self,
 				const struct vector_store_query_opts *opts)
 {
@@ -4266,6 +4608,23 @@ done:
 	return result;
 }
 
+/**
+ * @brief Deletes the records named by id, matched by the filters, or both at once.
+ *
+ * Ids the collection does not have are ignored.
+ *
+ * @param self            Collection.
+ * @param ids             Records to delete; NULL for no selection by id.
+ * @param where           Metadata filter as in vector_collection_get(); NULL
+ *                        for none.
+ * @param where_document  Document filter; NULL for none.
+ * @return 0; -1 with a pending error on failure.
+ * @exception ValueError when the three selections are NULL, or a filter is
+ *            malformed.
+ * @exception NotFoundError when the collection was deleted.
+ * @exception PermissionError when the store is read-only.
+ */
+
 int vector_collection_delete(struct vector_collection *self, const struct sp_strv *ids,
 			     const sp_val *where, const sp_val *where_document)
 {
@@ -4356,6 +4715,20 @@ fail:
 
 	return -1;
 }
+
+/**
+ * @brief Renames a collection, replaces its metadata, or both.
+ *
+ * @param self      Collection.
+ * @param name      New name; NULL to keep the current one.
+ * @param metadata  New metadata; NULL to keep the current one. The distance
+ *                  cannot be changed.
+ * @return 0; -1 with a pending error on failure.
+ * @exception InternalError when another collection has the name.
+ * @exception InvalidArgumentError when the name or the metadata is refused.
+ * @exception NotFoundError when the collection was deleted.
+ * @exception PermissionError when the store is read-only.
+ */
 
 int vector_collection_modify(struct vector_collection *self, const char *name,
 			     const sp_val *metadata)
@@ -4801,6 +5174,26 @@ fail:
 
 	return -1;
 }
+
+/**
+ * @brief Copies named collections into a new store, without writing to the source.
+ *
+ * The source is read as immutable files and must have no writer: its
+ * directory is compared before and after the copy. Nothing is embedded again
+ * and the graphs are copied as they are. On failure the destination is
+ * removed.
+ *
+ * @param index  Directory of the source store.
+ * @param out    Directory of the store to create; must not exist.
+ * @param names  Names of the collections to copy; the ones the source does
+ *               not have are left out.
+ * @return A dict {collection name: number of records} of the collections
+ *         copied; NULL with a pending error on failure.
+ * @exception RuntimeError when `out` exists, a writer is active on the
+ *            source, the source changed during the copy or a copied database
+ *            fails its integrity check.
+ * @exception FileNotFoundError when `index` holds no store.
+ */
 
 sp_val *vector_store_export(const char *index, const char *out, const struct sp_strv *names)
 {

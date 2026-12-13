@@ -22,16 +22,40 @@
 #include "standard/diagram_geometry.h"
 #include "standard/standard_tools.h"
 
+/**
+ * @brief Gives the four normative tools, so a caller can filter without more includes.
+ *
+ * @return The names evidence_bootstrap_standard_tools() gives; shared, never
+ *         modified.
+ */
+
 const struct sp_strv *standard_answer_policy_standard_tools(void)
 {
 	return evidence_bootstrap_standard_tools();
 }
+
+/**
+ * @brief Gives a stable key for one tool call's arguments, order-independent.
+ *
+ * @param arguments  Arguments of the call; NULL or empty reads as an empty dict.
+ * @return The arguments as JSON with sorted keys, values that JSON cannot
+ *         hold written as their string form.
+ */
 
 char *standard_answer_policy_canonical_arguments(const sp_val *arguments)
 {
 	return sp_json_dumps_ex(spv_truthy(arguments) ? arguments : spv_dict(),
 				SP_JSON_SORT_KEYS | SP_JSON_DEFAULT_STR, -1);
 }
+
+/**
+ * @brief Creates an injection.
+ *
+ * @param tool       Tool to call.
+ * @param arguments  Dict of the call's arguments.
+ * @param origin     The stage that asks for the call.
+ * @return The injection.
+ */
 
 struct injection *injection_new(const char *tool, sp_val *arguments, const char *origin)
 {
@@ -43,6 +67,14 @@ struct injection *injection_new(const char *tool, sp_val *arguments, const char 
 
 	return self;
 }
+
+/**
+ * @brief Creates the policy of one turn.
+ *
+ * @param question  The user's question.
+ * @return A policy with empty ledgers and lists, no binding, nothing fired
+ *         and no repair callback.
+ */
 
 struct standard_answer_policy *standard_answer_policy_new(const char *question)
 {
@@ -111,6 +143,26 @@ static bool accepted(const sp_val *payload)
 {
 	return spv_is_dict(payload) && !spv_truthy(spv_get(payload, "error"));
 }
+
+/**
+ * @brief Takes in one tool result, exactly as the model was shown it.
+ *
+ * Every ledger reads from here and none of them writes anywhere: the payload
+ * is parsed, never modified, and a result that is not JSON or is a refusal
+ * contributes nothing but its provenance.
+ *
+ * A fetch is shown as rendered text, so its payload is the structured result
+ * cut back to that rendering.
+ *
+ * @param self        Policy.
+ * @param name        Name of the tool.
+ * @param text        The result as the model was shown it; NULL reads as "".
+ * @param origin      Who asked for the call; NULL for STANDARD_ANSWER_POLICY_MODEL.
+ * @param structured  The envelope's whole text, for a fetch shown as rendered
+ *                    text; NULL when there is none.
+ * @return The parsed payload; NULL when the result is not JSON. NULL is also
+ *         the error sentinel: test sp_err().
+ */
 
 sp_val *standard_answer_policy_observe_tool_result(struct standard_answer_policy *self,
 						   const char *name, const char *text,
@@ -182,6 +234,17 @@ sp_val *standard_answer_policy_observe_tool_result(struct standard_answer_policy
 	return payload;
 }
 
+/**
+ * @brief Takes in any tool call at all, for which source files the model saw.
+ *
+ * The evidence ledgers never see these.
+ *
+ * @param self       Policy.
+ * @param name       Name of the tool.
+ * @param arguments  Arguments of the call; may be NULL.
+ * @param text       The result; NULL reads as "".
+ */
+
 void standard_answer_policy_observe_code_read(struct standard_answer_policy *self,
 					      const char *name, const sp_val *arguments,
 					      const char *text)
@@ -195,6 +258,13 @@ void standard_answer_policy_observe_code_read(struct standard_answer_policy *sel
 
 	code_evidence_ledger_observe(self->code_evidence, name, sp_or(text, ""));
 }
+
+/**
+ * @brief Ends one round of retrieval: did it establish anything new?
+ *
+ * @param self         Policy.
+ * @param round_index  Number of the round that ends.
+ */
 
 void standard_answer_policy_close_round(struct standard_answer_policy *self, int64_t round_index)
 {
@@ -234,6 +304,17 @@ static struct injection *issue(struct standard_answer_policy *self, struct injec
 	return injection;
 }
 
+/**
+ * @brief Gives the one retrieval to make before the model's first round.
+ *
+ * Unconditional on a bound turn: the turn engages the standard, so the
+ * standard is what it should read first. Fires once.
+ *
+ * @param self  Policy.
+ * @return The call to make; NULL when the opening already fired or the call
+ *         was already issued this turn.
+ */
+
 struct injection *standard_answer_policy_opening(struct standard_answer_policy *self)
 {
 	const char *tool;
@@ -247,6 +328,18 @@ struct injection *standard_answer_policy_opening(struct standard_answer_policy *
 
 	return issue(self, injection_new(tool, arguments, STANDARD_ANSWER_POLICY_OPENING_RETRIEVAL));
 }
+
+/**
+ * @brief Decides, as the model is about to answer, on one deterministic call or none.
+ *
+ * The bootstrap is for a turn that called nothing, the recovery for a turn
+ * that asked the structure registry, was told it holds nothing, and stopped
+ * there. They cannot both fire for the same failure.
+ *
+ * @param self    Policy.
+ * @param answer  The answer about to leave; NULL reads as "".
+ * @return The call to make before answering; NULL when there is none.
+ */
 
 struct injection *standard_answer_policy_answer_boundary(struct standard_answer_policy *self,
 							 const char *answer)
@@ -278,6 +371,15 @@ struct injection *standard_answer_policy_answer_boundary(struct standard_answer_
 
 	return NULL;
 }
+
+/**
+ * @brief Tells whether retrieval has stopped establishing anything at all.
+ *
+ * @param self    Policy.
+ * @param answer  The answer so far; NULL reads as "".
+ * @return true when the loop should stop; the policy then records that it
+ *         stopped by exhaustion.
+ */
 
 bool standard_answer_policy_should_stop_for_exhaustion(struct standard_answer_policy *self,
 						       const char *answer)
@@ -370,6 +472,22 @@ static char *withheld_note(const struct standard_answer_policy *self)
 		      "ask for the clauses and files themselves.",
 		      why);
 }
+
+/**
+ * @brief Gives the user-visible answer, and only what the evidence supports of it.
+ *
+ * Runs the evidence guard, the conformance and precedence guards, the claims
+ * guard with at most one constrained rewrite, then the provenance guard. An
+ * answer the guards removed entirely is replaced by a note saying so, and a
+ * conformance turn ends with the record of what was read.
+ *
+ * @param self        Policy.
+ * @param answer      The model's answer; NULL reads as "".
+ * @param rounds      Int, rounds the loop ran; NULL keeps the count observed.
+ * @param stopped_by  How the loop ended; NULL keeps what is recorded, and a
+ *                    value already recorded is never replaced.
+ * @return The answer to show; NULL with a pending error on failure.
+ */
 
 char *standard_answer_policy_finalize(struct standard_answer_policy *self, const char *answer,
 				      const sp_val *rounds, const char *stopped_by)
@@ -592,6 +710,13 @@ static sp_val *values_of_kind(const sp_val *problems, const char *kind)
 	return spv_from_strv(sp_set_sorted(values));
 }
 
+/**
+ * @brief Gives everything a diagnosis needs and nothing the user sees.
+ *
+ * @param self  Policy.
+ * @return A dict of the turn's counters, flags, findings and answers.
+ */
+
 sp_val *standard_answer_policy_trace(const struct standard_answer_policy *self)
 {
 	static const char *const violation_keys[] = { "kind", "label", "detail", "reason", NULL };
@@ -701,6 +826,21 @@ static const char *identity_field(const sp_val *identity, const char *key)
 
 	return spv_is_str(value) ? spv_as_str(value) : spv_to_str(value);
 }
+
+/**
+ * @brief Gives a policy for a turn bound to a standard, or none for every other turn.
+ *
+ * Activation is the session's own binding and nothing else, never the user's
+ * wording.
+ *
+ * @param binding         The session's binding dict; NULL or empty for an
+ *                        unbound turn.
+ * @param question        The user's question; NULL reads as "".
+ * @param repair_ask      Asks the model one question with no tools; NULL
+ *                        means no repair.
+ * @param repair_ask_ctx  Context of @p repair_ask.
+ * @return The policy; NULL for an unbound turn.
+ */
 
 struct standard_answer_policy *
 standard_answer_policy_policy_for(const sp_val *binding, const char *question,

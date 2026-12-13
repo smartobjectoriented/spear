@@ -73,6 +73,14 @@ static struct role_taxonomy *conventional;
 static pthread_mutex_t taxonomies_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct sp_map *taxonomies; /* standard id -> struct role_taxonomy * */
 
+/**
+ * @brief Names a force.
+ *
+ * @param force  One of the NORMATIVE_FORCE_*_FORCE values.
+ * @return "informative", "permission", "recommendation" or "requirement"; NULL
+ *         for any other value.
+ */
+
 const char *normative_force_force_name(int64_t force)
 {
 	switch (force) {
@@ -131,6 +139,15 @@ static bool force_by_name(const char *name, int64_t *force)
 	return false;
 }
 
+/**
+ * @brief Maps a printed label onto a role.
+ *
+ * Spelling only: spaces, underscores, hyphens and case are ignored.
+ *
+ * @param kind  Label as the document prints it; NULL reads as empty.
+ * @return The role, NORMATIVE_FORCE_UNLABELLED when the label names none.
+ */
+
 const char *normative_force_role_of(const char *kind)
 {
 	static const struct {
@@ -159,6 +176,13 @@ const char *normative_force_role_of(const char *kind)
 
 	return NORMATIVE_FORCE_UNLABELLED;
 }
+
+/**
+ * @brief Creates a taxonomy with the defaults.
+ *
+ * @return A taxonomy named "conventional", without ceilings, whose default
+ *         ceiling is NORMATIVE_FORCE_REQUIREMENT_FORCE.
+ */
 
 struct role_taxonomy *role_taxonomy_new(void)
 {
@@ -231,6 +255,19 @@ static int as_force(const sp_val *value, int64_t *force)
 	return 0;
 }
 
+/**
+ * @brief Builds a taxonomy from a stored profile.
+ *
+ * The profile holds "name", "ceilings" (printed role -> force) and
+ * "default_ceiling"; a force is a force name or its integer.
+ *
+ * @param data  Profile, a dict.
+ * @return The taxonomy; NULL with a pending error on failure.
+ * @exception ValueError when a force is a boolean.
+ * @exception KeyError when a force name is unknown.
+ * @exception AttributeError when data or its ceilings is not a dict.
+ */
+
 struct role_taxonomy *role_taxonomy_from_mapping(const sp_val *data)
 {
 	struct role_taxonomy *self;
@@ -274,6 +311,14 @@ struct role_taxonomy *role_taxonomy_from_mapping(const sp_val *data)
 	return self;
 }
 
+/**
+ * @brief Gives the strongest force a provision of a role may establish.
+ *
+ * @param self  Taxonomy.
+ * @param role  Role name.
+ * @return The role's ceiling, the default ceiling when the role is not named.
+ */
+
 int64_t role_taxonomy_ceiling(const struct role_taxonomy *self, const char *role)
 {
 	if (spv_has(self->ceilings, role))
@@ -281,6 +326,15 @@ int64_t role_taxonomy_ceiling(const struct role_taxonomy *self, const char *role
 
 	return self->default_ceiling;
 }
+
+/**
+ * @brief Tells whether a role may establish a force.
+ *
+ * @param self   Taxonomy.
+ * @param role   Role name.
+ * @param force  Force to establish.
+ * @return True when force does not exceed the role's ceiling.
+ */
 
 bool role_taxonomy_may_establish(const struct role_taxonomy *self, const char *role,
 				 int64_t force)
@@ -308,12 +362,31 @@ static void conventional_init(void)
 	conventional = self;
 }
 
+/**
+ * @brief Gives the conventional reading of the roles.
+ *
+ * Rules and Requirements bind; a Recommendation recommends; a Permission
+ * permits; an Observation, a Definition and informative prose describe.
+ * Unlabelled body text is left at the top, because normative prose is often
+ * unnumbered.
+ *
+ * @return The shared conventional taxonomy; not to be modified.
+ */
+
 struct role_taxonomy *normative_force_conventional(void)
 {
 	pthread_once(&conventional_once, conventional_init);
 
 	return conventional;
 }
+
+/**
+ * @brief Registers the taxonomy a standard declares for itself.
+ *
+ * @param standard_id  Standard, or "standard@revision".
+ * @param taxonomy     Its taxonomy.
+ * @return taxonomy.
+ */
 
 struct role_taxonomy *normative_force_register_taxonomy(const char *standard_id,
 							 struct role_taxonomy *taxonomy)
@@ -328,6 +401,16 @@ struct role_taxonomy *normative_force_register_taxonomy(const char *standard_id,
 
 	return taxonomy;
 }
+
+/**
+ * @brief Looks up the taxonomy declared for a standard.
+ *
+ * The revision's own registration wins over the standard's.
+ *
+ * @param standard_id  Standard; may be NULL.
+ * @param revision     Revision; may be NULL.
+ * @return The declared taxonomy, else the conventional one.
+ */
 
 struct role_taxonomy *normative_force_taxonomy_for(const char *standard_id,
 						    const char *revision)
@@ -350,6 +433,12 @@ struct role_taxonomy *normative_force_taxonomy_for(const char *standard_id,
 	return found ? found : normative_force_conventional();
 }
 
+/**
+ * @brief Creates an empty modal occurrence.
+ *
+ * @return A modal whose why is ""; the other fields are left to the caller.
+ */
+
 struct modal *modal_new(void)
 {
 	struct modal *self = SP_NEW(struct modal);
@@ -358,6 +447,13 @@ struct modal *modal_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Tells whether the provision itself imposes this modal.
+ *
+ * @param self  Modal occurrence.
+ * @return True when its status is NORMATIVE_FORCE_ESTABLISHED.
+ */
 
 bool modal_established(const struct modal *self)
 {
@@ -459,6 +555,19 @@ static const char *reported_because(const char *sentence, size_t position)
 	return "";
 }
 
+/**
+ * @brief Finds every modal occurrence in a text, with why it is or is not imposed.
+ *
+ * Read sentence by sentence: a provision may state a requirement in one
+ * sentence and describe someone else's in the next. A modal is reported when
+ * it sits inside a quotation, when another provision is the subject of the
+ * statement, or when its clause attributes the statement to another text.
+ *
+ * @param text  Provision text; NULL reads as empty.
+ * @return Vector of struct modal *, in order of sentence, then force from the
+ *         strongest, then position.
+ */
+
 struct sp_vec *normative_force_modals(const char *text)
 {
 	struct sp_vec *found = sp_vec_new();
@@ -491,6 +600,13 @@ struct sp_vec *normative_force_modals(const char *text)
 	return found;
 }
 
+/**
+ * @brief Creates an empty assessment.
+ *
+ * @return An assessment with three empty vectors; role and authority are left
+ *         to the caller.
+ */
+
 struct force_assessment *force_assessment_new(void)
 {
 	struct force_assessment *self = SP_NEW(struct force_assessment);
@@ -501,6 +617,13 @@ struct force_assessment *force_assessment_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Gives the strongest force the provision's own words impose.
+ *
+ * @param self  Assessment.
+ * @return The strongest established force, informative when there is none.
+ */
 
 int64_t force_assessment_spoken(const struct force_assessment *self)
 {
@@ -520,12 +643,27 @@ int64_t force_assessment_spoken(const struct force_assessment *self)
 	return spoken;
 }
 
+/**
+ * @brief Gives what the provision may support: its words, capped by its authority.
+ *
+ * @param self  Assessment.
+ * @return The weaker of the authority and the spoken force.
+ */
+
 int64_t force_assessment_effective(const struct force_assessment *self)
 {
 	int64_t spoken = force_assessment_spoken(self);
 
 	return self->authority < spoken ? self->authority : spoken;
 }
+
+/**
+ * @brief Explains the assessment in one line.
+ *
+ * @param self  Assessment.
+ * @return The role's ceiling, the modal words found, the force supported and,
+ *         when there are any, the modals reported rather than imposed.
+ */
 
 char *force_assessment_explanation(const struct force_assessment *self)
 {
@@ -569,6 +707,19 @@ char *force_assessment_explanation(const struct force_assessment *self)
 
 	return sp_strdup(found);
 }
+
+/**
+ * @brief Assesses what a provision with this printed role and this text may support.
+ *
+ * A modal stronger than the role may impose is graded as reported, whatever
+ * its sentence looks like.
+ *
+ * @param text      Provision text; NULL reads as empty.
+ * @param role      Role; NULL or "" derives it from kind.
+ * @param kind      Printed label, used when role is not given; may be NULL.
+ * @param taxonomy  Taxonomy of the document; NULL takes the conventional one.
+ * @return The assessment.
+ */
 
 struct force_assessment *normative_force_assess(const char *text, const char *role,
 						const char *kind,

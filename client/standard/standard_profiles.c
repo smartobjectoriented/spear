@@ -10,6 +10,19 @@
 #include "sp_fs.h"
 #include "standard/standard_store.h"
 
+/**
+ * @brief Registers the role taxonomy a standard ships in its store, if any.
+ *
+ * Best-effort and idempotent: a missing or unreadable profile leaves the
+ * conventional reading in place, so a broken file never blocks a binding.
+ *
+ * @param store        Store holding the revision.
+ * @param standard_id  Standard to load the profile of.
+ * @param revision     Revision of that standard.
+ * @return The registered taxonomy; NULL, with no pending error, when the
+ *         revision ships no usable profile.
+ */
+
 struct role_taxonomy *standard_profiles_register_for(struct standard_store *store,
 						     const char *standard_id,
 						     const char *revision)

@@ -1230,6 +1230,16 @@ static void chunks_push(struct chunks *v, const uint32_t *p, size_t n)
 	v->len++;
 }
 
+/**
+ * @brief Replaces tabs by spaces up to the next tab stop.
+ *
+ * The column restarts after each line feed or carriage return.
+ *
+ * @param text     Text to expand.
+ * @param tabsize  Distance between tab stops; 0 or less removes the tabs.
+ * @return The expanded text.
+ */
+
 char *sp_text_expandtabs(const char *text, int64_t tabsize)
 {
 	struct sp_buf *buf = sp_buf_new();
@@ -1697,12 +1707,31 @@ static struct sp_strv *wrap_resolved(const char *text, const struct sp_text_wrap
 	return wrap_chunks(o, &v);
 }
 
+/**
+ * @brief Wraps one paragraph into lines no longer than the width.
+ *
+ * @param text  Paragraph.
+ * @param opts  Options; NULL for the defaults.
+ * @return The lines, without ends of line; NULL with a pending error.
+ * @exception ValueError when the width is not positive, or when the
+ *            placeholder does not fit on a line.
+ */
+
 struct sp_strv *sp_text_wrap(const char *text, const struct sp_text_wrap_opts *opts)
 {
 	struct sp_text_wrap_opts o = resolve(opts);
 
 	return wrap_resolved(text, &o);
 }
+
+/**
+ * @brief Wraps one paragraph at a given width, everything else by default.
+ *
+ * @param text   Paragraph.
+ * @param width  Longest line allowed.
+ * @return The lines; NULL with a pending error.
+ * @exception ValueError when the width is not positive.
+ */
 
 struct sp_strv *sp_text_wrap_width(const char *text, int64_t width)
 {
@@ -1713,12 +1742,34 @@ struct sp_strv *sp_text_wrap_width(const char *text, int64_t width)
 	return sp_text_wrap(text, &o);
 }
 
+/**
+ * @brief Wraps one paragraph and joins the lines with newlines.
+ *
+ * @param text  Paragraph.
+ * @param opts  Options; NULL for the defaults.
+ * @return The filled paragraph; NULL with a pending error.
+ * @exception ValueError as sp_text_wrap().
+ */
+
 char *sp_text_fill(const char *text, const struct sp_text_wrap_opts *opts)
 {
 	struct sp_strv *lines = sp_text_wrap(text, opts);
 
 	return lines ? sp_join("\n", lines) : NULL;
 }
+
+/**
+ * @brief Collapses whitespace and truncates to one line of at most width.
+ *
+ * Whole words are kept as far as they fit, then the placeholder is appended.
+ *
+ * @param text   Text to shorten.
+ * @param width  Longest result allowed.
+ * @param opts   Options (placeholder, break rules); width and max_lines are
+ *               ignored. NULL for the defaults.
+ * @return The shortened text; NULL with a pending error.
+ * @exception ValueError when the placeholder is longer than the width.
+ */
 
 char *sp_text_shorten(const char *text, int64_t width, const struct sp_text_wrap_opts *opts)
 {
@@ -1751,6 +1802,16 @@ static bool spaces_only(const char *p, size_t n)
 
 	return true;
 }
+
+/**
+ * @brief Removes the leading whitespace common to every non-blank line.
+ *
+ * Tabs and spaces are distinct. Lines made only of spaces and tabs become
+ * empty and do not count.
+ *
+ * @param text  Text to dedent.
+ * @return The dedented text.
+ */
 
 char *sp_text_dedent(const char *text)
 {
@@ -1819,6 +1880,17 @@ static bool not_blank(void *ctx, const char *line)
 	return false;
 }
 
+/**
+ * @brief Adds a prefix at the start of the selected lines.
+ *
+ * @param text       Text to indent.
+ * @param prefix     Prefix to add.
+ * @param predicate  Selects the lines; NULL selects those that are not
+ *                   only whitespace.
+ * @param ctx        Context of the predicate.
+ * @return The indented text.
+ */
+
 char *sp_text_indent(const char *text, const char *prefix, sp_text_line_fn predicate, void *ctx)
 {
 	struct sp_strv *lines = sp_splitlines(text ? text : "", true);
@@ -1834,6 +1906,14 @@ char *sp_text_indent(const char *text, const char *prefix, sp_text_line_fn predi
 
 	return sp_buf_str(buf);
 }
+
+/**
+ * @brief Replaces "&", "<" and ">" by character references.
+ *
+ * @param s      Text to escape.
+ * @param quote  Also replace the double quote and the apostrophe.
+ * @return The escaped text.
+ */
 
 char *sp_html_escape(const char *s, bool quote)
 {
@@ -2014,6 +2094,17 @@ static const char *unescape_ref(struct sp_buf *buf, const char *p)
 
 	return name_end;
 }
+
+/**
+ * @brief Replaces named and numeric character references by their characters.
+ *
+ * Follows the HTML5 rules, including references without a final ";", the
+ * longest known name at the start of an unknown one, and the remapping of
+ * invalid numbers.
+ *
+ * @param s  Text to unescape.
+ * @return The unescaped text.
+ */
 
 char *sp_html_unescape(const char *s)
 {

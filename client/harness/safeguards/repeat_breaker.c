@@ -14,6 +14,15 @@
 #include "sp_fs.h"
 #include "sp_hash.h"
 
+/**
+ * @brief Identical successful calls in a row that stop a turn.
+ *
+ * Read once from SPEAR_SUCCESS_REPEATS; 4 when the variable is unset.
+ *
+ * @return The limit; 0 with a pending error on failure.
+ * @exception ValueError when the variable is not an integer.
+ */
+
 int64_t repeat_breaker_limit(void)
 {
 	static int64_t cached;
@@ -57,6 +66,14 @@ static struct repeat_breaker_key *key_of(const char *name, const sp_val *argumen
 	return key;
 }
 
+/**
+ * @brief Builds a breaker with nothing counted.
+ *
+ * @param limit  Identical calls in a row that trip it, at least 2;
+ *               repeat_breaker_limit() by default.
+ * @return The breaker.
+ */
+
 struct repeat_breaker *repeat_breaker_new(int64_t limit)
 {
 	struct repeat_breaker *self = SP_NEW(struct repeat_breaker);
@@ -68,6 +85,22 @@ struct repeat_breaker *repeat_breaker_new(int64_t limit)
 
 	return self;
 }
+
+/**
+ * @brief Records one tool call.
+ *
+ * A failed call, a pure observation, a read or a search, and a tool the
+ * stall guard lets repeat all end the current run.
+ *
+ * @param self              Breaker.
+ * @param name              Tool called.
+ * @param arguments         The call's arguments; anything but a dict reads
+ *                          as an empty one.
+ * @param result            What the tool answered.
+ * @param ok                Whether the call succeeded and was not refused.
+ * @param observation_only  Whether the call only observed; false by default.
+ * @return true once the breaker has tripped.
+ */
 
 bool repeat_breaker_observe(struct repeat_breaker *self, const char *name,
 			    const sp_val *arguments, const char *result, bool ok,
@@ -102,6 +135,14 @@ bool repeat_breaker_observe(struct repeat_breaker *self, const char *name,
 
 	return self->tripped != NULL;
 }
+
+/**
+ * @brief What the turn says when it is stopped.
+ *
+ * @param self  A breaker that tripped.
+ * @return The final answer; NULL with a pending error on failure.
+ * @exception TypeError when the breaker has not tripped.
+ */
 
 char *repeat_breaker_conclusion(const struct repeat_breaker *self)
 {

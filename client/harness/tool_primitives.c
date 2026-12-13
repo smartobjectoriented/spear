@@ -56,10 +56,25 @@ static int value_index(const char *const *values, size_t count, const char *valu
 	return -1;
 }
 
+/**
+ * @brief The mode's value: "safe", "ask" or "auto".
+ *
+ * @param mode  Mode to name.
+ * @return A static string.
+ */
+
 const char *execution_mode_str(enum execution_mode mode)
 {
 	return execution_mode_values[mode];
 }
+
+/**
+ * @brief Reads a mode from its value.
+ *
+ * @param value  Text to read; NULL matches nothing.
+ * @param mode   Receives the mode when the text names one.
+ * @return false when the text names no mode, and then *mode is untouched.
+ */
 
 bool execution_mode_parse(const char *value, enum execution_mode *mode)
 {
@@ -73,10 +88,26 @@ bool execution_mode_parse(const char *value, enum execution_mode *mode)
 	return true;
 }
 
+/**
+ * @brief The classification's value: "read_only", "workspace_mutating",
+ *        "shell_complex" or "dangerous".
+ *
+ * @param classification  Classification to name.
+ * @return A static string.
+ */
+
 const char *command_classification_str(enum command_classification classification)
 {
 	return command_classification_values[classification];
 }
+
+/**
+ * @brief Reads a classification from its value.
+ *
+ * @param value           Text to read; NULL matches nothing.
+ * @param classification  Receives the classification when the text names one.
+ * @return false when the text names none, and then *classification is untouched.
+ */
 
 bool command_classification_parse(const char *value,
 				  enum command_classification *classification)
@@ -92,10 +123,29 @@ bool command_classification_parse(const char *value,
 	return true;
 }
 
+/**
+ * @brief The capability's value.
+ *
+ * In declaration order: "filesystem:read", "host:read", "workspace:write",
+ * "shell:complex", "network", "gpu", "ssh", "remote:write", "git:publish",
+ * "git:fetch-verify", "gitlab:merge", "container-runtime", "secrets".
+ *
+ * @param capability  Capability to name.
+ * @return A static string.
+ */
+
 const char *tool_primitives_capability_str(enum tool_primitives_capability capability)
 {
 	return capability_values[capability];
 }
+
+/**
+ * @brief Reads a capability from its value.
+ *
+ * @param value       Text to read; NULL matches nothing.
+ * @param capability  Receives the capability when the text names one.
+ * @return false when the text names none, and then *capability is untouched.
+ */
 
 bool tool_primitives_capability_parse(const char *value,
 				      enum tool_primitives_capability *capability)
@@ -110,10 +160,25 @@ bool tool_primitives_capability_parse(const char *value,
 	return true;
 }
 
+/**
+ * @brief The backend's value: "closed" or "slirp4netns".
+ *
+ * @param backend  Backend to name.
+ * @return A static string.
+ */
+
 const char *network_backend_str(enum network_backend backend)
 {
 	return network_backend_values[backend];
 }
+
+/**
+ * @brief Reads a network backend from its value.
+ *
+ * @param value    Text to read; NULL matches nothing.
+ * @param backend  Receives the backend when the text names one.
+ * @return false when the text names none, and then *backend is untouched.
+ */
 
 bool network_backend_parse(const char *value, enum network_backend *backend)
 {
@@ -128,6 +193,15 @@ bool network_backend_parse(const char *value, enum network_backend *backend)
 	return true;
 }
 
+/**
+ * @brief Builds a policy from the capabilities each mode grants.
+ *
+ * @param safe   Capability values granted in SAFE; copied, NULL for none.
+ * @param ask    Capability values granted in ASK; copied, NULL for none.
+ * @param auto_  Capability values granted in AUTO; copied, NULL for none.
+ * @return The policy.
+ */
+
 struct capability_policy *capability_policy_new(const struct sp_set *safe,
 						const struct sp_set *ask,
 						const struct sp_set *auto_)
@@ -141,6 +215,14 @@ struct capability_policy *capability_policy_new(const struct sp_set *safe,
 	return self;
 }
 
+/**
+ * @brief Gives the capabilities a mode grants.
+ *
+ * @param self  Policy.
+ * @param mode  Mode asked about.
+ * @return The policy's own set for that mode: do not modify it.
+ */
+
 struct sp_set *capability_policy_for_mode(const struct capability_policy *self,
 					  enum execution_mode mode)
 {
@@ -152,6 +234,17 @@ struct sp_set *capability_policy_for_mode(const struct capability_policy *self,
 
 	return self->auto_;
 }
+
+/**
+ * @brief The same policy with the network taken out of every mode.
+ *
+ * git:publish, git:fetch-verify and gitlab:merge go with the network they
+ * work over: a session with no network must not publish a branch, verify a
+ * remote's main or merge either.
+ *
+ * @param self  Policy.
+ * @return A new policy; @p self is left as it was.
+ */
 
 struct capability_policy *capability_policy_without_network(const struct capability_policy *self)
 {
@@ -168,6 +261,17 @@ struct capability_policy *capability_policy_without_network(const struct capabil
 
 	return out;
 }
+
+/**
+ * @brief Gives the policy a session starts from.
+ *
+ * SAFE grants filesystem:read, host:read and shell:complex: what makes SAFE
+ * safe is the read-only mount, not the classifier. ASK and AUTO add
+ * workspace:write, network, git:publish, git:fetch-verify and gitlab:merge;
+ * AUTO is ASK without the prompt, so it never grants less.
+ *
+ * @return The shared default policy: do not modify it.
+ */
 
 const struct capability_policy *tool_primitives_default_capability_policy(void)
 {
@@ -198,6 +302,17 @@ const struct capability_policy *tool_primitives_default_capability_policy(void)
 	return policy;
 }
 
+/**
+ * @brief Builds a result with its required fields.
+ *
+ * The other fields start as: empty stdout and stderr, no exit code, no
+ * changed path. Set them directly.
+ *
+ * @param status   One of the statuses of struct tool_result.
+ * @param summary  One-line account of the outcome; NULL reads as "".
+ * @return The result.
+ */
+
 struct tool_result *tool_result_new(const char *status, const char *summary)
 {
 	struct tool_result *self = SP_NEW(struct tool_result);
@@ -212,10 +327,28 @@ struct tool_result *tool_result_new(const char *status, const char *summary)
 	return self;
 }
 
+/**
+ * @brief Tells whether the operation succeeded.
+ *
+ * @param self  Result.
+ * @return true when the status is "ok".
+ */
+
 bool tool_result_ok(const struct tool_result *self)
 {
 	return sp_streq(self->status, "ok");
 }
+
+/**
+ * @brief Renders the string protocol used at the terminal and model boundary.
+ *
+ * "CANCELLED" alone for a cancelled result; otherwise "OK: summary" or
+ * "ERROR: summary", then stdout, stderr and "(exit N)" for a non-zero exit
+ * code, each on its own line when present.
+ *
+ * @param self  Result.
+ * @return The text.
+ */
 
 char *tool_result_to_legacy_text(const struct tool_result *self)
 {
@@ -246,6 +379,15 @@ char *tool_result_to_legacy_text(const struct tool_result *self)
 SP_EXC_DEFINE(PathPolicyError, ValueError);
 SP_EXC_DEFINE(PathNotFoundError, PathPolicyError);
 
+/**
+ * @brief Gives the shell a complex command runs in.
+ *
+ * bash when /bin/bash is executable, because it has `set -o pipefail`: without
+ * it `make 2>&1 | tail -20` exits 0 on a failed build. /bin/sh otherwise.
+ *
+ * @return "/bin/bash" or "/bin/sh", decided once.
+ */
+
 const char *tool_primitives_shell_binary(void)
 {
 	static const char *binary;
@@ -256,6 +398,17 @@ const char *tool_primitives_shell_binary(void)
 	return binary;
 }
 
+/**
+ * @brief Decodes a command's output as the model reads it.
+ *
+ * UTF-8 with invalid bytes replaced, and line endings exactly as emitted:
+ * no carriage return is translated.
+ *
+ * @param data  Raw bytes; NULL reads as no output.
+ * @param len   Number of bytes.
+ * @return The text; "" when @p data is NULL.
+ */
+
 char *tool_primitives_decode_command_output(const uint8_t *data, size_t len)
 {
 	if (!data)
@@ -263,6 +416,15 @@ char *tool_primitives_decode_command_output(const uint8_t *data, size_t len)
 
 	return sp_utf8_replace((const char *)data, len);
 }
+
+/**
+ * @brief Builds the argv that runs a command in a shell, with pipeline failures visible.
+ *
+ * @param command  Command line as written.
+ * @param login    true for a login shell ("-lc"), false for "-c".
+ * @return The shell binary, the flag, and the pipefail prelude followed by
+ *         the command.
+ */
 
 struct sp_strv *tool_primitives_shell_argv(const char *command, bool login)
 {

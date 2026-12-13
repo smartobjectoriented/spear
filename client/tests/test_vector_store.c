@@ -575,6 +575,12 @@ static void test_dir_in(void)
 	SP_EXPECT_STR(vector_store_dir_in(base), sp_path_join(base, "vector-store", NULL));
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	char *tmpl = sp_fmt("%s/test_vector_store.XXXXXX", getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp");

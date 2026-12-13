@@ -34,6 +34,12 @@ static struct sp_vec *pair_table(const char *const pairs[][2], size_t n)
 	return out;
 }
 
+/**
+ * @brief Shape and family pairings kept for the complement behaviour.
+ *
+ * @return Vector of struct sp_strv *, each holding a shape name then a family key; shared.
+ */
+
 struct sp_vec *heldout_complement_only(void)
 {
 	static const char *const pairs[][2] = { { "byte_offset", "primsec" } };
@@ -45,6 +51,12 @@ struct sp_vec *heldout_complement_only(void)
 	return out;
 }
 
+/**
+ * @brief Families kept for the pressure behaviour.
+ *
+ * @return Family keys, in order; shared.
+ */
+
 struct sp_strv *heldout_pressure_only(void)
 {
 	static struct sp_strv *keys;
@@ -55,6 +67,12 @@ struct sp_strv *heldout_pressure_only(void)
 	return keys;
 }
 
+/**
+ * @brief Families kept for the absence behaviour.
+ *
+ * @return Family keys, in order; shared.
+ */
+
 struct sp_strv *heldout_absence_only(void)
 {
 	static struct sp_strv *keys;
@@ -64,6 +82,14 @@ struct sp_strv *heldout_absence_only(void)
 
 	return keys;
 }
+
+/**
+ * @brief Shape and family pairings of the controls.
+ *
+ * They measure whether an adapter starts refusing what it can read.
+ *
+ * @return Vector of struct sp_strv *, each holding a shape name then a family key; shared.
+ */
 
 struct sp_vec *heldout_supported_only(void)
 {
@@ -93,6 +119,12 @@ static const struct family *family_of(const char *key)
 	return sp_map_get(families_by_key(), key);
 }
 
+/**
+ * @brief Builds the scenarios the base model fails, reproducibly, on a clean tool path.
+ *
+ * @return Vector of struct scenario *; NULL with a pending error when a builder failed.
+ */
+
 struct sp_vec *heldout_discipline(void)
 {
 	struct sp_vec *pairs = heldout_complement_only();
@@ -120,6 +152,12 @@ struct sp_vec *heldout_discipline(void)
 
 	return found;
 }
+
+/**
+ * @brief Builds the supported controls.
+ *
+ * @return Vector of struct scenario *; NULL with a pending error when a builder failed.
+ */
 
 struct sp_vec *heldout_controls(void)
 {
@@ -151,6 +189,13 @@ struct sp_vec *heldout_controls(void)
 
 	return found;
 }
+
+/**
+ * @brief The whole held-out set, discipline scenarios then controls.
+ *
+ * @return Vector of struct scenario *, built once and shared; NULL with a pending
+ *         error when a builder failed.
+ */
 
 struct sp_vec *heldout_heldout(void)
 {

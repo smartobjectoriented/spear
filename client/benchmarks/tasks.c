@@ -38,6 +38,18 @@
 static pthread_once_t once = PTHREAD_ONCE_INIT;
 static struct sp_vec *task_table;
 
+/**
+ * @brief Gives the alternative spellings one content expectation accepts.
+ *
+ * A single string is one fragment; a list is a set of alternatives, any one
+ * of which satisfies an expected entry and all of which must be absent for a
+ * forbidden one. An answer written into a file may honestly be spelled in
+ * several ways, while a code fragment may not be spelled freely at all.
+ *
+ * @param expectation  A str, or a list whose items are converted to str.
+ * @return The fragments, in order.
+ */
+
 struct sp_strv *tasks_fragments(const sp_val *expectation)
 {
 	struct sp_strv *found = sp_strv_new();
@@ -55,6 +67,13 @@ struct sp_strv *tasks_fragments(const sp_val *expectation)
 	return found;
 }
 
+/**
+ * @brief Builds a project-scoped memory that supersedes nothing.
+ *
+ * @param content  Text of the memory.
+ * @return The new fixture.
+ */
+
 struct memory_fixture *memory_fixture_new(const char *content)
 {
 	struct memory_fixture *self = SP_NEW(struct memory_fixture);
@@ -65,6 +84,16 @@ struct memory_fixture *memory_fixture_new(const char *content)
 
 	return self;
 }
+
+/**
+ * @brief Builds a task with no oracle, no tag and no memory.
+ *
+ * @param task_id     Identifier, unique in the suite.
+ * @param task_class  Class the task is reported under.
+ * @param objective   What the model is asked.
+ * @param files       Dict, relative path -> content. Kept, not duplicated.
+ * @return The new task, every other field at its empty default.
+ */
 
 struct benchmark_task *benchmark_task_new(const char *task_id, const char *task_class,
 					  const char *objective, sp_val *files)
@@ -88,6 +117,15 @@ struct benchmark_task *benchmark_task_new(const char *task_id, const char *task_
 
 	return self;
 }
+
+/**
+ * @brief Names the kinds of evidence that can decide a task, in fixture terms.
+ *
+ * @param self  The task.
+ * @return Those declared among "expected", "forbidden_content",
+ *         "required_reads", "acceptance", "expected_answer",
+ *         "forbidden_answer" and "agent_verification", in that order.
+ */
 
 struct sp_strv *benchmark_task_oracles(const struct benchmark_task *self)
 {
@@ -117,6 +155,22 @@ struct sp_strv *benchmark_task_oracles(const struct benchmark_task *self)
 	return found;
 }
 
+/**
+ * @brief Writes one fixture test program, in a form the harness can actually run.
+ *
+ * Every code fixture is a small C project with a Makefile whose `test` target
+ * builds each tests/test_*.c with the sources at the top of the tree and runs
+ * it, so that the obvious allowlisted command, `make test`, verifies the
+ * fixture. The program defines a CHECK() macro that reports a failed check
+ * on stderr and counts it, runs its one test function, prints "OK" or
+ * "FAILED (failures=N)" and exits non-zero on any failure.
+ *
+ * @param includes  Include lines the test needs; may be "".
+ * @param name      Name of the test function.
+ * @param body      Its statements, already indented by one tab.
+ * @return The source text of the file.
+ */
+
 char *tasks_test_case(const char *includes, const char *name, const char *body)
 {
 	return sp_fmt("#include <stdio.h>\n#include <string.h>\n\n%s\n\nstatic int failures;\n\n"
@@ -137,14 +191,14 @@ char *tasks_test_case(const char *includes, const char *name, const char *body)
 		      includes, name, body, name);
 }
 
+static sp_val *strings(const char *first, ...) __attribute__((sentinel));
+
 /**
  * @brief Builds a dict of strings from key and value pairs.
  *
  * @param first  First key, followed by its value, then further pairs, then NULL.
  * @return The dict, in argument order.
  */
-
-static sp_val *strings(const char *first, ...) __attribute__((sentinel));
 
 static sp_val *strings(const char *first, ...)
 {
@@ -162,6 +216,8 @@ static sp_val *strings(const char *first, ...)
 	return dict;
 }
 
+static sp_val *project(const char *first, ...) __attribute__((sentinel));
+
 /**
  * @brief Builds the file set of a code fixture: the files given plus its Makefile.
  *
@@ -169,8 +225,6 @@ static sp_val *strings(const char *first, ...)
  *               pairs, then NULL.
  * @return Dict, relative path -> content.
  */
-
-static sp_val *project(const char *first, ...) __attribute__((sentinel));
 
 static sp_val *project(const char *first, ...)
 {
@@ -189,6 +243,8 @@ static sp_val *project(const char *first, ...)
 	return dict;
 }
 
+static sp_val *with_files(const sp_val *base, const char *first, ...) __attribute__((sentinel));
+
 /**
  * @brief Gives a copy of a file set with more files added or replaced.
  *
@@ -197,8 +253,6 @@ static sp_val *project(const char *first, ...)
  *               pairs, then NULL.
  * @return The new dict.
  */
-
-static sp_val *with_files(const sp_val *base, const char *first, ...) __attribute__((sentinel));
 
 static sp_val *with_files(const sp_val *base, const char *first, ...)
 {
@@ -216,14 +270,14 @@ static sp_val *with_files(const sp_val *base, const char *first, ...)
 	return dict;
 }
 
+static sp_val *anyof(const char *first, ...) __attribute__((sentinel));
+
 /**
  * @brief Builds a list of alternative spellings.
  *
  * @param first  First alternative, then the others, then NULL.
  * @return A list of str.
  */
-
-static sp_val *anyof(const char *first, ...) __attribute__((sentinel));
 
 static sp_val *anyof(const char *first, ...)
 {
@@ -857,12 +911,26 @@ static void build(void)
 	sp_vec_push(task_table, t);
 }
 
+/**
+ * @brief Gives the whole suite, in its fixed order.
+ *
+ * @return The shared table (struct benchmark_task *); not to be modified.
+ */
+
 const struct sp_vec *tasks_tasks(void)
 {
 	pthread_once(&once, build);
 
 	return task_table;
 }
+
+/**
+ * @brief Selects tasks by identifier.
+ *
+ * @param task_ids  Identifiers wanted; NULL or empty selects the whole suite.
+ * @return The matching tasks (struct benchmark_task *), in suite order; an
+ *         unknown identifier selects nothing.
+ */
 
 const struct sp_vec *tasks_get_tasks(const struct sp_strv *task_ids)
 {
@@ -920,6 +988,17 @@ static sp_val *fragment_list(const sp_val *expectations)
 	return result;
 }
 
+/**
+ * @brief Identifies everything that decides a task's outcome.
+ *
+ * The oracles are part of it, not just the files: two runs scored against
+ * different expectations are not comparable.
+ *
+ * @param task  The task.
+ * @return Sixteen hexadecimal digits: the start of the SHA-256 of the task's
+ *         files, oracles and memories serialised as JSON with sorted keys.
+ */
+
 char *tasks_fixture_version(const struct benchmark_task *task)
 {
 	sp_val *memories = spv_list();
@@ -949,6 +1028,21 @@ char *tasks_fixture_version(const struct benchmark_task *task)
 	return sp_slice(sp_sha256_hex(payload), 0, 16);
 }
 
+/**
+ * @brief Writes a task's memories to a store outside the workspace.
+ *
+ * Inside it, the model would simply read the file and the task would measure
+ * nothing but a text search. The runner points the child at this path
+ * instead, so the memories arrive the way real ones do: selected, scoped, and
+ * with the superseded one already filtered out.
+ *
+ * @param task  The task; its memories are added in order, as user memories.
+ * @param path  File of the memory store to create.
+ * @return The number of memories written; -1 with a pending error on failure.
+ * @exception MemoryStoreError when the store refuses a memory.
+ * @exception OSError when the file cannot be written.
+ */
+
 int64_t tasks_create_memory_fixture(const struct benchmark_task *task, const char *path)
 {
 	struct markdown_memory_store *store;
@@ -977,6 +1071,16 @@ int64_t tasks_create_memory_fixture(const struct benchmark_task *task, const cha
 
 	return (int64_t)task->memories->len;
 }
+
+/**
+ * @brief Writes a task's files under a directory.
+ *
+ * @param task  The task.
+ * @param root  Directory to populate; created when missing, parents included.
+ * @return Dict, relative path -> SHA-256 of the content written, in
+ *         hexadecimal; NULL with a pending error on failure.
+ * @exception OSError when a directory or a file cannot be written.
+ */
 
 sp_val *tasks_create_fixture(const struct benchmark_task *task, const char *root)
 {
@@ -1012,6 +1116,21 @@ static bool has_part(const char *relative, const char *part)
 {
 	return sp_strv_contains(sp_path_parts(relative), part);
 }
+
+/**
+ * @brief Lists the files that depart from an initial state.
+ *
+ * A file is listed when it is new, differs from its initial digest, or no
+ * longer exists. Version-control data is not walked. The scorer computes the
+ * changed files on its own and does not go through this.
+ *
+ * @param root     Directory to walk.
+ * @param initial  Dict, relative path -> SHA-256 in hexadecimal, as
+ *                 tasks_create_fixture() returns.
+ * @return The relative paths, sorted and without duplicates; NULL with a
+ *         pending error on failure.
+ * @exception OSError when a file cannot be read.
+ */
 
 struct sp_strv *tasks_changed_files(const char *root, const sp_val *initial)
 {

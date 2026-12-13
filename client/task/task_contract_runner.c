@@ -12,6 +12,13 @@
 
 static const char *const check_run_status_names[] = { "completed", "blocked" };
 
+/**
+ * @brief The wire value of a check run status.
+ *
+ * @param status  Status to name.
+ * @return "completed" or "blocked".
+ */
+
 const char *check_run_status_str(enum check_run_status status)
 {
 	return check_run_status_names[status];
@@ -79,6 +86,18 @@ static int validate_generation(const sp_val *value, const char *what, int64_t *o
 	return 0;
 }
 
+/**
+ * @brief Builds a check run and validates it.
+ *
+ * @param status          Completed or blocked.
+ * @param exit_code       The exit status as an int value; NULL for none.
+ * @param blocked_reason  Why the check could not run; NULL for none.
+ * @return The check run; NULL with a pending error when it is inconsistent.
+ * @exception TypeError when exit_code is not a real int (a bool is refused).
+ * @exception ValueError when a completed run lacks an exit code or carries a
+ *            reason, or a blocked run carries an exit code or no reason.
+ */
+
 struct check_run *check_run_new(enum check_run_status status, sp_val *exit_code,
 				const char *blocked_reason)
 {
@@ -116,6 +135,15 @@ struct check_run *check_run_new(enum check_run_status status, sp_val *exit_code,
 	return self;
 }
 
+/**
+ * @brief Binds a command to a check spec.
+ *
+ * @param spec     The contract's description of the check.
+ * @param command  Shell command that decides it.
+ * @return The declared check; NULL with a pending error.
+ * @exception ValueError when the command is empty or blank.
+ */
+
 struct declared_check *declared_check_new(struct check_spec *spec, const char *command)
 {
 	struct declared_check *self;
@@ -129,6 +157,19 @@ struct declared_check *declared_check_new(struct check_spec *spec, const char *c
 
 	return self;
 }
+
+/**
+ * @brief Builds a declaration and validates it.
+ *
+ * At least one check must be required: a runner over an all-optional contract
+ * would produce evidence that can never fail anything.
+ *
+ * @param contract_id  Identifier of the contract.
+ * @param checks       Declared checks (struct declared_check *); copied.
+ * @return The declaration; NULL with a pending error.
+ * @exception ValueError on a duplicate check id, an empty check list, or no
+ *            required check.
+ */
 
 struct task_contract_declaration *task_contract_declaration_new(const char *contract_id,
 								 const struct sp_vec *checks)
@@ -168,6 +209,14 @@ struct task_contract_declaration *task_contract_declaration_new(const char *cont
 	return self;
 }
 
+/**
+ * @brief The pure contract this declaration executes: same ids, scopes and required flags.
+ *
+ * @param self  Declaration.
+ * @return The contract; NULL with a pending error raised by the contract's own validation.
+ * @exception ValueError when the contract refuses the declaration.
+ */
+
 struct task_contract *task_contract_declaration_to_contract(
 	const struct task_contract_declaration *self)
 {
@@ -179,6 +228,13 @@ struct task_contract *task_contract_declaration_to_contract(
 
 	return task_contract_new(self->contract_id, specs);
 }
+
+/**
+ * @brief The bound commands, in declaration order.
+ *
+ * @param self  Declaration.
+ * @return A list of two-item lists [check_id, command].
+ */
 
 sp_val *task_contract_declaration_commands(const struct task_contract_declaration *self)
 {
@@ -195,6 +251,20 @@ sp_val *task_contract_declaration_commands(const struct task_contract_declaratio
 
 	return commands;
 }
+
+/**
+ * @brief Creates a runner over a declaration.
+ *
+ * @param declaration       The contract to execute.
+ * @param runner            Confined check executor; NULL means none is available,
+ *                          which blocks every check and never passes or fails one.
+ * @param runner_ctx        State handed to runner.
+ * @param generation        Source of the mutation generation.
+ * @param generation_ctx    State handed to generation.
+ * @param source_epoch      Source of the source epoch; NULL for a constant 0.
+ * @param source_epoch_ctx  State handed to source_epoch.
+ * @return The runner, with an empty cache.
+ */
 
 struct contract_runner *contract_runner_new(struct task_contract_declaration *declaration,
 					    task_contract_runner_check_runner_fn runner,
@@ -218,6 +288,13 @@ struct contract_runner *contract_runner_new(struct task_contract_declaration *de
 
 	return self;
 }
+
+/**
+ * @brief The declaration this runner executes.
+ *
+ * @param self  Runner.
+ * @return The declaration given at construction.
+ */
 
 struct task_contract_declaration *contract_runner_declaration(const struct contract_runner *self)
 {
@@ -409,6 +486,21 @@ static struct sp_vec *mixed_observations(struct contract_runner *self)
 	return observations;
 }
 
+/**
+ * @brief Produces observations for every declared check at the current tree state.
+ *
+ * Served from the cache when the tree key has not moved. When the key moves
+ * while the commands run, the remaining commands are skipped and every check
+ * comes back blocked at the current generation.
+ *
+ * @param self  Runner.
+ * @return The observations (struct task_contract_observation *), in declaration
+ *         order; NULL with a pending error.
+ * @exception TypeError when a generation source or the check runner returns
+ *            something of the wrong kind.
+ * @exception ValueError when a generation is negative.
+ */
+
 struct sp_vec *contract_runner_run(struct contract_runner *self)
 {
 	struct sp_vec *observations;
@@ -420,6 +512,15 @@ struct sp_vec *contract_runner_run(struct contract_runner *self)
 
 	return mixed ? mixed_observations(self) : observations;
 }
+
+/**
+ * @brief Runs or reuses the checks and reduces them against the current generation.
+ *
+ * @param self  Runner.
+ * @return The evaluation; NULL with a pending error.
+ * @exception TypeError as contract_runner_run().
+ * @exception ValueError as contract_runner_run().
+ */
 
 struct contract_evaluation *contract_runner_evaluate(struct contract_runner *self)
 {

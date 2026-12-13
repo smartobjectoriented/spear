@@ -46,6 +46,12 @@ static void test_reset(void)
 	SP_EXPECT_INT(repeat_breaker_limit(), 4);
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

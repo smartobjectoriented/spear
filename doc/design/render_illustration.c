@@ -43,6 +43,14 @@ static char *inum(int64_t value)
 	return sp_fmt("%lld", (long long)value);
 }
 
+/**
+ * @brief The colours of a box kind.
+ *
+ * @param kind  "control", "model", "data", "norm", "evidence", "actor" or "route".
+ * @return The colours; NULL with a pending KeyError for another kind.
+ * @exception KeyError for a kind the palette lacks.
+ */
+
 const struct render_illustration_colours *render_illustration_palette(const char *kind)
 {
 	size_t i;
@@ -54,6 +62,14 @@ const struct render_illustration_colours *render_illustration_palette(const char
 
 	return sp_raise(&KeyError, "%s", sp_repr(kind));
 }
+
+/**
+ * @brief Wraps text at word boundaries, never breaking a word or a hyphen.
+ *
+ * @param s      Text.
+ * @param width  Longest line.
+ * @return The lines; one empty line for an empty text.
+ */
 
 struct sp_strv *render_illustration_wrap(const char *s, int64_t width)
 {
@@ -71,6 +87,19 @@ struct sp_strv *render_illustration_wrap(const char *s, int64_t width)
 	return lines;
 }
 
+/**
+ * @brief One SVG text element, its value escaped.
+ *
+ * @param x       Abscissa, as it is written.
+ * @param y       Ordinate, as it is written.
+ * @param value   Text shown.
+ * @param size    Font size (15 by default).
+ * @param fill    Colour ("#24364A" by default).
+ * @param weight  Font weight ("400" by default).
+ * @param anchor  Text anchor ("start" by default).
+ * @return The element.
+ */
+
 char *render_illustration_txt(const char *x, const char *y, const char *value, int64_t size,
 			      const char *fill, const char *weight, const char *anchor)
 {
@@ -79,6 +108,21 @@ char *render_illustration_txt(const char *x, const char *y, const char *value, i
 		      "text-anchor=\"%s\">%s</text>",
 		      x, y, (long long)size, weight, fill, anchor, sp_html_escape(value, true));
 }
+
+/**
+ * @brief The elements of one box: its frame, its side bar, two lines of
+ *        title and three of body at most.
+ *
+ * @param key     The box's key (unused in the drawing).
+ * @param x       Left edge.
+ * @param y       Top edge.
+ * @param title   Title.
+ * @param body    Body text.
+ * @param kind    Palette entry.
+ * @param dashed  Draw the frame dashed.
+ * @return The elements; NULL with a pending KeyError for an unknown kind.
+ * @exception KeyError for a kind the palette lacks.
+ */
 
 struct sp_strv *render_illustration_box(const char *key, int64_t x, int64_t y, const char *title,
 					const char *body, const char *kind, bool dashed)
@@ -119,6 +163,19 @@ struct sp_strv *render_illustration_box(const char *key, int64_t x, int64_t y, c
 
 	return parts;
 }
+
+/**
+ * @brief The elements of a dashed group frame, its label at the top and its
+ *        lines at the bottom, the first line lowest.
+ *
+ * @param label  Heading of the group.
+ * @param x      Left edge.
+ * @param y      Top edge.
+ * @param w      Width.
+ * @param h      Height.
+ * @param lines  Footer lines.
+ * @return The elements.
+ */
 
 struct sp_strv *render_illustration_group(const char *label, int64_t x, int64_t y, int64_t w,
 					  int64_t h, const struct sp_strv *lines)
@@ -277,6 +334,15 @@ static int draw_boxes(struct sp_strv *parts, struct sp_map *boxes, const sp_val 
 	return 0;
 }
 
+/**
+ * @brief Renders the illustration as an SVG document.
+ *
+ * @param spec  The parsed illustration_spec.json.
+ * @return The SVG text, ending with a newline; NULL with a pending error.
+ * @exception KeyError for a box kind the palette lacks or an edge naming an
+ *            unknown box.
+ */
+
 char *render_illustration_render(const sp_val *spec)
 {
 	struct sp_map *boxes = sp_map_new();
@@ -370,6 +436,15 @@ char *render_illustration_render(const sp_val *spec)
 
 	return sp_cat(sp_join("\n", parts), "\n", NULL);
 }
+
+/**
+ * @brief Program entry: writes or checks the illustration's SVG.
+ *
+ * @param argc  Argument count.
+ * @param argv  Arguments: [--check].
+ * @return 0 on success, 1 when the tracked SVG is stale or the spec cannot
+ *         be read, 2 on a command-line mistake.
+ */
 
 int render_illustration_main(int argc, char **argv)
 {

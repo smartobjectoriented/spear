@@ -60,6 +60,14 @@ static char *num(double value, bool is_float)
 	return is_float ? sp_float_repr(value) : sp_fmt("%lld", (long long)value);
 }
 
+/**
+ * @brief The colours of a node kind.
+ *
+ * @param kind  "control", "model", "data", "norm" or "evidence".
+ * @return The colours; NULL with a pending KeyError for another kind.
+ * @exception KeyError for a kind the palette lacks.
+ */
+
 const struct generate_diagrams_colours *generate_diagrams_palette(const char *kind)
 {
 	size_t i;
@@ -71,6 +79,12 @@ const struct generate_diagrams_colours *generate_diagrams_palette(const char *ki
 
 	return sp_raise(&KeyError, "%s", sp_repr(kind));
 }
+
+/**
+ * @brief The node kinds the legend shows, with their labels.
+ *
+ * @return A list of [kind, label] pairs, in legend order.
+ */
 
 const sp_val *generate_diagrams_legend(void)
 {
@@ -88,6 +102,12 @@ const sp_val *generate_diagrams_legend(void)
 	return list;
 }
 
+/**
+ * @brief The diagram names, in the order the pages are rendered.
+ *
+ * @return The names.
+ */
+
 const struct sp_strv *generate_diagrams_order(void)
 {
 	static struct sp_strv *names;
@@ -103,6 +123,14 @@ const struct sp_strv *generate_diagrams_order(void)
 
 	return names;
 }
+
+/**
+ * @brief Wraps text at word boundaries, never breaking a word or a hyphen.
+ *
+ * @param s      Text.
+ * @param width  Longest line.
+ * @return The lines; one empty line for an empty text.
+ */
 
 struct sp_strv *generate_diagrams_wrap(const char *s, int64_t width)
 {
@@ -120,6 +148,19 @@ struct sp_strv *generate_diagrams_wrap(const char *s, int64_t width)
 	return lines;
 }
 
+/**
+ * @brief One SVG text element, its value escaped.
+ *
+ * @param x       Abscissa, as it is written.
+ * @param y       Ordinate, as it is written.
+ * @param value   Text shown.
+ * @param size    Font size (15 by default).
+ * @param fill    Colour ("#24364A" by default).
+ * @param weight  Font weight ("400" by default).
+ * @param anchor  Text anchor ("start" by default).
+ * @return The element.
+ */
+
 char *generate_diagrams_txt(const char *x, const char *y, const char *value, int64_t size,
 			    const char *fill, const char *weight, const char *anchor)
 {
@@ -128,6 +169,13 @@ char *generate_diagrams_txt(const char *x, const char *y, const char *value, int
 		      "text-anchor=\"%s\">%s</text>",
 		      x, y, (long long)size, weight, fill, anchor, sp_html_escape(value, true));
 }
+
+/**
+ * @brief Places the nodes of a diagram on its grid.
+ *
+ * @param nodes  The nodes of a specification.
+ * @return The layout.
+ */
 
 struct generate_diagrams_layout generate_diagrams_layout(const sp_val *nodes)
 {
@@ -163,6 +211,16 @@ struct generate_diagrams_layout generate_diagrams_layout(const sp_val *nodes)
 	return result;
 }
 
+/**
+ * @brief Where the arrow between two boxes leaves the first and reaches the second.
+ *
+ * @param a    Box the edge starts from.
+ * @param b    Box the edge ends at.
+ * @param out  Receives x1, y1, x2, y2.
+ * @return 0; -1 with a pending ValueError for an edge from a box to itself.
+ * @exception ValueError "self edge" when both boxes are at the same place.
+ */
+
 int generate_diagrams_endpoints(const struct generate_diagrams_box *a,
 				const struct generate_diagrams_box *b, double out[4])
 {
@@ -184,6 +242,15 @@ int generate_diagrams_endpoints(const struct generate_diagrams_box *a,
 
 	return 0;
 }
+
+/**
+ * @brief Refuses a specification whose nodes collide or whose edges cross a box.
+ *
+ * @param spec  One specification.
+ * @return 0; -1 with a pending ValueError.
+ * @exception ValueError "<name>: duplicate node or position", "<name>: unknown
+ *            edge endpoint", "<name>: edge a->b crosses c".
+ */
 
 int generate_diagrams_validate(const sp_val *spec)
 {
@@ -279,6 +346,15 @@ static double legend_width(const char *label, bool *is_float)
 
 	return *is_float ? estimate : 145;
 }
+
+/**
+ * @brief Renders one diagram as an SVG document.
+ *
+ * @param spec  One specification.
+ * @return The SVG text, ending with a newline; NULL with a pending ValueError.
+ * @exception ValueError "<name>/<key>: too much text [...] [...]" when a box
+ *            cannot hold its title and body.
+ */
 
 char *generate_diagrams_render_svg(const sp_val *spec)
 {
@@ -442,6 +518,15 @@ static xmlNodePtr sub_element(xmlNodePtr parent, const char *tag, const sp_val *
 	return node;
 }
 
+/**
+ * @brief Adds an mxCell element under a draw.io root.
+ *
+ * @param root   Parent element (an xmlNodePtr).
+ * @param id     The cell's id.
+ * @param attrs  Further attributes as a dict of strings, in order; may be NULL.
+ * @return The new element (an xmlNodePtr).
+ */
+
 void *generate_diagrams_cell(void *root, const char *id, const sp_val *attrs)
 {
 	xmlNodePtr c = sub_element(root, "mxCell", spv_dict_of("id", spv_str(id), NULL));
@@ -450,6 +535,14 @@ void *generate_diagrams_cell(void *root, const char *id, const sp_val *attrs)
 
 	return c;
 }
+
+/**
+ * @brief Adds the mxGeometry of a cell.
+ *
+ * @param c      The cell (an xmlNodePtr).
+ * @param attrs  The geometry's attributes as a dict of strings, in order;
+ *               as="geometry" is added after them.
+ */
 
 void generate_diagrams_geo(void *c, const sp_val *attrs)
 {
@@ -558,6 +651,13 @@ static void put(sp_val *attrs, const char *key, const char *value)
 {
 	spv_set(attrs, key, spv_str(value));
 }
+
+/**
+ * @brief The draw.io file holding one page per diagram.
+ *
+ * @param specs  The specifications, in page order.
+ * @return The XML text, indented by two spaces and ending with a newline.
+ */
 
 char *generate_diagrams_drawio(const sp_val *specs)
 {
@@ -733,6 +833,15 @@ static int parse_check(const char *content)
 	return SP_RAISE_INT(&ValueError, "ParseError: %s",
 			    error && error->message ? sp_rstrip(error->message) : "not well-formed");
 }
+
+/**
+ * @brief Program entry: renders or checks every diagram file.
+ *
+ * @param argc  Argument count.
+ * @param argv  Arguments: [--check].
+ * @return 0 on success, 1 on a stale file or an invalid specification, 2 on
+ *         a command-line mistake.
+ */
 
 int generate_diagrams_main(int argc, char **argv)
 {

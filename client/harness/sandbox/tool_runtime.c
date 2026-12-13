@@ -17,6 +17,13 @@
 #include "sp_re.h"
 #include "sp_shlex.h"
 
+/**
+ * @brief Creates a command runner.
+ *
+ * @param opts  Overrides; NULL for the defaults.
+ * @return The runner.
+ */
+
 struct tool_runtime_command_runner *
 tool_runtime_command_runner_new(const struct tool_runtime_command_runner_opts *opts)
 {
@@ -42,6 +49,21 @@ tool_runtime_command_runner_new(const struct tool_runtime_command_runner_opts *o
 
 	return self;
 }
+
+/**
+ * @brief Tells whether the sandbox can run a command under this profile.
+ *
+ * Without network the sandbox's own preflight is used, once. With network
+ * the complete network path is exercised once per sandbox and workspace and
+ * the result, success or failure, is retained.
+ *
+ * @param self       The runner.
+ * @param workspace  Workspace the command will run in.
+ * @param profile    Execution contract; NULL for none.
+ * @return An "ok" result when the command may run, a "failed" one otherwise;
+ *         NULL with a pending error on failure.
+ * @exception OSError when the workspace root no longer resolves.
+ */
 
 struct tool_result *
 tool_runtime_command_runner_ensure_sandbox(struct tool_runtime_command_runner *self,
@@ -81,6 +103,25 @@ tool_runtime_command_runner_ensure_sandbox(struct tool_runtime_command_runner *s
 	return bubblewrap_sandbox_ensure_available(self->sandbox, workspace);
 }
 
+/**
+ * @brief Executes a pre-classified argv through the configured sandbox.
+ *
+ * A profile with network selects the slirp4netns backend; the runner's
+ * resource and cgroup limits apply in both cases.
+ *
+ * @param self          The runner.
+ * @param workspace     Workspace the command runs in.
+ * @param argv          Command, already classified and authorized.
+ * @param profile       Execution contract; NULL for the legacy read/write
+ *                      bind without network.
+ * @param availability  Result of a previous ensure_sandbox for the same
+ *                      profile, to avoid a second check; NULL to check here.
+ * @param cancellation  Token polled before and during the run; NULL for none.
+ * @return The command's result, the failed availability, or a "cancelled"
+ *         result; NULL with a pending error on failure.
+ * @exception OSError when the workspace root no longer resolves.
+ */
+
 struct tool_result *
 tool_runtime_command_runner_run_sandboxed(struct tool_runtime_command_runner *self,
 					  const struct workspace *workspace,
@@ -116,6 +157,13 @@ tool_runtime_command_runner_run_sandboxed(struct tool_runtime_command_runner *se
 
 	return bubblewrap_sandbox_run(self->sandbox, workspace, argv, profile, backend, &opts);
 }
+
+/**
+ * @brief Creates an audit logger; nothing is opened or created yet.
+ *
+ * @param log_path  File the records are appended to.
+ * @return The logger.
+ */
 
 struct audit_logger *audit_logger_new(const char *log_path)
 {
@@ -212,6 +260,26 @@ static sp_val *sorted_capabilities(const struct sp_set *capabilities)
 {
 	return spv_from_strv(capabilities ? sp_set_sorted(capabilities) : sp_strv_new());
 }
+
+/**
+ * @brief Records an attempted mutation without content, output or environment.
+ *
+ * One JSON object per line, keys sorted, non-ASCII text kept as it is. Paths
+ * are written relative to the workspace, or as "[rejected path]" when the
+ * workspace refuses them. A command is reduced to its program name and its
+ * argument count, after secret assignments and leading variable assignments
+ * are removed; the summary is cut to 500 characters.
+ *
+ * @param self       The logger.
+ * @param action     Name of the attempted action.
+ * @param mode       Execution mode in force.
+ * @param workspace  Workspace the paths are labelled against.
+ * @param approved   Bool, or NULL when no approval was asked.
+ * @param result     Outcome of the attempt.
+ * @param opts       Further metadata; NULL for none.
+ * @return 0, or -1 with a pending error.
+ * @exception OSError when the log directory or file cannot be written.
+ */
 
 int audit_logger_record_mutation(const struct audit_logger *self, const char *action,
 				 enum execution_mode mode, const struct workspace *workspace,

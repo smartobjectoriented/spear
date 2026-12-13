@@ -53,6 +53,13 @@ struct metered {
 	const char *phase;            /**< Bucket the next request is counted in. */
 };
 
+/**
+ * @brief Creates the record of an orchestration that has not started.
+ *
+ * @return A record without packet, with empty vectors and dicts,
+ *         implementation "NO_CHANGE" and normative status "NOT_DEMONSTRATED".
+ */
+
 struct mixed_record *mixed_record_new(void)
 {
 	struct mixed_record *self = SP_NEW(struct mixed_record);
@@ -111,6 +118,22 @@ static char *fill(const char *template, const char *const *names, const char *co
 
 	return sp_buf_str(buf);
 }
+
+/**
+ * @brief Tells how the normative pass ended.
+ *
+ * FAILED when its finalization window failed, when it gave no answer, or when
+ * it stopped on a model failure, a runtime failure, an invalid turn or an
+ * interruption. WITHHELD when the packet is empty and one of the evidence
+ * guards of its answer policy fired. ANSWERED otherwise.
+ *
+ * @param normative  Context the normative pass ran in.
+ * @param prepass    What the pass returned.
+ * @param packet     Constraint packet built from it.
+ * @param reason     Receives why, or "" when the packet's own coverage reason
+ *                   already says it; may be NULL.
+ * @return MIXED_ORCHESTRATION_PREPASS_ANSWERED, _WITHHELD or _FAILED.
+ */
 
 const char *mixed_orchestration_prepass_outcome(const struct agent_context *normative,
 						const struct agent_result *prepass,
@@ -291,6 +314,16 @@ static struct metered *metered_new(struct model_backend *inner, sp_val *tokens)
 	return self;
 }
 
+/**
+ * @brief Tells whether a turn is mixed: bound, about both sides, and asking for a change.
+ *
+ * @param controller  Task controller handling the turn.
+ * @param request     The task; it must select the coding core.
+ * @param context     Context of the turn; it must carry a standard binding.
+ * @param view        Tools selected for the turn; a read-only view never applies.
+ * @return true when the three passes should run instead of one loop.
+ */
+
 bool mixed_orchestration_applies(const struct task_controller *controller,
 				 const struct task_request *request,
 				 const struct agent_context *context,
@@ -308,6 +341,14 @@ bool mixed_orchestration_applies(const struct task_controller *controller,
 	return sp_streq(scope, ANSWER_SCOPE_MIXED) &&
 	       agent_notes_wants_write((struct agent_context *)context, request->objective);
 }
+
+/**
+ * @brief Creates the orchestrator of a controller.
+ *
+ * @param controller  Task controller whose runtime, registry, tool exposure
+ *                    policy and standard store the passes use.
+ * @return The orchestrator.
+ */
 
 struct mixed_orchestrator *mixed_orchestrator_new(struct task_controller *controller)
 {
@@ -1399,6 +1440,21 @@ static char *repair_brief(const struct normative_constraint_set *packet,
 	return fill(MIXED_ORCHESTRATION_REPAIR, names, values);
 }
 
+/**
+ * @brief Runs a mixed turn: normative pass, implementation, check, at most one repair.
+ *
+ * The context's backend is metered for the duration and the record is left
+ * on the context. The final answer is headed by the verdict and qualified by
+ * the normative status; a check of an earlier tree is never carried forward.
+ *
+ * @param self     Orchestrator.
+ * @param request  The task: objective and project scope.
+ * @param context  Context of the turn, already bound to a standard.
+ * @return The task result, completed or blocked when completion was deferred,
+ *         with the warning "mixed:<verdict>"; NULL with a pending error when a
+ *         pass fails.
+ */
+
 struct task_result *mixed_orchestrator_run(struct mixed_orchestrator *self,
 					   struct task_request *request,
 					   struct agent_context *context)
@@ -1623,6 +1679,20 @@ static const char *field_of(const sp_val *report, const char *key)
 	return spv_to_str(spv_get(report, key));
 }
 
+/**
+ * @brief Writes the final answer of a mixed turn.
+ *
+ * A verdict line, the coverage and the requirement counts, one line per
+ * constraint with its status, reason and up to two source locations, the two
+ * dimensions of the verdict, then the implementation's own answer qualified
+ * by the normative status.
+ *
+ * @param record   What the orchestration did.
+ * @param binding  The bound standard.
+ * @param answer   Final answer of the implementation.
+ * @return The answer to give.
+ */
+
 char *mixed_orchestrator_render(const struct mixed_record *record,
 				const struct standard_binding *binding, const char *answer)
 {
@@ -1709,6 +1779,19 @@ char *mixed_orchestrator_render(const struct mixed_record *record,
 	return sp_cat(sp_join("\n", lines), "\n\n",
 		      normative_constraints_qualify(answer, record->normative), NULL);
 }
+
+/**
+ * @brief Reads the final text of every file the change touched.
+ *
+ * Tracked changes against HEAD and new untracked files, as the working tree
+ * holds them now. Generated paths, files over
+ * MIXED_ORCHESTRATION_MAX_FILE_BYTES, files that are not UTF-8 and files that
+ * cannot be read are left out, as is everything when git cannot be run.
+ *
+ * @param root  Project root, a git working tree.
+ * @return Map from a path relative to root to its content (const char *), each
+ *         path once, in the order git lists them.
+ */
 
 struct sp_map *mixed_orchestration_final_files(const char *root)
 {

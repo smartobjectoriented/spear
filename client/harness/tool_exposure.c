@@ -94,6 +94,19 @@ struct tool_exposure_policy {
 	int unused; /**< Keeps the struct non-empty. */
 };
 
+/**
+ * @brief Builds a view with its required fields.
+ *
+ * The other fields start as: approximate, the reason "static role view",
+ * neither read-only nor advisory. Set them directly.
+ *
+ * @param role                   Role the view is for.
+ * @param names                  Tool names, kept by reference.
+ * @param definitions            Vector of struct tool_definition *, kept by reference.
+ * @param schema_token_estimate  Estimated size of the schemas, in tokens.
+ * @return The view.
+ */
+
 struct tool_view *tool_view_new(enum agent_role role, struct sp_strv *names,
 				struct sp_vec *definitions, int64_t schema_token_estimate)
 {
@@ -111,10 +124,28 @@ struct tool_view *tool_view_new(enum agent_role role, struct sp_strv *names,
 	return self;
 }
 
+/**
+ * @brief Builds an exposure policy.
+ *
+ * @return The policy.
+ */
+
 struct tool_exposure_policy *tool_exposure_policy_new(void)
 {
 	return SP_NEW(struct tool_exposure_policy);
 }
+
+/**
+ * @brief Tells whether the request forbids changing anything, or only asks.
+ *
+ * A question about a change ("could we move X to Y?") is answered by reading,
+ * so it gets the same boundary as a prohibition: no write tools, and commands
+ * without workspace write.
+ *
+ * @param objective  The request; NULL reads as "".
+ * @return true when the turn is read-only. false is also returned with a
+ *         pending error when the request could not be classified.
+ */
 
 bool tool_exposure_policy_read_only_intent(const char *objective)
 {
@@ -122,6 +153,19 @@ bool tool_exposure_policy_read_only_intent(const char *objective)
 
 	return !sp_empty(reason);
 }
+
+/**
+ * @brief Says what in the request made the turn read-only.
+ *
+ * Quoted back in a refusal, so that the model and the operator see that the
+ * turn's own words withheld the write, not the session's mode.
+ *
+ * @param objective  The request; NULL reads as "".
+ * @return `the request says "<the words>"` for an explicit prohibition, a
+ *         fixed sentence for a question about a change, "" when nothing made
+ *         the turn read-only; NULL with a pending error when the request
+ *         could not be classified.
+ */
 
 const char *tool_exposure_policy_read_only_reason(const char *objective)
 {
@@ -145,6 +189,15 @@ const char *tool_exposure_policy_read_only_reason(const char *objective)
 
 	return "";
 }
+
+/**
+ * @brief Tells whether the request is a question about a change that asks
+ *        for none and prohibits none.
+ *
+ * @param objective  The request; NULL reads as "".
+ * @return true for such a question. false is also returned with a pending
+ *         error when the request could not be classified.
+ */
 
 bool tool_exposure_policy_advisory_intent(const char *objective)
 {
@@ -172,6 +225,20 @@ static void push_all(struct sp_strv *out, const char *const *names, size_t count
 	for (i = 0; i < count; i++)
 		sp_strv_push(out, names[i]);
 }
+
+/**
+ * @brief Gives the tools a role keeps no matter what the objective says.
+ *
+ * The floor guarantees a way to work; it does not grant one the request
+ * refused. The main role keeps reading, searching, editing and running; a
+ * read-only turn and every other role keep the reading tools only.
+ *
+ * @param role       Role asked about.
+ * @param read_only  The request forbade changes.
+ * @param toolset    "coding" for the coding vocabulary; NULL or anything else
+ *                   for the native one.
+ * @return A new list of tool names.
+ */
 
 struct sp_strv *tool_exposure_policy_floor(enum agent_role role, bool read_only,
 					   const char *toolset)
@@ -281,6 +348,28 @@ static bool selects(const struct tool_spec *tool, enum agent_role role,
 
 	return true;
 }
+
+/**
+ * @brief Selects the tools a role may see for an objective.
+ *
+ * An explicit prohibition wins over every verb the objective holds. The
+ * specialised roles never see a mutating, web or memory tool; the main role
+ * sees mutating tools only when the task changes something. The floor then
+ * goes back in from the tools the role was already allowed, and a turn that
+ * asked about the bound document alone loses the tools that reach a working
+ * tree. The coding view shows the coding schemas in place of the registered
+ * ones.
+ *
+ * @param self       Policy.
+ * @param registry   Registry the tools are taken from.
+ * @param role       Role the view is for; ignored when @p role_spec is given.
+ * @param role_spec  A role specification, whose role and allowed tool names
+ *                   are then used; NULL to select for @p role alone.
+ * @param opts       What is known about the turn; NULL for the defaults.
+ * @return The view; NULL with a pending error.
+ * @exception OSError when the coding view needs the schema file and cannot read it.
+ * @exception JSONDecodeError when that file is not valid JSON.
+ */
 
 struct tool_view *tool_exposure_policy_select(struct tool_exposure_policy *self,
 					      struct tool_registry *registry,

@@ -83,6 +83,24 @@ static const char *text_of(const sp_val *row, const char *key, const char *dflt)
 	return spv_to_str(spv_get(row, key));
 }
 
+/**
+ * @brief Aggregates manifest rows, overall and per configuration and task class.
+ *
+ * The result holds "n", "successes", "functionally_correct", "success_rate",
+ * "functional_rate" and "groups": one entry per "<configuration>/<task
+ * class>", sorted, with its own counts, rates and the mean and median wall
+ * time (None when no row of the group carries a numeric duration). The
+ * functional rate is reported beside the success rate: the gap between them
+ * is runs that produced the right file without doing the task.
+ *
+ * Each row gains a "task_success" key, taken from "success", when it has
+ * none: older manifests carry only the latter.
+ *
+ * @param rows  List of manifest rows (dicts); modified as said above.
+ * @return The summary dict; NULL with a pending error on failure.
+ * @exception AttributeError when a row's "configuration" is not a dict.
+ */
+
 sp_val *reporting_aggregate(sp_val *rows)
 {
 	struct sp_map *index = sp_map_new();
@@ -207,6 +225,21 @@ static char *percent(double rate)
 {
 	return sp_fmt("%.1f%%", rate * 100);
 }
+
+/**
+ * @brief Writes summary.json and summary.md for a set of manifest rows.
+ *
+ * The directory is created when missing. The JSON file is the aggregate,
+ * indented by two with sorted keys; the Markdown file is a table of the
+ * groups.
+ *
+ * @param rows       List of manifest rows (dicts); see reporting_aggregate().
+ * @param output     Directory to write into.
+ * @param json_path  Receives the path of summary.json. May be NULL.
+ * @param md_path    Receives the path of summary.md. May be NULL.
+ * @return 0; -1 with a pending error on failure.
+ * @exception OSError when the directory or a file cannot be written.
+ */
 
 int reporting_write_report(sp_val *rows, const char *output, const char **json_path,
 			   const char **md_path)

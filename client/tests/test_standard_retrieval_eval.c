@@ -58,6 +58,12 @@ static void test_requires_items(void)
 	sp_err_clear();
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

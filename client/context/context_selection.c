@@ -63,6 +63,13 @@ static struct sp_map *rule_tasks;
 static struct sp_set *default_rule_tasks;
 static struct sp_set *coding_phases;
 
+/**
+ * @brief Gives the recorded name of a source type.
+ *
+ * @param type  Source type.
+ * @return Its upper-case value, e.g. "USER_REQUEST"; NULL for an unknown one.
+ */
+
 const char *source_type_str(enum source_type type)
 {
 	if ((unsigned)type >= SP_ARRAY_LEN(source_type_names))
@@ -70,6 +77,14 @@ const char *source_type_str(enum source_type type)
 
 	return source_type_names[type];
 }
+
+/**
+ * @brief Reads a source type from its recorded name.
+ *
+ * @param value  Recorded name.
+ * @param out    Receives the source type.
+ * @return false when the name is not a source type.
+ */
 
 bool source_type_parse(const char *value, enum source_type *out)
 {
@@ -166,12 +181,24 @@ static void build_tables(void)
 				  CONTEXT_SELECTION_MIXED_IMPLEMENTATION, NULL);
 }
 
+/**
+ * @brief Gives what each phase may be shown, by kind of source.
+ *
+ * @return A map from phase to the struct sp_set * of source type names it admits.
+ */
+
 const struct sp_map *context_selection_policy(void)
 {
 	pthread_once(&tables_once, build_tables);
 
 	return policy;
 }
+
+/**
+ * @brief Gives the rule task classes each phase serves.
+ *
+ * @return A map from phase to the struct sp_set * of task class names.
+ */
 
 const struct sp_map *context_selection_rule_tasks(void)
 {
@@ -180,12 +207,25 @@ const struct sp_map *context_selection_rule_tasks(void)
 	return rule_tasks;
 }
 
+/**
+ * @brief Gives the task classes of a rule that names none.
+ *
+ * @return The set "implementation", "mixed".
+ */
+
 const struct sp_set *context_selection_default_rule_tasks(void)
 {
 	pthread_once(&tables_once, build_tables);
 
 	return default_rule_tasks;
 }
+
+/**
+ * @brief Gives the default priority of a source type; higher is kept longer.
+ *
+ * @param type  Source type.
+ * @return The priority, from 30 for session context to 100 for the request.
+ */
 
 int64_t context_selection_priority(enum source_type type)
 {
@@ -195,12 +235,25 @@ int64_t context_selection_priority(enum source_type type)
 	return priorities[type];
 }
 
+/**
+ * @brief Gives the phases that run on the coding core.
+ *
+ * @return The set IMPLEMENTATION, GENERAL, MIXED_IMPLEMENTATION.
+ */
+
 const struct sp_set *context_selection_coding_phases(void)
 {
 	pthread_once(&tables_once, build_tables);
 
 	return coding_phases;
 }
+
+/**
+ * @brief Allocates a candidate with the default field values.
+ *
+ * @return A candidate scoped to the workspace, optional, with no task class,
+ *         path, priority or bucket.
+ */
 
 struct candidate *candidate_new(void)
 {
@@ -216,16 +269,37 @@ struct candidate *candidate_new(void)
 	return self;
 }
 
+/**
+ * @brief Gives the priority a candidate is ranked by.
+ *
+ * @param self  Candidate.
+ * @return Its own priority when it states one, else its source type's.
+ */
+
 int64_t candidate_rank(const struct candidate *self)
 {
 	return self->priority ? spv_as_int(self->priority, 0)
 			      : context_selection_priority(self->source_type);
 }
 
+/**
+ * @brief Allocates an empty decision.
+ *
+ * @return A zeroed decision.
+ */
+
 struct context_selection_decision *context_selection_decision_new(void)
 {
 	return SP_NEW(struct context_selection_decision);
 }
+
+/**
+ * @brief Renders a decision for the trace.
+ *
+ * @param self  Decision.
+ * @return A dict with the keys id, type, source, workspace, reason, priority,
+ *         chars and tokens.
+ */
 
 sp_val *context_selection_decision_to_dict(const struct context_selection_decision *self)
 {
@@ -235,10 +309,24 @@ sp_val *context_selection_decision_to_dict(const struct context_selection_decisi
 			   "chars", spv_int(self->chars), "tokens", spv_int(self->tokens), NULL);
 }
 
+/**
+ * @brief Allocates an empty budget.
+ *
+ * @return A zeroed budget.
+ */
+
 struct budget *budget_new(void)
 {
 	return SP_NEW(struct budget);
 }
+
+/**
+ * @brief Gives what the budget leaves for optional context.
+ *
+ * @param self  Budget.
+ * @return The window less the output reservation and the mandatory tokens,
+ *         never below zero.
+ */
 
 int64_t budget_available(const struct budget *self)
 {
@@ -246,6 +334,12 @@ int64_t budget_available(const struct budget *self)
 
 	return left > 0 ? left : 0;
 }
+
+/**
+ * @brief Allocates an empty selection.
+ *
+ * @return A selection with empty collections and no budget.
+ */
 
 struct context_selection *context_selection_new(void)
 {
@@ -259,6 +353,14 @@ struct context_selection *context_selection_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Concatenates the text of the selected items of one bucket.
+ *
+ * @param self    Selection.
+ * @param bucket  Bucket name.
+ * @return The texts joined in selection order, "" when the bucket is empty.
+ */
 
 char *context_selection_text(const struct context_selection *self, const char *bucket)
 {
@@ -275,6 +377,13 @@ char *context_selection_text(const struct context_selection *self, const char *b
 	return sp_buf_str(buf);
 }
 
+/**
+ * @brief Lists the identifiers of the selected items.
+ *
+ * @param self  Selection.
+ * @return The identifiers, in selection order.
+ */
+
 struct sp_strv *context_selection_ids(const struct context_selection *self)
 {
 	struct sp_strv *ids = sp_strv_new();
@@ -285,6 +394,13 @@ struct sp_strv *context_selection_ids(const struct context_selection *self)
 
 	return ids;
 }
+
+/**
+ * @brief Lists the decisions that rejected a candidate.
+ *
+ * @param self  Selection.
+ * @return The struct context_selection_decision * that are not selected.
+ */
 
 struct sp_vec *context_selection_rejected(const struct context_selection *self)
 {
@@ -300,6 +416,17 @@ struct sp_vec *context_selection_rejected(const struct context_selection *self)
 
 	return rejected;
 }
+
+/**
+ * @brief Gives the phase a request is selected for.
+ *
+ * Without an engaged standard every request runs on the coding core, and a
+ * request that names the document but no binding is a change like any other.
+ *
+ * @param scope  Class of the request: GENERAL, NORMATIVE, IMPLEMENTATION or MIXED.
+ * @param bound  Whether a standard is engaged.
+ * @return The phase.
+ */
 
 const char *context_selection_primary_phase(const char *scope, bool bound)
 {
@@ -322,6 +449,16 @@ const char *context_selection_primary_phase(const char *scope, bool bound)
 	return CONTEXT_SELECTION_NORMATIVE;
 }
 
+/**
+ * @brief Lists every phase a request may run.
+ *
+ * @param scope  Class of the request.
+ * @param bound  Whether a standard is engaged.
+ * @param write  Whether the request asks for a change.
+ * @return The primary phase, followed for a MIXED change by the pre-pass and
+ *         the implementation.
+ */
+
 struct sp_strv *context_selection_phases(const char *scope, bool bound, bool write)
 {
 	const char *first = context_selection_primary_phase(scope, bound);
@@ -333,11 +470,26 @@ struct sp_strv *context_selection_phases(const char *scope, bool bound, bool wri
 	return sp_strv_of(first, NULL);
 }
 
+/**
+ * @brief Tells whether a phase runs on the coding core.
+ *
+ * @param phase  Phase.
+ * @param bound  Whether a standard is engaged.
+ * @return true for the MIXED implementation, and for any phase but the
+ *         pre-pass when no standard is engaged.
+ */
+
 bool context_selection_runs_on_coding_core(const char *phase, bool bound)
 {
 	return sp_streq(phase, CONTEXT_SELECTION_MIXED_IMPLEMENTATION) ||
 	       (!bound && !sp_streq(phase, CONTEXT_SELECTION_MIXED_PREPASS));
 }
+
+/**
+ * @brief Allocates an empty choice.
+ *
+ * @return A choice with no standard, not ambiguous.
+ */
 
 struct standard_choice *standard_choice_new(void)
 {
@@ -437,6 +589,20 @@ static void add_known(struct sp_vec *known, const struct workspace_context_stand
 
 	sp_vec_push(known, (void *)standard);
 }
+
+/**
+ * @brief Chooses the standard a request concerns, by what is written down only.
+ *
+ * A standard the request names, then the established binding, then the one
+ * standard the project declares. Two named standards are ambiguous, and so is
+ * a request naming none in a project that declares several with nothing
+ * bound. Selection never rebinds.
+ *
+ * @param workspace  Workspace of the session.
+ * @param request    Text of the request; NULL reads as "".
+ * @param phase      Phase the request is selected for.
+ * @return The choice and its reason.
+ */
 
 struct standard_choice *context_selection_select_standard(const struct workspace_context *workspace,
 							  const char *request, const char *phase)
@@ -541,11 +707,28 @@ struct standard_choice *context_selection_select_standard(const struct workspace
 	return choice_of(NULL, "no standard is engaged or declared", false);
 }
 
+/**
+ * @brief Estimates the tokens of a text with the context engine's own estimate.
+ *
+ * @param text  Text to measure; NULL reads as "".
+ * @return The conservative token count.
+ */
+
 int64_t context_selection_estimate_tokens(const char *text)
 {
 	return approximate_token_estimator_estimate(approximate_token_estimator_new(),
 						    sp_or(text, ""));
 }
+
+/**
+ * @brief Lists the workspace paths a request names.
+ *
+ * Anything with a slash, or a file name with an extension, read off the
+ * request's words; nothing is guessed.
+ *
+ * @param request  Text of the request; NULL reads as "".
+ * @return The paths, first occurrences in order.
+ */
 
 struct sp_strv *context_selection_request_paths(const char *request)
 {
@@ -586,6 +769,12 @@ static bool glob_match(const char *pattern, const char *path)
 
 	return sp_fnmatch(path, sp_replace(pattern, "**", "*"));
 }
+
+/**
+ * @brief Creates the deterministic selector.
+ *
+ * @return The selector.
+ */
 
 struct deterministic_context_selector *deterministic_context_selector_new(void)
 {
@@ -837,6 +1026,22 @@ static struct sp_vec *fit(const struct sp_vec *kept, const struct budget *budget
 	return result;
 }
 
+/**
+ * @brief Selects the context one phase is shown.
+ *
+ * Candidates are rendered in the order given; priority decides only what a
+ * tight budget drops, and mandatory items are never dropped.
+ *
+ * @param self        Selector.
+ * @param workspace   Workspace of the session.
+ * @param phase       Phase to select for.
+ * @param candidates  struct candidate *, in rendering order.
+ * @param request     Text of the request; NULL reads as "".
+ * @param budget      Budget for optional items; NULL selects without one.
+ * @return The selection; NULL with a pending error on failure.
+ * @exception KeyError when the phase is unknown.
+ */
+
 struct context_selection *
 deterministic_context_selector_select(struct deterministic_context_selector *self,
 				      const struct workspace_context *workspace, const char *phase,
@@ -906,6 +1111,13 @@ static struct context_selection *select_thunk(void *self, const struct workspace
 	return deterministic_context_selector_select(self, workspace, phase, candidates, request,
 						     budget);
 }
+
+/**
+ * @brief Presents the deterministic selector through the selector interface.
+ *
+ * @param self  Selector.
+ * @return The interface.
+ */
 
 struct context_selector *
 deterministic_context_selector_as_selector(struct deterministic_context_selector *self)

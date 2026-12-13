@@ -277,6 +277,12 @@ static void test_memory_null_error(void)
 	SP_EXPECT_STR(suffix, " [error]");
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

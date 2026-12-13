@@ -54,6 +54,12 @@ static void test_loop_constants(void)
 		      "ed parameters, use an empty object: {}. Please retry with valid JSON.");
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

@@ -74,6 +74,13 @@ static const char *const CALL_FIELDS[] = {
 
 #define CALL_REQUIRED 3
 
+/**
+ * @brief Gives the stored text of an eligibility.
+ *
+ * @param value  The eligibility.
+ * @return Its text, as written in episodes and manifests.
+ */
+
 const char *training_eligibility_str(enum training_eligibility value)
 {
 	switch (value) {
@@ -89,6 +96,13 @@ const char *training_eligibility_str(enum training_eligibility value)
 
 	return "excluded";
 }
+
+/**
+ * @brief Gives the stored text of a provenance class.
+ *
+ * @param value  The provenance class.
+ * @return Its text, as written in a turn's provenance list.
+ */
 
 const char *training_provenance_str(enum training_provenance value)
 {
@@ -279,6 +293,12 @@ static sp_val *as_dict(const sp_val *v)
 	return sp_raise(&TypeError, "'%s' object is not iterable", type_name(v));
 }
 
+/**
+ * @brief Allocates a tool call with the default field values.
+ *
+ * @return The call: every text NULL but provenance, arguments an empty dict.
+ */
+
 struct training_tool_call *training_tool_call_new(void)
 {
 	struct training_tool_call *self = SP_NEW(struct training_tool_call);
@@ -288,6 +308,13 @@ struct training_tool_call *training_tool_call_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Gives a tool call as a dict, field by field.
+ *
+ * @param self  The call.
+ * @return A fresh dict with one key per field.
+ */
 
 sp_val *training_tool_call_to_val(const struct training_tool_call *self)
 {
@@ -301,6 +328,15 @@ sp_val *training_tool_call_to_val(const struct training_tool_call *self)
 			   "provenance", str_or_none(self->provenance),
 			   NULL);
 }
+
+/**
+ * @brief Builds a tool call from its dict form.
+ *
+ * @param raw  Dict with the fields of a call; the optional ones may be absent.
+ * @return The call; NULL with a pending error.
+ * @exception TypeError when raw is not a dict, omits tool_call_id, name or
+ *            arguments, or holds a key that is not a field.
+ */
 
 struct training_tool_call *training_tool_call_from_val(const sp_val *raw)
 {
@@ -345,6 +381,12 @@ struct training_tool_call *training_tool_call_from_val(const sp_val *raw)
 	return self;
 }
 
+/**
+ * @brief Allocates a turn with the default field values.
+ *
+ * @return The turn: empty lists, zero generations, "" output, NULL optionals.
+ */
+
 struct training_turn *training_turn_new(void)
 {
 	struct training_turn *self = SP_NEW(struct training_turn);
@@ -360,6 +402,13 @@ struct training_turn *training_turn_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Gives a turn as a dict, field by field, tool calls included.
+ *
+ * @param self  The turn.
+ * @return A fresh, deep dict with one key per field.
+ */
 
 sp_val *training_turn_to_val(const struct training_turn *self)
 {
@@ -485,10 +534,28 @@ static struct training_turn *turn_from_raw(const sp_val *raw)
 	return self;
 }
 
+/**
+ * @brief Builds a turn from its dict form.
+ *
+ * Keys that are not fields are dropped, so a turn written by a newer harness
+ * stays readable.
+ *
+ * @param raw  Dict with the fields of a turn; defaulted ones may be absent.
+ * @return The turn; NULL with a pending error.
+ * @exception AttributeError when raw is not a dict.
+ * @exception TypeError when a required field is absent or a tool call is malformed.
+ */
+
 struct training_turn *training_turn_from_val(const sp_val *raw)
 {
 	return turn_from_raw(raw);
 }
+
+/**
+ * @brief Allocates an empty episode.
+ *
+ * @return The episode: no turns, empty dicts, NULL texts.
+ */
 
 struct training_episode *training_episode_new(void)
 {
@@ -505,6 +572,13 @@ struct training_episode *training_episode_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Gives an episode as a dict, the form that is stored.
+ *
+ * @param self  The episode.
+ * @return A fresh, deep dict with one key per field.
+ */
 
 sp_val *training_episode_to_val(const struct training_episode *self)
 {
@@ -559,6 +633,19 @@ static int episode_dicts(struct training_episode *self, const sp_val *raw)
 
 	return 0;
 }
+
+/**
+ * @brief Builds an episode from its stored dict form.
+ *
+ * Unknown turn keys are dropped rather than refused: an episode written by a
+ * newer harness stays readable as long as its schema version matches.
+ *
+ * @param raw  The stored dict.
+ * @return The episode; NULL with a pending error.
+ * @exception TrainingDataError when raw is not a dict, its schema version is
+ *            not supported, a required key is absent or a value is malformed.
+ * @exception AttributeError when an item of "turns" is not a dict.
+ */
 
 struct training_episode *training_episode_from_val(const sp_val *raw)
 {
@@ -646,6 +733,17 @@ static int longer_first(const void *a, const void *b, void *ctx)
 	return la > lb ? -1 : (la < lb ? 1 : 0);
 }
 
+/**
+ * @brief Creates a redaction policy over literal secrets.
+ *
+ * Values under eight characters are ignored: they match ordinary text far
+ * too often. The others are kept longest first, so a secret that contains
+ * another is replaced whole.
+ *
+ * @param sensitive_values  The literals to redact; NULL for none.
+ * @return The policy.
+ */
+
 struct training_redaction_policy *training_redaction_policy_new(
 	const struct sp_strv *sensitive_values)
 {
@@ -678,6 +776,13 @@ struct training_redaction_policy *training_redaction_policy_new(
 
 	return self;
 }
+
+/**
+ * @brief Creates a policy from the values of credential-looking variables.
+ *
+ * @param environment  Dict of name -> value; NULL for the process environment.
+ * @return The policy.
+ */
 
 struct training_redaction_policy *training_redaction_policy_from_environment(
 	const sp_val *environment)
@@ -806,6 +911,20 @@ static sp_val *walk(const struct training_redaction_policy *self, const sp_val *
 	return (sp_val *)item;
 }
 
+/**
+ * @brief Walks a structure, redacting text and whole fields.
+ *
+ * A dict entry whose key looks like a credential is replaced whole; every
+ * other string has the known secrets and the secret-shaped patterns replaced
+ * by "[REDACTED:<kind>]". Numbers, booleans and None pass through.
+ *
+ * @param self      The policy.
+ * @param value     Any value; it is not modified.
+ * @param metadata  Receives {"policy_version", "redaction_count",
+ *                  "categories"}; may be NULL.
+ * @return The redacted copy; NULL when value is None, never an error.
+ */
+
 sp_val *training_redaction_policy_redact(const struct training_redaction_policy *self,
 					 const sp_val *value, sp_val **metadata)
 {
@@ -832,6 +951,12 @@ sp_val *training_redaction_policy_redact(const struct training_redaction_policy 
 	return redacted;
 }
 
+/**
+ * @brief Creates the eligibility policy.
+ *
+ * @return The policy.
+ */
+
 struct training_eligibility_policy *training_eligibility_policy_new(void)
 {
 	struct training_eligibility_policy *self = SP_NEW(struct training_eligibility_policy);
@@ -840,6 +965,24 @@ struct training_eligibility_policy *training_eligibility_policy_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Classifies an episode and says every reason it is not a positive example.
+ *
+ * Nothing here throws data away: an episode that fails a check becomes a
+ * failure trajectory, which is kept but not imitated.
+ *
+ * @param self                 The policy.
+ * @param state                Authoritative working state of the task.
+ * @param task_status          Terminal status of the task.
+ * @param terminal_reason      Why the task ended.
+ * @param verification_status  Completion verification status text.
+ * @param checkpoint_status    Checkpoint status text; NULL when there is none.
+ * @param complete             False for an episode that was never finalized.
+ * @param excluded             True when policy excludes the episode outright.
+ * @param reasons              Receives the reasons, empty for a positive candidate.
+ * @return The eligibility.
+ */
 
 enum training_eligibility training_eligibility_policy_classify(
 	struct training_eligibility_policy *self, const struct working_state *state,
@@ -990,6 +1133,16 @@ static char *tool_view(const struct sp_vec *tools, sp_val **snapshot)
 					      SP_JSON_COMPACT, -1));
 }
 
+/**
+ * @brief Finds the turn that answered: the last primary turn that called no tool.
+ *
+ * Not simply the last turn: a normative repair comes after it, from a prompt
+ * the conversation never held.
+ *
+ * @param episode  The episode.
+ * @return The turn, one of episode->turns; NULL when no turn answered.
+ */
+
 struct training_turn *training_data_answer_turn(const struct training_episode *episode)
 {
 	size_t i;
@@ -1065,6 +1218,16 @@ static char *opaque_id(const char *prefix, const char *task_id, const char *sess
 	return sp_fmt("%s_%s", prefix,
 		      sp_slice(sp_sha256_hex_bytes(value, tlen + 1 + slen), 0, 32));
 }
+
+/**
+ * @brief Reads the HEAD commit of a workspace, so an episode records its code.
+ *
+ * Best-effort and quick: a workspace need not be a Git checkout, and capture
+ * never waits more than a second on one.
+ *
+ * @param workspace  Directory inside the checkout.
+ * @return The 40 to 64 hex digit commit; NULL when there is none. Never an error.
+ */
 
 const char *training_data_discover_git_commit(const char *workspace)
 {
@@ -1233,6 +1396,23 @@ static int load_draft_turns(struct training_recorder *self, const sp_val *draft)
 	return 0;
 }
 
+/**
+ * @brief Starts recording a task, resuming its draft when one exists.
+ *
+ * A draft from an interrupted run is reloaded so a resumed task keeps its
+ * earlier turns; the draft is then saved again.
+ *
+ * @param store       Store the draft and the episode go to.
+ * @param task_id     Task identifier.
+ * @param session_id  Session identifier; NULL when none.
+ * @param objective   What the user asked for.
+ * @param workspace   Workspace directory.
+ * @param opts        Optional arguments; NULL for the defaults.
+ * @return The recorder; NULL with a pending error.
+ * @exception TrainingDataError when the stored draft is malformed.
+ * @exception TrainingStoreError when the draft cannot be read or written.
+ */
+
 struct training_recorder *training_recorder_new(struct training_store *store,
 						const char *task_id, const char *session_id,
 						const char *objective, const char *workspace,
@@ -1294,6 +1474,22 @@ struct training_recorder *training_recorder_new(struct training_store *store,
 
 	return self;
 }
+
+/**
+ * @brief Opens a turn with what the model is about to be shown.
+ *
+ * @param self                   The recorder.
+ * @param system                 System prompt.
+ * @param conversation           struct conversation_message *, as sent.
+ * @param tools                  struct tool_definition *, as offered.
+ * @param role                   Agent role.
+ * @param purpose                Purpose of the call.
+ * @param mutation_generation    Mutation generation before the call.
+ * @param memory_provenance_ids  Durable memory items in the context; NULL for none.
+ * @param external_context       True when the context holds external web content.
+ * @param tools_enabled          False when the call was made without tools.
+ * @return 0; -1 with a pending error.
+ */
 
 int training_recorder_begin_model_turn(struct training_recorder *self, const char *system,
 				       const struct sp_vec *conversation,
@@ -1380,6 +1576,19 @@ int training_recorder_begin_model_turn(struct training_recorder *self, const cha
 	return 0;
 }
 
+/**
+ * @brief Closes the open turn with the model's answer and saves the draft.
+ *
+ * Does nothing when no turn is open.
+ *
+ * @param self                 The recorder.
+ * @param turn                 What the model returned.
+ * @param model_action_id      Action identifier of the model call.
+ * @param mutation_generation  Mutation generation after the call.
+ * @return 0; -1 with a pending error.
+ * @exception TrainingStoreError when the draft cannot be written.
+ */
+
 int training_recorder_complete_model_turn(struct training_recorder *self,
 					  const struct model_turn *turn,
 					  const char *model_action_id,
@@ -1413,6 +1622,19 @@ int training_recorder_complete_model_turn(struct training_recorder *self,
 
 	return save_draft(self);
 }
+
+/**
+ * @brief Closes the open turn as a failed model call and saves the draft.
+ *
+ * Does nothing when no turn is open.
+ *
+ * @param self                 The recorder.
+ * @param error                Message of the failure; its first 240 characters are kept.
+ * @param model_action_id      Action identifier of the model call.
+ * @param mutation_generation  Mutation generation after the call.
+ * @return 0; -1 with a pending error.
+ * @exception TrainingStoreError when the draft cannot be written.
+ */
 
 int training_recorder_fail_model_turn(struct training_recorder *self, const char *error,
 				      const char *model_action_id, int64_t mutation_generation)
@@ -1475,6 +1697,21 @@ static void add_label(struct sp_strv *labels, const char *label)
 	if (!sp_strv_contains(labels, label))
 		sp_strv_push(labels, label);
 }
+
+/**
+ * @brief Attaches an observed tool result to the turn that asked for it.
+ *
+ * Does nothing when no recorded turn made that call.
+ *
+ * @param self                        The recorder.
+ * @param envelope                    The tool result.
+ * @param mutation_generation_before  Mutation generation before the tool ran.
+ * @param mutation_generation_after   Mutation generation after it ran.
+ * @param verification_generation     Int generation the result verified; NULL when
+ *                                    it verified nothing.
+ * @return 0; -1 with a pending error.
+ * @exception TrainingStoreError when the draft cannot be written.
+ */
 
 int training_recorder_record_tool_result(struct training_recorder *self,
 					 const struct tool_result_envelope *envelope,
@@ -1741,6 +1978,26 @@ static sp_val *state_projection(struct training_recorder *self,
 			   "auxiliary_calls", self->auxiliary_calls,
 			   NULL);
 }
+
+/**
+ * @brief Closes the episode: classifies it, projects the state and stores it once.
+ *
+ * Finalizing twice returns the first episode instead of writing a second one.
+ *
+ * @param self                 The recorder.
+ * @param state                Authoritative working state of the task.
+ * @param task_status          Terminal status of the task.
+ * @param terminal_reason      Why the task ended.
+ * @param verification_status  Completion verification status text.
+ * @param checkpoint_status    Checkpoint status text; NULL when there is none.
+ * @param final_response       The answer the user saw.
+ * @param review_status        Review status text; NULL when not reviewed.
+ * @param budget               Dict of the budget status; NULL for an empty one.
+ * @param standard_source_ids  Standard sources the task used; NULL for none.
+ * @return The stored episode; NULL with a pending error.
+ * @exception TrainingDataError when the projected episode is malformed.
+ * @exception TrainingStoreError when the episode cannot be stored.
+ */
 
 struct training_episode *training_recorder_finalize(struct training_recorder *self,
 						    const struct working_state *state,

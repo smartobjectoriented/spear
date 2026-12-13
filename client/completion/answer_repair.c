@@ -89,12 +89,26 @@ static void sets_init(void)
 				      NORMATIVE_CLAIMS_MISPOSITIONED_FIELD, NULL);
 }
 
+/**
+ * @brief Findings a rewrite can honestly fix.
+ *
+ * The evidence is already in hand and the defect is in what was said about it.
+ *
+ * @return The finding kinds; never NULL.
+ */
+
 const struct sp_set *answer_repair_repairable(void)
 {
 	pthread_once(&sets_once, sets_init);
 
 	return repairable;
 }
+
+/**
+ * @brief Findings a rewrite cannot fix: a bound nothing states is not a wording problem.
+ *
+ * @return The finding kinds; never NULL.
+ */
 
 const struct sp_set *answer_repair_not_repairable(void)
 {
@@ -103,12 +117,26 @@ const struct sp_set *answer_repair_not_repairable(void)
 	return not_repairable;
 }
 
+/**
+ * @brief Findings that bear on what was concluded.
+ *
+ * A repair may legitimately change the conclusion to settle one of these.
+ *
+ * @return The finding kinds; never NULL.
+ */
+
 const struct sp_set *answer_repair_conclusion_bearing(void)
 {
 	pthread_once(&sets_once, sets_init);
 
 	return conclusion_bearing;
 }
+
+/**
+ * @brief Findings about the wording around a conclusion that still stands.
+ *
+ * @return The finding kinds; never NULL.
+ */
 
 const struct sp_set *answer_repair_presentation_only(void)
 {
@@ -153,6 +181,16 @@ static char *field(const sp_val *problem, const char *key)
 	return spv_to_str(spv_get(problem, key));
 }
 
+/**
+ * @brief Tells whether a draft asserts something, or declines to.
+ *
+ * Only the opening of the draft is read: an answer may well observe further
+ * down that some other question is unsettled.
+ *
+ * @param text  The draft; NULL reads as "".
+ * @return false for an empty draft or one whose opening declines.
+ */
+
 bool answer_repair_answers(const char *text)
 {
 	char *body = sp_strip(text);
@@ -179,6 +217,19 @@ static char *normalise(const char *token)
 {
 	return sp_lower(sp_re_sub_p("[-_\\s]", 0, "", token, 0));
 }
+
+/**
+ * @brief Finds a flagged identifier the rewrite names again, however spelled.
+ *
+ * Comparison is on the normalised form: a rewrite that merely re-hyphenates a
+ * name has not corrected anything.
+ *
+ * @param repaired  The rewritten answer; NULL reads as "".
+ * @param problems  The findings, a list of dicts with a "kind".
+ * @return The identifier as the rewrite spells it; NULL when none is repeated
+ *         or none was flagged. NULL with a pending error on failure.
+ * @exception KeyError when a finding has no "kind".
+ */
 
 const char *answer_repair_repeats_flagged_identifier(const char *repaired, const sp_val *problems)
 {
@@ -210,6 +261,14 @@ const char *answer_repair_repeats_flagged_identifier(const char *repaired, const
 	return NULL;
 }
 
+/**
+ * @brief Tells whether the draft stops in the middle of a sentence.
+ *
+ * @param text  The draft; NULL reads as "".
+ * @return true when its last line of prose ends on a plain word, a comma or
+ *         an opening bracket.
+ */
+
 bool answer_repair_interrupted(const char *text)
 {
 	struct sp_strv *all = sp_splitlines(text, false);
@@ -226,6 +285,20 @@ bool answer_repair_interrupted(const char *text)
 
 	return sp_re_search_p(CUT_OFF, 0, sp_rstrip(last)) != NULL;
 }
+
+/**
+ * @brief Says what the repair did, as a fact about the two drafts.
+ *
+ * A repair that turns an answering draft into a non-answer has not fixed the
+ * findings; it has removed everything they could attach to.
+ *
+ * @param original  The answer the guards rejected.
+ * @param repaired  The rewrite; NULL or "" when there is none.
+ * @param problems  The findings, a list of dicts with a "kind".
+ * @return One of the ANSWER_REPAIR_REPAIR_ constants; NULL with a pending
+ *         error on failure.
+ * @exception KeyError when a finding has no "kind".
+ */
 
 const char *answer_repair_outcome(const char *original, const char *repaired,
 				  const sp_val *problems)
@@ -273,6 +346,16 @@ static bool kinds_within(const sp_val *problems, const struct sp_set *allowed)
 
 	return any && within;
 }
+
+/**
+ * @brief Tells whether every finding is one a rewrite can settle.
+ *
+ * @param problems  The findings, a list of dicts with a "kind"; NULL or empty
+ *                  is not repairable.
+ * @return true when all kinds are repairable; false with a pending error on
+ *         failure, to be told apart with sp_err().
+ * @exception KeyError when a finding has no "kind".
+ */
 
 bool answer_repair_is_repairable(const sp_val *problems)
 {
@@ -505,6 +588,17 @@ static struct sp_strv *finding_lines(const sp_val *problems)
 	return lines;
 }
 
+/**
+ * @brief Builds what the model is shown. It contains no answer, only constraints.
+ *
+ * @param question  The question asked.
+ * @param rejected  The rejected answer; NULL reads as "".
+ * @param evidence  What the normative tools returned this turn.
+ * @param problems  The findings, a list of dicts.
+ * @return The prompt; NULL with a pending error on failure.
+ * @exception KeyError when a finding lacks a field its kind requires.
+ */
+
 char *answer_repair_prompt(const char *question, const char *rejected,
 			   const struct normative_evidence *evidence, const sp_val *problems)
 {
@@ -640,6 +734,24 @@ static struct sp_strv *preservation_lines(const sp_val *problems)
 
 	return sp_strv_of("", NULL);
 }
+
+/**
+ * @brief Makes one repair attempt.
+ *
+ * A failure while building the prompt or asking yields no repair rather than
+ * an error; only an interrupt is left pending.
+ *
+ * @param question  The question asked.
+ * @param rejected  The rejected answer.
+ * @param evidence  What the normative tools returned this turn.
+ * @param problems  The findings, a list of dicts with a "kind".
+ * @param ask       Takes the prompt and returns the model's text.
+ * @param ctx       Context of ask.
+ * @return The stripped rewrite; NULL when the findings are not repairable,
+ *         the question failed or the model said nothing. Test sp_err() to
+ *         tell a pending error from no repair.
+ * @exception KeyError when a finding has no "kind".
+ */
 
 char *answer_repair_attempt(const char *question, const char *rejected,
 			    const struct normative_evidence *evidence, const sp_val *problems,

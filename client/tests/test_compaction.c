@@ -128,6 +128,12 @@ static void test_validate(void)
 	SP_EXPECT(!v->valid);
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

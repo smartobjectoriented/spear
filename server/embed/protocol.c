@@ -9,6 +9,14 @@
 SP_EXC_DEFINE(ProtocolError, Exception);
 SP_EXC_DEFINE(EncodingError, Exception);
 
+/**
+ * @brief Gives the `kind` a failure of this type is reported under.
+ *
+ * @param type  ProtocolError or EncodingError.
+ * @return PROTOCOL_KIND_PROTOCOL or PROTOCOL_KIND_ENCODING; NULL for any
+ *         other type.
+ */
+
 const char *protocol_error_kind(const struct sp_exc_type *type)
 {
 	if (type == &ProtocolError)
@@ -19,6 +27,14 @@ const char *protocol_error_kind(const struct sp_exc_type *type)
 
 	return NULL;
 }
+
+/**
+ * @brief Gives the exit status of a failure of this type.
+ *
+ * @param type  ProtocolError or EncodingError.
+ * @return PROTOCOL_EXIT_PROTOCOL or PROTOCOL_EXIT_ENCODING; -1 for any
+ *         other type.
+ */
 
 int protocol_error_exit_status(const struct sp_exc_type *type)
 {
@@ -92,6 +108,13 @@ static sp_val *require(const sp_val *request, const char *field, enum spv_kind k
 
 	return value;
 }
+
+/**
+ * @brief Builds a request.
+ *
+ * @param fields  The fields of the request.
+ * @return The JSON object as bytes, with PROTOCOL_VERSION_KEY first.
+ */
 
 struct sp_bytes protocol_encode_request(const struct protocol_request_fields *fields)
 {
@@ -180,6 +203,22 @@ static char *utf8_error(const uint8_t *s, size_t n)
 	return NULL;
 }
 
+/**
+ * @brief Parses and validates a request.
+ *
+ * Every field is a semantic decision the client made, so a field that
+ * arrives malformed stops the encoding instead of being coerced. A bool is
+ * never accepted for a number, nor a number for a bool, and
+ * "max_seq_length" must be present even when null.
+ *
+ * @param raw      The request.
+ * @param raw_len  Its length in bytes.
+ * @return The request as a dict; NULL with a pending error on failure.
+ * @exception ProtocolError when the request is not a JSON object, carries
+ *            no version or another one, misses a field, holds a value of
+ *            the wrong type, or has no text.
+ */
+
 sp_val *protocol_decode_request(const uint8_t *raw, size_t raw_len)
 {
 	char *text, *bad = utf8_error(raw, raw_len);
@@ -266,6 +305,14 @@ static struct sp_bytes header_line(const sp_val *header)
 	return out;
 }
 
+/**
+ * @brief Builds the header line of a successful encoding; the body follows it.
+ *
+ * @param count  Number of vectors.
+ * @param dim    Components per vector.
+ * @return The JSON header and its newline, as bytes.
+ */
+
 struct sp_bytes protocol_encode_response_header(int64_t count, int64_t dim)
 {
 	return header_line(spv_dict_of(PROTOCOL_VERSION_KEY, spv_int(PROTOCOL_PROTOCOL_VERSION),
@@ -276,6 +323,15 @@ struct sp_bytes protocol_encode_response_header(int64_t count, int64_t dim)
 				       "byte_count", spv_int(count * dim * PROTOCOL_ITEM_SIZE), NULL));
 }
 
+/**
+ * @brief Builds a failure, which is the whole response: there is no body.
+ *
+ * @param message  What went wrong.
+ * @param kind     PROTOCOL_KIND_PROTOCOL or PROTOCOL_KIND_ENCODING; NULL for
+ *                 the former.
+ * @return The JSON header and its newline, as bytes.
+ */
+
 struct sp_bytes protocol_encode_error(const char *message, const char *kind)
 {
 	return header_line(spv_dict_of(PROTOCOL_VERSION_KEY, spv_int(PROTOCOL_PROTOCOL_VERSION),
@@ -283,6 +339,23 @@ struct sp_bytes protocol_encode_error(const char *message, const char *kind)
 				       "kind", spv_str(kind ? kind : PROTOCOL_KIND_PROTOCOL),
 				       "error", spv_str(message ? message : "None"), NULL));
 }
+
+/**
+ * @brief Splits a worker's output into its header and its body.
+ *
+ * The client has its own reader, the two programs being deployed apart; this
+ * one serves the worker's tests and the test holding both readers to the
+ * same bytes.
+ *
+ * @param raw      The worker's output.
+ * @param raw_len  Its length in bytes.
+ * @param header   Receives the header dict.
+ * @param body     Receives the body; empty for an error response.
+ * @return 0; -1 with a pending error on failure.
+ * @exception ProtocolError when there is no header line, the header is not
+ *            a JSON object carrying this version, the status is unknown, or
+ *            the body has not the length the header states.
+ */
 
 int protocol_decode_response(const uint8_t *raw, size_t raw_len, sp_val **header,
 			     struct sp_bytes *body)
@@ -338,6 +411,19 @@ int protocol_decode_response(const uint8_t *raw, size_t raw_len, sp_val **header
 
 	return 0;
 }
+
+/**
+ * @brief Reads the vectors out of a body.
+ *
+ * @param header  Header dict of a successful response.
+ * @param body    Its body.
+ * @param count   Receives the number of vectors.
+ * @param dim     Receives the components per vector.
+ * @return *count * *dim values, one vector after the other; NULL with a
+ *         pending error on failure.
+ * @exception KeyError when the header has no "count" or no "dim".
+ * @exception ValueError when the body has not count * dim elements.
+ */
 
 float *protocol_unpack_vectors(const sp_val *header, struct sp_bytes body, size_t *count,
 			       size_t *dim)

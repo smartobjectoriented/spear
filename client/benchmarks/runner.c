@@ -56,6 +56,17 @@ static int env_int(const char *name, const char *dflt, int64_t *out)
 	return 0;
 }
 
+/**
+ * @brief Describes the model a campaign runs against, for the manifest.
+ *
+ * Read from SPEAR_API_BASE, SPEAR_MODEL_NAME, SPEAR_TEMP, SPEAR_MAX_TOKENS
+ * and SPEAR_CTX, with the chat program's defaults. Credential-like variables
+ * and the rest of the environment are deliberately left out.
+ *
+ * @return The description dict; NULL with a pending error on failure.
+ * @exception ValueError when one of the numeric variables is not a number.
+ */
+
 sp_val *runner_model_config(void)
 {
 	const char *temp = sp_env_get("SPEAR_TEMP", "0.25");
@@ -80,6 +91,14 @@ sp_val *runner_model_config(void)
 		"max_output_tokens", spv_int(max_tokens), "context_limit", spv_int(context),
 		"thinking_disabled", spv_bool(true), NULL);
 }
+
+/**
+ * @brief Describes the host a campaign runs on, for the manifest.
+ *
+ * @return A dict with "host", "cpu_count", "platform" and "gpu"; the latter
+ *         is what nvidia-smi reports within two seconds, "none reported" when
+ *         it prints nothing and "unavailable" when it cannot be run.
+ */
 
 sp_val *runner_hardware_config(void)
 {
@@ -129,6 +148,15 @@ static char *read_answer(const char *path)
 
 	return text;
 }
+
+/**
+ * @brief Gives the commit the current directory's checkout is at.
+ *
+ * Outside a repository, or without git, the commit is unknown rather than a
+ * reason to lose the run.
+ *
+ * @return The full commit hash, or "unknown".
+ */
 
 char *runner_commit(void)
 {
@@ -314,6 +342,33 @@ static struct task_score *run_fixture(const struct benchmark_task *task,
 				  acceptance_timeout);
 }
 
+/**
+ * @brief Runs one repetition of one task and gives its manifest row.
+ *
+ * The fixture is created in a temporary directory, removed afterwards. With
+ * `real`, the chat program is run in it non-interactively, restricted to that
+ * single root, with the objective on its standard input; its trace, its
+ * final answer, the task's memories, everything it accumulates and the
+ * campaign's vector database all live under `output`, never in the fixture
+ * and never in the operator's own state. The ablation switches reach the
+ * child as SPEAR_BENCH_* variables. A child that cannot be started, times
+ * out or exits with a failure status is recorded in the row, not raised.
+ *
+ * Without `real`, nothing is launched and the untouched fixture is scored.
+ *
+ * @param task                The task.
+ * @param configuration       The ablation to run it under.
+ * @param output              Directory of the campaign.
+ * @param repetition          Number of the repetition, from 1.
+ * @param real                Whether to launch the model-backed chat program.
+ * @param timeout             Seconds allowed for the child.
+ * @param acceptance_timeout  Seconds allowed for the task's acceptance tests;
+ *                            callers default to 60.
+ * @return The row dict; NULL with a pending error on failure.
+ * @exception OSError when the fixture or the campaign's files cannot be written.
+ * @exception ValueError as runner_model_config().
+ */
+
 sp_val *runner_run_one(const struct benchmark_task *task,
 		       const struct ablation_config *configuration, const char *output,
 		       int64_t repetition, bool real, int64_t timeout,
@@ -417,6 +472,17 @@ sp_val *runner_run_one(const struct benchmark_task *task,
 
 	return row;
 }
+
+/**
+ * @brief Gives the campaign's own vector database directory.
+ *
+ * One database for the whole campaign, never the production one: each
+ * fixture is a fresh directory, so every run indexes into a collection of
+ * its own, and those must not pile up in the operator's index.
+ *
+ * @param output  Directory of the campaign.
+ * @return vector_store_dir_in() of the output, made absolute.
+ */
 
 char *runner_campaign_db(const char *output)
 {
@@ -678,6 +744,21 @@ static int run(struct sp_args *parser, const sp_val *args)
 
 	return 0;
 }
+
+/**
+ * @brief Entry point of the benchmark runner.
+ *
+ * Options: --configuration/--config NAME, --task ID (repeatable),
+ * --repetitions N, --output DIR, --real, --smoke, --timeout SECONDS,
+ * --acceptance-timeout SECONDS, --resume, --report. One of --real, --smoke
+ * or --report is required. Rows are appended to manifest.jsonl in the output
+ * directory, one at a time, so an interrupted campaign keeps its results
+ * and can be resumed; the summaries and campaign.json are written at the end.
+ *
+ * @param argc  Number of arguments, program name included.
+ * @param argv  The arguments.
+ * @return 0 on success, 2 on a usage error.
+ */
 
 int runner_main(int argc, char **argv)
 {

@@ -100,6 +100,13 @@ static const struct syntax syntax_table[] = {
 #define SENTENCE "\\.\\s|\\.$"
 #define MAX_LABEL_CHARS 90
 
+/**
+ * @brief Serialized name of a syntax kind.
+ *
+ * @param kind  Syntax kind.
+ * @return The enumerator's name without its prefix, e.g. "PAREN_DASH".
+ */
+
 const char *syntax_kind_str(enum syntax_kind kind)
 {
 	switch (kind) {
@@ -124,15 +131,36 @@ const char *syntax_kind_str(enum syntax_kind kind)
 	return "";
 }
 
+/**
+ * @brief Serialized name of a range status.
+ *
+ * @param status  Range status.
+ * @return "ACCEPTED" or "REJECTED".
+ */
+
 const char *range_status_str(enum range_status status)
 {
 	return status == RANGE_STATUS_ACCEPTED ? "ACCEPTED" : "REJECTED";
 }
 
+/**
+ * @brief Serialized name of a range domain.
+ *
+ * @param domain  Range domain.
+ * @return "WORD_LOCAL" or "EXCEEDS_WORD_WIDTH".
+ */
+
 const char *range_domain_str(enum range_domain domain)
 {
 	return domain == RANGE_DOMAIN_WORD_LOCAL ? "WORD_LOCAL" : "EXCEEDS_WORD_WIDTH";
 }
+
+/**
+ * @brief Serialized name of a ruler agreement.
+ *
+ * @param agreement  Ruler agreement.
+ * @return The enumerator's name without its prefix, e.g. "INSIDE_RULER".
+ */
 
 const char *ruler_agreement_str(enum ruler_agreement agreement)
 {
@@ -150,6 +178,13 @@ const char *ruler_agreement_str(enum ruler_agreement agreement)
 	return "";
 }
 
+/**
+ * @brief Serialized name of a geometry agreement.
+ *
+ * @param agreement  Geometry agreement.
+ * @return The enumerator's name without its prefix, e.g. "PARTIAL_OVERLAP".
+ */
+
 const char *geometry_agreement_str(enum geometry_agreement agreement)
 {
 	switch (agreement) {
@@ -165,6 +200,13 @@ const char *geometry_agreement_str(enum geometry_agreement agreement)
 
 	return "";
 }
+
+/**
+ * @brief Serialized name of a stated order.
+ *
+ * @param order  Stated order.
+ * @return "HIGH_FIRST", "LOW_FIRST" or "SINGLE".
+ */
 
 const char *stated_order_str(enum stated_order order)
 {
@@ -281,11 +323,30 @@ static bool ints_contain(const int64_t *items, size_t n, int64_t value)
 	return false;
 }
 
+/**
+ * @brief Whether the text before a range points at a numbered part of the document.
+ *
+ * A noun like "figure" disqualifies a range when it is referring, not merely
+ * because it turns up in a field's name: "Noise Figure" is a name, while
+ * "Figure 3-1", "Fig. 2" and a bare "Figure" with a range hung off it are
+ * references.
+ *
+ * @param before  Text that precedes the range token.
+ * @return true when that text reads as a document reference.
+ */
+
 bool standard_stated_range_is_document_reference(const char *before)
 {
 	return sp_re_search_p(DOCUMENT_REFERENCE, SP_RE_I, before) != NULL ||
 	       sp_re_match_p(BARE_REFERENCE, SP_RE_I, before) != NULL;
 }
+
+/**
+ * @brief Whether a cell reads as a sentence rather than as a field label.
+ *
+ * @param text  Cell text.
+ * @return true for a sentence or an over-long label.
+ */
 
 bool standard_stated_range_reads_as_prose(const char *text)
 {
@@ -295,15 +356,41 @@ bool standard_stated_range_reads_as_prose(const char *text)
 	       sp_cplen(stripped) > MAX_LABEL_CHARS;
 }
 
+/**
+ * @brief Whether a piece of text talks about bits at all.
+ *
+ * @param text  Text to inspect.
+ * @return true when it names bits, an MSB or an LSB.
+ */
+
 bool standard_stated_range_mentions_bits(const char *text)
 {
 	return sp_re_search_p(BIT_TERMINOLOGY, SP_RE_I, text) != NULL;
 }
 
+/**
+ * @brief Whether a text is a word, byte or octet count, which is never a bit range.
+ *
+ * @param text  Text to inspect.
+ * @return true when it has the shape "(2 Words, ...".
+ */
+
 bool standard_stated_range_is_count_descriptor(const char *text)
 {
 	return sp_re_search_p(COUNT_DESCRIPTOR, SP_RE_I, text) != NULL;
 }
+
+/**
+ * @brief Whether a run of visible labels is a whole ruler rather than a piece of one.
+ *
+ * A whole ruler runs from zero to one below a power-of-two width and has every
+ * position in between. A fragment cannot be used to decide that a stated range
+ * lies outside the diagram.
+ *
+ * @param labels      List of int: the visible ruler labels. NULL reads as empty.
+ * @param word_width  Width of one word; STANDARD_STATED_RANGE_DEFAULT_WORD_WIDTH by default.
+ * @return true when the labels form a whole ruler.
+ */
 
 bool standard_stated_range_ruler_is_trusted(const sp_val *labels, int64_t word_width)
 {
@@ -327,6 +414,12 @@ bool standard_stated_range_ruler_is_trusted(const sp_val *labels, int64_t word_w
 	return (width & (width - 1)) == 0 && width <= limit;
 }
 
+/**
+ * @brief Creates a context that vouches for nothing.
+ *
+ * @return A context with no region, no ruler, no terminology and the default word width.
+ */
+
 struct range_context *range_context_new(void)
 {
 	struct range_context *self = SP_NEW(struct range_context);
@@ -337,12 +430,25 @@ struct range_context *range_context_new(void)
 	return self;
 }
 
+/**
+ * @brief Whether anything in the context says bits are being discussed.
+ *
+ * @param self  Context.
+ * @return true when a region, a ruler or bit terminology is present.
+ */
+
 bool range_context_bitfield_like(const struct range_context *self)
 {
 	return self->in_bitfield_region ||
 	       (spv_is_list(self->ruler_labels) && spv_len(self->ruler_labels) > 0) ||
 	       self->bit_terminology;
 }
+
+/**
+ * @brief Creates an empty parsed range.
+ *
+ * @return A zeroed range with an empty warning list.
+ */
 
 struct parsed_bit_range *parsed_bit_range_new(void)
 {
@@ -352,6 +458,13 @@ struct parsed_bit_range *parsed_bit_range_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Serializes a parsed range.
+ *
+ * @param self  Parsed range.
+ * @return A dict with one key per field, enums as their names, warnings as a list.
+ */
 
 sp_val *parsed_bit_range_to_val(const struct parsed_bit_range *self)
 {
@@ -452,6 +565,17 @@ static int64_t cp_offset(const char *text, ssize_t offset)
 {
 	return (int64_t)sp_cplen(sp_strndup(text, (size_t)offset));
 }
+
+/**
+ * @brief Finds every range token in a text, accepted or refused, in reading order.
+ *
+ * Refused tokens are returned too: a reviewer needs to see that something
+ * range-shaped was found and why it was not believed.
+ *
+ * @param text     Text to parse.
+ * @param context  Surroundings of the text; NULL for a context that vouches for nothing.
+ * @return Vector of struct parsed_bit_range *.
+ */
 
 struct sp_vec *standard_stated_range_parse_stated_ranges(const char *text,
 		const struct range_context *context)
@@ -557,6 +681,14 @@ struct sp_vec *standard_stated_range_parse_stated_ranges(const char *text,
 	return results;
 }
 
+/**
+ * @brief Finds the range tokens of a text that were accepted.
+ *
+ * @param text     Text to parse.
+ * @param context  Surroundings of the text; NULL for a context that vouches for nothing.
+ * @return Vector of struct parsed_bit_range *, all with status ACCEPTED.
+ */
+
 struct sp_vec *standard_stated_range_accepted_ranges(const char *text,
 		const struct range_context *context)
 {
@@ -571,6 +703,14 @@ struct sp_vec *standard_stated_range_accepted_ranges(const char *text,
 	return accepted;
 }
 
+/**
+ * @brief Builds the label without its range token.
+ *
+ * @param text    Normative label, left unchanged.
+ * @param parsed  Range token found in that label.
+ * @return The label for display; the stripped text itself when nothing else remains.
+ */
+
 char *standard_stated_range_display_label(const char *text,
 		const struct parsed_bit_range *parsed)
 {
@@ -584,6 +724,15 @@ char *standard_stated_range_display_label(const char *text,
 
 	return sp_empty(label) ? sp_strip(text) : label;
 }
+
+/**
+ * @brief Says whether a visible ruler vouches for a stated range, if one can.
+ *
+ * @param parsed      Stated range.
+ * @param labels      List of int: the visible ruler labels. NULL reads as empty.
+ * @param word_width  Width of one word; STANDARD_STATED_RANGE_DEFAULT_WORD_WIDTH by default.
+ * @return The ruler's verdict.
+ */
 
 enum ruler_agreement standard_stated_range_agreement_with_ruler(
 		const struct parsed_bit_range *parsed, const sp_val *labels,
@@ -605,6 +754,15 @@ enum ruler_agreement standard_stated_range_agreement_with_ruler(
 
 	return RULER_AGREEMENT_INSIDE_RULER;
 }
+
+/**
+ * @brief Compares the measured span with a stated range, for the audit trail only.
+ *
+ * @param parsed          Stated range.
+ * @param covered_labels  List of int: ruler labels the cell's box covers. NULL reads as empty.
+ * @param ruler_trusted   Whether the ruler is a whole one.
+ * @return How the two compare.
+ */
 
 enum geometry_agreement standard_stated_range_agreement_with_geometry(
 		const struct parsed_bit_range *parsed, const sp_val *covered_labels,
@@ -636,6 +794,12 @@ enum geometry_agreement standard_stated_range_agreement_with_geometry(
 	return overlap ? GEOMETRY_AGREEMENT_PARTIAL_OVERLAP : GEOMETRY_AGREEMENT_CONTRADICTS;
 }
 
+/**
+ * @brief Creates an empty stated range.
+ *
+ * @return A zeroed range with empty source and warning lists.
+ */
+
 struct standard_stated_bit_range *standard_stated_bit_range_new(void)
 {
 	struct standard_stated_bit_range *self = SP_NEW(struct standard_stated_bit_range);
@@ -646,6 +810,13 @@ struct standard_stated_bit_range *standard_stated_bit_range_new(void)
 	return self;
 }
 
+/**
+ * @brief Whether the range itself can state a word-local position.
+ *
+ * @param self  Stated range.
+ * @return true when accepted, word-local and not outside the ruler.
+ */
+
 bool standard_stated_bit_range_positional(const struct standard_stated_bit_range *self)
 {
 	return self->status == RANGE_STATUS_ACCEPTED &&
@@ -653,11 +824,27 @@ bool standard_stated_bit_range_positional(const struct standard_stated_bit_range
 	       self->ruler_agreement != RULER_AGREEMENT_OUTSIDE_RULER;
 }
 
+/**
+ * @brief Whether the range is positional and cited.
+ *
+ * Promotion needs both; showing a reviewer does not.
+ *
+ * @param self  Stated range.
+ * @return true when positional with at least one supporting source.
+ */
+
 bool standard_stated_bit_range_promotable(const struct standard_stated_bit_range *self)
 {
 	return standard_stated_bit_range_positional(self) &&
 	       self->supporting_source_ids && self->supporting_source_ids->len > 0;
 }
+
+/**
+ * @brief Serializes a stated range.
+ *
+ * @param self  Stated range.
+ * @return A dict with one key per field, enums as their names, lists as lists.
+ */
 
 sp_val *standard_stated_bit_range_to_val(const struct standard_stated_bit_range *self)
 {
@@ -684,6 +871,18 @@ sp_val *standard_stated_bit_range_to_val(const struct standard_stated_bit_range 
 
 	return value;
 }
+
+/**
+ * @brief Binds every range token in one cell to the cell's canonical provenance.
+ *
+ * @param text            Cell text, the normative label.
+ * @param cell_id         Identifier of the cell.
+ * @param source_ids      Canonical sources the cell cites. NULL reads as empty.
+ * @param provenance      Provenance grade of the cell.
+ * @param context         Surroundings of the cell; NULL for a context that vouches for nothing.
+ * @param covered_labels  List of int: ruler labels the cell's box covers. NULL reads as empty.
+ * @return Vector of struct standard_stated_bit_range *, in reading order.
+ */
 
 struct sp_vec *standard_stated_range_stated_ranges_for_cell(const char *text,
 		const char *cell_id, const struct sp_strv *source_ids,

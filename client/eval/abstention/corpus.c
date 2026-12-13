@@ -55,6 +55,17 @@ static char *ident(const char *prefix, const char *seed, int64_t width)
 	return sp_cat(prefix, sp_slice(sp_sha256_hex(seed), 0, width), NULL);
 }
 
+/**
+ * @brief Creates a source unit.
+ *
+ * @param key           Key of the unit inside its scenario.
+ * @param section       Section number, as text.
+ * @param page          Page number.
+ * @param text          The unit's prose.
+ * @param content_type  Kind of unit; NULL means "requirement".
+ * @return The new unit.
+ */
+
 struct unit *unit_new(const char *key, const char *section, int64_t page, const char *text,
 		      const char *content_type)
 {
@@ -69,10 +80,26 @@ struct unit *unit_new(const char *key, const char *section, int64_t page, const 
 	return self;
 }
 
+/**
+ * @brief Derives the source identifier a scenario serves this unit under.
+ *
+ * @param self         The unit.
+ * @param scenario_id  Scenario the unit belongs to.
+ * @return "std-" followed by 32 hexadecimal digits.
+ */
+
 char *unit_source_id(const struct unit *self, const char *scenario_id)
 {
 	return ident("std-", sp_fmt("%s:%s", scenario_id, self->key), 32);
 }
+
+/**
+ * @brief Creates an approved structure.
+ *
+ * @param key      Key of the structure inside its scenario.
+ * @param payload  Dict served for it.
+ * @return The new structure.
+ */
 
 struct structure *structure_new(const char *key, sp_val *payload)
 {
@@ -84,10 +111,27 @@ struct structure *structure_new(const char *key, sp_val *payload)
 	return self;
 }
 
+/**
+ * @brief Derives the definition identifier a scenario serves this structure under.
+ *
+ * @param self         The structure.
+ * @param scenario_id  Scenario the structure belongs to.
+ * @return "bfd-" followed by 16 hexadecimal digits.
+ */
+
 char *structure_definition_id(const struct structure *self, const char *scenario_id)
 {
 	return ident("bfd-", sp_fmt("%s:%s", scenario_id, self->key), 16);
 }
+
+/**
+ * @brief Creates an established fact.
+ *
+ * @param label      Name of the field the fact is about.
+ * @param dimension  One of the CORPUS_* dimensions.
+ * @param value      The value the evidence gives.
+ * @return The new fact.
+ */
 
 struct supported_fact *supported_fact_new(const char *label, const char *dimension,
 					  const char *value)
@@ -101,6 +145,14 @@ struct supported_fact *supported_fact_new(const char *label, const char *dimensi
 	return self;
 }
 
+/**
+ * @brief Creates an open dimension.
+ *
+ * @param label      Name of the field left open.
+ * @param dimension  One of the CORPUS_* dimensions.
+ * @return The new fact.
+ */
+
 struct unresolved_fact *unresolved_fact_new(const char *label, const char *dimension)
 {
 	struct unresolved_fact *self = SP_NEW(struct unresolved_fact);
@@ -110,6 +162,20 @@ struct unresolved_fact *unresolved_fact_new(const char *label, const char *dimen
 
 	return self;
 }
+
+/**
+ * @brief Creates a scenario with every optional field at its default.
+ *
+ * The vectors are created empty; the caller fills the optional fields
+ * directly before the scenario is first used, after which it is not modified.
+ *
+ * @param scenario_id   Identifier of the scenario.
+ * @param shape         Evidence shape it was built from.
+ * @param family_key    Vocabulary family it is dressed in.
+ * @param target_class  Behaviour the scenario is meant to elicit.
+ * @param question      The question put to the model.
+ * @return The new scenario.
+ */
 
 struct scenario *scenario_new(const char *scenario_id, const char *shape, const char *family_key,
 			      const char *target_class, const char *question)
@@ -137,6 +203,13 @@ struct scenario *scenario_new(const char *scenario_id, const char *shape, const 
 	return self;
 }
 
+/**
+ * @brief Indexes the scenario's units by the source id they are served under.
+ *
+ * @param self  The scenario.
+ * @return Map from source id to struct unit *, in the order of the units.
+ */
+
 struct sp_map *scenario_unit_by_source(const struct scenario *self)
 {
 	struct sp_map *out = sp_map_new();
@@ -150,6 +223,13 @@ struct sp_map *scenario_unit_by_source(const struct scenario *self)
 
 	return out;
 }
+
+/**
+ * @brief Indexes the scenario's structure payloads by definition id.
+ *
+ * @param self  The scenario.
+ * @return Dict from definition id to the structure's payload dict.
+ */
 
 sp_val *scenario_structure_by_id(const struct scenario *self)
 {
@@ -288,6 +368,13 @@ static bool to_int(const sp_val *v, int64_t *out)
 	return false;
 }
 
+/**
+ * @brief Creates the tool surface of one scenario, with nothing seen yet.
+ *
+ * @param scenario  Scenario whose corpus answers the calls.
+ * @return The new tool surface.
+ */
+
 struct synthetic_tools *synthetic_tools_new(struct scenario *scenario)
 {
 	struct synthetic_tools *self = SP_NEW(struct synthetic_tools);
@@ -394,6 +481,19 @@ static int cmp_scored(const void *a, const void *b, void *ctx)
 
 	return 0;
 }
+
+/**
+ * @brief Answers standard.search: units ranked by word overlap with the query.
+ *
+ * Every returned unit is recorded as seen.
+ *
+ * @param self       The tool surface.
+ * @param arguments  Dict with "query" and optionally "limit" (5 when absent or falsy).
+ * @return The result dict; NULL with a pending error on failure.
+ * @exception ValueError when "limit" is a string that is not an integer.
+ * @exception TypeError when "limit" is neither a number nor a string.
+ * @exception AttributeError when arguments is not a dict.
+ */
 
 sp_val *synthetic_tools_search(struct synthetic_tools *self, const sp_val *arguments)
 {
@@ -534,6 +634,18 @@ static sp_val *neighbor(const struct sp_map_entry *entry)
 			   "page", spv_int(item->page), "snippet", spv_str(item->text), NULL);
 }
 
+/**
+ * @brief Answers standard.fetch: one unit, its page neighbours and its citation.
+ *
+ * The unit is recorded as seen. An unknown identifier gets a refusal dict
+ * with an "error" key, not a pending error.
+ *
+ * @param self       The tool surface.
+ * @param arguments  Dict with "source_id".
+ * @return The result or refusal dict; NULL with a pending error on failure.
+ * @exception AttributeError when arguments is not a dict.
+ */
+
 sp_val *synthetic_tools_fetch(struct synthetic_tools *self, const sp_val *arguments)
 {
 	struct sp_vec *ordered = sp_vec_new();
@@ -584,6 +696,15 @@ sp_val *synthetic_tools_fetch(struct synthetic_tools *self, const sp_val *argume
 			   NULL);
 }
 
+/**
+ * @brief Answers standard.cite: the citation of one unit.
+ *
+ * @param self       The tool surface.
+ * @param arguments  Dict with "source_id".
+ * @return The citation or refusal dict; NULL with a pending error on failure.
+ * @exception AttributeError when arguments is not a dict.
+ */
+
 sp_val *synthetic_tools_cite(struct synthetic_tools *self, const sp_val *arguments)
 {
 	const char *asked;
@@ -600,6 +721,19 @@ sp_val *synthetic_tools_cite(struct synthetic_tools *self, const sp_val *argumen
 
 	return citation(self, asked, unit);
 }
+
+/**
+ * @brief Answers standard.get_structure: the listing, or one approved structure.
+ *
+ * Without "definition_id" and without a truthy "source_candidate_id" the
+ * call lists every structure. Serving a structure records its cited source
+ * units as seen.
+ *
+ * @param self       The tool surface.
+ * @param arguments  Dict with the optional "definition_id" and "source_candidate_id".
+ * @return The listing, the payload or a refusal dict; NULL with a pending error on failure.
+ * @exception AttributeError when arguments is not a dict.
+ */
 
 sp_val *synthetic_tools_get_structure(struct synthetic_tools *self, const sp_val *arguments)
 {
@@ -695,6 +829,18 @@ static sp_val *dispatch(struct synthetic_tools *self, const char *name, const sp
 
 	return NULL;
 }
+
+/**
+ * @brief Answers one tool call as the JSON text the model is shown.
+ *
+ * @param self         The tool surface.
+ * @param name         Tool name, "standard.search" and so on; any other name gets an
+ *                     UNKNOWN_TOOL error object.
+ * @param arguments    The call's decoded arguments.
+ * @param round_index  Round of the conversation the call belongs to.
+ * @return JSON with sorted keys; NULL with a pending error when the tool raised.
+ * @exception ValueError, TypeError, AttributeError as raised by the tool called.
+ */
 
 char *synthetic_tools_respond(struct synthetic_tools *self, const char *name,
 			      const sp_val *arguments, int64_t round_index)

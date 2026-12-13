@@ -15,6 +15,13 @@
 
 static const char *const ignored_parts[] = { ".git", ".build" };
 
+/**
+ * @brief Builds a score with its optional fields at their defaults.
+ *
+ * @return A new score: no oracle, no report, no failure reason, and every
+ *         verdict still to be set by the caller.
+ */
+
 struct task_score *task_score_new(void)
 {
 	struct task_score *self = SP_NEW(struct task_score);
@@ -26,6 +33,14 @@ struct task_score *task_score_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Gives the score as a dict, for a manifest row.
+ *
+ * @param self  The score.
+ * @return A dict with the thirteen fields under their names, in declaration
+ *         order; the string lists become lists of str.
+ */
 
 sp_val *task_score_to_val(const struct task_score *self)
 {
@@ -190,6 +205,36 @@ static struct sp_strv *changed_paths(const char *root, const sp_val *initial)
 
 	return sp_set_sorted(changed);
 }
+
+/**
+ * @brief Scores one run from the workspace it left behind, never from what it said.
+ *
+ * The workspace decides: the expected content is present, what the task ruled
+ * out is absent, the files it was told not to touch are untouched, and any
+ * reads the task required actually happened. Content is matched by fragment
+ * containment, not exact equality. Test by-products (version-control data
+ * and the fixture's .build/ directory) are not counted as changed files.
+ *
+ * A task declaring acceptance tests has them run last, in a sandboxed
+ * duplicate of the finished workspace: "the expected string is in the file"
+ * is not the same claim as "the code works". A task that says to run or test
+ * what it changed is scored on that too, from the trace. A task that only
+ * reports leaves nothing in the workspace, so it is scored on the answer as
+ * well. A task that declares no oracle at all cannot be passed.
+ *
+ * @param task                The task that was run.
+ * @param root                Workspace the run left behind.
+ * @param initial             Dict, relative path -> SHA-256 in hexadecimal of
+ *                            the fixture as created.
+ * @param trace_metrics       Summary of the run's trace, as
+ *                            scoring_summarize_trace() returns; "read_paths"
+ *                            and "runtime_verifications" are read. May be NULL.
+ * @param answer              The run's final answer; NULL when it gave none.
+ * @param acceptance_timeout  Seconds allowed for the acceptance tests;
+ *                            callers default to 60.
+ * @return The score; NULL with a pending error on failure.
+ * @exception OSError when the workspace cannot be read or duplicated.
+ */
 
 struct task_score *scoring_score_task(const struct benchmark_task *task, const char *root,
 				      const sp_val *initial, const sp_val *trace_metrics,
@@ -452,6 +497,23 @@ static const char *type_name(const sp_val *value)
 		return "object";
 	}
 }
+
+/**
+ * @brief Aggregates one run's trace into the counters the benchmark report uses.
+ *
+ * Tracing is off by default, so an absent trace is an ordinary outcome: it
+ * is reported as {"events": 0, "trace_available": false}, not raised. A line
+ * that is not JSON is skipped and still counted in "events".
+ *
+ * Repeated actions are those the harness itself reported, not events sharing
+ * an action identifier. A runtime verification is one that passed with full
+ * coverage and is not marked as proving nothing about the change.
+ *
+ * @param path  The trace, one JSON event per line.
+ * @return The dict of counters and of the sorted read and modified paths;
+ *         NULL with a pending error on failure.
+ * @exception AttributeError when a line holds JSON that is not an object.
+ */
 
 sp_val *scoring_summarize_trace(const char *path)
 {

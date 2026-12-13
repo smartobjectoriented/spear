@@ -5,6 +5,12 @@
 
 #include "sp_fs.h"
 
+/**
+ * @brief Allocates a scope with no focus and no non-goal.
+ *
+ * @return The scope.
+ */
+
 struct task_scope *task_scope_new(void)
 {
 	struct task_scope *self = SP_NEW(struct task_scope);
@@ -14,6 +20,13 @@ struct task_scope *task_scope_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Words the focus for the system prompt.
+ *
+ * @param self  Scope.
+ * @return The note, which states that the focus is advisory.
+ */
 
 char *task_scope_prompt_note(const struct task_scope *self)
 {
@@ -55,6 +68,18 @@ static bool in_focus(const struct sp_strv *focus, const char *relative)
 	return false;
 }
 
+/**
+ * @brief Lists the known project changes outside the initial focus.
+ *
+ * Not a complete change audit: paths outside the project root are not
+ * classified.
+ *
+ * @param self   Scope.
+ * @param paths  Changed paths, absolute or relative to the root.
+ * @return The project-relative paths outside the focus, first occurrences in
+ *         order; empty when the scope has no focus.
+ */
+
 struct sp_strv *task_scope_outside_focus(const struct task_scope *self,
 					 const struct sp_strv *paths)
 {
@@ -88,6 +113,13 @@ struct sp_strv *task_scope_outside_focus(const struct task_scope *self,
 	return outside;
 }
 
+/**
+ * @brief Creates a monitor for a scope.
+ *
+ * @param scope  Scope to watch.
+ * @return The monitor.
+ */
+
 struct scope_monitor *scope_monitor_new(const struct task_scope *scope)
 {
 	struct scope_monitor *self = SP_NEW(struct scope_monitor);
@@ -97,6 +129,15 @@ struct scope_monitor *scope_monitor_new(const struct task_scope *scope)
 
 	return self;
 }
+
+/**
+ * @brief Records changed paths and returns those worth a reminder.
+ *
+ * @param self   Monitor.
+ * @param paths  Changed paths.
+ * @return Up to 8 paths outside the focus not reported before; NULL when
+ *         there is none or the monitor has reported its fill.
+ */
 
 struct sp_strv *scope_monitor_observe(struct scope_monitor *self, const struct sp_strv *paths)
 {
@@ -120,6 +161,14 @@ struct sp_strv *scope_monitor_observe(struct scope_monitor *self, const struct s
 
 	return sp_strv_slice(fresh, 0, 8);
 }
+
+/**
+ * @brief Words the reminder for the model.
+ *
+ * @param self   Monitor.
+ * @param paths  Paths returned by scope_monitor_observe().
+ * @return The diagnostic text, the paths as an ASCII JSON list.
+ */
 
 char *scope_monitor_diagnostic(const struct scope_monitor *self, const struct sp_strv *paths)
 {
@@ -186,6 +235,21 @@ static struct sp_strv *scope_sequence(const sp_val *raw, const char *key, size_t
 
 	return result;
 }
+
+/**
+ * @brief Reads a task scope from the operator's JSON.
+ *
+ * The object requires id and objective and accepts focus and non_goals;
+ * a repeated field is refused.
+ *
+ * @param text  JSON text, at most 32768 characters.
+ * @param root  Project root; stored resolved.
+ * @return The scope; NULL with a pending error on failure.
+ * @exception ValueError when the text is too long, a field repeats, is
+ *            missing, unknown or invalid, or a focus path is not
+ *            project-relative.
+ * @exception JSONDecodeError when the text is not JSON.
+ */
 
 struct task_scope *task_scope_parse_scope(const char *text, const char *root)
 {

@@ -14,6 +14,12 @@
 #include "sp_re.h"
 #include "sp_shlex.h"
 
+/**
+ * @brief Gives the experiment modes.
+ *
+ * @return "baseline", "adaptive".
+ */
+
 const struct sp_strv *strategy_learning_modes(void)
 {
 	static struct sp_strv *modes;
@@ -23,6 +29,12 @@ const struct sp_strv *strategy_learning_modes(void)
 
 	return modes;
 }
+
+/**
+ * @brief Gives the strategies a trial may be classified as.
+ *
+ * @return "focused", "exploratory", "masked_first", "no_probe".
+ */
 
 const struct sp_strv *strategy_learning_strategies(void)
 {
@@ -34,6 +46,12 @@ const struct sp_strv *strategy_learning_strategies(void)
 	return strategies;
 }
 
+/**
+ * @brief Gives the recommendations a trial may run under.
+ *
+ * @return "none", "focused", "exploratory".
+ */
+
 const struct sp_strv *strategy_learning_recommendations(void)
 {
 	static struct sp_strv *recommendations;
@@ -44,6 +62,12 @@ const struct sp_strv *strategy_learning_recommendations(void)
 	return recommendations;
 }
 
+/**
+ * @brief Gives the tools counted as inspections before a probe.
+ *
+ * @return "read_file", "search_files".
+ */
+
 const struct sp_strv *strategy_learning_inspections(void)
 {
 	static struct sp_strv *inspections;
@@ -53,6 +77,12 @@ const struct sp_strv *strategy_learning_inspections(void)
 
 	return inspections;
 }
+
+/**
+ * @brief Allocates an empty experiment.
+ *
+ * @return An experiment with no command.
+ */
 
 struct experiment_spec *experiment_spec_new(void)
 {
@@ -67,6 +97,14 @@ struct experiment_spec *experiment_spec_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Identifies the oracle of an experiment.
+ *
+ * @param self  Experiment.
+ * @return The SHA-256, in hex, of the sorted commands, the expected exit and
+ *         the marker.
+ */
 
 char *experiment_spec_oracle(const struct experiment_spec *self)
 {
@@ -138,6 +176,18 @@ static bool valid_commands(const sp_val *commands)
 	return sp_set_len(seen) == spv_len(commands);
 }
 
+/**
+ * @brief Reads an experiment from the operator's JSON.
+ *
+ * @param payload  JSON object with exactly case, family, mode, commands,
+ *                 expected_exit and marker; at most 8192 characters.
+ * @param root     Project root; stored resolved.
+ * @return The experiment; NULL with a pending error on failure.
+ * @exception ValueError when the payload is too large, a field repeats, is
+ *            missing, unknown or invalid.
+ * @exception JSONDecodeError when the payload is not JSON.
+ */
+
 struct experiment_spec *strategy_learning_parse_spec(const char *payload, const char *root)
 {
 	static const char *const fields[] = { "case",	  "family",	   "mode",
@@ -200,6 +250,12 @@ struct experiment_spec *strategy_learning_parse_spec(const char *payload, const 
 
 	return spec;
 }
+
+/**
+ * @brief Creates a coach that reviews after the third action.
+ *
+ * @return The coach.
+ */
 
 struct focused_coach *focused_coach_new(void)
 {
@@ -276,6 +332,15 @@ static bool looks_like_check(const struct tool_record *item)
 	return sp_streq(cmd, "cmake") && sp_strv_contains(words, "--build");
 }
 
+/**
+ * @brief Records one call and returns the remark it deserves.
+ *
+ * @param self  Coach.
+ * @param item  Record of the call.
+ * @return A remark on the first completed build or test-like probe, or when
+ *         none has been seen by the next review; NULL otherwise.
+ */
+
 const char *focused_coach_observe(struct focused_coach *self, const struct tool_record *item)
 {
 	self->actions++;
@@ -307,6 +372,14 @@ const char *focused_coach_observe(struct focused_coach *self, const struct tool_
 
 	return NULL;
 }
+
+/**
+ * @brief Creates a trial.
+ *
+ * @param spec            Experiment being run.
+ * @param recommendation  Advice the run was given; NULL reads as "none".
+ * @return The trial.
+ */
 
 struct trial *trial_new(const struct experiment_spec *spec, const char *recommendation)
 {
@@ -351,6 +424,16 @@ static bool result_has_marker(const struct tool_record *item, const char *marker
 	       sp_contains(spv_as_str(output), marker);
 }
 
+/**
+ * @brief Records one call of the run.
+ *
+ * @param self               Trial.
+ * @param item               Record of the call.
+ * @param changed            Whether a change was observed.
+ * @param generation_before  Mutation generation before the call.
+ * @param generation_after   Mutation generation after the call.
+ */
+
 void trial_observe(struct trial *self, const struct tool_record *item, bool changed,
 		   int64_t generation_before, int64_t generation_after)
 {
@@ -388,6 +471,16 @@ void trial_observe(struct trial *self, const struct tool_record *item, bool chan
 
 	self->prior_masked = self->prior_masked || masked;
 }
+
+/**
+ * @brief Closes the trial and renders what is stored with the episode.
+ *
+ * @param self    Trial.
+ * @param status  Final task status.
+ * @param reason  Reason the run stopped.
+ * @return A dict with the case, family, oracle, mode, recommendation,
+ *         strategy, hit_action, policy_version and passed.
+ */
 
 sp_val *trial_finish(const struct trial *self, const char *status, const char *reason)
 {
@@ -430,6 +523,14 @@ static sp_val *episode_count(const sp_val *episode, const char *name)
 {
 	return spv_get(spv_get(episode, "counts"), name);
 }
+
+/**
+ * @brief Validates a stored trial against the episode that carries it.
+ *
+ * @param t        Trial dict read from an episode.
+ * @param episode  Episode dict it belongs to.
+ * @return true when every field is of the expected kind and consistent.
+ */
 
 bool strategy_learning_valid_trial(const sp_val *t, const sp_val *episode)
 {
@@ -583,6 +684,20 @@ static int rank_cmp(const struct strategy_learning_stats *a,
 	return 0;
 }
 
+/**
+ * @brief Compares strategies within each case of a family.
+ *
+ * Cost is never compared across unlike cases. Each strategy needs at least
+ * one oracle-passing run; failures count in pass rates. A single pair is
+ * pilot evidence, not statistical proof.
+ *
+ * @param episodes      List of episode dicts, newest first.
+ * @param family        Family of the cases to compare.
+ * @param exclude_case  Case left out; NULL excludes none.
+ * @return struct strategy_learning_comparison *, ordered by case then oracle;
+ *         only cases with a strict "focused" or "exploratory" winner.
+ */
+
 struct sp_vec *strategy_learning_comparisons(const sp_val *episodes, const char *family,
 					     const char *exclude_case)
 {
@@ -690,6 +805,16 @@ struct sp_vec *strategy_learning_comparisons(const sp_val *episodes, const char 
 	return result;
 }
 
+/**
+ * @brief Recommends a strategy for an adaptive experiment from other cases.
+ *
+ * @param episodes  List of episode dicts, newest first.
+ * @param spec      Experiment about to run.
+ * @param note      Receives the advisory note for the prompt, "" when there
+ *                  is no recommendation; may be NULL.
+ * @return "focused" or "exploratory" when one wins more cases, else "none".
+ */
+
 const char *strategy_learning_recommendation(const sp_val *episodes,
 					     const struct experiment_spec *spec, const char **note)
 {
@@ -770,6 +895,14 @@ const char *strategy_learning_recommendation(const sp_val *episodes,
 
 	return winner;
 }
+
+/**
+ * @brief Lists the observed trials for the operator.
+ *
+ * @param episodes  List of episode dicts.
+ * @return One line per valid trial under a heading, at most 32 trials;
+ *         "(no H8 trials)" when there is none.
+ */
 
 char *strategy_learning_report(const sp_val *episodes)
 {

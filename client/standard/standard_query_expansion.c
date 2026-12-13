@@ -23,6 +23,17 @@ static struct sp_re *surface(void)
 	return sp_re_compile("[A-Za-z0-9]+(?:[._/-][A-Za-z0-9]+)*", 0);
 }
 
+/**
+ * @brief Gives the words a question wrote as technical shorthand.
+ *
+ * Case is the signal, and it is the writer's own: a word counts when it has
+ * more than one capital, so an ordinary word at the start of a sentence is
+ * not mistaken for a shorthand.
+ *
+ * @param query  The question as written; NULL reads as "".
+ * @return The shorthands, case-folded.
+ */
+
 struct sp_set *standard_query_expansion_shorthands_in(const char *query)
 {
 	struct sp_set *found = sp_set_new();
@@ -65,6 +76,15 @@ static struct sp_strv *vocabulary_terms(const sp_val *vocabulary)
 
 	return sp_strv_new();
 }
+
+/**
+ * @brief Gives the terms this corpus spells with a stem and a short suffix.
+ *
+ * @param stem        Case-folded stem.
+ * @param vocabulary  The corpus terms: the keys of a dict, or a list of str.
+ * @return The members, sorted; empty when the stem's length is out of bounds
+ *         or when it has more than STANDARD_QUERY_EXPANSION_MAX_FAMILY members.
+ */
 
 struct sp_strv *standard_query_expansion_family_for(const char *stem, const sp_val *vocabulary)
 {
@@ -118,6 +138,24 @@ static int cmp_stems(const void *a, const void *b, void *ctx)
 
 	return strcmp(a, b);
 }
+
+/**
+ * @brief Gives the query terms, plus the corpus-native family terms they stand for.
+ *
+ * The original terms come first and unchanged: this adds, and never replaces
+ * or reorders. The rarest stem is expanded first, and a family enters whole
+ * or not at all.
+ *
+ * @param terms               Tokens of the query, in order.
+ * @param vocabulary          The corpus terms: the keys of a dict, or a list of str.
+ * @param document_frequency  Dict of term to the number of documents holding it.
+ * @param document_count      Number of documents in the corpus.
+ * @param query               The question as written, where case marks the
+ *                            shorthands; NULL reads as "".
+ * @param provenance          Receives a dict of stem to the list of terms it
+ *                            brought in; may be NULL when not wanted.
+ * @return @p terms followed by the added terms.
+ */
 
 struct sp_strv *standard_query_expansion_expand(const struct sp_strv *terms,
 						const sp_val *vocabulary,

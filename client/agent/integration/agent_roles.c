@@ -7,6 +7,13 @@
 
 #include "harness/tool_registry.h"
 
+/**
+ * @brief The role's wire value: "main", "explorer", "reviewer" or "planning".
+ *
+ * @param role  Role to name.
+ * @return A static string.
+ */
+
 const char *agent_role_str(enum agent_role role)
 {
 	switch (role) {
@@ -22,6 +29,14 @@ const char *agent_role_str(enum agent_role role)
 
 	return "main";
 }
+
+/**
+ * @brief Reads a role from its wire value.
+ *
+ * @param value  Text to read; NULL matches nothing.
+ * @param role   Receives the role when the text names one.
+ * @return false when the text names no role, and then *role is untouched.
+ */
 
 bool agent_role_parse(const char *value, enum agent_role *role)
 {
@@ -43,6 +58,23 @@ bool agent_role_parse(const char *value, enum agent_role *role)
 
 	return false;
 }
+
+/**
+ * @brief Builds a role specification and checks its invariants.
+ *
+ * @param role                Role being specified.
+ * @param prompt_addition     Instructions added to the role's system prompt.
+ * @param allowed_tool_names  Tools the role may be handed; the set is copied.
+ * @param execution_mode      Execution mode; "safe" for every specialized role.
+ * @param max_model_turns     Model turn budget.
+ * @param max_tool_calls      Tool call budget.
+ * @param context_limit       Context size, in tokens.
+ * @param opts                Optional fields; NULL leaves them all off.
+ * @return The specification; NULL with a pending error when it is refused.
+ * @exception ValueError when a budget is below 1, or when a role other than
+ *            MAIN leaves safe mode, receives write, web or checkpoint access,
+ *            or may delegate recursively.
+ */
 
 struct agent_role_spec *agent_role_spec_new(enum agent_role role, const char *prompt_addition,
 					    const struct sp_set *allowed_tool_names,
@@ -96,6 +128,21 @@ struct agent_role_spec *agent_role_spec_new(enum agent_role role, const char *pr
 
 	return self;
 }
+
+/**
+ * @brief Proves the registry exposes this role exactly what it declares.
+ *
+ * Checked in both directions: every tool the role names must be registered
+ * and visible to it, and every tool it will be handed must be one the role
+ * is allowed to have.
+ *
+ * @param self      Role specification.
+ * @param registry  Registry the role's tools are taken from.
+ * @return 0 when the registry matches; -1 with a pending error otherwise.
+ * @exception ValueError when a named tool is missing or hidden, or when an
+ *            exposed tool is mutating, or is a web or memory tool the role
+ *            was not granted.
+ */
 
 int agent_role_spec_validate_registry(const struct agent_role_spec *self,
 				      struct tool_registry *registry)
@@ -165,6 +212,14 @@ static struct agent_role_spec *read_only_role(enum agent_role role, const char *
 				   "safe", max_model_turns, max_tool_calls, context_limit, &opts);
 }
 
+/**
+ * @brief The read-only role that investigates a codebase question.
+ *
+ * @param opts  Budgets; NULL takes every default.
+ * @return The role specification; NULL with a pending error.
+ * @exception ValueError when a budget is negative.
+ */
+
 struct agent_role_spec *
 agent_roles_explorer_role(const struct agent_roles_explorer_role_opts *opts)
 {
@@ -175,6 +230,14 @@ agent_roles_explorer_role(const struct agent_roles_explorer_role_opts *opts)
 			      opts ? opts->model_override : NULL);
 }
 
+/**
+ * @brief The read-only role that reviews a change from a fresh context.
+ *
+ * @param opts  Budgets; NULL takes every default.
+ * @return The role specification; NULL with a pending error.
+ * @exception ValueError when a budget is negative.
+ */
+
 struct agent_role_spec *
 agent_roles_reviewer_role(const struct agent_roles_reviewer_role_opts *opts)
 {
@@ -184,6 +247,14 @@ agent_roles_reviewer_role(const struct agent_roles_reviewer_role_opts *opts)
 			      opts && opts->context_limit ? opts->context_limit : 32768,
 			      opts ? opts->model_override : NULL);
 }
+
+/**
+ * @brief The read-only role that turns grounded requirements into a plan.
+ *
+ * @param opts  Budgets; NULL takes every default.
+ * @return The role specification; NULL with a pending error.
+ * @exception ValueError when a budget is negative.
+ */
 
 struct agent_role_spec *
 agent_roles_planning_role(const struct agent_roles_planning_role_opts *opts)

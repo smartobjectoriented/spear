@@ -125,6 +125,21 @@ static const char *arg_opt(const sp_val *args, const char *key)
 	return v ? spv_to_str(v) : NULL;
 }
 
+/**
+ * @brief Reads a text file, through the host's read boundary.
+ *
+ * Arguments read: "path", "offset", "limit".
+ *
+ * @param host     Control plane the call crosses.
+ * @param state    The turn's tool state.
+ * @param call_id  Identifier of the call.
+ * @param args     Dict of the call's arguments.
+ * @param record   Receives the record; its read_paths hold the file when
+ *                 the read succeeded.
+ * @return What the model reads; NULL with a pending error.
+ * @exception OSError when the file exists but cannot be read.
+ */
+
 const char *dispatch_read_file(struct host *host, sp_val *state, const char *call_id,
 			       sp_val *args, struct tool_record **record)
 {
@@ -154,6 +169,20 @@ const char *dispatch_read_file(struct host *host, sp_val *state, const char *cal
 
 	return text;
 }
+
+/**
+ * @brief Searches file contents or file names under a readable path.
+ *
+ * Arguments read: "pattern", "target", "path", "file_glob", "limit",
+ * "offset", "output_mode", "context".
+ *
+ * @param host     Control plane the call crosses.
+ * @param state    The turn's tool state.
+ * @param call_id  Identifier of the call.
+ * @param args     Dict of the call's arguments.
+ * @param record   Receives the record.
+ * @return What the model reads; NULL with a pending error.
+ */
 
 const char *dispatch_search_files(struct host *host, sp_val *state, const char *call_id,
 				  sp_val *args, struct tool_record **record)
@@ -211,6 +240,21 @@ static const char *host_write(void *ctx, const char *content)
 	return host_write_file(w->host, w->resolved, content, w->action);
 }
 
+/**
+ * @brief Replaces text in a file, written through the host.
+ *
+ * Arguments read: "path", "old_string", "new_string", "replace_all".
+ *
+ * @param host     Control plane the call crosses.
+ * @param state    The turn's tool state.
+ * @param call_id  Identifier of the call.
+ * @param args     Dict of the call's arguments.
+ * @param record   Receives the record; its changed_paths hold the file when
+ *                 it changed.
+ * @return What the model reads; NULL with a pending error.
+ * @exception OSError when the file exists but cannot be read.
+ */
+
 const char *dispatch_patch(struct host *host, sp_val *state, const char *call_id,
 			   sp_val *args, struct tool_record **record)
 {
@@ -241,6 +285,20 @@ const char *dispatch_patch(struct host *host, sp_val *state, const char *call_id
 
 	return text;
 }
+
+/**
+ * @brief Replaces a file's whole content, written through the host.
+ *
+ * Arguments read: "path", "content".
+ *
+ * @param host     Control plane the call crosses.
+ * @param state    The turn's tool state.
+ * @param call_id  Identifier of the call.
+ * @param args     Dict of the call's arguments.
+ * @param record   Receives the record; its changed_paths hold the file when
+ *                 it was written.
+ * @return What the model reads; NULL with a pending error.
+ */
 
 const char *dispatch_write_file(struct host *host, sp_val *state, const char *call_id,
 				sp_val *args, struct tool_record **record)
@@ -273,6 +331,21 @@ const char *dispatch_write_file(struct host *host, sp_val *state, const char *ca
 
 	return text;
 }
+
+/**
+ * @brief Deletes a file as a declared, audited file operation.
+ *
+ * SPEAR's own: Hermes deletes with `rm`, which SPEAR's sandbox refuses.
+ * Arguments read: "path", "reason".
+ *
+ * @param host     Control plane the call crosses.
+ * @param state    The turn's tool state.
+ * @param call_id  Identifier of the call.
+ * @param args     Dict of the call's arguments.
+ * @param record   Receives the record; its changed_paths hold the file when
+ *                 it was deleted.
+ * @return What the model reads; NULL with a pending error.
+ */
 
 const char *dispatch_delete_file(struct host *host, sp_val *state, const char *call_id,
 				 sp_val *args, struct tool_record **record)
@@ -326,6 +399,23 @@ static char *realpath_quiet(const char *path)
 
 	return real;
 }
+
+/**
+ * @brief Runs a shell command in the turn's carried-over session.
+ *
+ * Arguments read: "command", "timeout", "workdir". The record's metadata
+ * carries "causal_command_key", "causal_env_key", "causal_at_root" and
+ * "causal_executed": keyed fingerprints that only compare equal within this
+ * process, never to be persisted.
+ *
+ * @param host     Control plane the call crosses.
+ * @param state    The turn's tool state; its "terminal" session is created
+ *                 on the first call and updated.
+ * @param call_id  Identifier of the call.
+ * @param args     Dict of the call's arguments.
+ * @param record   Receives the record, with command, exit_code and timed_out.
+ * @return What the model reads; NULL with a pending error.
+ */
 
 const char *dispatch_terminal(struct host *host, sp_val *state, const char *call_id,
 			      sp_val *args, struct tool_record **record)
@@ -498,11 +588,41 @@ static const char *web(struct host *host, const char *call_id, const char *name,
 	return text;
 }
 
+/**
+ * @brief Searches the public web through the host.
+ *
+ * Arguments read: "query". Refused when another argument is given, when the
+ * query is blank or when the host has no web access.
+ *
+ * @param host     Control plane the call crosses.
+ * @param state    The turn's tool state; unused.
+ * @param call_id  Identifier of the call.
+ * @param args     Dict of the call's arguments.
+ * @param record   Receives the record; its metadata carries "source" and
+ *                 "web_status".
+ * @return What the model reads; NULL with a pending error.
+ */
+
 const char *dispatch_search_internet(struct host *host, sp_val *state, const char *call_id,
 				     sp_val *args, struct tool_record **record)
 {
 	return web(host, call_id, "search_internet", args, record);
 }
+
+/**
+ * @brief Reads one public URL through the host.
+ *
+ * Arguments read: "url", "pages". Refused when another argument is given,
+ * when the URL is blank or when the host has no web access.
+ *
+ * @param host     Control plane the call crosses.
+ * @param state    The turn's tool state; unused.
+ * @param call_id  Identifier of the call.
+ * @param args     Dict of the call's arguments.
+ * @param record   Receives the record; its metadata carries "source" and
+ *                 "web_status".
+ * @return What the model reads; NULL with a pending error.
+ */
 
 const char *dispatch_fetch_url(struct host *host, sp_val *state, const char *call_id,
 			       sp_val *args, struct tool_record **record)
@@ -521,6 +641,13 @@ static const struct dispatch_handler handlers[] = {
 	{ "terminal", dispatch_terminal },
 };
 
+/**
+ * @brief The tools the core executes, in their declaration order.
+ *
+ * @param count  Receives the number of entries; may be NULL.
+ * @return The table, which must not be modified.
+ */
+
 const struct dispatch_handler *dispatch_handlers(size_t *count)
 {
 	if (count)
@@ -528,6 +655,13 @@ const struct dispatch_handler *dispatch_handlers(size_t *count)
 
 	return handlers;
 }
+
+/**
+ * @brief The handler of one tool.
+ *
+ * @param name  Tool name; NULL gives NULL.
+ * @return The handler; NULL when the core does not execute this tool.
+ */
 
 dispatch_handler_fn dispatch_handlers_get(const char *name)
 {
@@ -565,12 +699,34 @@ static void arguments_init(void)
 	arguments_map = m;
 }
 
+/**
+ * @brief Every argument each handler reads.
+ *
+ * A schema may declare nothing else: an argument the model is offered must
+ * change what the tool does.
+ *
+ * @return A map from tool name to its `struct sp_set *` of argument names,
+ *         which must not be modified.
+ */
+
 const struct sp_map *dispatch_arguments(void)
 {
 	pthread_once(&arguments_once, arguments_init);
 
 	return arguments_map;
 }
+
+/**
+ * @brief Refuses a tool surface that is not wholly executable here.
+ *
+ * @param tool_definitions  List of tool definitions, each either
+ *                          {"function": {"name", "parameters"}} or the
+ *                          function object itself.
+ * @return 0 when every tool has a handler that reads every declared
+ *         argument; -1 with a pending error otherwise.
+ * @exception dispatch_ToolContractError naming each tool without a handler
+ *            and each argument no handler reads.
+ */
 
 int dispatch_check_contract(const sp_val *tool_definitions)
 {
@@ -625,6 +781,25 @@ int dispatch_check_contract(const sp_val *tool_definitions)
 
 	return 0;
 }
+
+/**
+ * @brief Executes one call: authorise, run, record.
+ *
+ * A host with an execute_tool member owns the whole call. Otherwise an
+ * unknown or unoffered tool and a call the host refuses are answered with a
+ * tool error and recorded as refused; an authorised call goes to its
+ * handler. The result crosses the error-field cap, and the host's
+ * after_tool is told once in every case.
+ *
+ * @param host       Control plane the call crosses.
+ * @param state      The turn's tool state (tools_new_state()).
+ * @param call_id    Identifier of the call in the model's message.
+ * @param name       Tool name the model asked for.
+ * @param arguments  Dict of the call's arguments; the host may rewrite it.
+ * @param available  Names of the tools offered this turn.
+ * @param record     Receives the record of the call.
+ * @return What the model reads; NULL with a pending error.
+ */
 
 const char *dispatch_execute(struct host *host, sp_val *state, const char *call_id,
 			     const char *name, sp_val *arguments,

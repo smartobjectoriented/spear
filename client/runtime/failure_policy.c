@@ -31,6 +31,13 @@ static const char *const retry_action_names[] = {
 	[RETRY_ACTION_TERMINATE] = "terminate",
 };
 
+/**
+ * @brief Gives the serialized name of a failure kind.
+ *
+ * @param kind  Failure kind.
+ * @return The name used in state, traces and messages, e.g. "model_error".
+ */
+
 const char *failure_kind_str(enum failure_kind kind)
 {
 	if ((size_t)kind >= SP_ARRAY_LEN(failure_kind_names))
@@ -38,6 +45,14 @@ const char *failure_kind_str(enum failure_kind kind)
 
 	return failure_kind_names[kind];
 }
+
+/**
+ * @brief Reads a failure kind from its serialized name.
+ *
+ * @param text  Serialized name; may be NULL.
+ * @param out   Receives the kind when the name is known.
+ * @return true when the name is one of the kinds.
+ */
 
 bool failure_kind_parse(const char *text, enum failure_kind *out)
 {
@@ -54,6 +69,13 @@ bool failure_kind_parse(const char *text, enum failure_kind *out)
 	return false;
 }
 
+/**
+ * @brief Gives the serialized name of a retry action.
+ *
+ * @param action  Retry action.
+ * @return "retry", "reprompt", "do_not_retry" or "terminate".
+ */
+
 const char *retry_action_str(enum retry_action action)
 {
 	if ((size_t)action >= SP_ARRAY_LEN(retry_action_names))
@@ -61,6 +83,14 @@ const char *retry_action_str(enum retry_action action)
 
 	return retry_action_names[action];
 }
+
+/**
+ * @brief Reads a retry action from its serialized name.
+ *
+ * @param text  Serialized name; may be NULL.
+ * @param out   Receives the action when the name is known.
+ * @return true when the name is one of the actions.
+ */
 
 bool retry_action_parse(const char *text, enum retry_action *out)
 {
@@ -76,6 +106,16 @@ bool retry_action_parse(const char *text, enum retry_action *out)
 
 	return false;
 }
+
+/**
+ * @brief Creates a failure.
+ *
+ * @param kind       Classification.
+ * @param summary    Short description.
+ * @param action_id  Action it belongs to; may be NULL.
+ * @param retryable  Bool value forcing the answer; NULL when unknown.
+ * @return The failure.
+ */
 
 struct failure *failure_new(enum failure_kind kind, const char *summary, const char *action_id,
 			    sp_val *retryable)
@@ -113,10 +153,26 @@ static struct retry_decision *retry_decision_new(enum retry_action action, int64
 	return self;
 }
 
+/**
+ * @brief Tells whether the decision asks for another attempt.
+ *
+ * @param self  Decision.
+ * @return true for a retry or a re-prompt.
+ */
+
 bool retry_decision_should_retry(const struct retry_decision *self)
 {
 	return self->action == RETRY_ACTION_RETRY || self->action == RETRY_ACTION_REPROMPT;
 }
+
+/**
+ * @brief Creates a retry policy.
+ *
+ * @param maximum_attempts  Dict: failure kind name -> attempts allowed; NULL
+ *                          keeps the defaults (no model-error retry, two
+ *                          re-prompts of an invalid model turn).
+ * @return The policy.
+ */
 
 struct retry_policy *retry_policy_new(sp_val *maximum_attempts)
 {
@@ -136,6 +192,16 @@ struct retry_policy *retry_policy_new(sp_val *maximum_attempts)
 
 	return self;
 }
+
+/**
+ * @brief Decides what to do after a failure.
+ *
+ * @param self            Policy.
+ * @param failure         What failed.
+ * @param prior_attempts  Attempts already made for it.
+ * @return The decision; NULL with a pending error on failure.
+ * @exception ValueError when prior_attempts is negative.
+ */
 
 struct retry_decision *retry_policy_decide(const struct retry_policy *self,
 					   const struct failure *failure, int64_t prior_attempts)
@@ -169,6 +235,15 @@ struct retry_decision *retry_policy_decide(const struct retry_policy *self,
 				  prior_attempts, maximum,
 				  maximum ? "retry limit reached" : "not retryable");
 }
+
+/**
+ * @brief Classifies a failed tool result.
+ *
+ * @param status     Status of the result envelope.
+ * @param category   Error category of the envelope; may be NULL.
+ * @param exit_code  Int exit code of a command; NULL when there is none.
+ * @return The failure kind.
+ */
 
 enum failure_kind failure_policy_classify_tool_failure(const char *status, const char *category,
 						       const sp_val *exit_code)

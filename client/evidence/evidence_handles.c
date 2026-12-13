@@ -21,15 +21,40 @@
 
 #define ISSUED "standard_evidence_handles_issued"
 
+/**
+ * @brief Gives the same transcript, with retrieval handles made unusable.
+ *
+ * @param text  The transcript; NULL reads as "".
+ * @return The text with every handle replaced by EVIDENCE_HANDLES_REDACTED.
+ */
+
 char *evidence_handles_redact(const char *text)
 {
 	return sp_re_sub(sp_re_compile(HANDLE, 0), EVIDENCE_HANDLES_REDACTED, text, 0);
 }
 
+/**
+ * @brief Gives every retrieval handle a piece of text still carries.
+ *
+ * @param text  The text; NULL reads as "".
+ * @return The handles, in order, repeats included.
+ */
+
 struct sp_strv *evidence_handles_handles_in(const char *text)
 {
 	return sp_re_findall(sp_re_compile(HANDLE, 0), text);
 }
+
+/**
+ * @brief Gives the handles this turn has put in front of the model.
+ *
+ * The set lives in the per-turn tool cache, the scope that already decides
+ * what was executed this turn.
+ *
+ * @param cache  The turn's tool cache, a dict; NULL for none.
+ * @return The live set kept in the cache, created on first use; a fresh empty
+ *         set when there is no cache.
+ */
 
 struct sp_set *evidence_handles_issued_this_turn(sp_val *cache)
 {
@@ -48,6 +73,17 @@ struct sp_set *evidence_handles_issued_this_turn(sp_val *cache)
 	return issued ? issued : sp_set_new();
 }
 
+/**
+ * @brief Records every handle a standard tool result just showed the model.
+ *
+ * Taken from the result text, not from a list the caller assembles: what
+ * makes a handle fetchable is that the model saw it.
+ *
+ * @param cache  The turn's tool cache; NULL records nothing.
+ * @param text   The result text.
+ * @return The handles found in the text; empty when there is no cache.
+ */
+
 struct sp_set *evidence_handles_issue(sp_val *cache, const char *text)
 {
 	struct sp_set *found;
@@ -60,6 +96,14 @@ struct sp_set *evidence_handles_issue(sp_val *cache, const char *text)
 
 	return found;
 }
+
+/**
+ * @brief Tells whether this turn may fetch that handle.
+ *
+ * @param cache   The turn's tool cache; NULL owns nothing.
+ * @param handle  The source id about to be dereferenced.
+ * @return true when the handle was issued this turn.
+ */
 
 bool evidence_handles_owns(sp_val *cache, const char *handle)
 {

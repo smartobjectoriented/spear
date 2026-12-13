@@ -38,6 +38,13 @@ static double monotonic_seconds(void)
 	return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
 }
 
+/**
+ * @brief Gives the serialized name of a budget kind.
+ *
+ * @param kind  Budget kind.
+ * @return The name used in snapshots, traces and messages, e.g. "model_turns".
+ */
+
 const char *budget_kind_str(enum budget_kind kind)
 {
 	if ((size_t)kind >= BUDGET_KIND_COUNT)
@@ -45,6 +52,14 @@ const char *budget_kind_str(enum budget_kind kind)
 
 	return budget_kind_names[kind];
 }
+
+/**
+ * @brief Reads a budget kind from its serialized name.
+ *
+ * @param text  Serialized name; may be NULL.
+ * @param out   Receives the kind when the name is known.
+ * @return true when the name is one of the kinds.
+ */
 
 bool budget_kind_parse(const char *text, enum budget_kind *out)
 {
@@ -61,6 +76,15 @@ bool budget_kind_parse(const char *text, enum budget_kind *out)
 	return false;
 }
 
+/**
+ * @brief Raises BudgetExceeded with its message and payload.
+ *
+ * @param kind       Budget that ran out.
+ * @param component  Component whose manager refused.
+ * @return Always NULL.
+ * @exception BudgetExceeded always.
+ */
+
 void *budget_exceeded_raise(enum budget_kind kind, const char *component)
 {
 	const char *name = budget_kind_str(kind);
@@ -68,6 +92,15 @@ void *budget_exceeded_raise(enum budget_kind kind, const char *component)
 
 	return sp_raise_with(&BudgetExceeded, payload, "%s %s budget exhausted", component, name);
 }
+
+/**
+ * @brief Creates a limit.
+ *
+ * @param amount       Largest total the counter may reach.
+ * @param approximate  Whether consumption against it is estimated.
+ * @return The limit; NULL with a pending error on failure.
+ * @exception ValueError when the amount is negative.
+ */
 
 struct budget_limit *budget_limit_new(int64_t amount, bool approximate)
 {
@@ -83,6 +116,15 @@ struct budget_limit *budget_limit_new(int64_t amount, bool approximate)
 	return self;
 }
 
+/**
+ * @brief Creates a manager with no consumption.
+ *
+ * @param component  Name reported in errors and snapshots; NULL means "main".
+ * @param limits     Kind name -> struct budget_limit *, taken as is; NULL means
+ *                   no limit at all.
+ * @return The manager.
+ */
+
 struct budget_manager *budget_manager_new(const char *component, struct sp_map *limits)
 {
 	struct budget_manager *self = SP_NEW(struct budget_manager);
@@ -96,6 +138,20 @@ struct budget_manager *budget_manager_new(const char *component, struct sp_map *
 
 	return self;
 }
+
+/**
+ * @brief Builds a manager from the old two-number round and tool limits.
+ *
+ * Four turns are added to the model allowance for the calls the runtime makes
+ * around the loop, which the round count never included.
+ *
+ * @param component       Name reported in errors and snapshots.
+ * @param model_turns     Round limit.
+ * @param tool_calls      Tool call limit.
+ * @param context_tokens  Approximate input token limit; 0 sets none.
+ * @return The manager; NULL with a pending error on failure.
+ * @exception ValueError when a resulting limit is negative.
+ */
 
 struct budget_manager *budget_manager_from_legacy(const char *component, int64_t model_turns,
 						  int64_t tool_calls, int64_t context_tokens)
@@ -164,6 +220,22 @@ static bool parent_kind_of(enum budget_kind kind, enum budget_kind *out)
 	}
 }
 
+/**
+ * @brief Charges a counter, and the parent's matching counter with it.
+ *
+ * The parent is debited first and may itself refuse; nothing is recorded here
+ * in that case. A child's model turns count against the parent's child model
+ * turns.
+ *
+ * @param self         Manager.
+ * @param kind         Counter to charge.
+ * @param amount       Units to add.
+ * @param approximate  Whether the amount is an estimate.
+ * @return 0, or -1 with a pending error.
+ * @exception ValueError when the amount is negative.
+ * @exception BudgetExceeded when a limit, the wall time included, would be passed.
+ */
+
 int budget_manager_consume(struct budget_manager *self, enum budget_kind kind, int64_t amount,
 			   bool approximate)
 {
@@ -209,6 +281,17 @@ int budget_manager_consume(struct budget_manager *self, enum budget_kind kind, i
 	return 0;
 }
 
+/**
+ * @brief Gives back units the caller consumed and got nothing for.
+ *
+ * The counter never goes below zero, and a refund on a kind without a limit
+ * does nothing. The parent is refunded the same kind.
+ *
+ * @param self    Manager.
+ * @param kind    Counter to credit.
+ * @param amount  Units to give back; a negative amount counts as zero.
+ */
+
 void budget_manager_refund(struct budget_manager *self, enum budget_kind kind, int64_t amount)
 {
 	const char *name = budget_kind_str(kind);
@@ -223,6 +306,17 @@ void budget_manager_refund(struct budget_manager *self, enum budget_kind kind, i
 	if (self->parent)
 		budget_manager_refund(self->parent, kind, amount);
 }
+
+/**
+ * @brief Fails before an operation without consuming its eventual outcome.
+ *
+ * @param self    Manager.
+ * @param kind    Counter the operation will charge.
+ * @param amount  Units it will need.
+ * @return 0, or -1 with a pending error.
+ * @exception ValueError when the amount is negative.
+ * @exception BudgetExceeded when this manager or its parent cannot cover it.
+ */
 
 int budget_manager_ensure_available(struct budget_manager *self, enum budget_kind kind,
 				    int64_t amount)
@@ -251,6 +345,14 @@ int budget_manager_ensure_available(struct budget_manager *self, enum budget_kin
 	return 0;
 }
 
+/**
+ * @brief Tells how much of a limit is left.
+ *
+ * @param self  Manager.
+ * @param kind  Counter.
+ * @return An int value, never negative; NULL when the kind has no limit.
+ */
+
 sp_val *budget_manager_remaining(const struct budget_manager *self, enum budget_kind kind)
 {
 	const char *name = budget_kind_str(kind);
@@ -264,6 +366,21 @@ sp_val *budget_manager_remaining(const struct budget_manager *self, enum budget_
 
 	return spv_int(left > 0 ? left : 0);
 }
+
+/**
+ * @brief Carves a child allowance out of this budget.
+ *
+ * Costs one child agent call. An allowance the parent cannot cover is refused
+ * up front rather than part-way through the child's run.
+ *
+ * @param self           Parent manager.
+ * @param allocation_id  Key of the child in @c children; must be new and not empty.
+ * @param component      Name of the child manager.
+ * @param limits         Kind name -> struct budget_limit * of the child.
+ * @return The child manager; NULL with a pending error on failure.
+ * @exception BudgetError when the identifier is empty or already used.
+ * @exception BudgetExceeded when the parent has no room for the child.
+ */
 
 struct budget_manager *budget_manager_allocate_child(struct budget_manager *self,
 						     const char *allocation_id,
@@ -311,6 +428,16 @@ struct budget_manager *budget_manager_allocate_child(struct budget_manager *self
 	return child;
 }
 
+/**
+ * @brief Updates the wall-time counter and enforces its limit.
+ *
+ * Does nothing when no wall-time limit is set.
+ *
+ * @param self  Manager.
+ * @return 0, or -1 with a pending error.
+ * @exception BudgetExceeded when the elapsed time passes the limit.
+ */
+
 int budget_manager_check_wall_time(struct budget_manager *self)
 {
 	const char *name = budget_kind_names[BUDGET_KIND_WALL_TIME_MS];
@@ -337,6 +464,14 @@ int budget_manager_check_wall_time(struct budget_manager *self)
 
 	return 0;
 }
+
+/**
+ * @brief Snapshots the manager and its children.
+ *
+ * @param self  Manager.
+ * @return A dict with "schema_version", "component", "limits", "consumed",
+ *         "approximate" (sorted) and "children".
+ */
 
 sp_val *budget_manager_to_val(const struct budget_manager *self)
 {
@@ -567,6 +702,17 @@ static struct budget_manager *restore(const sp_val *raw)
 	return manager;
 }
 
+/**
+ * @brief Restores a manager from a snapshot.
+ *
+ * The wall time already consumed carries over, so a restored budget does not
+ * restart its clock at zero.
+ *
+ * @param raw  Snapshot written by budget_manager_to_val().
+ * @return The manager; NULL with a pending error on failure.
+ * @exception BudgetError when the snapshot is malformed or of another version.
+ */
+
 struct budget_manager *budget_manager_from_val(const sp_val *raw)
 {
 	struct budget_manager *manager;
@@ -581,6 +727,14 @@ struct budget_manager *budget_manager_from_val(const sp_val *raw)
 
 	return manager;
 }
+
+/**
+ * @brief Reports every kind, limited or not.
+ *
+ * @param self  Manager.
+ * @return A dict: kind name -> {"allocated", "consumed", "remaining",
+ *         "approximate"}, in the order of the kinds.
+ */
 
 sp_val *budget_manager_metrics(const struct budget_manager *self)
 {

@@ -17,6 +17,13 @@ static const char *const phase_names[] = {
 	"investigate", "plan", "edit", "test", "review", "done",
 };
 
+/**
+ * @brief The wire value of a phase.
+ *
+ * @param phase  Phase to name.
+ * @return Its lower-case name, e.g. "investigate".
+ */
+
 const char *phase_str(enum phase phase)
 {
 	return phase_names[phase];
@@ -194,6 +201,18 @@ static bool found_in(const struct sp_re **slot, const char *pattern, int flags, 
 
 static const char *base_name(const char *path);
 
+/**
+ * @brief What kind of validation a plan item has planned, if any.
+ *
+ * Derived from the statement and the evidence: a design names what makes the
+ * behaviour happen and what result shows it worked.
+ *
+ * @param statement   The item's validation text; may be NULL.
+ * @param read_files  Files read this turn; NULL for none.
+ * @return WORK_PHASE_FOCUSED_PLANNED, WORK_PHASE_EXISTING_PROVEN or
+ *         WORK_PHASE_NOT_PRACTICAL, or "" when the statement is not a design.
+ */
+
 const char *work_phase_validation_design(const char *statement, const struct sp_set *read_files)
 {
 	static const struct sp_re *no_test, *scenario_re, *outcome_re, *plans_new;
@@ -306,6 +325,12 @@ static char *flat(const char *text)
 	return sp_join(" ", sp_split(bare, NULL));
 }
 
+/**
+ * @brief An evidence state holding nothing.
+ *
+ * @return The state.
+ */
+
 struct evidence_state *evidence_state_new(void)
 {
 	struct evidence_state *self = SP_NEW(struct evidence_state);
@@ -317,6 +342,15 @@ struct evidence_state *evidence_state_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Adds authoritative evidence.
+ *
+ * @param self   Evidence state.
+ * @param keys   Sections and handles returned; lower-cased, empty ones skipped. May be NULL.
+ * @param units  Units of text to add; negative counts as 0.
+ * @return self.
+ */
 
 struct evidence_state *evidence_state_observe_authority(struct evidence_state *self,
 							const struct sp_strv *keys,
@@ -357,6 +391,14 @@ static bool inside(const struct evidence_state *self, const char *path)
 	return sp_streq(path, root) || sp_startswith(path, sp_cat(root, "/", NULL));
 }
 
+/**
+ * @brief Adds implementation files, keeping only those inside the session's tree.
+ *
+ * @param self   Evidence state.
+ * @param paths  Files a reading tool showed; empty ones skipped. May be NULL.
+ * @return self.
+ */
+
 struct evidence_state *evidence_state_observe_implementation(struct evidence_state *self,
 							     const struct sp_strv *paths)
 {
@@ -372,15 +414,40 @@ struct evidence_state *evidence_state_observe_implementation(struct evidence_sta
 	return self;
 }
 
+/**
+ * @brief Whether anything was retrieved from the authoritative source.
+ *
+ * @param self  Evidence state.
+ * @return True when a key or a unit of text is held.
+ */
+
 bool evidence_state_has_authority(const struct evidence_state *self)
 {
 	return sp_set_len(self->authority_keys) || self->authority_units > 0;
 }
 
+/**
+ * @brief Whether any implementation file was read.
+ *
+ * @param self  Evidence state.
+ * @return True when at least one file is held.
+ */
+
 bool evidence_state_has_implementation(const struct evidence_state *self)
 {
 	return sp_set_len(self->implementation_files) > 0;
 }
+
+/**
+ * @brief Whether the cited provision was actually retrieved.
+ *
+ * A handle matches exactly. A section matches when that section was read, or
+ * something inside it; reading a chapter heading does not back the rule under it.
+ *
+ * @param self      Evidence state.
+ * @param citation  The citation as the plan item wrote it.
+ * @return True when the citation is backed.
+ */
 
 bool evidence_state_backs_requirement(const struct evidence_state *self, const char *citation)
 {
@@ -467,6 +534,17 @@ static char *join_path(const char *root, const char *path)
 	return sp_cat(root, "/", path, NULL);
 }
 
+/**
+ * @brief Whether the citation quotes the tree's own statement of a requirement.
+ *
+ * A quotation of at least 24 characters must appear verbatim, as prose, in a
+ * file the citation names and the turn read.
+ *
+ * @param self      Evidence state.
+ * @param citation  The citation as the plan item wrote it.
+ * @return True when such a quotation is found; unreadable files back nothing.
+ */
+
 bool evidence_state_backs_contract(const struct evidence_state *self, const char *citation)
 {
 	static const struct sp_re *quote_re;
@@ -519,6 +597,14 @@ bool evidence_state_backs_contract(const struct evidence_state *self, const char
 	return false;
 }
 
+/**
+ * @brief Whether a file the citation names was actually read.
+ *
+ * @param self      Evidence state.
+ * @param citation  Text naming files, with or without their directory.
+ * @return True when one of the named base names was read.
+ */
+
 bool evidence_state_backs_implementation(const struct evidence_state *self, const char *citation)
 {
 	struct sp_set *names = sp_set_new();
@@ -540,6 +626,15 @@ bool evidence_state_backs_implementation(const struct evidence_state *self, cons
 	return false;
 }
 
+/**
+ * @brief What the session holds, in the spelling it holds it.
+ *
+ * @param self            Evidence state.
+ * @param implementation  True lists the files read, false the authority keys.
+ * @param limit           How many to show before "and N more"; 12 by default.
+ * @return The sorted list, or "(nothing read yet)".
+ */
+
 const char *evidence_state_summary(const struct evidence_state *self, bool implementation,
 				   int64_t limit)
 {
@@ -558,6 +653,13 @@ const char *evidence_state_summary(const struct evidence_state *self, bool imple
 	return shown;
 }
 
+/**
+ * @brief The evidence as a dict, for diagnostics.
+ *
+ * @param self  Evidence state.
+ * @return {"authority_units", "authority_keys", "implementation_files"}, lists sorted.
+ */
+
 sp_val *evidence_state_to_val(const struct evidence_state *self)
 {
 	return spv_dict_of("authority_units", spv_int(self->authority_units),
@@ -565,6 +667,13 @@ sp_val *evidence_state_to_val(const struct evidence_state *self)
 			   "implementation_files",
 			   spv_from_strv(sp_set_sorted(self->implementation_files)), NULL);
 }
+
+/**
+ * @brief The names of the seven fields a plan item must fill, in declaration order.
+ *
+ * @return "requirement", "requirement_evidence", "current_behaviour",
+ *         "implementation_evidence", "gap", "correction", "validation".
+ */
 
 const struct sp_strv *gap_item_fields(void)
 {
@@ -577,6 +686,12 @@ const struct sp_strv *gap_item_fields(void)
 
 	return fields;
 }
+
+/**
+ * @brief An empty plan item with the default disposition.
+ *
+ * @return The item.
+ */
 
 struct gap_item *gap_item_new(void)
 {
@@ -651,6 +766,16 @@ static char *arg_text(const sp_val *value)
 	return sp_strip(spv_truthy(value) ? spv_to_str(value) : "");
 }
 
+/**
+ * @brief Reads a plan item from a tool call's arguments.
+ *
+ * Each of the seven fields is stripped. A disposition the plan tool may not
+ * state falls back to the default.
+ *
+ * @param raw  Arguments dict; anything else reads as empty.
+ * @return The item.
+ */
+
 struct gap_item *gap_item_from_mapping(const sp_val *raw)
 {
 	struct gap_item *self = gap_item_new();
@@ -671,6 +796,13 @@ struct gap_item *gap_item_from_mapping(const sp_val *raw)
 	return self;
 }
 
+/**
+ * @brief The fields this item left empty.
+ *
+ * @param self  Plan item.
+ * @return Their names, in declaration order.
+ */
+
 struct sp_strv *gap_item_missing(const struct gap_item *self)
 {
 	const struct sp_strv *fields = gap_item_fields();
@@ -684,6 +816,16 @@ struct sp_strv *gap_item_missing(const struct gap_item *self)
 
 	return empty;
 }
+
+/**
+ * @brief The disposition, corrected by the item's own content.
+ *
+ * An item labelled undetermined that names a gap and a place to change has
+ * determined it: the fields decide, not the label.
+ *
+ * @param self  Plan item.
+ * @return The disposition to record.
+ */
 
 const char *gap_item_settled_disposition(const struct gap_item *self)
 {
@@ -701,6 +843,16 @@ const char *gap_item_settled_disposition(const struct gap_item *self)
 						    self->disposition;
 }
 
+/**
+ * @brief What makes two plan items the same item.
+ *
+ * The provision when one was resolved, else the normalised citation; never the
+ * free-text requirement, which a model rewords between calls.
+ *
+ * @param self  Plan item.
+ * @return The identity.
+ */
+
 const char *gap_item_identity(const struct gap_item *self)
 {
 	if (!sp_empty(self->bound_to))
@@ -709,6 +861,13 @@ const char *gap_item_identity(const struct gap_item *self)
 	return sp_cpslice(sp_join(" ", sp_split(sp_lower(self->requirement_evidence), NULL)), 0,
 			  120);
 }
+
+/**
+ * @brief The item as a dict, for diagnostics.
+ *
+ * @param self  Plan item.
+ * @return The seven fields, then "disposition" and "bound_to".
+ */
 
 sp_val *gap_item_to_val(const struct gap_item *self)
 {
@@ -726,6 +885,13 @@ sp_val *gap_item_to_val(const struct gap_item *self)
 	return out;
 }
 
+/**
+ * @brief An open work item with empty sets.
+ *
+ * @param key  Its name, e.g. "work-1".
+ * @return The work item.
+ */
+
 struct work_item *work_item_new(const char *key)
 {
 	struct work_item *self = SP_NEW(struct work_item);
@@ -742,10 +908,26 @@ struct work_item *work_item_new(const char *key)
 	return self;
 }
 
+/**
+ * @brief Whether this work item authorises an edit to a file.
+ *
+ * @param self  Work item.
+ * @param path  File about to be written; may be NULL.
+ * @return True when the file's base name is among the item's paths.
+ */
+
 bool work_item_covers(const struct work_item *self, const char *path)
 {
 	return sp_set_has(self->paths, base_name(path ? path : ""));
 }
+
+/**
+ * @brief The work item as a dict, for diagnostics.
+ *
+ * @param self  Work item.
+ * @return {"key", "requirements", "paths", "symbols", "coupled", "depends_on",
+ *         "closed", "reopened"}, sets as sorted lists.
+ */
 
 sp_val *work_item_to_val(const struct work_item *self)
 {
@@ -810,6 +992,15 @@ static struct sp_set *paths_in(const char *text)
 	return out;
 }
 
+/**
+ * @brief Builds a verdict.
+ *
+ * @param item      The item judged.
+ * @param accepted  Whether it stands.
+ * @param reason    Why not; NULL reads as "".
+ * @return The verdict.
+ */
+
 struct item_verdict *item_verdict_new(struct gap_item *item, bool accepted, const char *reason)
 {
 	struct item_verdict *self = SP_NEW(struct item_verdict);
@@ -821,6 +1012,14 @@ struct item_verdict *item_verdict_new(struct gap_item *item, bool accepted, cons
 	return self;
 }
 
+/**
+ * @brief Builds a plan acceptance.
+ *
+ * @param accepted  Verdicts that stand (struct item_verdict *); NULL for none.
+ * @param rejected  Verdicts refused (struct item_verdict *); NULL for none.
+ * @return The acceptance.
+ */
+
 struct plan_acceptance *plan_acceptance_new(struct sp_vec *accepted, struct sp_vec *rejected)
 {
 	struct plan_acceptance *self = SP_NEW(struct plan_acceptance);
@@ -831,10 +1030,24 @@ struct plan_acceptance *plan_acceptance_new(struct sp_vec *accepted, struct sp_v
 	return self;
 }
 
+/**
+ * @brief Whether at least one item was accepted.
+ *
+ * @param self  Plan acceptance.
+ * @return True when the accepted list is not empty.
+ */
+
 bool plan_acceptance_any_accepted(const struct plan_acceptance *self)
 {
 	return self->accepted->len > 0;
 }
+
+/**
+ * @brief What to tell the model when something was refused.
+ *
+ * @param self  Plan acceptance.
+ * @return A numbered list of the refused items with their reasons, or "".
+ */
 
 const char *plan_acceptance_report(const struct plan_acceptance *self)
 {
@@ -859,6 +1072,15 @@ const char *plan_acceptance_report(const struct plan_acceptance *self)
 	return sp_join("\n", lines);
 }
 
+/**
+ * @brief Builds a write decision.
+ *
+ * @param allowed  Whether the write may run.
+ * @param reason   Refusal token; NULL reads as "".
+ * @param message  Refusal text; NULL reads as "".
+ * @return The decision.
+ */
+
 struct write_decision *write_decision_new(bool allowed, const char *reason, const char *message)
 {
 	struct write_decision *self = SP_NEW(struct write_decision);
@@ -870,6 +1092,15 @@ struct write_decision *write_decision_new(bool allowed, const char *reason, cons
 	return self;
 }
 
+/**
+ * @brief Builds a replan record.
+ *
+ * @param reason       Why the plan changed.
+ * @param invalidated  Requirement of the item at fault; may be "".
+ * @param evidence     What was found; may be "".
+ * @return The record.
+ */
+
 struct replan *replan_new(const char *reason, const char *invalidated, const char *evidence)
 {
 	struct replan *self = SP_NEW(struct replan);
@@ -880,6 +1111,12 @@ struct replan *replan_new(const char *reason, const char *invalidated, const cha
 
 	return self;
 }
+
+/**
+ * @brief A disengaged ledger in INVESTIGATE, holding nothing.
+ *
+ * @return The ledger.
+ */
 
 struct work_phase_ledger *work_phase_ledger_new(void)
 {
@@ -913,6 +1150,22 @@ struct work_phase_ledger *work_phase_ledger_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Decides whether this lifecycle governs the turn at all.
+ *
+ * Both halves, and only both: a bound source and a requested change. Evidence
+ * the session already holds settles the authority half; the implementation
+ * still has to be read in this turn.
+ *
+ * @param self             Ledger.
+ * @param authority_bound  The turn is bound to an authoritative source.
+ * @param write_requested  The user asked for the code to change.
+ * @param root             Tree the session is about; NULL or "" for no boundary.
+ * @param prior_authority  Clauses earlier turns retrieved; may be NULL.
+ * @param requirements     The carried contract; NULL when the turn set its own scope.
+ * @return Whether the ledger is engaged.
+ */
 
 bool work_phase_ledger_engage(struct work_phase_ledger *self, bool authority_bound,
 			      bool write_requested, const char *root,
@@ -993,6 +1246,19 @@ static void open_plan(struct work_phase_ledger *self)
 		self->phase = PHASE_PLAN;
 }
 
+/**
+ * @brief Records one tool call and what it added to either side of the gap.
+ *
+ * Totals are passed, not deltas. A call that established nothing is counted
+ * as barren; only a run of them means the session is circling.
+ *
+ * @param self                  Ledger.
+ * @param authority_keys        Sections and handles retrieved so far; may be NULL.
+ * @param authority_units       Units of authoritative text shown so far.
+ * @param implementation_paths  Files read so far; may be NULL.
+ * @return self.
+ */
+
 struct work_phase_ledger *work_phase_ledger_observe_call(
 	struct work_phase_ledger *self, const struct sp_strv *authority_keys,
 	int64_t authority_units, const struct sp_strv *implementation_paths)
@@ -1026,6 +1292,13 @@ struct work_phase_ledger *work_phase_ledger_observe_call(
 	return self;
 }
 
+/**
+ * @brief Which half of the question is still unanswered.
+ *
+ * @param self  Ledger.
+ * @return WORK_PHASE_NO_AUTHORITY and/or WORK_PHASE_NO_IMPLEMENTATION, in that order.
+ */
+
 struct sp_strv *work_phase_ledger_investigation_gaps(const struct work_phase_ledger *self)
 {
 	struct sp_strv *missing = sp_strv_new();
@@ -1039,6 +1312,13 @@ struct sp_strv *work_phase_ledger_investigation_gaps(const struct work_phase_led
 	return missing;
 }
 
+/**
+ * @brief Whether both halves of the gap are in hand.
+ *
+ * @param self  Ledger.
+ * @return True when no investigation gap remains.
+ */
+
 bool work_phase_ledger_investigation_complete(const struct work_phase_ledger *self)
 {
 	return work_phase_ledger_investigation_gaps(self)->len == 0;
@@ -1049,6 +1329,20 @@ static struct item_verdict *judge(struct work_phase_ledger *self, struct gap_ite
 				  bool declared);
 static sp_val *evidence_mark(const struct work_phase_ledger *self);
 static struct work_item *place(struct work_phase_ledger *self, const struct gap_item *item);
+
+/**
+ * @brief Takes a plan, keeping only the items the evidence actually backs.
+ *
+ * A second item for the same provision revises the first. Rejected items are
+ * kept with their reason. An accepted plan moves the turn to EDIT.
+ *
+ * @param self          Ledger.
+ * @param raw_items     List of argument dicts, one per item; may be NULL.
+ * @param supersedes    Requirement of the item this call replaces; NULL or "" for none.
+ * @param reason        Why the plan changed; NULL or "" for none.
+ * @param new_evidence  What was found since; NULL or "" for none.
+ * @return What was accepted and what was refused.
+ */
 
 struct plan_acceptance *work_phase_ledger_record_plan(struct work_phase_ledger *self,
 						      const sp_val *raw_items,
@@ -1212,6 +1506,14 @@ static struct work_item *place(struct work_phase_ledger *self, const struct gap_
 	return work;
 }
 
+/**
+ * @brief The work item that authorises an edit to a file.
+ *
+ * @param self  Ledger.
+ * @param path  File about to be written.
+ * @return The first work item covering it, or NULL.
+ */
+
 struct work_item *work_phase_ledger_work_item_for(const struct work_phase_ledger *self,
 						  const char *path)
 {
@@ -1226,6 +1528,16 @@ struct work_item *work_phase_ledger_work_item_for(const struct work_phase_ledger
 
 	return NULL;
 }
+
+/**
+ * @brief Pulls in every carried requirement constraining the same behaviour.
+ *
+ * A requirement joins when its own words name a symbol this change touches.
+ *
+ * @param self  Ledger.
+ * @param work  Work item to widen.
+ * @return work.
+ */
 
 struct work_item *work_phase_ledger_couple(struct work_phase_ledger *self, struct work_item *work)
 {
@@ -1254,6 +1566,16 @@ struct work_item *work_phase_ledger_couple(struct work_phase_ledger *self, struc
 
 	return work;
 }
+
+/**
+ * @brief What a work item still owes before it may be written.
+ *
+ * Only its own requirements, never the whole contract.
+ *
+ * @param self  Ledger.
+ * @param work  Work item to check.
+ * @return A list of two-item lists [requirement key, what is missing].
+ */
 
 sp_val *work_phase_ledger_local_gaps(const struct work_phase_ledger *self,
 				     const struct work_item *work)
@@ -1293,6 +1615,14 @@ sp_val *work_phase_ledger_local_gaps(const struct work_phase_ledger *self,
 	return missing;
 }
 
+/**
+ * @brief Open work items waiting on another that is not finished yet.
+ *
+ * @param self  Ledger.
+ * @return Unfinished dependency key -> keys of the work items waiting on it
+ *         (struct sp_set *).
+ */
+
 struct sp_map *work_phase_ledger_blocked_work_items(const struct work_phase_ledger *self)
 {
 	struct sp_set *closed = sp_set_new();
@@ -1323,6 +1653,13 @@ struct sp_map *work_phase_ledger_blocked_work_items(const struct work_phase_ledg
 	return blocked;
 }
 
+/**
+ * @brief The work items not finished yet.
+ *
+ * @param self  Ledger.
+ * @return The open work items (struct work_item *), in creation order.
+ */
+
 struct sp_vec *work_phase_ledger_open_work_items(const struct work_phase_ledger *self)
 {
 	struct sp_vec *open = sp_vec_new();
@@ -1337,6 +1674,14 @@ struct sp_vec *work_phase_ledger_open_work_items(const struct work_phase_ledger 
 
 	return open;
 }
+
+/**
+ * @brief Freezes a work item; only named new evidence reopens it.
+ *
+ * @param self  Ledger.
+ * @param work  Work item to close.
+ * @return work.
+ */
 
 struct work_item *work_phase_ledger_close_work_item(struct work_phase_ledger *self,
 						    struct work_item *work)
@@ -1600,10 +1945,30 @@ static struct item_verdict *judge(struct work_phase_ledger *self, struct gap_ite
 	return item_verdict_new(item, true, NULL);
 }
 
+/**
+ * @brief Whether at least one plan item stands.
+ *
+ * @param self  Ledger.
+ * @return True when the plan is not empty.
+ */
+
 bool work_phase_ledger_has_plan(const struct work_phase_ledger *self)
 {
 	return self->items->len > 0;
 }
+
+/**
+ * @brief Records that new information has made the current plan wrong.
+ *
+ * Every work item reopens and the turn goes back to PLAN, whether or not the
+ * item at fault could be named.
+ *
+ * @param self         Ledger.
+ * @param reason       Why the plan no longer holds.
+ * @param invalidated  Requirement of the item to drop; NULL or "" for none.
+ * @param evidence     What was found; NULL or "" for none.
+ * @return self.
+ */
 
 struct work_phase_ledger *work_phase_ledger_invalidate(struct work_phase_ledger *self,
 						       const char *reason,
@@ -1644,6 +2009,13 @@ struct work_phase_ledger *work_phase_ledger_invalidate(struct work_phase_ledger 
 	return self;
 }
 
+/**
+ * @brief Carried requirements this turn has said nothing about yet.
+ *
+ * @param self  Ledger.
+ * @return The silent in-scope requirements (struct requirement *).
+ */
+
 struct sp_vec *work_phase_ledger_uncovered_requirements(const struct work_phase_ledger *self)
 {
 	return requirement_set_unstated(self->requirements);
@@ -1663,6 +2035,17 @@ static const char *hint_suffix(const struct work_phase_ledger *self)
 {
 	return self->rejected->len ? sp_cat(" ", rejection_hint(self), NULL) : "";
 }
+
+/**
+ * @brief Whether a mutating action may run, and why not.
+ *
+ * The permission belongs to a work item: which one authorises this edit, and
+ * has it answered for its own requirements. A disengaged ledger allows everything.
+ *
+ * @param self  Ledger.
+ * @param path  File about to be written; NULL or "" asks about writing in general.
+ * @return The decision.
+ */
 
 struct write_decision *work_phase_ledger_may_write(struct work_phase_ledger *self,
 						   const char *path)
@@ -1821,12 +2204,30 @@ static const char *rejection_hint(const struct work_phase_ledger *self)
 	return sp_fmt("(Last plan item refused: %s)", last->reason);
 }
 
+/**
+ * @brief Records that the gate turned a write away.
+ *
+ * @param self  Ledger.
+ * @return self.
+ */
+
 struct work_phase_ledger *work_phase_ledger_refuse_write(struct work_phase_ledger *self)
 {
 	self->refusals++;
 
 	return self;
 }
+
+/**
+ * @brief Records a mutation that reached the tree, and the phase it landed in.
+ *
+ * A planned requirement whose files were touched becomes "code changed,
+ * awaiting validation" here, from the paths and not from what the model says.
+ *
+ * @param self   Ledger.
+ * @param paths  Paths the write touched; may be NULL.
+ * @return self.
+ */
 
 struct work_phase_ledger *work_phase_ledger_note_write(struct work_phase_ledger *self,
 						       const struct sp_strv *paths)
@@ -1878,6 +2279,14 @@ struct work_phase_ledger *work_phase_ledger_note_write(struct work_phase_ledger 
 	return self;
 }
 
+/**
+ * @brief Whether this exact command already passed on this exact state.
+ *
+ * @param self     Ledger.
+ * @param command  Validation command.
+ * @return True when it passed since the last write.
+ */
+
 bool work_phase_ledger_already_validated(const struct work_phase_ledger *self,
 					 const char *command)
 {
@@ -1916,6 +2325,19 @@ static bool work_settled(const struct work_phase_ledger *self, const struct work
 
 	return true;
 }
+
+/**
+ * @brief Records one validation action: what ran, what it said, what it covers.
+ *
+ * A pass promotes what it proves and closes the work items it settles; any
+ * validation moves an editing turn to TEST.
+ *
+ * @param self     Ledger.
+ * @param command  What ran.
+ * @param status   "passed", or anything else for a failure.
+ * @param covers   Requirements it names outright; may be NULL.
+ * @return self.
+ */
 
 struct work_phase_ledger *work_phase_ledger_note_validation(struct work_phase_ledger *self,
 							    const char *command,
@@ -1971,6 +2393,14 @@ struct work_phase_ledger *work_phase_ledger_note_validation(struct work_phase_le
 	return self;
 }
 
+/**
+ * @brief Whether this exact command has failed unchanged often enough to stop.
+ *
+ * @param self     Ledger.
+ * @param command  Validation command.
+ * @return True at WORK_PHASE_FAILED_VALIDATION_LIMIT consecutive failures.
+ */
+
 bool work_phase_ledger_validation_exhausted(const struct work_phase_ledger *self,
 					    const char *command)
 {
@@ -1997,6 +2427,17 @@ static void add_words(const char *text, size_t min_len, struct sp_set *into)
 			sp_set_add(into, words->items[i]);
 	}
 }
+
+/**
+ * @brief Plan items nothing that ran claims to cover.
+ *
+ * Reported, not enforced. An item is covered when a validation named it, or a
+ * command that passed shares a word of four letters or more with its
+ * validation statement.
+ *
+ * @param self  Ledger.
+ * @return The uncovered items (struct gap_item *).
+ */
 
 struct sp_vec *work_phase_ledger_unresolved_items(const struct work_phase_ledger *self)
 {
@@ -2028,6 +2469,16 @@ struct sp_vec *work_phase_ledger_unresolved_items(const struct work_phase_ledger
 
 	return unresolved;
 }
+
+/**
+ * @brief Requirements whose behaviour changed and nothing proves it.
+ *
+ * Decided by the design each item committed to and whether the work that
+ * design calls for actually happened.
+ *
+ * @param self  Ledger.
+ * @return The unproven requirements (struct requirement *); empty when disengaged.
+ */
 
 struct sp_vec *work_phase_ledger_unvalidated_requirements(const struct work_phase_ledger *self)
 {
@@ -2075,6 +2526,13 @@ struct sp_vec *work_phase_ledger_unvalidated_requirements(const struct work_phas
 	return result;
 }
 
+/**
+ * @brief Promotes to implemented what the validation just proved, and nothing else.
+ *
+ * @param self  Ledger.
+ * @return self.
+ */
+
 struct work_phase_ledger *work_phase_ledger_settle_validated(struct work_phase_ledger *self)
 {
 	struct sp_set *unproven = sp_set_new();
@@ -2102,6 +2560,13 @@ struct work_phase_ledger *work_phase_ledger_settle_validated(struct work_phase_l
 	return self;
 }
 
+/**
+ * @brief Whether a validation ran and passed.
+ *
+ * @param self  Ledger.
+ * @return True when any recorded validation passed.
+ */
+
 bool work_phase_ledger_validated(const struct work_phase_ledger *self)
 {
 	sp_val *run;
@@ -2114,11 +2579,29 @@ bool work_phase_ledger_validated(const struct work_phase_ledger *self)
 	return false;
 }
 
+/**
+ * @brief Whether the session has stopped learning and may still be told so.
+ *
+ * @param self  Ledger.
+ * @return True at the repetition limit, until the synthesis limit is reached.
+ */
+
 bool work_phase_ledger_repeating(const struct work_phase_ledger *self)
 {
 	return self->consecutive_without_evidence >= WORK_PHASE_REPETITION_LIMIT &&
 	       self->syntheses_forced < WORK_PHASE_MAX_SYNTHESES;
 }
+
+/**
+ * @brief Whether to remind the turn that a plan is owed, counting the reminder.
+ *
+ * True at most WORK_PHASE_MAX_PLAN_DEMANDS times, each after `after` calls
+ * spent in PLAN. A reminder, not a second gate.
+ *
+ * @param self   Ledger.
+ * @param after  Calls to wait; WORK_PHASE_PLAN_PATIENCE by default.
+ * @return True when the reminder is due.
+ */
 
 bool work_phase_ledger_owes_a_plan(struct work_phase_ledger *self, int64_t after)
 {
@@ -2133,11 +2616,25 @@ bool work_phase_ledger_owes_a_plan(struct work_phase_ledger *self, int64_t after
 	return true;
 }
 
+/**
+ * @brief Whether the turn was asked for a plan as often as allowed and went on reading.
+ *
+ * @param self  Ledger.
+ * @return True when the round's tool list should be narrowed instead of asking again.
+ */
+
 bool work_phase_ledger_plan_demand_ignored(const struct work_phase_ledger *self)
 {
 	return self->engaged && self->plan_demands >= WORK_PHASE_MAX_PLAN_DEMANDS &&
 	       self->phase == PHASE_PLAN;
 }
+
+/**
+ * @brief Coverage the turn was asked for and did not give, by requirement.
+ *
+ * @param self  Ledger.
+ * @return A dict requirement key -> description of the gap.
+ */
 
 sp_val *work_phase_ledger_branch_gaps(const struct work_phase_ledger *self)
 {
@@ -2154,6 +2651,13 @@ sp_val *work_phase_ledger_branch_gaps(const struct work_phase_ledger *self)
 
 	return gaps;
 }
+
+/**
+ * @brief Requirements whose code changed and whose proof is still owed.
+ *
+ * @param self  Ledger.
+ * @return The requirements (struct requirement *).
+ */
 
 struct sp_vec *work_phase_ledger_awaiting_validation(const struct work_phase_ledger *self)
 {
@@ -2172,6 +2676,15 @@ struct sp_vec *work_phase_ledger_awaiting_validation(const struct work_phase_led
 	return result;
 }
 
+/**
+ * @brief The requirements a failing project build leaves unproven.
+ *
+ * @param self     Ledger.
+ * @param command  The failing command; unused, may be NULL.
+ * @return The requirements awaiting validation (struct requirement *) while a
+ *         validation is failing, else empty.
+ */
+
 struct sp_vec *work_phase_ledger_build_broken_for(const struct work_phase_ledger *self,
 						  const char *command)
 {
@@ -2180,6 +2693,13 @@ struct sp_vec *work_phase_ledger_build_broken_for(const struct work_phase_ledger
 
 	return work_phase_ledger_awaiting_validation(self);
 }
+
+/**
+ * @brief Binding requirements no work item has taken on yet.
+ *
+ * @param self  Ledger.
+ * @return The open in-scope requirements (struct requirement *) outside every work item.
+ */
 
 struct sp_vec *work_phase_ledger_next_open_requirements(const struct work_phase_ledger *self)
 {
@@ -2201,6 +2721,13 @@ struct sp_vec *work_phase_ledger_next_open_requirements(const struct work_phase_
 	return result;
 }
 
+/**
+ * @brief Whether every in-scope requirement is disposed, none open, none unvalidated.
+ *
+ * @param self  Ledger.
+ * @return True when the contract is closed and no validation is failing.
+ */
+
 bool work_phase_ledger_contract_closed(const struct work_phase_ledger *self)
 {
 	if (!self->engaged || !requirement_set_len(self->requirements))
@@ -2212,6 +2739,13 @@ bool work_phase_ledger_contract_closed(const struct work_phase_ledger *self)
 	       !spv_len(self->failed_validations);
 }
 
+/**
+ * @brief Counts a forced synthesis and resets the barren-call count.
+ *
+ * @param self  Ledger.
+ * @return The current phase.
+ */
+
 enum phase work_phase_ledger_force_synthesis(struct work_phase_ledger *self)
 {
 	self->syntheses_forced++;
@@ -2219,6 +2753,13 @@ enum phase work_phase_ledger_force_synthesis(struct work_phase_ledger *self)
 
 	return self->phase;
 }
+
+/**
+ * @brief Moves an engaged turn from EDIT or TEST to REVIEW.
+ *
+ * @param self  Ledger.
+ * @return self.
+ */
 
 struct work_phase_ledger *work_phase_ledger_begin_review(struct work_phase_ledger *self)
 {
@@ -2228,6 +2769,13 @@ struct work_phase_ledger *work_phase_ledger_begin_review(struct work_phase_ledge
 	return self;
 }
 
+/**
+ * @brief Moves an engaged turn to DONE.
+ *
+ * @param self  Ledger.
+ * @return self.
+ */
+
 struct work_phase_ledger *work_phase_ledger_finish(struct work_phase_ledger *self)
 {
 	if (self->engaged)
@@ -2235,6 +2783,13 @@ struct work_phase_ledger *work_phase_ledger_finish(struct work_phase_ledger *sel
 
 	return self;
 }
+
+/**
+ * @brief The whole ledger as a dict, for diagnostics.
+ *
+ * @param self  Ledger.
+ * @return The record, schema version 1.
+ */
 
 sp_val *work_phase_ledger_to_val(const struct work_phase_ledger *self)
 {

@@ -68,6 +68,13 @@ static void init_state(void)
 	rules = sp_map_new();
 }
 
+/**
+ * @brief Whether a path belongs to the <tree>.attach.* family.
+ *
+ * @param path  The path.
+ * @return true for attach metadata.
+ */
+
 bool attach_control_is_attach_metadata(const char *path)
 {
 	return !sp_empty(target_policy_attach_metadata_tree(path));
@@ -94,6 +101,16 @@ static struct sp_set *directories(void)
 
 	return found;
 }
+
+/**
+ * @brief The attach metadata files as they stand.
+ *
+ * Looked for in every directory that held one at the start, the only places
+ * the attach writes them.
+ *
+ * @return A map from path to its content (struct sp_bytes *); the value is
+ *         NULL for a file that could not be read.
+ */
 
 struct sp_map *attach_control_snapshot(void)
 {
@@ -145,6 +162,17 @@ static bool same_content(const struct sp_bytes *a, const struct sp_bytes *b)
 }
 
 static void put(const char *path, const struct sp_bytes *content);
+
+/**
+ * @brief Undoes what a command did to the attach state.
+ *
+ * A build may write the state (it attaches); no command may remove it, and
+ * nothing else may write it.
+ *
+ * @param before  The snapshot taken before the command.
+ * @param build   Whether the command was a build.
+ * @return The paths the command changed and that were put back or removed.
+ */
 
 struct sp_strv *attach_control_enforce(const struct sp_map *before, bool build)
 {
@@ -198,6 +226,12 @@ static void put(const char *path, const struct sp_bytes *content)
 		sp_err_clear();
 }
 
+/**
+ * @brief The objects of the start state that still exist.
+ *
+ * @return Their paths, in inventory order.
+ */
+
 struct sp_strv *attach_control_present_start_objects(void)
 {
 	struct sp_strv *start = provenance_start_paths();
@@ -211,6 +245,13 @@ struct sp_strv *attach_control_present_start_objects(void)
 
 	return found;
 }
+
+/**
+ * @brief The objects of a list that no longer exist.
+ *
+ * @param before  Paths that existed before a command.
+ * @return Those that are gone, in the same order.
+ */
 
 struct sp_strv *attach_control_removed_by(const struct sp_strv *before)
 {
@@ -229,6 +270,21 @@ static const char *attached_tree(const char *path);
 static struct sp_set *manifest_files(const char *tree);
 static bool component_ignored(const char *tree, const char *relative);
 static bool ignored(const char *path);
+
+/**
+ * @brief Whether the project marks a path as output a build may remove.
+ *
+ * True under build/tmp or generated/, for what version control ignores,
+ * and, in an attached tree, for what the attach did not write or the
+ * component's own ignore rules call generated. The result has no failure
+ * value: test sp_err() after the call.
+ *
+ * @param path  Absolute path of the object.
+ * @return true when a build owns the object.
+ * @exception OSError when git cannot be run.
+ * @exception CalledProcessError when the empty repository cannot be made.
+ * @exception TimeoutExpired when git does not answer in time.
+ */
 
 bool attach_control_build_owned(const char *path)
 {
@@ -417,6 +473,17 @@ static bool ignored(const char *path)
 	return false;
 }
 
+/**
+ * @brief The removed objects no build owned; attach state is reported apart.
+ *
+ * @param removed  Paths a build removed from the start state.
+ * @return Those that are neither attach metadata nor build output; NULL with
+ *         a pending error on failure.
+ * @exception OSError when git cannot be run.
+ * @exception CalledProcessError when the empty repository cannot be made.
+ * @exception TimeoutExpired when git does not answer in time.
+ */
+
 struct sp_strv *attach_control_violations(const struct sp_strv *removed)
 {
 	struct sp_strv *found = sp_strv_new();
@@ -529,6 +596,13 @@ static struct attach_control_signature *signature(const char *path)
 	return found;
 }
 
+/**
+ * @brief Each pristine copy as it stands, to tell what a build then changed.
+ *
+ * @return A map from the path of a pristine copy to its
+ *         struct attach_control_signature *.
+ */
+
 struct sp_map *attach_control_pristine_state(void)
 {
 	struct sp_strv *copies = pristine_copies();
@@ -551,6 +625,18 @@ struct sp_map *attach_control_pristine_state(void)
 
 	return found;
 }
+
+/**
+ * @brief Pins what the persistence check starts from.
+ *
+ * Without a state, pins what a session finds when it first looks, and does
+ * nothing once that is done. Given the state before a build, pins what that
+ * build changed. A copy anything else changed or made keeps its pin or has
+ * none, and fails the check.
+ *
+ * @param before  State from attach_control_pristine_state() taken before a
+ *                build; NULL for the first look.
+ */
 
 void attach_control_pin_pristine(const struct sp_map *before)
 {
@@ -629,6 +715,15 @@ void attach_control_pin_pristine(const struct sp_map *before)
 		sp_map_set(pins, paths->items[i], digest);
 	}
 }
+
+/**
+ * @brief The recipes a command runs updiff on.
+ *
+ * Recognises "updiff.sh X" and "bitbake X -c updiff".
+ *
+ * @param stages  The command's stages: a vector of struct sp_strv * argv.
+ * @return The recipe names, in order; an empty stage names none.
+ */
 
 struct sp_strv *attach_control_updiff_recipes(const struct sp_vec *stages)
 {
@@ -740,6 +835,20 @@ outcome(const char *written, const char *why, struct persistence_check_verificat
 
 	return result;
 }
+
+/**
+ * @brief Records the attached tree after a verified updiff of a recipe.
+ *
+ * The check runs only when the updiff log shows a capture made by this
+ * command, and the manifest is written only when the check verifies that
+ * the patch series reproduces the tree.
+ *
+ * @param recipe   Recipe the updiff ran on.
+ * @param started  Time the command started, from attach_control_now().
+ * @return The outcome; NULL with a pending error on failure.
+ * @exception OSError when the series, the tree or the manifest cannot be read
+ *            or written during the check.
+ */
 
 struct attach_control_refresh_result *attach_control_refresh(const char *recipe, double started)
 {
@@ -1157,6 +1266,12 @@ static int write_manifest(const char *tree)
 
 	return sp_fs_write_text(sp_cat(tree, MANIFEST, NULL), sp_buf_str(lines));
 }
+
+/**
+ * @brief The current time, as attach_control_refresh() compares it.
+ *
+ * @return Seconds since the epoch.
+ */
 
 double attach_control_now(void)
 {

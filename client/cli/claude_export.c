@@ -22,6 +22,18 @@
 
 SP_PROGRAM("spear-claude-export", claude_export_main)
 
+/**
+ * @brief Lists what a scope is matched against for a corpus.
+ *
+ * The corpus, the ones it federates and the families its registry entry
+ * declares, each family as "family:<name>".
+ *
+ * @param projects  The projects, {name: spec}.
+ * @param corpus    The corpus name.
+ * @param families  The families of the corpus; NULL for none.
+ * @return The names.
+ */
+
 struct sp_set *claude_export_corpus_names(const sp_val *projects, const char *corpus,
 					  const struct sp_strv *families)
 {
@@ -58,6 +70,18 @@ static bool scope_meets(const struct sp_set *names, const struct sp_strv *scope)
 
 	return false;
 }
+
+/**
+ * @brief Lays out the rule files for Claude Code.
+ *
+ * Kept: the generic rules, and the project rules whose scope names one of
+ * `names`. A rule's path scope becomes a `paths` header, so the rule is read
+ * only when a file under one of them is.
+ *
+ * @param rules  File name -> text (const char *) of the rule directory.
+ * @param names  What a scope is matched against.
+ * @return The files, in the order of the sorted rule names.
+ */
 
 struct sp_map *claude_export_export_rules(const struct sp_map *rules, const struct sp_set *names)
 {
@@ -104,6 +128,14 @@ struct sp_map *claude_export_export_rules(const struct sp_map *rules, const stru
 	return files;
 }
 
+/**
+ * @brief Lays out the skills whose stated scope covers the corpus.
+ *
+ * @param skills  The skill library: struct skill *.
+ * @param names   What a scope is matched against.
+ * @return The files, one SKILL.md per skill kept.
+ */
+
 struct sp_map *claude_export_export_skills(const struct sp_vec *skills,
 					   const struct sp_set *names)
 {
@@ -139,6 +171,13 @@ struct sp_map *claude_export_export_skills(const struct sp_vec *skills,
 	return files;
 }
 
+/**
+ * @brief Lays out what a turn gets beside the rule directory.
+ *
+ * @param candidates  The files to write: struct claude_export_session_file *.
+ * @return The files; one whose candidates hold no text is left out.
+ */
+
 struct sp_map *claude_export_export_session(const struct sp_vec *candidates)
 {
 	struct sp_map *files = sp_map_new();
@@ -161,6 +200,22 @@ struct sp_map *claude_export_export_session(const struct sp_vec *candidates)
 
 	return files;
 }
+
+/**
+ * @brief Finds the corpus's map as a turn finds it.
+ *
+ * The file the tree carries, at the working directory then at the corpus
+ * root, else the one shipped under the corpus's name.
+ *
+ * @param tree     The working directory; NULL or "" for none.
+ * @param root     The corpus root; NULL or "" for none.
+ * @param corpus   The corpus name; NULL or "" for none.
+ * @param shipped  Directory of the shipped maps.
+ * @param label    Receives whose map it is; "" when there is none.
+ * @param text     Receives the map; "" when there is none.
+ * @return 0, or -1 with a pending error.
+ * @exception OSError when a map exists and cannot be read.
+ */
 
 int claude_export_corpus_map(const char *tree, const char *root, const char *corpus,
 			     const char *shipped, const char **label, const char **text)
@@ -219,6 +274,13 @@ int claude_export_corpus_map(const char *tree, const char *root, const char *cor
 
 	return 0;
 }
+
+/**
+ * @brief Writes the rule that says what this session shares with SPEAR and how it arrives.
+ *
+ * @param corpus  The corpus name; NULL or "" for an unregistered tree.
+ * @return The rule's text.
+ */
 
 char *claude_export_knowledge_base(const char *corpus)
 {
@@ -329,6 +391,17 @@ static int tar_data(FILE *out, const char *data, size_t len)
 	return 0;
 }
 
+/**
+ * @brief Writes the files as a tar archive.
+ *
+ * Entries are regular files in path order, mode 0644, dated now.
+ *
+ * @param files  The files to archive.
+ * @param out    Stream the archive is written to.
+ * @return 0, or -1 with a pending error.
+ * @exception OSError when the archive cannot be written.
+ */
+
 int claude_export_write_tar(const struct sp_map *files, FILE *out)
 {
 	struct sp_strv *paths = sp_strv_sorted(sp_map_keys(files));
@@ -381,6 +454,15 @@ int claude_export_write_tar(const struct sp_map *files, FILE *out)
 
 	return 0;
 }
+
+/**
+ * @brief Writes the files under a directory, creating the directories they need.
+ *
+ * @param files      The files to write.
+ * @param directory  The project tree.
+ * @return 0, or -1 with a pending error.
+ * @exception OSError when a file cannot be written.
+ */
 
 int claude_export_write_tree(const struct sp_map *files, const char *directory)
 {
@@ -597,6 +679,19 @@ static int run(const struct sp_strv *argv)
 
 	return 0;
 }
+
+/**
+ * @brief Entry point of the spear-claude-export program.
+ *
+ * `--corpus NAME` selects what is exported, `--tree DIR` the working
+ * directory whose map is read (the current one by default), `--out DIR` a
+ * directory to write into instead of a tar on the standard output.
+ *
+ * @param argc  Number of arguments, program name included.
+ * @param argv  The arguments.
+ * @return The exit status: 0; 2 for the help or an unknown corpus; 1 when an
+ *         option lacks its value.
+ */
 
 int claude_export_main(int argc, char **argv)
 {

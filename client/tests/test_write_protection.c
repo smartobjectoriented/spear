@@ -172,6 +172,12 @@ static void test_command_files(void)
 		      sp_fmt("%s %s", at("repo/src/gen.h"), at("repo/generated/out.c")));
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	int rc;

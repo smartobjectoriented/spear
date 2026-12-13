@@ -63,10 +63,25 @@ static const char *const noise_words[] = {
 	"degrees", "degree", "radians", "hz", "optional", "required",
 };
 
+/**
+ * @brief Serialized name of a packing slot.
+ *
+ * @param slot  Packing slot.
+ * @return "HIGH_SLOT" or "LOW_SLOT".
+ */
+
 const char *packing_slot_str(enum packing_slot slot)
 {
 	return slot == PACKING_SLOT_HIGH_SLOT ? "HIGH_SLOT" : "LOW_SLOT";
 }
+
+/**
+ * @brief Gives the physical bits of a half of the word.
+ *
+ * @param self  Packing slot.
+ * @param msb   Receives the highest bit of the half.
+ * @param lsb   Receives the lowest bit of the half.
+ */
 
 void packing_slot_bits(enum packing_slot self, int64_t *msb, int64_t *lsb)
 {
@@ -77,6 +92,13 @@ void packing_slot_bits(enum packing_slot self, int64_t *msb, int64_t *lsb)
 	*msb = bits[0];
 	*lsb = bits[1];
 }
+
+/**
+ * @brief Serialized name of an assignment form.
+ *
+ * @param form  Assignment form.
+ * @return "SUBJECT_NAMED", "PORTION_NAMED" or "RESPECTIVELY".
+ */
 
 const char *assignment_form_str(enum assignment_form form)
 {
@@ -112,6 +134,18 @@ static bool in_list(const char *word, const char *const *table, size_t n)
 	return false;
 }
 
+/**
+ * @brief Reduces a quantity to its identity: its meaningful tokens, ordinals in digits.
+ *
+ * Bounded on purpose. Case, punctuation, units and container nouns come out;
+ * "third" becomes "3" because the document writes the same quantity both
+ * ways. Nothing matches on similarity, so two different quantities stay two
+ * different quantities.
+ *
+ * @param text  Quantity name as printed, with or without its range token.
+ * @return The tokens, in order.
+ */
+
 struct sp_strv *standard_subfield_assignment_normalize_quantity(const char *text)
 {
 	struct sp_strv *tokens = sp_strv_new(), *words;
@@ -145,6 +179,12 @@ struct sp_strv *standard_subfield_assignment_normalize_quantity(const char *text
 	return tokens;
 }
 
+/**
+ * @brief Creates an empty assignment.
+ *
+ * @return A zeroed assignment with an empty token list and no bits.
+ */
+
 struct standard_subfield_assignment *standard_subfield_assignment_new(void)
 {
 	struct standard_subfield_assignment *self =
@@ -157,6 +197,13 @@ struct standard_subfield_assignment *standard_subfield_assignment_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Serializes an assignment.
+ *
+ * @param self  Assignment.
+ * @return A dict with one key per field, enums as their names, tokens as a list.
+ */
 
 sp_val *standard_subfield_assignment_to_val(const struct standard_subfield_assignment *self)
 {
@@ -175,6 +222,12 @@ sp_val *standard_subfield_assignment_to_val(const struct standard_subfield_assig
 	return value;
 }
 
+/**
+ * @brief Creates an empty alias.
+ *
+ * @return A zeroed alias with empty token lists.
+ */
+
 struct standard_quantity_alias *standard_quantity_alias_new(void)
 {
 	struct standard_quantity_alias *self = SP_NEW(struct standard_quantity_alias);
@@ -186,6 +239,12 @@ struct standard_quantity_alias *standard_quantity_alias_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Creates an empty packed slot.
+ *
+ * @return A zeroed slot with no cross reference and no alias.
+ */
 
 struct standard_packed_slot *standard_packed_slot_new(void)
 {
@@ -201,6 +260,13 @@ struct standard_packed_slot *standard_packed_slot_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Serializes a packed slot.
+ *
+ * @param self  Packed slot.
+ * @return A dict with one key per field, the slot as its name, the alias as a list or None.
+ */
 
 sp_val *standard_packed_slot_to_val(const struct standard_packed_slot *self)
 {
@@ -313,6 +379,20 @@ static struct standard_subfield_assignment *assignment_of(const char *name,
 
 	return self;
 }
+
+/**
+ * @brief Finds every slot assignment and name definition one section states.
+ *
+ * Only requirement text of this one section is read. A sentence that does not
+ * put a named quantity in a named half is not an assignment and is ignored
+ * rather than guessed at.
+ *
+ * @param units    Vector of struct standard_document_unit *.
+ * @param section  Section whose rules are read.
+ * @param aliases  Receives a vector of struct standard_quantity_alias *; may be NULL
+ *                 when not wanted.
+ * @return Vector of struct standard_subfield_assignment *, in reading order.
+ */
 
 struct sp_vec *standard_subfield_assignment_subfield_assignments(const struct sp_vec *units,
 		const char *section, struct sp_vec **aliases_out)
@@ -471,6 +551,17 @@ struct sp_vec *standard_subfield_assignment_subfield_assignments(const struct sp
 
 	return found;
 }
+
+/**
+ * @brief Lists the sections this one's rules explicitly defer to, in reading order.
+ *
+ * A deferral is only a pointer, so the sentence carrying it need not be typed
+ * as a requirement; the target section's rules remain requirement-gated.
+ *
+ * @param units    Vector of struct standard_document_unit *.
+ * @param section  Section whose text is read.
+ * @return The section numbers referred to, each once, the section itself left out.
+ */
 
 struct sp_strv *standard_subfield_assignment_referenced_sections(const struct sp_vec *units,
 		const char *section)
@@ -806,6 +897,25 @@ struct choice {
 	const struct standard_subfield_assignment *assignment;
 	struct sp_strv *alias;
 };
+
+/**
+ * @brief Projects a word's two packed quantities, or says why it cannot be done.
+ *
+ * The diagram supplies the pair; the prose supplies the halves. Both must be
+ * unambiguous, and a physical range the label states outright always wins.
+ *
+ * @param bitfield      Bitfield candidate payload (dict); "bit_labels" is read.
+ * @param table         Table payload (dict) with its "rows" and their "cells".
+ * @param units         Vector of struct standard_document_unit *.
+ * @param associations  Dict of cell id to word number (int or None).
+ * @param section       Section whose rules apply.
+ * @param word_width    Width of one word; STANDARD_STATED_RANGE_DEFAULT_WORD_WIDTH by default.
+ * @param refusals      Receives a list of dicts ("word_index", "cell_ids", "reason",
+ *                      "detail"); may be NULL when not wanted.
+ * @return Map of cell id to struct standard_packed_slot *; NULL with a pending error
+ *         on failure.
+ * @exception KeyError when the table, a row, a cell or a bit label lacks a required key.
+ */
 
 struct sp_map *standard_subfield_assignment_packed_slot_projection(const sp_val *bitfield,
 		const sp_val *table, const struct sp_vec *units, const sp_val *associations,

@@ -43,6 +43,13 @@
 
 #define CITED "(?:§|\\bRule\\s+|\\bObservation\\s+)(\\d+(?:\\.\\d+)*(?:-\\d+)?)"
 
+/**
+ * @brief Gives the tools that read the tree.
+ *
+ * @return The shared set ("bash", "search_corpus", "read_file", "edit_file"),
+ *         never modified.
+ */
+
 const struct sp_set *conformance_mode_code_tools(void)
 {
 	static struct sp_set *set;
@@ -73,12 +80,28 @@ static const struct sp_set *reading_binary(void)
 	return set;
 }
 
+/**
+ * @brief Tells whether the question asks whether some code conforms.
+ *
+ * It has to ask (validate, verify, compliant, audit, check that...) and to
+ * ask it about code (implementation, encoder, driver, function...).
+ *
+ * @param question  The user's question; NULL reads as "".
+ * @return true when both are found.
+ */
+
 bool conformance_mode_is_conformance_turn(const char *question)
 {
 	const char *text = question ? question : "";
 
 	return sp_re_search_p(ASKS, SP_RE_I, text) && sp_re_search_p(CODE_SUBJECT, SP_RE_I, text);
 }
+
+/**
+ * @brief Creates an empty ledger.
+ *
+ * @return The ledger.
+ */
 
 struct code_read_ledger *code_read_ledger_new(void)
 {
@@ -123,6 +146,22 @@ static struct sp_strv *read_paths(const char *name, const char *value)
 	return found;
 }
 
+/**
+ * @brief Reads one tool call.
+ *
+ * Paths are taken from the arguments only: a result is where a listing
+ * prints the tree, and taking paths from there would credit the turn with
+ * reading every file it had listed. A shell command is judged per stage, so
+ * only stages that print a file's content are credited.
+ *
+ * @param self       Ledger to extend.
+ * @param name       Tool called; one outside conformance_mode_code_tools()
+ *                   is ignored.
+ * @param arguments  The call's arguments, a dict; NULL for none.
+ * @param text       The call's result; not read.
+ * @return `self`.
+ */
+
 struct code_read_ledger *code_read_ledger_observe(struct code_read_ledger *self,
 						  const char *name, const sp_val *arguments,
 						  const char *text)
@@ -150,6 +189,13 @@ struct code_read_ledger *code_read_ledger_observe(struct code_read_ledger *self,
 
 	return self;
 }
+
+/**
+ * @brief Tells whether any code-reading tool was called.
+ *
+ * @param self  Ledger to ask.
+ * @return true when a file or a call was recorded.
+ */
 
 bool code_read_ledger_read_anything(const struct code_read_ledger *self)
 {
@@ -212,6 +258,18 @@ static char *listed(const struct sp_set *sections)
 
 	return sp_empty(text) ? "none" : text;
 }
+
+/**
+ * @brief Writes the assessment record: what was read, what was cited, what was not.
+ *
+ * @param answer       The answer, searched for the clauses it cites; NULL
+ *                     reads as "".
+ * @param clauses      Clauses read this turn.
+ * @param code         Source files read this turn.
+ * @param standard_id  Name of the bound standard; NULL or "" when unknown.
+ * @param revision     Its revision; NULL or "" when unknown.
+ * @return The record, several lines without a final newline.
+ */
 
 char *conformance_mode_record(const char *answer, const struct clause_ledger *clauses,
 			      const struct code_read_ledger *code, const char *standard_id,
@@ -310,6 +368,21 @@ char *conformance_mode_record(const char *answer, const struct clause_ledger *cl
 	return sp_join("\n", lines);
 }
 
+/**
+ * @brief Writes the answer the reader sees on a conformance turn.
+ *
+ * The answer, a rule, then the record. A turn that read no source file says
+ * so above everything else, because everything else looks like an assessment
+ * and is not one.
+ *
+ * @param answer       The model's answer; NULL reads as "".
+ * @param clauses      Clauses read this turn.
+ * @param code         Source files read this turn.
+ * @param standard_id  Name of the bound standard; NULL or "" when unknown.
+ * @param revision     Its revision; NULL or "" when unknown.
+ * @return The rendered answer.
+ */
+
 char *conformance_mode_render(const char *answer, const struct clause_ledger *clauses,
 			      const struct code_read_ledger *code, const char *standard_id,
 			      const char *revision)
@@ -338,6 +411,21 @@ static struct sp_strv *sentences(const char *text);
 static struct sp_set *cited_in(const char *sentence);
 
 static bool covers(const char *cited, const char *carried);
+
+/**
+ * @brief Lists the clauses this session established that the answer never accounts for.
+ *
+ * Naming a clause is not addressing it. A clause counts as addressed when
+ * the sentence that names it also says where: a source file, with or without
+ * a line. A citation reaches downwards and upwards through the dots of a
+ * section number and never sideways across the dash of a rule: 8.4.1.1-2 and
+ * 8.4.1.1-3 are two different obligations.
+ *
+ * @param answer   Everything the turn said; NULL reads as "".
+ * @param carried  Clauses carried into the turn, rule suffix included; NULL
+ *                 for none.
+ * @return The carried clauses left unaddressed, in their order.
+ */
 
 struct sp_strv *conformance_mode_unaddressed_clauses(const char *answer,
 						     const struct sp_strv *carried)
@@ -446,6 +534,14 @@ static struct sp_strv *sentences(const char *text)
 
 	return kept;
 }
+
+/**
+ * @brief Writes the one message that sends a turn back to the rules it skipped.
+ *
+ * @param missing  Clauses left unaddressed; the first ten are listed.
+ * @param carried  Clauses carried into the turn.
+ * @return The message.
+ */
 
 char *conformance_mode_clause_demand(const struct sp_strv *missing,
 				     const struct sp_strv *carried)

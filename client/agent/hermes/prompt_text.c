@@ -14,6 +14,18 @@
 
 #include "agent/hermes/prompt_text.h"
 
+/**
+ * @brief Renders PROMPT_TEXT_OPENAI_MODEL_EXECUTION_GUIDANCE for a toolset.
+ *
+ * On a session without web tools the block's references to web_search would
+ * dangle: its "current facts" line is dropped and web_search leaves the list
+ * of lookup tools. The toolset is fixed for a session, so the text is stable.
+ *
+ * @param valid_tool_names  Names of the session's tools; NULL leaves the
+ *                          block as it is.
+ * @return The guidance text.
+ */
+
 const char *prompt_text_execution_guidance_text(const struct sp_set *valid_tool_names)
 {
 	const char *text = PROMPT_TEXT_OPENAI_MODEL_EXECUTION_GUIDANCE;

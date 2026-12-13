@@ -86,6 +86,12 @@ static void test_inspection(void)
 		"terminal", spv_dict_of("command", spv_str("make"), NULL)));
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

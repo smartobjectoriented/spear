@@ -245,6 +245,15 @@ static bool compile(const char *relative, const char *driver, const char *binary
 	return true;
 }
 
+/**
+ * @brief Compiles and runs one test file against the workspace.
+ *
+ * @param relative  Path of the test file, relative to the working directory.
+ * @param index     Position of the file among the arguments; names its build
+ *                  products.
+ * @return The file's report dict; never NULL.
+ */
+
 sp_val *acceptance_child_run_file(const char *relative, int64_t index)
 {
 	sp_val *failures = spv_list();
@@ -328,6 +337,14 @@ sp_val *acceptance_child_run_file(const char *relative, int64_t index)
 
 	return report;
 }
+
+/**
+ * @brief Entry point of spear-acceptance-child.
+ *
+ * @param argc  Number of arguments, program name included.
+ * @param argv  The program name, then the test files.
+ * @return 0 when every file passed, 1 otherwise.
+ */
 
 int acceptance_child_main(int argc, char **argv)
 {

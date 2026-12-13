@@ -67,6 +67,13 @@ static struct sp_strv *scope_of(const char *kind, const struct sp_strv *rest)
 	return scope;
 }
 
+/**
+ * @brief Reads the header and the body of a rule file.
+ *
+ * @param content  Whole text of the rule file.
+ * @return The scope, task classes, paths, priority, id and body.
+ */
+
 struct context_sources_parse_rule_result *context_sources_parse_rule(const char *content)
 {
 	struct context_sources_parse_rule_result *out =
@@ -151,6 +158,15 @@ struct context_sources_parse_rule_result *context_sources_parse_rule(const char 
 	return out;
 }
 
+/**
+ * @brief Reads every *.md of a rules directory, in file-name order.
+ *
+ * @param rules_dir  Directory of rule files; NULL, "" or a missing one gives nothing.
+ * @return struct candidate *, one per rule with a body; NULL with a pending error.
+ * @exception OSError when a rule file cannot be read.
+ * @exception UnicodeDecodeError when a rule file is not UTF-8.
+ */
+
 struct sp_vec *context_sources_rule_candidates(const char *rules_dir)
 {
 	struct sp_vec *found = sp_vec_new();
@@ -206,6 +222,15 @@ struct sp_vec *context_sources_rule_candidates(const char *rules_dir)
 	return found;
 }
 
+/**
+ * @brief Reads the rules the operator taught, which are true everywhere.
+ *
+ * @param path  File of learned rules; NULL, "" or a missing one gives nothing.
+ * @return struct candidate *, at most one; NULL with a pending error.
+ * @exception OSError when the file cannot be read.
+ * @exception UnicodeDecodeError when the file is not UTF-8.
+ */
+
 struct sp_vec *context_sources_learned_candidate(const char *path)
 {
 	struct sp_vec *found = sp_vec_new();
@@ -238,6 +263,13 @@ struct sp_vec *context_sources_learned_candidate(const char *path)
 	return found;
 }
 
+/**
+ * @brief Turns a project's own maps into candidates.
+ *
+ * @param parts  struct context_sources_corpus_part *; parts without text are skipped.
+ * @return struct candidate *, one per part with text.
+ */
+
 struct sp_vec *context_sources_corpus_rule_candidates(const struct sp_vec *parts)
 {
 	struct sp_vec *found = sp_vec_new();
@@ -263,6 +295,16 @@ struct sp_vec *context_sources_corpus_rule_candidates(const struct sp_vec *parts
 
 	return found;
 }
+
+/**
+ * @brief Turns retrieved skills into candidates.
+ *
+ * A skill applies where its scope names the project; "any" must be written to
+ * make it generic, and a skill that declares nothing applies nowhere.
+ *
+ * @param skills  struct context_sources_skill_entry *.
+ * @return struct candidate *, one per skill.
+ */
 
 struct sp_vec *context_sources_skill_candidates(const struct sp_vec *skills)
 {
@@ -292,6 +334,14 @@ struct sp_vec *context_sources_skill_candidates(const struct sp_vec *skills)
 
 	return found;
 }
+
+/**
+ * @brief Describes compactly what the workspace declares about itself.
+ *
+ * @param workspace  Workspace of the session.
+ * @return struct candidate *: its identity when registered, its build and
+ *         test commands when it has any.
+ */
 
 struct sp_vec *context_sources_metadata_candidates(const struct workspace_context *workspace)
 {
@@ -330,6 +380,13 @@ struct sp_vec *context_sources_metadata_candidates(const struct workspace_contex
 
 	return found;
 }
+
+/**
+ * @brief Turns the runtime's own items into candidates of the workspace.
+ *
+ * @param items  struct context_sources_runtime_item *; items without text are skipped.
+ * @return struct candidate *, one per item with text.
+ */
 
 struct sp_vec *context_sources_runtime_candidates(const struct sp_vec *items)
 {

@@ -134,6 +134,18 @@ static const char *create_directory(void)
 	return resolved;
 }
 
+/**
+ * @brief The host directory behind /tmp, created on first use.
+ *
+ * Creation also removes the scratch of sessions whose process is gone and
+ * registers the removal of this one at exit. Safe to call from any thread.
+ *
+ * @param create  Create the directory when the session has none yet (the
+ *                default behaviour is true).
+ * @return The canonical directory; NULL (no error pending) when it does not
+ *         exist yet and `create` is false, or when it could not be created.
+ */
+
 const char *session_scratch_directory(bool create)
 {
 	const char *found;
@@ -152,6 +164,16 @@ const char *session_scratch_directory(bool create)
 
 	return found;
 }
+
+/**
+ * @brief The host path behind a /tmp path or a path already in the scratch.
+ *
+ * Purely lexical after normalisation; creates the scratch when needed.
+ *
+ * @param path  Path as a tool received it.
+ * @return The host path; NULL (no error pending) when the path is relative,
+ *         names neither /tmp nor the scratch, or the scratch is unavailable.
+ */
 
 const char *session_scratch_to_host(const char *path)
 {
@@ -182,6 +204,14 @@ const char *session_scratch_to_host(const char *path)
 	return NULL;
 }
 
+/**
+ * @brief Tells the scratch parent or another session's scratch in it.
+ *
+ * @param path  Host path, normalised lexically before the test.
+ * @return true when the path is the directory holding every session's
+ *         scratch, or lies in it without being in this session's own.
+ */
+
 bool session_scratch_foreign(const char *path)
 {
 	const char *scratch_parent = session_scratch_parent();
@@ -197,10 +227,27 @@ bool session_scratch_foreign(const char *path)
 	       !session_scratch_contains(candidate);
 }
 
+/**
+ * @brief Where sessions keep their scratch.
+ *
+ * SPEAR_SCRATCH_ROOT when set, else "spear/scratch" under XDG_CACHE_HOME or
+ * ~/.cache: outside the host's /tmp, so the sandbox can show it under its own
+ * path without nesting it in itself.
+ *
+ * @return The canonical path of that directory, which may not exist yet.
+ */
+
 const char *session_scratch_parent(void)
 {
 	return sp_path_resolve(parent(), false);
 }
+
+/**
+ * @brief Tells whether a host path is in this session's scratch.
+ *
+ * @param host_path  Host path, compared lexically.
+ * @return true when the scratch exists and the path is it or lies under it.
+ */
 
 bool session_scratch_contains(const char *host_path)
 {
@@ -208,6 +255,14 @@ bool session_scratch_contains(const char *host_path)
 
 	return root && sp_path_is_relative_to(host_path, root);
 }
+
+/**
+ * @brief How a scratch file is named to the model: by its /tmp path.
+ *
+ * @param host_path  Host path, compared lexically.
+ * @return "/tmp" or "/tmp/<rest>"; NULL (no error pending) when the path is
+ *         not in this session's scratch.
+ */
 
 const char *session_scratch_label(const char *host_path)
 {
@@ -243,6 +298,14 @@ static bool is_wrapper_file(const char *name)
 
 	return false;
 }
+
+/**
+ * @brief Removes the terminal wrapper's per-command directories.
+ *
+ * The coding core makes one "tmp.*" directory per command and never removes
+ * it. Only a directory holding the wrapper's own files and nothing else is
+ * removed, so a directory the model made stays. Errors are ignored.
+ */
 
 void session_scratch_sweep_wrappers(void)
 {

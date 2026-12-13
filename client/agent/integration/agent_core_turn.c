@@ -42,6 +42,17 @@
 #include "task/working_state.h"
 #include "training/training_data.h"
 
+/**
+ * @brief The most one model response may generate, reasoning included.
+ *
+ * Read once from SPEAR_RESPONSE_MAX_TOKENS, 49152 when unset. It stays below
+ * the core's reservation; a response cut here ends as truncated, which the
+ * core retries and reports.
+ *
+ * @return The cap in tokens.
+ * @exception ValueError when the variable is not an integer; test with sp_err().
+ */
+
 int64_t agent_core_turn_response_max_tokens(void)
 {
 	static int64_t value;
@@ -62,6 +73,16 @@ int64_t agent_core_turn_response_max_tokens(void)
 	return value;
 }
 
+/**
+ * @brief The provider timings and throughput of one call.
+ *
+ * On a replayed call they describe the live call the recording captured, so
+ * they enter a replayed span only under one name that says they were
+ * recorded.
+ *
+ * @return The field names; not to be modified.
+ */
+
 const struct sp_set *agent_core_turn_provider_timing_fields(void)
 {
 	static struct sp_set *fields;
@@ -72,6 +93,15 @@ const struct sp_set *agent_core_turn_provider_timing_fields(void)
 
 	return fields;
 }
+
+/**
+ * @brief The metric fields the harness measures one call by.
+ *
+ * A recording's metrics may carry anything, so a replayed span takes only
+ * these, and none of them is a prompt or a reasoning text.
+ *
+ * @return The field names; not to be modified.
+ */
 
 const struct sp_set *agent_core_turn_core_metric_fields(void)
 {
@@ -142,6 +172,17 @@ static bool unverified_effect(const char *effect)
 	       sp_streq(effect, mutation_effect_str(MUTATION_EFFECT_UNVERIFIED)) ||
 	       sp_streq(effect, mutation_effect_str(MUTATION_EFFECT_FAILED));
 }
+
+/**
+ * @brief An agent-core call as the working state and the evidence record it.
+ *
+ * Reports what was observed, not what the tool claimed: a mutation whose
+ * effect was partial, unverified or a recovery failure is not a success,
+ * and the observed effect travels as the affected paths.
+ *
+ * @param record  The call as the core's host reported it.
+ * @return The envelope.
+ */
 
 struct tool_result_envelope *agent_core_turn_core_envelope(const struct tool_record *record)
 {
@@ -439,6 +480,17 @@ static int add_blocks(struct sp_vec *conversation, const char *role, struct sp_v
 	return 0;
 }
 
+/**
+ * @brief The core's wire-format messages as the training recorder reads them.
+ *
+ * Tool results are grouped into the user message that carries them.
+ *
+ * @param messages      List of {"role", "content", ...} dicts.
+ * @param system        Receives the system prompt, its parts joined by a blank line.
+ * @param conversation  Receives the messages, struct conversation_message *.
+ * @return 0, or -1 with a pending error.
+ */
+
 int agent_core_turn_canonical_conversation(const sp_val *messages, const char **system,
 					   struct sp_vec **conversation)
 {
@@ -518,6 +570,15 @@ int agent_core_turn_canonical_conversation(const sp_val *messages, const char **
 	return 0;
 }
 
+/**
+ * @brief A raw completion in the shape the training recorder stores.
+ *
+ * Arguments that are not a JSON object are kept under "_raw".
+ *
+ * @param raw  The completion as the wire returned it.
+ * @return The model turn.
+ */
+
 struct model_turn *agent_core_turn_model_turn(const struct raw_turn *raw)
 {
 	struct sp_vec *calls = sp_vec_new();
@@ -544,6 +605,24 @@ struct model_turn *agent_core_turn_model_turn(const struct raw_turn *raw)
 	return model_turn_new(sp_or(raw->text, ""), calls, stop, raw->usage, raw->error);
 }
 
+/**
+ * @brief The project validation that failed on the final state, if this turn
+ *        may be given one repair pass for it.
+ *
+ * Only a standalone implementation turn that finished normally qualifies: a
+ * MIXED pass belongs to its orchestrator, a validation that did not run is
+ * not a failure, and a turn stopped by its budget, a refusal loop, a
+ * truncation or the operator is not resumed.
+ *
+ * @param context  Task the turn belongs to.
+ * @param reason   Why the first pass stopped.
+ * @param project  The project's validations of the final state,
+ *                 struct project_validation_evidence *; NULL for none.
+ * @param verdict  The verdict on the first pass.
+ * @param breaker  The turn's refusal breaker.
+ * @return The first failed validation, or NULL when no repair is due.
+ */
+
 struct project_validation_evidence *agent_core_turn_repairable_failure(
 	const struct agent_context *context, enum runtime_terminal_reason reason,
 	const struct sp_vec *project, const struct verdict *verdict,
@@ -569,6 +648,14 @@ struct project_validation_evidence *agent_core_turn_repairable_failure(
 
 	return NULL;
 }
+
+/**
+ * @brief What a repair pass is told: the failed validation as SPEAR ran it.
+ *
+ * @param failed  The validation that failed.
+ * @param epoch   Source epoch it ran on.
+ * @return The request text.
+ */
 
 char *agent_core_turn_repair_request(const struct project_validation_evidence *failed,
 				     int64_t epoch)
@@ -1981,6 +2068,20 @@ static struct agent_result *interrupted(struct core_turn *t, bool defer_completi
 
 	return result;
 }
+
+/**
+ * @brief Runs one implementation turn through the agent core.
+ *
+ * Starts the task, runs the core against the context's host, records every
+ * call, judges the final source epoch against the project's own validation,
+ * grants at most one repair pass, and qualifies the answer with the verdict.
+ * An interruption ends the turn as interrupted instead of propagating.
+ *
+ * @param self              Runtime the turn runs on.
+ * @param context           Task to run; its coding_host must be set.
+ * @param defer_completion  Leave the completion of the task to the caller.
+ * @return The turn's result; NULL with a pending error on failure.
+ */
 
 struct agent_result *coding_core_mixin_run_core(struct agent_runtime *self,
 						struct agent_context *context,

@@ -102,6 +102,15 @@ static int unlock_file(int *stream)
 	return 0;
 }
 
+/**
+ * @brief Names the lease of one worker, without taking it.
+ *
+ * @param root     Directory the lease files live in.
+ * @param url      Bridge URL the controller dispatches to.
+ * @param session  Worker session of the plan.
+ * @return The lease, not yet acquired.
+ */
+
 struct worker_lease *worker_lease_new(const char *root, const char *url, const char *session)
 {
 	struct worker_lease *self = SP_NEW(struct worker_lease);
@@ -114,6 +123,15 @@ struct worker_lease *worker_lease_new(const char *root, const char *url, const c
 
 	return self;
 }
+
+/**
+ * @brief Takes the lease for this process and writes its pid in the lock file.
+ *
+ * @param self  The lease.
+ * @return 0, or -1 with a pending error.
+ * @exception SupervisorLockError when another supervisor holds the lease.
+ * @exception OSError when the root or the lock file cannot be created.
+ */
 
 int worker_lease_acquire(struct worker_lease *self)
 {
@@ -136,6 +154,14 @@ int worker_lease_acquire(struct worker_lease *self)
 
 	return 0;
 }
+
+/**
+ * @brief Gives the lease back; does nothing when it is not held.
+ *
+ * @param self  The lease.
+ * @return 0, or -1 with a pending error.
+ * @exception OSError when the unlock fails; the descriptor is closed all the same.
+ */
 
 int worker_lease_release(struct worker_lease *self)
 {
@@ -190,6 +216,16 @@ static int atomic_write(const char *path, const char *data, size_t len)
 	return rc;
 }
 
+/**
+ * @brief Opens the state directory, creating it with mode 0700.
+ *
+ * @param directory  The state directory.
+ * @param clock      Timestamp source of the journal; NULL for the wall clock.
+ * @param clock_ctx  Passed to clock.
+ * @return The journal; NULL with a pending error.
+ * @exception OSError when the directory cannot be created or restricted.
+ */
+
 struct journal *journal_new(const char *directory, local_supervisor_store_clock_fn clock,
 			    void *clock_ctx)
 {
@@ -213,6 +249,18 @@ struct journal *journal_new(const char *directory, local_supervisor_store_clock_
 	return self;
 }
 
+/**
+ * @brief Takes the one controller lock of the directory for this process.
+ *
+ * The lock file is created, never replaced: a controller that recreated it
+ * would lock another inode than the one the first controller holds.
+ *
+ * @param self  The journal.
+ * @return 0, or -1 with a pending error.
+ * @exception SupervisorLockError when a supervisor already runs against the directory.
+ * @exception OSError when the lock file cannot be opened.
+ */
+
 int journal_acquire(struct journal *self)
 {
 	int descriptor;
@@ -228,10 +276,28 @@ int journal_acquire(struct journal *self)
 	return 0;
 }
 
+/**
+ * @brief Gives the controller lock back; does nothing when it is not held.
+ *
+ * @param self  The journal.
+ * @return 0, or -1 with a pending error.
+ * @exception OSError when the unlock fails; the descriptor is closed all the same.
+ */
+
 int journal_release(struct journal *self)
 {
 	return unlock_file(&self->lock_stream);
 }
+
+/**
+ * @brief Reads the persisted state.
+ *
+ * @param self  The journal.
+ * @return The state dict; NULL without a pending error when none was written yet (test
+ *         sp_err()), NULL with one on failure.
+ * @exception SupervisorLockError when the document is unreadable, is not JSON, or is not of
+ *            this schema version.
+ */
 
 sp_val *journal_load(struct journal *self)
 {
@@ -271,6 +337,19 @@ sp_val *journal_load(struct journal *self)
 	return data;
 }
 
+/**
+ * @brief Replaces the state document atomically.
+ *
+ * The document is written to a temporary file, synced, renamed over the
+ * state file, and the directory is synced too, so a crash leaves either the
+ * old state or the new one.
+ *
+ * @param self   The journal.
+ * @param state  The whole state.
+ * @return 0, or -1 with a pending error.
+ * @exception OSError when the document cannot be written.
+ */
+
 int journal_save(struct journal *self, const sp_val *state)
 {
 	char *data;
@@ -282,6 +361,18 @@ int journal_save(struct journal *self, const sp_val *state)
 
 	return atomic_write(self->state_path, data, strlen(data));
 }
+
+/**
+ * @brief Appends one step to the journal and syncs it.
+ *
+ * The line carries the clock's time under "at" unless the event names its
+ * own.
+ *
+ * @param self   The journal.
+ * @param event  Dict describing the step.
+ * @return 0, or -1 with a pending error.
+ * @exception OSError when the journal cannot be appended.
+ */
 
 int journal_record(struct journal *self, const sp_val *event)
 {
@@ -318,6 +409,18 @@ int journal_record(struct journal *self, const sp_val *event)
 
 	return rc;
 }
+
+/**
+ * @brief Reads the recorded steps, oldest first.
+ *
+ * A torn last line, left by a crash in the middle of an append, is dropped.
+ *
+ * @param self   The journal.
+ * @param limit  Keeps the last limit steps (LOCAL_SUPERVISOR_STORE_JOURNAL_LIMIT by default).
+ * @return A list of event dicts, empty when there is no journal; NULL with a pending error.
+ * @exception JSONDecodeError when a line other than the last does not parse.
+ * @exception OSError when the journal exists and cannot be read.
+ */
 
 sp_val *journal_read_journal(struct journal *self, int64_t limit)
 {

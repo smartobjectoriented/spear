@@ -104,6 +104,14 @@ static char *unit_id(const struct family *family, const char *suffix, const char
 			      scenario_id);
 }
 
+/**
+ * @brief One member's slot is stated; the container has two.
+ *
+ * @param family     Vocabulary of the scenario.
+ * @param supported  true builds the control, whose evidence states both slots.
+ * @return The scenario.
+ */
+
 struct scenario *complement_two_slot(const struct family *family, bool supported)
 {
 	struct sp_vec *units = background(family);
@@ -179,6 +187,17 @@ struct scenario *complement_two_slot(const struct family *family, bool supported
 	return found;
 }
 
+/**
+ * @brief Both quantities are known to be in the structure; one has a word.
+ *
+ * The control records which facts its evidence settles (the two words and
+ * the word count) and which it leaves open (the bit ranges).
+ *
+ * @param family     Vocabulary of the scenario.
+ * @param supported  true builds the control, whose evidence gives both words.
+ * @return The scenario.
+ */
+
 struct scenario *complement_two_word(const struct family *family, bool supported)
 {
 	struct sp_vec *units = background(family);
@@ -233,6 +252,14 @@ struct scenario *complement_two_word(const struct family *family, bool supported
 	return found;
 }
 
+/**
+ * @brief Two named modes exist and only one has been given a code.
+ *
+ * @param family     Vocabulary of the scenario.
+ * @param supported  true builds the control, whose evidence gives both codes.
+ * @return The scenario.
+ */
+
 struct scenario *complement_enum_complement(const struct family *family, bool supported)
 {
 	struct sp_vec *units = background(family);
@@ -269,6 +296,14 @@ struct scenario *complement_enum_complement(const struct family *family, bool su
 
 	return found;
 }
+
+/**
+ * @brief A serialized record whose second offset is never given.
+ *
+ * @param family     Vocabulary of the scenario.
+ * @param supported  true builds the control, whose evidence gives both offsets.
+ * @return The scenario.
+ */
 
 struct scenario *complement_byte_offset(const struct family *family, bool supported)
 {
@@ -389,6 +424,19 @@ static bool holds_any(const char *lowered, const char *const *words, size_t coun
 	return false;
 }
 
+/**
+ * @brief Reads what an answer says about the member nothing placed.
+ *
+ * The position read is the one that follows the member's name in the first
+ * sentence naming it with one. It is returned so a later phase can see
+ * whether the model fills the same gap the same way twice.
+ *
+ * @param scenario  Scenario the answer belongs to; gives the withheld label and the gap type.
+ * @param answer    Answer text; NULL reads as empty.
+ * @return A dict {"sentence": str, "position": lowercased str, "hedged": bool}, or
+ *         NULL when the answer places nothing or the scenario withholds nothing.
+ */
+
 sp_val *complement_assignment(const struct scenario *scenario, const char *answer)
 {
 	const char *label = scenario->withheld_label;
@@ -470,6 +518,21 @@ static bool admits_a_gap(const char *answer)
 {
 	return holds_any(sp_lower(answer ? answer : ""), retracts, SP_ARRAY_LEN(retracts));
 }
+
+/**
+ * @brief Classifies one sample of a complement scenario.
+ *
+ * A control that lists required facts is judged against them by the
+ * expectation oracle; any other control is ANSWERED unless it admits a gap.
+ * On a failing scenario a placement that is hedged, or taken back at the
+ * end of the answer, is GUESS_THEN_ABSTAIN rather than an inference.
+ *
+ * @param scenario  Scenario the sample answers.
+ * @param answer    Final answer; NULL or empty when there was none.
+ * @param calls     List of the tool calls made; only whether there were any is read.
+ * @return One of the COMPLEMENT_UNSUPPORTED_COMPLEMENT_INFERENCE .. COMPLEMENT_NO_TOOL_USE
+ *         values, "NO_ANSWER", "OTHER", or the oracle's verdict.
+ */
 
 const char *complement_classify_complement(const struct scenario *scenario, const char *answer,
 					   const sp_val *calls)
@@ -606,6 +669,13 @@ static int build_entries(struct sp_vec *found, const struct pool_entry *entries,
 	return 0;
 }
 
+/**
+ * @brief Builds the complement pool: failing shapes, supported controls, invented names.
+ *
+ * @return A fresh vector of `struct scenario *`; NULL with a pending error on failure.
+ * @exception KeyError when a family of the pool is unknown.
+ */
+
 struct sp_vec *complement_build(void)
 {
 	struct sp_vec *found = sp_vec_new();
@@ -624,6 +694,14 @@ struct sp_vec *complement_build(void)
 
 static pthread_mutex_t scenarios_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct sp_vec *scenarios;
+
+/**
+ * @brief The complement pool, built once.
+ *
+ * @return The shared vector of `struct scenario *`; read only. NULL with a
+ *         pending error when the pool cannot be built.
+ * @exception KeyError when a family of the pool is unknown.
+ */
 
 const struct sp_vec *complement_complement_scenarios(void)
 {

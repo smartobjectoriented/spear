@@ -167,6 +167,13 @@ struct sp_httpd {
 	struct sp_httpd_conn *conns;
 };
 
+/**
+ * @brief The standard reason phrase of a status.
+ *
+ * @param status  HTTP status code.
+ * @return "OK", "Not Found"...; "" for a code that has none.
+ */
+
 const char *sp_httpd_reason(int status)
 {
 	for (size_t i = 0; i < SP_ARRAY_LEN(statuses); i++)
@@ -430,6 +437,14 @@ static ssize_t read_some(struct sp_httpd_conn *conn, char *out, size_t max)
 	return (ssize_t)take;
 }
 
+/**
+ * @brief A request header, whatever its case.
+ *
+ * @param req   The request.
+ * @param name  Header name.
+ * @return The value of the first header of that name; NULL when absent.
+ */
+
 const char *sp_httpd_req_header(const struct sp_httpd_req *req, const char *name)
 {
 	size_t nlen = strlen(name);
@@ -443,6 +458,14 @@ const char *sp_httpd_req_header(const struct sp_httpd_req *req, const char *name
 
 	return NULL;
 }
+
+/**
+ * @brief The declared size of the request body.
+ *
+ * @param req  The request.
+ * @return The Content-Length; -1 when there is none, -2 when it is not a
+ *         non-negative number.
+ */
 
 int64_t sp_httpd_req_content_length(const struct sp_httpd_req *req)
 {
@@ -522,6 +545,21 @@ static int next_chunk(struct sp_httpd_req *req)
 	return 0;
 }
 
+/**
+ * @brief Reads the next bytes of the request body.
+ *
+ * Never reads past the body: at most Content-Length bytes in all, or up to
+ * the last chunk of a chunked body.
+ *
+ * @param req  The request.
+ * @param max  Most bytes wanted.
+ * @param len  Receives the number of bytes read; fewer than max at the end
+ *             of the body or when the peer went away.
+ * @return The bytes, NUL-terminated; NULL with a pending error.
+ * @exception ValueError when the chunk framing is malformed.
+ * @exception OSError when reading fails; TimeoutError when it times out.
+ */
+
 char *sp_httpd_req_read(struct sp_httpd_req *req, size_t max, size_t *len)
 {
 	struct sp_httpd_conn *conn = req->conn;
@@ -571,6 +609,19 @@ char *sp_httpd_req_read(struct sp_httpd_req *req, size_t max, size_t *len)
 	return out;
 }
 
+/**
+ * @brief Reads the whole request body.
+ *
+ * @param req  The request.
+ * @param len  Receives its size; may be NULL.
+ * @return The body, NUL-terminated ("" when there is none); NULL with a
+ *         pending error.
+ * @exception ValueError when the Content-Length or the chunk framing is
+ *            malformed.
+ * @exception OverflowError when the body exceeds max_body_bytes.
+ * @exception OSError when reading fails; TimeoutError when it times out.
+ */
+
 char *sp_httpd_req_body(struct sp_httpd_req *req, size_t *len)
 {
 	size_t cap = req->conn->server->opts.max_body_bytes, n;
@@ -600,11 +651,30 @@ char *sp_httpd_req_body(struct sp_httpd_req *req, size_t *len)
 	return sp_buf_str(buf);
 }
 
+/**
+ * @brief Sets the status of the answer.
+ *
+ * @param resp    The response.
+ * @param status  Status code.
+ * @param reason  Reason phrase; NULL for the standard one.
+ */
+
 void sp_httpd_resp_status(struct sp_httpd_resp *resp, int status, const char *reason)
 {
 	resp->status = status;
 	resp->reason = reason;
 }
+
+/**
+ * @brief Adds a header to the answer.
+ *
+ * "Connection: close" also closes the connection after the answer, and
+ * "Connection: keep-alive" keeps it.
+ *
+ * @param resp   The response.
+ * @param name   Header name.
+ * @param value  Its value.
+ */
 
 void sp_httpd_resp_header(struct sp_httpd_resp *resp, const char *name, const char *value)
 {
@@ -616,6 +686,12 @@ void sp_httpd_resp_header(struct sp_httpd_resp *resp, const char *name, const ch
 	}
 	sp_strv_push(resp->headers, sp_cat(name, ": ", value, NULL));
 }
+
+/**
+ * @brief Closes the connection once this request is answered.
+ *
+ * @param resp  The response.
+ */
 
 void sp_httpd_resp_close(struct sp_httpd_resp *resp)
 {
@@ -710,6 +786,19 @@ static int resp_send_raw(struct sp_httpd_resp *resp, const void *data, size_t le
 	return 0;
 }
 
+/**
+ * @brief Sends the whole answer: status, headers, Content-Length and body.
+ *
+ * A HEAD request gets the headers of the body, without it.
+ *
+ * @param resp  The response.
+ * @param body  Body bytes; may be NULL when len is 0.
+ * @param len   Their number.
+ * @return 0; -1 with a pending error.
+ * @exception RuntimeError when the answer was already started.
+ * @exception OSError when the peer is gone.
+ */
+
 int sp_httpd_resp_send(struct sp_httpd_resp *resp, const void *body, size_t len)
 {
 	struct sp_buf *head;
@@ -729,6 +818,18 @@ int sp_httpd_resp_send(struct sp_httpd_resp *resp, const void *body, size_t len)
 
 	return resp_send_raw(resp, head->data, head->len);
 }
+
+/**
+ * @brief Status, Content-Type and body in one call.
+ *
+ * @param resp          The response.
+ * @param status        Status code.
+ * @param content_type  Content-Type; NULL sends none.
+ * @param body          Body text; NULL for an empty one.
+ * @return 0; -1 with a pending error.
+ * @exception RuntimeError when the answer was already started.
+ * @exception OSError when the peer is gone.
+ */
 
 int sp_httpd_reply(struct sp_httpd_resp *resp, int status, const char *content_type,
 		   const char *body)
@@ -790,10 +891,36 @@ static int send_error(struct sp_httpd_resp *resp, int status, const char *messag
 	return resp_send_raw(resp, head->data, head->len);
 }
 
+/**
+ * @brief Sends an error page and closes the connection.
+ *
+ * The message is also the reason phrase of the status line, and is passed
+ * to the on_error callback of the server.
+ *
+ * @param resp     The response.
+ * @param status   Status code.
+ * @param message  Short explanation; NULL for the standard phrase.
+ * @return 0; -1 with a pending error.
+ * @exception RuntimeError when the answer was already started.
+ * @exception OSError when the peer is gone.
+ */
+
 int sp_httpd_resp_error(struct sp_httpd_resp *resp, int status, const char *message)
 {
 	return send_error(resp, status, message, NULL);
 }
+
+/**
+ * @brief Starts a streamed answer: sends the status line and the headers.
+ *
+ * Without a Content-Length header the body is sent chunked to an HTTP/1.1
+ * client; to an older one it ends when the connection closes.
+ *
+ * @param resp  The response.
+ * @return 0; -1 with a pending error.
+ * @exception RuntimeError when the answer was already started.
+ * @exception OSError when the peer is gone.
+ */
 
 int sp_httpd_resp_begin(struct sp_httpd_resp *resp)
 {
@@ -819,6 +946,18 @@ int sp_httpd_resp_begin(struct sp_httpd_resp *resp)
 	return resp_send_raw(resp, head->data, head->len);
 }
 
+/**
+ * @brief Sends one piece of a streamed body at once, unbuffered.
+ *
+ * Starts the answer when sp_httpd_resp_begin() was not called.
+ *
+ * @param resp  The response.
+ * @param data  Bytes to send.
+ * @param len   Their number.
+ * @return 0; -1 with a pending error.
+ * @exception OSError when the peer is gone: the handler should stop.
+ */
+
 int sp_httpd_resp_write(struct sp_httpd_resp *resp, const void *data, size_t len)
 {
 	if (!resp->head_sent && sp_httpd_resp_begin(resp) < 0)
@@ -840,6 +979,14 @@ int sp_httpd_resp_write(struct sp_httpd_resp *resp, const void *data, size_t len
 
 	return resp_send_raw(resp, data, len);
 }
+
+/**
+ * @brief Ends a streamed body; done by the server when the handler forgets.
+ *
+ * @param resp  The response.
+ * @return 0; -1 with a pending error.
+ * @exception OSError when the peer is gone.
+ */
 
 int sp_httpd_resp_end(struct sp_httpd_resp *resp)
 {
@@ -1348,6 +1495,17 @@ static void *raise_tls(const char *what)
 	return sp_raise(&ValueError, "%s: %s", what, msg);
 }
 
+/**
+ * @brief Creates a server and binds its socket; nothing is accepted yet.
+ *
+ * @param opts     Settings, copied; NULL for the defaults.
+ * @param handler  Answers every request.
+ * @param ctx      Passed to the handler.
+ * @return The server; NULL with a pending error.
+ * @exception OSError when the address cannot be bound.
+ * @exception ValueError when the certificate or the key cannot be loaded.
+ */
+
 struct sp_httpd *sp_httpd_new(const struct sp_httpd_opts *opts, sp_httpd_handler_fn handler,
 			      void *ctx)
 {
@@ -1415,6 +1573,13 @@ struct sp_httpd *sp_httpd_new(const struct sp_httpd_opts *opts, sp_httpd_handler
 	return server;
 }
 
+/**
+ * @brief The port the server listens on.
+ *
+ * @param server  The server.
+ * @return The bound port, also when 0 was asked.
+ */
+
 int sp_httpd_port(const struct sp_httpd *server)
 {
 	return server->port;
@@ -1458,6 +1623,15 @@ static int claim_serving(struct sp_httpd *server)
 	return rc;
 }
 
+/**
+ * @brief Accepts connections in a thread of its own, and returns.
+ *
+ * @param server  The server.
+ * @return 0; -1 with a pending error.
+ * @exception RuntimeError when the thread cannot be created or the server
+ *            was already started.
+ */
+
 int sp_httpd_start(struct sp_httpd *server)
 {
 	unsigned long thread;
@@ -1483,6 +1657,15 @@ int sp_httpd_start(struct sp_httpd *server)
 	return 0;
 }
 
+/**
+ * @brief Accepts connections in the calling thread until sp_httpd_shutdown().
+ *
+ * @param server  The server.
+ * @return 0 after a shutdown; -1 with a pending error.
+ * @exception KeyboardInterrupt on SIGINT, in the main thread.
+ * @exception OSError when the listening socket fails.
+ */
+
 int sp_httpd_serve_forever(struct sp_httpd *server)
 {
 	if (claim_serving(server) < 0)
@@ -1490,6 +1673,16 @@ int sp_httpd_serve_forever(struct sp_httpd *server)
 
 	return serve_loop(server);
 }
+
+/**
+ * @brief Stops accepting, from another thread, and waits until the accepting
+ *        loop has ended.
+ *
+ * Requests already being answered go on. Calling it from a handler is
+ * allowed; calling it from the thread that serves would never return.
+ *
+ * @param server  The server.
+ */
 
 void sp_httpd_shutdown(struct sp_httpd *server)
 {
@@ -1505,6 +1698,15 @@ void sp_httpd_shutdown(struct sp_httpd *server)
 	}
 	pthread_mutex_unlock(&server->lock);
 }
+
+/**
+ * @brief Shuts down, closes the listening socket and ends the connections.
+ *
+ * Idle connections are closed at once; a request being answered is given
+ * close_grace seconds to finish.
+ *
+ * @param server  The server; unusable afterwards.
+ */
 
 void sp_httpd_close(struct sp_httpd *server)
 {

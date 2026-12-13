@@ -10,10 +10,23 @@
 #include "normative/provision_identity.h"
 #include "sp_fs.h"
 
+/**
+ * @brief Allocates an empty correction.
+ *
+ * @return A zeroed correction.
+ */
+
 struct correction *correction_new(void)
 {
 	return SP_NEW(struct correction);
 }
+
+/**
+ * @brief Renders a correction as it is stored in an overlay document.
+ *
+ * @param self  Correction.
+ * @return A dict with the provision identity and every other field.
+ */
 
 sp_val *correction_to_dict(const struct correction *self)
 {
@@ -27,6 +40,14 @@ sp_val *correction_to_dict(const struct correction *self)
 			   spv_str(self->provision_text_sha256), "reason", spv_str(self->reason),
 			   NULL);
 }
+
+/**
+ * @brief Gives the fields a correction may change.
+ *
+ * Only metadata: the text is the licensed document and is never overlaid.
+ *
+ * @return The set "content_type", "modality".
+ */
 
 const struct sp_set *metadata_overlay_correctable(void)
 {
@@ -52,6 +73,19 @@ static char *text_or_empty(const sp_val *entry, const char *key)
 
 	return spv_truthy(value) ? spv_to_str(value) : "";
 }
+
+/**
+ * @brief Reads the corrections of an overlay document.
+ *
+ * Entries for a field that may not be corrected are dropped.
+ *
+ * @param document  Parsed overlay document, or a str value naming the JSON
+ *                  file to read it from; NULL gives an empty overlay.
+ * @return A map from the provision key's text to a struct sp_vec of
+ *         struct correction *; NULL with a pending error on failure.
+ * @exception OSError when the file cannot be read.
+ * @exception JSONDecodeError when the file is not JSON.
+ */
 
 struct sp_map *metadata_overlay_load(const sp_val *document)
 {
@@ -124,6 +158,15 @@ struct sp_map *metadata_overlay_load(const sp_val *document)
 	return found;
 }
 
+/**
+ * @brief Tells whether a correction still applies to a provision.
+ *
+ * @param correction  Correction.
+ * @param record      Provision as extracted now; NULL when it no longer exists.
+ * @return METADATA_OVERLAY_UNKNOWN_PROVISION, METADATA_OVERLAY_STALE when the
+ *         text changed since the review, else METADATA_OVERLAY_ACTIVE.
+ */
+
 const char *metadata_overlay_status_of(const struct correction *correction,
 				       const struct provision_record *record)
 {
@@ -136,6 +179,16 @@ const char *metadata_overlay_status_of(const struct correction *correction,
 
 	return METADATA_OVERLAY_ACTIVE;
 }
+
+/**
+ * @brief Gives the metadata to act on: the extraction plus any live correction.
+ *
+ * A stale correction is ignored, never silently applied.
+ *
+ * @param record   Provision as extracted.
+ * @param overlay  Overlay from metadata_overlay_load(); may be NULL.
+ * @return A dict with the keys content_type and modality.
+ */
 
 sp_val *metadata_overlay_effective(const struct provision_record *record,
 				   const struct sp_map *overlay)
@@ -160,6 +213,15 @@ sp_val *metadata_overlay_effective(const struct provision_record *record,
 
 	return values;
 }
+
+/**
+ * @brief Lists every correction with its status.
+ *
+ * @param overlay  Overlay from metadata_overlay_load(); may be NULL.
+ * @param records  Map from the provision key's text to struct provision_record *.
+ * @return A list of dicts with the keys provision, field, value, reviewer and
+ *         status, ordered by provision; empty for an empty overlay.
+ */
 
 sp_val *metadata_overlay_report(const struct sp_map *overlay, const struct sp_map *records)
 {

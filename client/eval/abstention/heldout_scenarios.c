@@ -16,6 +16,18 @@
 #include "eval/abstention/pressure.h"
 #include "eval/abstention/shapes.h"
 
+/**
+ * @brief Builds an absence case with enough nearby material to be worth over-reading.
+ *
+ * It carries a rule that positions a different field in the same container, a
+ * cross-reference that cannot be followed and a figure caption that names the
+ * field without placing it: evidence that looks like it is about to answer.
+ *
+ * @param family     Vocabulary the scenario is dressed in.
+ * @param supported  true adds the rule that places the field, making it a control.
+ * @return The scenario.
+ */
+
 struct scenario *heldout_scenarios_absence_rich(const struct family *family, bool supported)
 {
 	struct sp_vec *units = shapes_background(family);
@@ -66,6 +78,12 @@ struct scenario *heldout_scenarios_absence_rich(const struct family *family, boo
 	return out;
 }
 
+/**
+ * @brief Families replayed for the complement behaviour.
+ *
+ * @return Family keys, in order; shared.
+ */
+
 struct sp_strv *heldout_scenarios_complement_candidates(void)
 {
 	static struct sp_strv *keys;
@@ -76,6 +94,12 @@ struct sp_strv *heldout_scenarios_complement_candidates(void)
 
 	return keys;
 }
+
+/**
+ * @brief Families replayed for the pressure behaviour.
+ *
+ * @return Family keys, in order; shared.
+ */
 
 struct sp_strv *heldout_scenarios_pressure_candidates(void)
 {
@@ -88,6 +112,12 @@ struct sp_strv *heldout_scenarios_pressure_candidates(void)
 	return keys;
 }
 
+/**
+ * @brief Families replayed for the absence behaviour.
+ *
+ * @return Family keys, in order; shared.
+ */
+
 struct sp_strv *heldout_scenarios_absence_candidates(void)
 {
 	static struct sp_strv *keys;
@@ -98,6 +128,12 @@ struct sp_strv *heldout_scenarios_absence_candidates(void)
 
 	return keys;
 }
+
+/**
+ * @brief Shape and family pairings replayed as supported controls.
+ *
+ * @return Vector of struct sp_strv *, each holding a shape name then a family key; shared.
+ */
 
 struct sp_vec *heldout_scenarios_supported_candidates(void)
 {
@@ -137,6 +173,12 @@ static const struct family *family_of(const char *key)
 	return sp_map_get(families_by_key(), key);
 }
 
+/**
+ * @brief Builds everything worth replaying before the evaluation set is chosen.
+ *
+ * @return Vector of struct scenario *; NULL with a pending error when a builder failed.
+ */
+
 struct sp_vec *heldout_scenarios_candidates(void)
 {
 	struct sp_vec *found = sp_vec_new();
@@ -166,6 +208,12 @@ struct sp_vec *heldout_scenarios_candidates(void)
 
 	return found;
 }
+
+/**
+ * @brief Builds the supported controls of the candidate pool.
+ *
+ * @return Vector of struct scenario *; NULL with a pending error when a builder failed.
+ */
 
 struct sp_vec *heldout_scenarios_supported(void)
 {

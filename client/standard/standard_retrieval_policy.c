@@ -27,6 +27,16 @@ static struct sp_re *labelled(void)
 		SP_RE_I);
 }
 
+/**
+ * @brief Content types a document structures deliberately.
+ *
+ * Their pieces are meant to be short, so shortness says nothing about whether
+ * they answer a question.
+ *
+ * @return "TABLE", "TABLE_ROW", "TABLE_CELL", "CAPTION", "HEADING", "FORMULA"
+ *         and "FIGURE"; shared, never modified.
+ */
+
 const struct sp_set *standard_retrieval_policy_structured_content(void)
 {
 	static struct sp_set *content;
@@ -38,15 +48,49 @@ const struct sp_set *standard_retrieval_policy_structured_content(void)
 	return content;
 }
 
+/**
+ * @brief Tells whether the document gives this text a name a citation could use.
+ *
+ * A printed provision label: "Rule 5.2-1", "Definition 3.5.1-7".
+ *
+ * @param text  Text of the unit; NULL reads as "".
+ * @return true when a provision label is printed in the text.
+ */
+
 bool standard_retrieval_policy_carries_printed_identity(const char *text)
 {
 	return sp_re_search(labelled(), sp_or(text, "")) != NULL;
 }
 
+/**
+ * @brief Tells whether there is enough here to read a statement out of.
+ *
+ * @param text     Text of the unit; NULL reads as "".
+ * @param minimum  Fewest whitespace-separated words that make a statement;
+ *                 STANDARD_RETRIEVAL_POLICY_FRAGMENT_WORDS by default.
+ * @return true when the text has at least @p minimum words.
+ */
+
 bool standard_retrieval_policy_carries_sentence(const char *text, int64_t minimum)
 {
 	return (int64_t)sp_split(sp_or(text, ""), NULL)->len >= minimum;
 }
+
+/**
+ * @brief Tells whether a normative search should rank this unit.
+ *
+ * Never a judgement about importance. A unit that fails this is still stored,
+ * still verifiable and still fetchable by identity.
+ *
+ * @param text           Text of the unit; NULL reads as "".
+ * @param content_type   Content type of the unit, compared in upper case; NULL
+ *                       reads as "".
+ * @param has_structure  Whether the store recorded a grid for the unit.
+ * @param minimum        Fewest words that make a statement;
+ *                       STANDARD_RETRIEVAL_POLICY_FRAGMENT_WORDS by default.
+ * @return true when the unit has structure, a structured content type, a
+ *         printed identity or enough words.
+ */
 
 bool standard_retrieval_policy_retrievable(const char *text, const char *content_type,
 					   bool has_structure, int64_t minimum)

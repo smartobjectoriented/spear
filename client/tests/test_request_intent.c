@@ -89,6 +89,12 @@ static void test_answered_and_resolve(void)
 	SP_EXPECT(!sp_err());
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

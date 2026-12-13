@@ -59,6 +59,20 @@ static bool nested(const char *path, const struct sp_strv *trees)
 	return false;
 }
 
+/**
+ * @brief Entry point of spear-mount-trees.
+ *
+ *     spear-mount-trees CWD
+ *
+ * Prints one directory per line, in code-point order: the real paths of the
+ * corpora, of the repository and of CWD that exist, a tree lying inside
+ * another being left out since binding it twice buys nothing.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector.
+ * @return 0; 1 when the registry cannot be read; 2 on a usage error.
+ */
+
 int mount_trees_main(int argc, char **argv)
 {
 	struct sp_strv *names, *trees, *minimal = sp_strv_new();

@@ -32,6 +32,12 @@ static void test_ansi_strip(void)
 		      "\363\240\201\243\363\240\201\264\363\240\201\277 ok");
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

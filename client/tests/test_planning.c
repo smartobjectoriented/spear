@@ -38,6 +38,12 @@ static void test_decide(void)
 	SP_EXPECT_STR(d->reason, "simple known-location task");
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

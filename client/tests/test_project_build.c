@@ -105,6 +105,12 @@ static void test_texts(void)
 	SP_EXPECT(project_build_shlex_ok("ls -l"));
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

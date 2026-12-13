@@ -36,25 +36,59 @@ static double env_seconds(const char *name, const char *dflt)
 	return sp_to_float(sp_env_get(name, dflt));
 }
 
+/**
+ * @brief Seconds between two checks while they pass.
+ *
+ * @return SPEAR_NET_INTERVAL, 5 by default.
+ * @exception ValueError when the variable is not a number: test sp_err().
+ */
+
 double network_watch_check_interval(void)
 {
 	return env_seconds("SPEAR_NET_INTERVAL", "5");
 }
+
+/**
+ * @brief Seconds waited after the first failure.
+ *
+ * @return SPEAR_NET_BACKOFF_START, 5 by default.
+ * @exception ValueError when the variable is not a number: test sp_err().
+ */
 
 double network_watch_backoff_start(void)
 {
 	return env_seconds("SPEAR_NET_BACKOFF_START", "5");
 }
 
+/**
+ * @brief Longest wait between two recovery attempts, in seconds.
+ *
+ * @return SPEAR_NET_BACKOFF_MAX, 60 by default.
+ * @exception ValueError when the variable is not a number: test sp_err().
+ */
+
 double network_watch_backoff_max(void)
 {
 	return env_seconds("SPEAR_NET_BACKOFF_MAX", "60");
 }
 
+/**
+ * @brief Seconds between two looks at whether the parent still lives.
+ *
+ * @return SPEAR_NET_PARENT_POLL, 2 by default.
+ * @exception ValueError when the variable is not a number: test sp_err().
+ */
+
 double network_watch_parent_alive_poll(void)
 {
 	return env_seconds("SPEAR_NET_PARENT_POLL", "2");
 }
+
+/**
+ * @brief Writes one timestamped line on the standard error stream.
+ *
+ * @param message  What happened; it never holds what was sent.
+ */
 
 void network_watch_log(const char *message)
 {
@@ -93,6 +127,19 @@ static bool answered(struct sp_http_req *req, const char *where, struct sp_http_
 	return true;
 }
 
+/**
+ * @brief Checks that an OpenAI-compatible endpoint answers.
+ *
+ * A request, not a bare connection: a suspended forward keeps its listener.
+ * Any HTTP answer is an answer, an error status included.
+ *
+ * @param base     Base URL of the endpoint, e.g. http://127.0.0.1:8082/v1.
+ * @param timeout  Seconds to wait (6 by default).
+ * @param why      Receives "" on success, else the URL and the reason. May
+ *                 be NULL.
+ * @return Whether the endpoint answered.
+ */
+
 bool network_watch_check_inference(const char *base, double timeout, const char **why)
 {
 	const char *url = sp_cat(sp_rstrip_chars(base, "/"), "/models", NULL);
@@ -115,6 +162,20 @@ bool network_watch_check_inference(const char *base, double timeout, const char 
 
 	return ok;
 }
+
+/**
+ * @brief Checks that the bridge completes an MCP initialize handshake.
+ *
+ * SPEAR_BRIDGE_TOKEN, when set, is sent as a bearer token. An HTTP-level
+ * refusal still proves that the bridge serves the port.
+ *
+ * @param port     Port of the bridge.
+ * @param host     Host to reach; NULL for 127.0.0.1.
+ * @param timeout  Seconds to wait (6 by default).
+ * @param why      Receives the reason of a failure; on success "", or a note
+ *                 that the answer was empty. May be NULL.
+ * @return Whether the bridge answered.
+ */
 
 bool network_watch_check_mcp(const char *port, const char *host, double timeout,
 			     const char **why)
@@ -168,6 +229,14 @@ bool network_watch_check_mcp(const char *port, const char *host, double timeout,
 	return ok;
 }
 
+/**
+ * @brief Runs every configured check.
+ *
+ * @param why  Receives "" when all pass, else the failures joined by "; ".
+ *             May be NULL.
+ * @return Whether every configured check passed.
+ */
+
 bool network_watch_run_checks(const char **why)
 {
 	const char *inference = sp_rstrip_chars(sp_env_get("SPEAR_NET_CHECK_INFERENCE", ""), "/");
@@ -187,10 +256,23 @@ bool network_watch_run_checks(const char **why)
 	return !failures->len;
 }
 
+/**
+ * @brief Tells whether the launcher, the parent process, has ended.
+ *
+ * @return True once the process has been handed over to init.
+ */
+
 bool network_watch_parent_dead(void)
 {
 	return getppid() == 1;
 }
+
+/**
+ * @brief Computes the wait after the nth consecutive failure.
+ *
+ * @param nth_failure  Rank of the failure, from 1.
+ * @return The start doubled for each failure after the first, capped.
+ */
 
 double network_watch_backoff_after(int64_t nth_failure)
 {
@@ -313,6 +395,18 @@ static int watch(void)
 
 	return 0;
 }
+
+/**
+ * @brief Entry point of the network watch.
+ *
+ * Takes one argument, "check" or "watch".
+ *
+ * @param argc  Number of arguments, program name included.
+ * @param argv  The arguments.
+ * @return The exit status: for "check", 0 when the checks pass and 1
+ *         otherwise; for "watch", 0 once the parent has ended; 2 on a usage
+ *         error.
+ */
 
 int network_watch_main(int argc, char **argv)
 {

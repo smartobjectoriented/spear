@@ -67,6 +67,12 @@ static void test_null_corrections(void)
 	SP_EXPECT_INT(metadata_overlay_load(NULL)->len, 0);
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

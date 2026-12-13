@@ -157,6 +157,12 @@ static void test_lint(void)
 	SP_EXPECT(!file_helpers_linters_inproc(".md"));
 }
 
+/**
+ * @brief Runs every test of this file.
+ *
+ * @return 0 when every check passed, 1 otherwise.
+ */
+
 int main(void)
 {
 	sp_init();

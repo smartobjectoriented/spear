@@ -14,10 +14,27 @@
 
 SP_PROGRAM("spear-backend-select", backend_select_main)
 
+/**
+ * @brief Gives the directory the application's configuration files live in.
+ *
+ * @return The application directory, where active-model.conf, pod.conf and
+ *         reds.conf are read.
+ */
+
 const char *backend_select_app_dir(void)
 {
 	return sp_app_dir();
 }
+
+/**
+ * @brief Gives the file that remembers which backend was picked last.
+ *
+ * Accumulated state and not shipped configuration, so it follows
+ * SPEAR_STATE_DIR: in a container the application directory is not the
+ * user's to write.
+ *
+ * @return Path of active-backend.conf.
+ */
 
 const char *backend_select_state_file(void)
 {
@@ -29,6 +46,13 @@ const char *backend_select_state_file(void)
 
 	return state_file;
 }
+
+/**
+ * @brief Gives the backends that can be chosen.
+ *
+ * @return "local", "remote", "reds" and "anthropic", shared and never
+ *         modified.
+ */
 
 const struct sp_strv *backend_select_backends(void)
 {
@@ -90,6 +114,13 @@ static const char *read_conf(const char *path, const char *key)
 	return "";
 }
 
+/**
+ * @brief Gives the previous selection, or the local backend on a first run.
+ *
+ * @param backend  Receives the backend.
+ * @param model    Receives its model, "" when the selection named none.
+ */
+
 void backend_select_load_last_choice(const char **backend, const char **model)
 {
 	const char *raw = read_conf(backend_select_state_file(), NULL);
@@ -114,6 +145,17 @@ void backend_select_load_last_choice(const char **backend, const char **model)
 	*model = tail;
 }
 
+/**
+ * @brief Remembers a selection for the next launch.
+ *
+ * A state file that cannot be written is not an error: a read-only tree
+ * must not break the launch.
+ *
+ * @param backend  The backend.
+ * @param model    Its model; NULL or "" when it names none.
+ * @return The token written: "<backend>:<model>", or the backend alone.
+ */
+
 char *backend_select_save_choice(const char *backend, const char *model)
 {
 	char *token = sp_empty(model) ? sp_strdup(backend) : sp_fmt("%s:%s", backend, model);
@@ -129,6 +171,17 @@ char *backend_select_save_choice(const char *backend, const char *model)
 
 	return token;
 }
+
+/**
+ * @brief Says what a backend is pointing at, read from configuration only.
+ *
+ * No probing: listing the choices must not open an SSH connection or wake a
+ * pod, and a server that happens to be down stays selectable.
+ *
+ * @param backend  The backend.
+ * @param model    Model of an Anthropic choice; NULL or "" for the default.
+ * @return One line of description.
+ */
 
 char *backend_select_describe(const char *backend, const char *model)
 {
@@ -175,6 +228,15 @@ char *backend_select_describe(const char *backend, const char *model)
 
 	return sp_fmt("Anthropic API — %s", sp_or(model, BACKEND_SELECT_DEFAULT_ANTHROPIC_MODEL));
 }
+
+/**
+ * @brief Prints the radio list, the previous choice first and preselected.
+ *
+ * @param last        The backend used last.
+ * @param last_model  Its model, "" when it named none.
+ * @param out         Where to print; NULL is stderr.
+ * @return The backends in the order shown.
+ */
 
 struct sp_strv *backend_select_render_menu(const char *last, const char *last_model, FILE *out)
 {
@@ -269,6 +331,19 @@ static char *read_answer(void *ctx, const char *prompt)
 {
 	return sp_term_input(prompt);
 }
+
+/**
+ * @brief Resolves the backend: an explicit flag wins, else ask, else the last one.
+ *
+ * An explicit flag is never second-guessed by a prompt. Off a terminal the
+ * last choice is reused silently. Only a choice made at the menu is to be
+ * remembered: a flag says what this run wants, not what the next one should
+ * default to.
+ *
+ * @param argv  The program's arguments, without the program name.
+ * @param opts  How to reach the terminal; NULL for the defaults.
+ * @return The backend, its model and whether to remember them.
+ */
 
 struct backend_select_choose_result *
 backend_select_choose(const struct sp_strv *argv, const struct backend_select_choose_opts *opts)
@@ -371,6 +446,17 @@ backend_select_choose(const struct sp_strv *argv, const struct backend_select_ch
 
 	return choice(backend, sp_streq(backend, last) ? last_model : "", true);
 }
+
+/**
+ * @brief Entry point of the picker.
+ *
+ * Resolves the backend, remembers it when it was chosen at the menu and
+ * prints its token on stdout.
+ *
+ * @param argc  Number of arguments, program name included.
+ * @param argv  The arguments.
+ * @return The exit status, 0.
+ */
 
 int backend_select_main(int argc, char **argv)
 {

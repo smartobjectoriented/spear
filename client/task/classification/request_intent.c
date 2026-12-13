@@ -112,12 +112,30 @@ static char *drop_noun_use(const struct sp_match *m, void *ctx)
 	return sp_strdup(sp_strv_at(sp_split(whole, NULL), 0));
 }
 
+/**
+ * @brief Gives `text` with the write verbs that are used as nouns taken out.
+ *
+ * After a determiner or a hardware noun a verb of the write pattern names a
+ * thing ("the register write"). It is kept where an action verb asks for it
+ * ("apply the fix").
+ *
+ * @param text  The message; NULL reads as "".
+ * @return The text with each such noun use reduced to its first word.
+ */
+
 char *request_intent_without_noun_uses(const char *text)
 {
 	text = sp_or(text, "");
 
 	return sp_re_sub_fn(NOUN_USE, drop_noun_use, (void *)text, text, 0);
 }
+
+/**
+ * @brief Cuts the message into sentences; a question keeps its mark.
+ *
+ * @param text  The message; NULL reads as "".
+ * @return The stripped sentences, without those made of punctuation only.
+ */
 
 struct sp_strv *request_intent_sentences(const char *text)
 {
@@ -145,6 +163,13 @@ static bool advisory_sentence(const char *sentence)
 	return sp_re_search(ADVISORY_OPENER, sentence) != NULL;
 }
 
+/**
+ * @brief Tells whether the message accepts what the previous answer proposed.
+ *
+ * @param text  The message; NULL reads as "".
+ * @return true when one of its sentences is an acceptance ("yes, do it").
+ */
+
 bool request_intent_follow_up(const char *text)
 {
 	struct sp_strv *items = request_intent_sentences(text);
@@ -157,6 +182,23 @@ bool request_intent_follow_up(const char *text)
 
 	return false;
 }
+
+/**
+ * @brief Reads the intent from the sentences alone.
+ *
+ * "write": a sentence asks for the change, as an imperative the pattern
+ * knows, a polite "could you <change>" or, when `answered`, an acceptance.
+ * "advisory": no sentence asks for it and at least one deliberates about it;
+ * nothing may raise it to a write. "unknown": neither.
+ *
+ * A sentence only counts toward "write" when it is not itself advisory.
+ *
+ * @param text           The message; NULL reads as "".
+ * @param write_pattern  Compiled pattern of the verbs that ask for a change.
+ * @param answered       An answer precedes the message, so there is a
+ *                       proposal to accept; false by default.
+ * @return "write", "advisory" or "unknown".
+ */
 
 const char *request_intent_mutation_intent(const char *text, const struct sp_re *write_pattern,
 					   bool answered)
@@ -196,6 +238,14 @@ const char *request_intent_mutation_intent(const char *text, const struct sp_re 
 	return advisory ? "advisory" : "unknown";
 }
 
+/**
+ * @brief Tells whether the message is a question about a change, not a request for one.
+ *
+ * @param text           The message; NULL reads as "".
+ * @param write_pattern  Compiled pattern of the verbs that ask for a change.
+ * @return true when request_intent_mutation_intent() reads "advisory".
+ */
+
 bool request_intent_advisory(const char *text, const struct sp_re *write_pattern)
 {
 	return sp_streq(request_intent_mutation_intent(text, write_pattern, false), "advisory");
@@ -230,6 +280,18 @@ static bool operator_turn(const struct conversation_message *message)
 
 	return false;
 }
+
+/**
+ * @brief Tells whether an answer preceded the operator's latest message.
+ *
+ * Tool results and harness nudges travel as user messages too; only text the
+ * operator wrote is a turn of theirs.
+ *
+ * @param conversation  Vector of `struct conversation_message *`; NULL reads
+ *                      as empty.
+ * @return true when an assistant message sits between the operator's last two
+ *         messages, or before the only one.
+ */
 
 bool request_intent_answered(const struct sp_vec *conversation)
 {
@@ -285,6 +347,25 @@ static sp_val *verdict(const char *text)
 	return sp_streq(word, NO) ? spv_bool(false) : NULL;
 }
 
+/**
+ * @brief Asks the model whether this message asks for the code to change.
+ *
+ * NULL is a real answer, distinct from false: nothing was learned (no
+ * backend, an empty question, a spent budget, a provider failure, a reply
+ * that is neither word) and the caller falls back to the pattern. Only an
+ * interrupt is left pending: test sp_err() after a NULL.
+ *
+ * @param backend         Model to ask; NULL gives NULL.
+ * @param question        The operator's message; only its first 2000
+ *                        characters are sent.
+ * @param budget_manager  Budget debited of one unit before the call; NULL to
+ *                        debit nothing.
+ * @param budget_kind     Counter to debit; unused when `budget_manager` is
+ *                        NULL.
+ * @return A bool value, true for WRITE and false for ASK; NULL when unknown.
+ * @exception KeyboardInterrupt when the call was interrupted.
+ */
+
 sp_val *request_intent_judge(struct model_backend *backend, const char *question,
 			     struct budget_manager *budget_manager, enum budget_kind budget_kind)
 {
@@ -330,6 +411,17 @@ sp_val *request_intent_judge(struct model_backend *backend, const char *question
 
 	return verdict(turn->text);
 }
+
+/**
+ * @brief Raises the pattern's floor by the model's reading.
+ *
+ * Never lowered: a message the pattern recognises stays recognised even if
+ * the model disagrees.
+ *
+ * @param pattern_says  What the deterministic reading concluded.
+ * @param model_says    Answer of request_intent_judge(); NULL when unknown.
+ * @return true when either says the message is a write request.
+ */
 
 bool request_intent_resolve(bool pattern_says, const sp_val *model_says)
 {

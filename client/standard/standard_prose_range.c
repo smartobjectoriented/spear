@@ -49,6 +49,14 @@ SP_EXC_DEFINE(ProseRangeError, RuntimeError);
 #define SPACES "\\s+"
 #define FINGERPRINT "^lnk-[0-9a-f]{16}$"
 
+/**
+ * @brief Modalities a statement must carry before its numbers may position a field.
+ *
+ * A recommendation or an example describes; only a requirement requires.
+ *
+ * @return The set of accepted content-type names.
+ */
+
 const struct sp_set *standard_prose_range_normative_modalities(void)
 {
 	static struct sp_set *modalities;
@@ -59,6 +67,13 @@ const struct sp_set *standard_prose_range_normative_modalities(void)
 	return modalities;
 }
 
+/**
+ * @brief Serialized name of a match method.
+ *
+ * @param method  Match method.
+ * @return "EXACT_NORMALIZED_NAME".
+ */
+
 const char *match_method_str(enum match_method method)
 {
 	(void)method;
@@ -66,10 +81,28 @@ const char *match_method_str(enum match_method method)
 	return "EXACT_NORMALIZED_NAME";
 }
 
+/**
+ * @brief Serialized name of a link status.
+ *
+ * @param status  Link status.
+ * @return "LINKED" or "REJECTED".
+ */
+
 const char *link_status_str(enum link_status status)
 {
 	return status == LINK_STATUS_LINKED ? "LINKED" : "REJECTED";
 }
+
+/**
+ * @brief Reduces a field name to what two spellings of it must share.
+ *
+ * Case, spacing and punctuation only, plus the noun "field"/"subfield" which
+ * the prose adds and the diagram usually does not. Nothing guesses at
+ * meaning: two names match or they do not.
+ *
+ * @param text  Field name as printed.
+ * @return The normalized name.
+ */
 
 char *standard_prose_range_normalize_field_name(const char *text)
 {
@@ -80,6 +113,13 @@ char *standard_prose_range_normalize_field_name(const char *text)
 	return sp_strip(sp_re_sub_p(SPACES, 0, " ", sp_re_sub_p(PUNCTUATION, 0, " ", value, 0),
 				    0));
 }
+
+/**
+ * @brief Splits a text into its numbered statements, so a range cannot cross rules.
+ *
+ * @param text  Text of one unit.
+ * @return Vector of struct standard_prose_range_statement *, empty pieces left out.
+ */
 
 struct sp_vec *standard_prose_range_normative_statements(const char *text)
 {
@@ -122,6 +162,18 @@ static int int_val_cmp(const void *a, const void *b, void *ctx)
 	return (left > right) - (left < right);
 }
 
+/**
+ * @brief Finds the word a statement names, in the diagram's own numbering.
+ *
+ * "the second header word" is the second word the diagram lists, whatever it
+ * happens to call it, so a diagram numbering from zero is read correctly.
+ *
+ * @param statement      One numbered statement.
+ * @param diagram_words  List of int: the word numbers the diagram shows.
+ * @return The word number as an int value; NULL when the statement names no word or
+ *         the diagram has too few.
+ */
+
 sp_val *standard_prose_range_ordinal_word(const char *statement, const sp_val *diagram_words)
 {
 	struct sp_match *match = sp_re_search_p(ORDINAL_WORD, SP_RE_I, statement);
@@ -148,6 +200,12 @@ sp_val *standard_prose_range_ordinal_word(const char *statement, const sp_val *d
 	return position < spv_len(ordered) ? spv_at(ordered, (int64_t)position) : NULL;
 }
 
+/**
+ * @brief Creates an empty link.
+ *
+ * @return A zeroed link with no warnings and an empty fingerprint.
+ */
+
 struct standard_normative_range_link *standard_normative_range_link_new(void)
 {
 	struct standard_normative_range_link *self =
@@ -166,10 +224,24 @@ struct standard_normative_range_link *standard_normative_range_link_new(void)
 	return self;
 }
 
+/**
+ * @brief Whether a link may position its field.
+ *
+ * @param self  Link.
+ * @return true when linked and free of warnings.
+ */
+
 bool standard_normative_range_link_usable(const struct standard_normative_range_link *self)
 {
 	return self->status == LINK_STATUS_LINKED && self->warnings->len == 0;
 }
+
+/**
+ * @brief Serializes a link.
+ *
+ * @param self  Link.
+ * @return A dict with one key per field, enums as their names, warnings as a list.
+ */
 
 sp_val *standard_normative_range_link_to_val(const struct standard_normative_range_link *self)
 {
@@ -217,6 +289,12 @@ static char *fingerprint(const struct standard_normative_range_link *link)
 	return sp_cat("lnk-", sp_slice(standard_schema_sha256_json(facts), 0, 16), NULL);
 }
 
+/**
+ * @brief Creates an empty target.
+ *
+ * @return A zeroed target with an empty source list.
+ */
+
 struct prose_field_target *prose_field_target_new(void)
 {
 	struct prose_field_target *self = SP_NEW(struct prose_field_target);
@@ -261,6 +339,26 @@ static bool same_word(const sp_val *a, const sp_val *b)
 
 	return spv_eq(a, b);
 }
+
+/**
+ * @brief Finds every link the evidence supports, and every one it refuses, with reasons.
+ *
+ * A statement qualifies only when it is a requirement, cites canonical text,
+ * carries exactly one range and exactly one quoted name, names a word, and
+ * that name picks out exactly one unpositioned field of this diagram in the
+ * same section. Anything less is returned as a refusal, never as a link.
+ *
+ * @param targets        Vector of struct prose_field_target *.
+ * @param units          Vector of struct standard_document_unit *.
+ * @param candidate_id   Identifier of the bitfield candidate the targets belong to.
+ * @param sections       Sections the diagram cites; NULL or empty accepts any section.
+ * @param diagram_words  List of int: the word numbers the diagram shows.
+ * @param word_width     Width of one word; STANDARD_STATED_RANGE_DEFAULT_WORD_WIDTH by default.
+ * @param refused        Receives a vector of struct standard_normative_range_link *, the
+ *                       refusals; may be NULL when not wanted.
+ * @return Vector of struct standard_normative_range_link *, the settled links ordered
+ *         by target cell.
+ */
 
 struct sp_vec *standard_prose_range_normative_range_links(const struct sp_vec *targets,
 		const struct sp_vec *units, const char *candidate_id,
@@ -448,6 +546,14 @@ struct sp_vec *standard_prose_range_normative_range_links(const struct sp_vec *t
 	return settled;
 }
 
+/**
+ * @brief Creates a reviewed link with the defaults: empty strings, no word, role "FIELD".
+ *
+ * Fill the fields, then call standard_reviewed_link_post_init().
+ *
+ * @return The reviewed link, not yet validated.
+ */
+
 struct standard_reviewed_link *standard_reviewed_link_new(void)
 {
 	struct standard_reviewed_link *self = SP_NEW(struct standard_reviewed_link);
@@ -459,6 +565,15 @@ struct standard_reviewed_link *standard_reviewed_link_new(void)
 
 	return self;
 }
+
+/**
+ * @brief Validates a filled reviewed link.
+ *
+ * @param self  Reviewed link.
+ * @return 0 when valid; -1 with a pending error otherwise.
+ * @exception ProseRangeError when the fingerprint is not "lnk-" and 16 hex digits, the
+ *            field or source is missing, the role is unknown or the range is inverted.
+ */
 
 int standard_reviewed_link_post_init(const struct standard_reviewed_link *self)
 {
@@ -489,12 +604,29 @@ int standard_reviewed_link_post_init(const struct standard_reviewed_link *self)
 	return 0;
 }
 
+/**
+ * @brief Gives exactly the facts the reviewer saw, in a form that can be compared.
+ *
+ * @param self  Reviewed link.
+ * @return A list: fingerprint, target cell, source, high bit, low bit, word index.
+ */
+
 sp_val *standard_reviewed_link_bound(const struct standard_reviewed_link *self)
 {
 	return spv_list_of(6, spv_str(self->link_fingerprint), spv_str(self->target_cell_id),
 			   spv_str(self->normative_source_id), spv_int(self->high_bit),
 			   spv_int(self->low_bit), spv_copy(self->word_index));
 }
+
+/**
+ * @brief Records a decision about a link.
+ *
+ * @param link      Link that was reviewed.
+ * @param accepted  The reviewer's decision.
+ * @param role      "FIELD" or "RESERVED"; NULL for "FIELD".
+ * @return The reviewed link; NULL with a pending error on failure.
+ * @exception ProseRangeError when the link's facts do not make a valid reviewed link.
+ */
 
 struct standard_reviewed_link *standard_reviewed_link_of(
 		const struct standard_normative_range_link *link, bool accepted,
@@ -517,6 +649,15 @@ struct standard_reviewed_link *standard_reviewed_link_of(
 	return self;
 }
 
+/**
+ * @brief Whether a decision was taken on exactly the facts a link carries now.
+ *
+ * @param self  Reviewed link.
+ * @param link  Link as it stands.
+ * @return true when the bound facts are equal; false with a pending error on failure.
+ * @exception ProseRangeError when the link's facts do not make a valid reviewed link.
+ */
+
 bool standard_reviewed_link_matches(const struct standard_reviewed_link *self,
 		const struct standard_normative_range_link *link)
 {
@@ -528,6 +669,13 @@ bool standard_reviewed_link_matches(const struct standard_reviewed_link *self,
 
 	return spv_eq(standard_reviewed_link_bound(self), standard_reviewed_link_bound(other));
 }
+
+/**
+ * @brief Serializes a reviewed link.
+ *
+ * @param self  Reviewed link.
+ * @return A dict with one key per field.
+ */
 
 sp_val *standard_reviewed_link_to_val(const struct standard_reviewed_link *self)
 {
@@ -631,6 +779,15 @@ static bool int_of(const sp_val *v, int64_t *out)
 
 	return false;
 }
+
+/**
+ * @brief Reads a reviewed link back from its serialized form.
+ *
+ * @param raw  Dict written by standard_reviewed_link_to_val(); "role" may be absent.
+ * @return The reviewed link; NULL with a pending error on failure.
+ * @exception ProseRangeError when a key is missing, a value has the wrong type or the
+ *            link does not validate.
+ */
 
 struct standard_reviewed_link *standard_reviewed_link_from_val(const sp_val *raw)
 {

@@ -37,6 +37,12 @@ static const char *const help_text =
 	"  b  previous item        j  next item\n"
 	"  q  save and quit        ?  this help\n";
 
+/**
+ * @brief Creates an empty row.
+ *
+ * @return A row with no warnings and every text field NULL.
+ */
+
 struct review_item *review_item_new(void)
 {
 	struct review_item *self = SP_NEW(struct review_item);
@@ -50,10 +56,24 @@ struct review_item *review_item_new(void)
 	return self;
 }
 
+/**
+ * @brief Tells whether a human has judged the row.
+ *
+ * @param self  The row.
+ * @return true unless its review status is STANDARD_REVIEW_UNREVIEWED.
+ */
+
 bool review_item_reviewed(const struct review_item *self)
 {
 	return !sp_streq(self->review_status, STANDARD_REVIEW_UNREVIEWED);
 }
+
+/**
+ * @brief Gives the verdicts a human may record.
+ *
+ * @return "PASS", "ACCEPTABLE_WARNING", "FAIL" and "NEEDS_FOLLOWUP", in that
+ *         order; it must not be modified.
+ */
 
 const struct sp_strv *standard_review_human_verdicts(void)
 {
@@ -64,6 +84,12 @@ const struct sp_strv *standard_review_human_verdicts(void)
 
 	return verdicts;
 }
+
+/**
+ * @brief Gives the verdicts that block approval.
+ *
+ * @return "FAIL" and "NEEDS_FOLLOWUP"; it must not be modified.
+ */
 
 const struct sp_strv *standard_review_blocking_verdicts(void)
 {
@@ -85,6 +111,13 @@ static char *now(void)
 {
 	return sp_datetime_now_iso(true, "seconds");
 }
+
+/**
+ * @brief Gives one operator identity for the whole session, never per row.
+ *
+ * @return SPEAR_OPERATOR, else USER, each stripped and when not blank; else
+ *         the login name of the process; else "operator".
+ */
 
 const char *standard_review_default_reviewer(void)
 {
@@ -309,6 +342,24 @@ static int by_reading_order(const void *a, const void *b, void *ctx)
 	return strcmp(x->source_id, y->source_id);
 }
 
+/**
+ * @brief Builds a stratified sample of the active corpus for review.
+ *
+ * Each stratum is a named slice an operator should look at (headings of
+ * several kinds, contents entries, page furniture, captions, columnar rows,
+ * requirements and so on); its first units in reading order are taken.
+ *
+ * @param store        Store holding the standard.
+ * @param standard_id  Identifier of the stored standard.
+ * @param revision     Its revision.
+ * @param per_stratum  Rows per stratum, at most
+ *                     (STANDARD_REVIEW_DEFAULT_SAMPLE_PER_STRATUM by default).
+ * @return The review document (dict) with every row unreviewed; NULL with a
+ *         pending error on failure.
+ * @exception StandardStoreError when the corpus does not verify.
+ * @exception FileNotFoundError when the revision is not in the store.
+ */
+
 sp_val *standard_review_build_review_sample(struct standard_store *store,
 					    const char *standard_id, const char *revision,
 					    int64_t per_stratum)
@@ -396,6 +447,25 @@ static int write_canonical(const char *path, const sp_val *document)
 	return atomic_write(path, bytes.data, bytes.len);
 }
 
+/**
+ * @brief Writes a fresh sample, keeping any existing review as history.
+ *
+ * An existing review file is first archived under `history/` beside it, with
+ * the time in its name.
+ *
+ * @param store        Store holding the standard.
+ * @param standard_id  Identifier of the stored standard.
+ * @param revision     Its revision.
+ * @param per_stratum  Rows per stratum, at most.
+ * @param archived     Receives the path the previous review was archived
+ *                     to, or NULL when there was none. May be NULL.
+ * @return Path of the review file written; NULL with a pending error on
+ *         failure.
+ * @exception StandardReviewError when a file to replace is a symlink.
+ * @exception StandardStoreError when the corpus does not verify.
+ * @exception OSError when a file cannot be written.
+ */
+
 const char *standard_review_write_review_sample(struct standard_store *store,
 						const char *standard_id, const char *revision,
 						int64_t per_stratum, const char **archived)
@@ -435,6 +505,18 @@ const char *standard_review_write_review_sample(struct standard_store *store,
 	return target;
 }
 
+/**
+ * @brief Gives the path of the review file of one revision.
+ *
+ * @param store        Store holding the standard.
+ * @param standard_id  Identifier of the stored standard.
+ * @param revision     Its revision.
+ * @return `<revision dir>/evaluation/std1e-operator-review.json`; NULL with
+ *         a pending error on failure.
+ * @exception StandardStoreError when the identifier or the revision is not a
+ *            valid path component.
+ */
+
 char *standard_review_review_path(struct standard_store *store, const char *standard_id,
 				  const char *revision)
 {
@@ -445,6 +527,21 @@ char *standard_review_review_path(struct standard_store *store, const char *stan
 
 	return sp_path_join(directory, "evaluation", "std1e-operator-review.json", NULL);
 }
+
+/**
+ * @brief Wraps an already validated review document.
+ *
+ * @param store        Store the corpus is read through.
+ * @param standard_id  Standard under review.
+ * @param revision     Its revision.
+ * @param document     Review document (dict); its rows are duplicated so the
+ *                     caller's stay untouched.
+ * @param path         File the review is saved to.
+ * @param reviewer     Who records the verdicts; NULL or "" takes
+ *                     standard_review_default_reviewer().
+ * @return The review; NULL with a pending error on failure.
+ * @exception KeyError when the document has no "rows".
+ */
 
 struct standard_review *standard_review_new(struct standard_store *store,
 					    const char *standard_id, const char *revision,
@@ -591,6 +688,24 @@ static sp_val *validated(sp_val *raw, struct standard_store *store, const char *
 	return raw;
 }
 
+/**
+ * @brief Loads and validates the review file of one revision.
+ *
+ * The corpus is the authority: a review written against another generation
+ * is refused, and every row must name a source the corpus holds. A path a
+ * row recorded for inspection is ignored.
+ *
+ * @param store        Store holding the standard.
+ * @param standard_id  Identifier of the stored standard.
+ * @param revision     Its revision.
+ * @param path         Review file; NULL takes standard_review_review_path().
+ * @param reviewer     Who records the verdicts; NULL takes the default.
+ * @return The review; NULL with a pending error on failure.
+ * @exception StandardReviewError when the file is missing, unreadable, a
+ *            symlink, malformed, or about another standard or corpus.
+ * @exception StandardStoreError when the corpus does not verify.
+ */
+
 struct standard_review *standard_review_load(struct standard_store *store,
 					     const char *standard_id, const char *revision,
 					     const char *path, const char *reviewer)
@@ -714,6 +829,13 @@ static struct review_item *item_at(struct standard_review *self, int64_t positio
 	return item;
 }
 
+/**
+ * @brief Gives every row of the review.
+ *
+ * @param self  The review.
+ * @return Vector of `struct review_item *`, in file order.
+ */
+
 struct sp_vec *standard_review_items(struct standard_review *self)
 {
 	struct sp_vec *items = sp_vec_new();
@@ -733,6 +855,17 @@ struct sp_vec *standard_review_items(struct standard_review *self)
 
 	return items;
 }
+
+/**
+ * @brief Selects the rows to walk.
+ *
+ * @param self             The review.
+ * @param only_unreviewed  Leave out rows a human already judged.
+ * @param only_warning     Keep only rows the automated review marked
+ *                         ACCEPTABLE_WARNING.
+ * @param stratum          Keep only rows of this stratum; NULL for all.
+ * @return List of int row positions, in file order.
+ */
 
 sp_val *standard_review_select(struct standard_review *self, bool only_unreviewed,
 			       bool only_warning, const char *stratum)
@@ -758,6 +891,13 @@ sp_val *standard_review_select(struct standard_review *self, bool only_unreviewe
 	return chosen;
 }
 
+/**
+ * @brief Gives the strata the rows were sampled from.
+ *
+ * @param self  The review.
+ * @return The distinct stratum names, sorted.
+ */
+
 struct sp_strv *standard_review_strata(struct standard_review *self)
 {
 	struct sp_vec *items = standard_review_items(self);
@@ -768,6 +908,16 @@ struct sp_strv *standard_review_strata(struct standard_review *self)
 
 	return sp_set_sorted(names);
 }
+
+/**
+ * @brief Finds where to resume: the first row still awaiting a verdict.
+ *
+ * @param self       The review.
+ * @param positions  List of int row positions, as standard_review_select()
+ *                   gives.
+ * @return Offset into `positions` of the first unreviewed row; 0 when every
+ *         one is reviewed.
+ */
 
 int64_t standard_review_resume_at(struct standard_review *self, const sp_val *positions)
 {
@@ -829,6 +979,22 @@ static char *bounded(const char *text, int64_t limit)
 	return sp_cat(sp_cpslice(collapsed, 0, limit - 1), "…", NULL);
 }
 
+/**
+ * @brief Gives a bounded excerpt of a row's unit, read through the store.
+ *
+ * Whitespace runs are collapsed; a text over the limit is cut and ends with
+ * an ellipsis.
+ *
+ * @param self      The review.
+ * @param position  Row position.
+ * @param limit     Characters at most (STANDARD_REVIEW_EXCERPT_CHARS by
+ *                  default).
+ * @return The excerpt; NULL with a pending error on failure.
+ * @exception IndexError when there is no such row.
+ * @exception StandardStoreError when the store cannot resolve the source.
+ * @exception KeyError when the corpus does not hold the source.
+ */
+
 char *standard_review_excerpt(struct standard_review *self, int64_t position, int64_t limit)
 {
 	struct review_item *item = item_at(self, position);
@@ -864,6 +1030,22 @@ static struct standard_review_context_entry *context_entry(const char *where, ch
 
 	return entry;
 }
+
+/**
+ * @brief Gives the bounded text of the units just before and after a row's.
+ *
+ * @param self        The review.
+ * @param position    Row position.
+ * @param neighbours  Units on each side (STANDARD_REVIEW_CONTEXT_UNITS by
+ *                    default).
+ * @param limit       Characters of each at most
+ *                    (STANDARD_REVIEW_CONTEXT_CHARS by default).
+ * @return Vector of `struct standard_review_context_entry *`, those before
+ *         first; empty when the unit is not in the corpus; NULL with a
+ *         pending error on failure.
+ * @exception IndexError when there is no such row.
+ * @exception StandardStoreError when the units cannot be loaded.
+ */
 
 struct sp_vec *standard_review_context(struct standard_review *self, int64_t position,
 				       int64_t neighbours, int64_t limit)
@@ -951,6 +1133,20 @@ static sp_val *row_at(struct standard_review *self, int64_t *position)
 	return spv_at(self->rows, *position);
 }
 
+/**
+ * @brief Records a human verdict on one row, beside the automated one.
+ *
+ * A row of the first schema has its automated verdict and note moved under
+ * their current names on the way.
+ *
+ * @param self      The review.
+ * @param position  Row position.
+ * @param verdict   One of standard_review_human_verdicts().
+ * @return The row as it now reads; NULL with a pending error on failure.
+ * @exception StandardReviewError when the verdict is unknown.
+ * @exception IndexError when there is no such row.
+ */
+
 struct review_item *standard_review_record(struct standard_review *self, int64_t position,
 					   const char *verdict)
 {
@@ -973,6 +1169,15 @@ struct review_item *standard_review_record(struct standard_review *self, int64_t
 	return item_at(self, position);
 }
 
+/**
+ * @brief Clears the human verdict of one row.
+ *
+ * @param self      The review.
+ * @param position  Row position.
+ * @return The row as it now reads; NULL with a pending error on failure.
+ * @exception IndexError when there is no such row.
+ */
+
 struct review_item *standard_review_clear(struct standard_review *self, int64_t position)
 {
 	sp_val *row = row_at(self, &position);
@@ -987,6 +1192,14 @@ struct review_item *standard_review_clear(struct standard_review *self, int64_t 
 
 	return item_at(self, position);
 }
+
+/**
+ * @brief Counts the rows by review status.
+ *
+ * @param self  The review.
+ * @return Dict of ints keyed "TOTAL", "UNREVIEWED" and each human verdict,
+ *         in that order.
+ */
 
 sp_val *standard_review_summary(struct standard_review *self)
 {
@@ -1009,6 +1222,13 @@ sp_val *standard_review_summary(struct standard_review *self)
 	return counts;
 }
 
+/**
+ * @brief Tells whether every row has a human verdict.
+ *
+ * @param self  The review.
+ * @return true when no row is unreviewed.
+ */
+
 bool standard_review_is_complete(struct standard_review *self)
 {
 	struct sp_vec *items = standard_review_items(self);
@@ -1020,6 +1240,14 @@ bool standard_review_is_complete(struct standard_review *self)
 
 	return true;
 }
+
+/**
+ * @brief Counts the verdicts that block approval.
+ *
+ * @param self  The review.
+ * @return Dict of ints keyed by blocking verdict, holding only those that
+ *         occur; empty when nothing blocks.
+ */
 
 sp_val *standard_review_blocking(struct standard_review *self)
 {
@@ -1037,6 +1265,14 @@ sp_val *standard_review_blocking(struct standard_review *self)
 	return found;
 }
 
+/**
+ * @brief Names the state of the approval gate.
+ *
+ * @param self  The review.
+ * @return "REVIEW_INCOMPLETE", "APPROVAL_BLOCKED" or
+ *         "ELIGIBLE_FOR_APPROVAL".
+ */
+
 const char *standard_review_approval_state(struct standard_review *self)
 {
 	if (!standard_review_is_complete(self))
@@ -1045,6 +1281,20 @@ const char *standard_review_approval_state(struct standard_review *self)
 	return spv_len(standard_review_blocking(self)) ? "APPROVAL_BLOCKED"
 						       : "ELIGIBLE_FOR_APPROVAL";
 }
+
+/**
+ * @brief Rewrites the private review file atomically: verdicts and ids only.
+ *
+ * The file is durable before it replaces the previous one. A path a row
+ * recorded for inspection is dropped: it is not evidence.
+ *
+ * @param self  The review.
+ * @return Path of the file written; NULL with a pending error on failure.
+ * @exception StandardReviewError when the active corpus changed during the
+ *            review, or the file to replace is a symlink.
+ * @exception StandardStoreError when the corpus does not verify.
+ * @exception OSError when the file cannot be written.
+ */
 
 const char *standard_review_save(struct standard_review *self)
 {
@@ -1280,6 +1530,23 @@ static char *read_line(FILE *in)
 	return copy;
 }
 
+/**
+ * @brief Drives the terminal review loop, then saves.
+ *
+ * Shows each selected row with its excerpt and neighbours, reads one key per
+ * line (verdict, skip, clear, back, quit, help) and stops at end of input.
+ *
+ * @param review     The review.
+ * @param positions  List of int row positions to walk.
+ * @param in         Where keys are read; NULL for the standard input.
+ * @param out        Where the review is rendered; NULL for the standard
+ *                   output.
+ * @return The number of verdicts recorded; -1 with a pending error on
+ *         failure.
+ * @exception StandardReviewError when the review cannot be saved.
+ * @exception StandardStoreError when a unit cannot be read.
+ */
+
 int64_t standard_review_run_review(struct standard_review *review, const sp_val *positions,
 				   FILE *in, FILE *out)
 {
@@ -1350,6 +1617,20 @@ int64_t standard_review_run_review(struct standard_review *review, const sp_val 
 
 	return recorded;
 }
+
+/**
+ * @brief Runs the review program on explicit streams.
+ *
+ * Options: `--standard` and `--revision` (required), `--root`, `--reviewer`,
+ * `--only-unreviewed`, `--only-warning`, `--stratum`, `--summary` and
+ * `--build-sample`.
+ *
+ * @param argv  The arguments, program name excluded.
+ * @param in    Where keys are read; NULL for the standard input.
+ * @param out   Where everything is written; NULL for the standard output.
+ * @return 0 on success; 2 when the review is unavailable, the stratum is
+ *         unknown or the arguments are wrong.
+ */
 
 int standard_review_main_io(const struct sp_strv *argv, FILE *in, FILE *out)
 {
@@ -1460,6 +1741,14 @@ int standard_review_main_io(const struct sp_strv *argv, FILE *in, FILE *out)
 
 	return 0;
 }
+
+/**
+ * @brief Entry point of the `standard_review` program.
+ *
+ * @param argc  Number of arguments, program name included.
+ * @param argv  The arguments.
+ * @return The exit code of standard_review_main_io().
+ */
 
 int standard_review_main(int argc, char **argv)
 {

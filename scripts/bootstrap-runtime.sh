@@ -273,7 +273,7 @@ embed_state() {
     # The worker speaks the protocol of the checkout it was built from: the
     # header's version must be the manifest's.
 
-    grep -Eq "^#define PROTOCOL_PROTOCOL_VERSION $EMBED_PROTOCOL\$" "$EMBED_HEADER" 2>/dev/null ||
+    grep -Eq "^#define EMBED_PROTOCOL_VERSION $EMBED_PROTOCOL\$" "$EMBED_HEADER" 2>/dev/null ||
         { echo broken; return; }
 
     local name file size
@@ -302,7 +302,8 @@ else
             # from any build of the developer's own.
 
             cmake -S "$REPO" -B "$EMBED_BUILD" -DCMAKE_BUILD_TYPE=Release \
-                -DSPEAR_BUILD_TESTS=OFF -DSPEAR_WERROR=OFF >/dev/null
+                -DSPEAR_BUILD_TESTS=OFF -DSPEAR_WERROR=OFF \
+                -DSPEAR_BIN_DIR="$EMBED_BUILD/bin" >/dev/null
             cmake --build "$EMBED_BUILD" -j"$(nproc)" --target "$EMBED_WORKER" spear-embed-probe >/dev/null
             install -D -m 0755 "$EMBED_BUILD/bin/$EMBED_WORKER" "$EMBED_BIN/$EMBED_WORKER"
             install -D -m 0755 "$EMBED_BUILD/bin/spear-embed-probe" "$EMBED_BIN/spear-embed-probe"

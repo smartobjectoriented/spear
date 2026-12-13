@@ -196,11 +196,11 @@ Running it
 .. code-block:: console
 
    $ spear-connect start --auto
-   $ spear-supervisor worker                # prints the session id for the plan
-   $ spear-supervisor start --plan /state/supervisor/plans/PLAN.json [--reviewer local]
-   $ spear-supervisor status | logs -f | stop
+   $ spear-supervisorctl worker              # prints the session id for the plan
+   $ spear-supervisorctl start --plan /state/supervisor/plans/PLAN.json [--reviewer local]
+   $ spear-supervisorctl status | logs -f | stop
 
-``spear-supervisor`` (``docker/spear-supervisor``) runs the supervisor
+``spear-supervisorctl`` (``docker/spear-supervisorctl``) runs the supervisor
 detached, under the canonical per-worker lease and the controller lock the
 supervisor takes.  ``worker`` starts a session through the bridge and waits
 until it is idle; ``start`` archives a finished run before starting a new one.

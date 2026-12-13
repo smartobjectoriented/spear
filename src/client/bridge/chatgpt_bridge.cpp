@@ -186,7 +186,7 @@ const Set *chatgpt_bridge_takes_value(void)
  * @brief Gives the program a supervisor is started through.
  *
  * @return SPEAR_SUPERVISOR_LAUNCHER as it stood when first asked, else
- *         /usr/local/bin/spear-supervisor.
+ *         /usr/local/bin/spear-supervisorctl.
  */
 
 const char *chatgpt_bridge_supervisor_launcher(void)
@@ -194,7 +194,7 @@ const char *chatgpt_bridge_supervisor_launcher(void)
 	static const char *launcher;
 
 	if (!launcher)
-		launcher = sp_env_get("SPEAR_SUPERVISOR_LAUNCHER", "/usr/local/bin/spear-supervisor");
+		launcher = sp_env_get("SPEAR_SUPERVISOR_LAUNCHER", "/usr/local/bin/spear-supervisorctl");
 
 	return launcher;
 }
@@ -1820,7 +1820,7 @@ static sp_val *bare_tools(void)
 		     object_schema(spv_dict(), NULL)),
 		tool("supervisor_start",
 		     "Start the local supervisor over an explicit, finite, operator-authored "
-		     "plan: the same launcher an operator's terminal uses (spear-supervisor "
+		     "plan: the same launcher an operator's terminal uses (spear-supervisorctl "
 		     "start). The plan names the worker session; it must exist on this machine "
 		     "and pass the supervisor's own plan validation. The reviewer is an "
 		     "explicit choice -- 'predicate' (the plan's own acceptance predicates), "
@@ -3095,7 +3095,7 @@ static sp_val *supervisor_start_with(Bridge *self, const sp_val *arguments,
 
 	if (chatgpt_bridge_supervisor_alive(pid_file))
 		return static_cast<sp_val*>(sp_raise(&chatgpt_bridge_ToolError,
-				"a supervisor already runs: stop it first (spear-supervisor stop), "
+				"a supervisor already runs: stop it first (spear-supervisorctl stop), "
 				"or read supervisor_status"));
 
 	if (arg_int(arguments, "interval", 5, &interval) < 0)

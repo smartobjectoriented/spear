@@ -343,8 +343,8 @@ a new image or the updated source launcher is required to run the migrated
 layout. The migration changes module locations, not exploration policies
 or authorization semantics.
 
-Beside the packages, ``client/`` holds the launchers ``spear-chat.sh``,
-``spear-corpus.sh`` and ``spear-bridge.sh`` (`Entry points`_), ``tool-guide.md``
+Beside the packages, ``client/`` holds the launcher ``spear-chat.sh``
+(`Entry points`_), ``tool-guide.md``
 (the tool usage guide handed to the model), ``LOCAL_SUPERVISOR.md`` (the local
 supervisor's full account, :doc:`/using/supervision`), ``GITLAB_MR.md`` and
 ``TRAINING_DATA.md`` (the operator's notes on the training-data workflow,
@@ -598,9 +598,11 @@ than the directory a session was launched from.
 Entry points
 ============
 
-The repository provides these scripts; linking them onto ``PATH`` under the
-names below — a one-line wrapper in ``~/.local/bin`` each — is the usual
-arrangement, and the rest of this documentation uses the names:
+``. ./env.sh``, from the tree's root, puts ``scripts/`` and the programs of
+``bin/`` on ``PATH``.  The other commands below are linked onto ``PATH`` under
+their names, a one-line wrapper in ``~/.local/bin`` each, and the rest of
+this documentation uses the names.  No script takes the name of a program of
+``bin/``, so which of the two runs never depends on the order of ``PATH``.
 
 .. list-table::
    :header-rows: 1
@@ -613,13 +615,13 @@ arrangement, and the rest of this documentation uses the names:
      - ``client/spear-chat.sh``
      - the assistant
    * - ``spear-corpus``
-     - ``client/spear-corpus.sh``
+     - ``bin/spear-corpus``
      - the corpus registry (``/corpus`` in the chat)
    * - ``spear-index``
-     - ``bin/spear-index-dir``
+     - ``bin/spear-corpus index-dir``
      - index any tree
    * - ``spear-reindex``
-     - ``bin/spear-index-corpus``
+     - ``bin/spear-corpus index``
      - rebuild a build-system corpus with the curated walk
    * - ``spear-server``
      - ``server/inference/serve.sh``
@@ -641,8 +643,9 @@ this checkout's ``bin/``, else the programs ``make install`` put on
 ``PATH``.  The programs read their data files (prompts, tool schemas, rules)
 from the tree they were built from; ``SPEAR_ROOT`` names another one.
 
-``spear-corpus`` is a wrapper around
-``corpus_registry_handle_corpus_command()`` (``cli/corpus_registry.cpp``,
-run as ``spear-corpus command``), which is also what ``/corpus`` calls
-inside the chat: one registry, one implementation, and one environment — it
-reads ``machine.env`` exactly as ``spear-chat`` does.
+``spear-corpus list``, ``add``, ``rm`` and ``scan`` run
+``corpus_registry_handle_corpus_command()`` (``cli/corpus_registry.cpp``),
+which is also what ``/corpus`` calls inside the chat: one registry and one
+implementation.  ``env.sh`` reads ``client/local.conf`` as ``spear-chat.sh``
+does, so the programs of ``bin/`` it puts on ``PATH`` find the same state
+directory and the same registry.

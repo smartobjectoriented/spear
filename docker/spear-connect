@@ -589,7 +589,7 @@ start_bridge() {
     args+=("--root=$launch_root")
     [ "$launch_root" = "$source_root" ] || args+=("--root=$source_root")
 
-    SPEAR_SOURCE="$SRC" SPEAR_SUPERVISOR_LAUNCHER="$SRC/docker/spear-supervisor" \
+    SPEAR_SOURCE="$SRC" SPEAR_SUPERVISOR_LAUNCHER="$SRC/docker/spear-supervisorctl" \
         SPEAR_APP_DIR="$app" SPEAR_BIN_DIR="$app/bin" \
         setsid flock -n -E 75 "$CONF/bridge.lock" \
         "$app/bin/spear-bridge" serve --host 127.0.0.1 --port "$PORT" \

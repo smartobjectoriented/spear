@@ -70,16 +70,16 @@ evidence -- the local model reviewer below, or the operator's review.
 
 ## In the container
 
-`spear-supervisor` (docker/spear-supervisor, in the image's PATH) runs it
+`spear-supervisorctl` (docker/spear-supervisorctl, in the image's PATH) runs it
 detached. `worker` starts a session through the bridge and waits until it
 is idle; `start` archives a finished run of another plan under
 `$SPEAR_STATE_DIR/supervisor/runs/` before starting the new one.
 
 ```
 spear-connect start --auto
-spear-supervisor worker                  # prints the session id for the plan
-spear-supervisor start --plan /state/supervisor/plans/PLAN.json --reviewer local
-spear-supervisor status | logs -f | stop
+spear-supervisorctl worker                # prints the session id for the plan
+spear-supervisorctl start --plan /state/supervisor/plans/PLAN.json --reviewer local
+spear-supervisorctl status | logs -f | stop
 ```
 
 ## Through the bridge (SUP-MCP-01)
@@ -91,7 +91,7 @@ controller state, stop reason, item ids and states — never the plan's
 text). `supervisor_start` takes `plan_path` and an explicit `reviewer`
 (`predicate`, `local` or `openai`), validates the plan with the
 supervisor's own `validate_plan`, and launches it through the same
-`spear-supervisor start` an operator's terminal uses.
+`spear-supervisorctl start` an operator's terminal uses.
 
 The credential stays controller-side: a key is never a tool argument
 (the schema forbids extra arguments), the reviewer is never defaulted
@@ -152,7 +152,7 @@ Setup (the operator's own, credential-free in the checkout):
 
 ```
 export SPEAR_SUPERVISOR_OPENAI_API_KEY=...   # only the controller's environment
-spear-supervisor start --plan PLAN.json --reviewer openai --model gpt-...
+spear-supervisorctl start --plan PLAN.json --reviewer openai --model gpt-...
 ```
 
 The model comes from `--model` or `SPEAR_SUPERVISOR_OPENAI_MODEL` --

@@ -2,14 +2,14 @@
 # The local supervisor as a detached process: worker, start, status, stop,
 # logs.
 #
-#     spear-supervisor worker [--cwd DIR] [--group GROUP]
-#     spear-supervisor start --plan PLAN.json [--worker SESSION]
+#     spear-supervisorctl worker [--cwd DIR] [--group GROUP]
+#     spear-supervisorctl start --plan PLAN.json [--worker SESSION]
 #                           [--reviewer predicate|local|openai]
 #                           [--repair local|openai]
 #                           [--api-base URL] [--model NAME] [--interval S]
-#     spear-supervisor status
-#     spear-supervisor stop
-#     spear-supervisor logs [-f]
+#     spear-supervisorctl status
+#     spear-supervisorctl stop
+#     spear-supervisorctl logs [-f]
 #
 # worker starts a SPEAR session through the bridge, as ChatGPT would, and
 # prints its id: the session a plan names. It is the operator's action; the
@@ -48,8 +48,8 @@ URL="${SPEAR_BRIDGE_URL:-http://127.0.0.1:$PORT/mcp}"
 BOLD="" DIM="" RED="" GREEN="" OFF=""
 [ -t 1 ] && BOLD=$'\e[1m' DIM=$'\e[2m' RED=$'\e[31m' GREEN=$'\e[32m' OFF=$'\e[0m'
 
-die() { echo "spear-supervisor: $*" >&2; exit 1; }
-say() { echo "spear-supervisor: $*"; }
+die() { echo "spear-supervisorctl: $*" >&2; exit 1; }
+say() { echo "spear-supervisorctl: $*"; }
 
 # ── what is running ───────────────────────────────────────────────────
 
@@ -309,7 +309,7 @@ GROUP=""
 case "${1:-}" in
     worker|start|status|stop|logs) ACTION="$1"; shift ;;
     -h|--help) sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    "") die "usage: spear-supervisor worker [--cwd DIR] | start --plan PLAN.json [--reviewer predicate|local|openai] | status | stop | logs [-f]" ;;
+    "") die "usage: spear-supervisorctl worker [--cwd DIR] | start --plan PLAN.json [--reviewer predicate|local|openai] | status | stop | logs [-f]" ;;
 esac
 
 while [ $# -gt 0 ]; do
@@ -333,7 +333,7 @@ while [ $# -gt 0 ]; do
         --interval)  [ $# -ge 2 ] || die "--interval needs a number"; INTERVAL="$2"; shift 2 ;;
         --interval=*) INTERVAL="${1#*=}"; shift ;;
         -f)          FOLLOW=1; shift ;;
-        *) die "unknown argument: $1 (spear-supervisor --help)" ;;
+        *) die "unknown argument: $1 (spear-supervisorctl --help)" ;;
     esac
 done
 

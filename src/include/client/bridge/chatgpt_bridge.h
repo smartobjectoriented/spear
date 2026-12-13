@@ -203,7 +203,7 @@ const Set *chatgpt_bridge_takes_value(void);
  * @brief Gives the program a supervisor is started through.
  *
  * @return SPEAR_SUPERVISOR_LAUNCHER as it stood when first asked, else
- *         /usr/local/bin/spear-supervisor.
+ *         /usr/local/bin/spear-supervisorctl.
  */
 
 const char *chatgpt_bridge_supervisor_launcher(void);

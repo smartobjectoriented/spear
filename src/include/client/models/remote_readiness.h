@@ -234,23 +234,22 @@ public:
 	 */
 
 	RemoteReadinessReport *inspect();
+
+	/**
+	 * @brief Builds a probe of the configured training host.
+	 *
+	 * @param configuration  The execution configuration; validated here.
+	 * @param runner         Runs the ssh commands; NULL for the real runner.
+	 * @param timeout        Connection bound in seconds, clamped to [2, 30] so a
+	 *                       diagnostic never hangs the terminal; pass
+	 *                       REMOTE_READINESS_SSH_REMOTE_PROBE_TIMEOUT by default.
+	 * @return The probe; NULL with a pending error.
+	 * @exception TrainingLauncherError when the configuration is invalid.
+	 */
+
+	static SshRemoteProbe *create(const TrainingExecutionConfiguration *configuration,
+				      TrainingLauncherCommandRunner *runner, int64_t timeout);
 };
-
-/**
- * @brief Builds a probe of the configured training host.
- *
- * @param configuration  The execution configuration; validated here.
- * @param runner         Runs the ssh commands; NULL for the real runner.
- * @param timeout        Connection bound in seconds, clamped to [2, 30] so a
- *                       diagnostic never hangs the terminal; pass
- *                       REMOTE_READINESS_SSH_REMOTE_PROBE_TIMEOUT by default.
- * @return The probe; NULL with a pending error.
- * @exception TrainingLauncherError when the configuration is invalid.
- */
-
-SshRemoteProbe *
-ssh_remote_probe_new(const TrainingExecutionConfiguration *configuration,
-		     TrainingLauncherCommandRunner *runner, int64_t timeout);
 
 /**
  * @brief What can be established without leaving this machine.

@@ -310,8 +310,7 @@ static Strv *system_resolver(void *ctx, const char *host, int64_t port)
  * @return The transport.
  */
 
-BridgeWebhooksTransport *
-bridge_webhooks_transport_new(const struct bridge_webhooks_transport_opts *opts)
+BridgeWebhooksTransport *BridgeWebhooksTransport::create(const struct bridge_webhooks_transport_opts *opts)
 {
 	BridgeWebhooksTransport *self = new BridgeWebhooksTransport();
 

@@ -1175,7 +1175,7 @@ ExplorationService *ExplorationService::create(AgentRuntime *runtime,
 {
 	ExplorationService *self = SP_NEW(ExplorationService);
 
-	self->runtime = runtime;
+	self->runtime = runtime ? runtime : AgentRuntime::create();
 	self->role = role ? role : agent_roles_explorer_role(NULL);
 	self->child_session_factory = child_session_factory;
 	self->child_session_factory_ctx = child_session_factory_ctx;
@@ -1723,7 +1723,7 @@ ExplorationReport *ExplorationService::explore(const ExplorationRequest *request
 	 * a status it can act on, never the child's error.
 	 */
 
-	result = AgentRuntime::run(this->runtime, child, false);
+	result = this->runtime->run(child, false);
 	report = result ? build_report(request, child, result) : NULL;
 	this->active_cancellation = NULL;
 

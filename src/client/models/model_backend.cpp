@@ -547,8 +547,7 @@ static ThinkingPolicy *thinking_from_env(void)
  * @exception ValueError when SPEAR_TEMP or SPEAR_MAX_TOKENS is not a number.
  */
 
-OpenaiCompatibleBackend *
-openai_compatible_backend_new(OpenaiClient *client,
+OpenaiCompatibleBackend *OpenaiCompatibleBackend::create(OpenaiClient *client,
 			      const struct openai_compatible_backend_opts *opts)
 {
 	static const struct openai_compatible_backend_opts defaults = {};

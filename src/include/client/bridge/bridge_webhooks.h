@@ -298,17 +298,16 @@ public:
 	 */
 
 	void setup(const struct bridge_webhooks_transport_opts *opts);
+
+	/**
+	 * @brief Creates a transport.
+	 *
+	 * @param opts  Its settings; NULL for the defaults.
+	 * @return The transport.
+	 */
+
+	static BridgeWebhooksTransport *create(const struct bridge_webhooks_transport_opts *opts);
 };
-
-/**
- * @brief Creates a transport.
- *
- * @param opts  Its settings; NULL for the defaults.
- * @return The transport.
- */
-
-BridgeWebhooksTransport *
-bridge_webhooks_transport_new(const struct bridge_webhooks_transport_opts *opts);
 
 /**
  * @brief A bounded schedule of tasks, run when due by a few worker threads.

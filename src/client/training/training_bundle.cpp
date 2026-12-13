@@ -1209,8 +1209,7 @@ int training_bundle_validate_loss_mask_intent(const sp_val *record)
  * @exception TrainingBundleError when the source model does not validate.
  */
 
-TrainingBundleBuilder *
-training_bundle_builder_new(TrainingStore *store,
+TrainingBundleBuilder *TrainingBundleBuilder::create(TrainingStore *store,
 			    TrainingBundleConfiguration *configuration,
 			    TrainingBundleTokenizer *tokenizer)
 {

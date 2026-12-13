@@ -4515,7 +4515,7 @@ EventService *chatgpt_bridge_event_service(const Set *groups,
 	if (!groups || !Set::len(groups))
 		return NULL;
 
-	transport = bridge_webhooks_transport_new(SP_TEMP(struct bridge_webhooks_transport_opts, {
+	transport = BridgeWebhooksTransport::create(SP_TEMP(struct bridge_webhooks_transport_opts, {
 		.allow_private = options->event_allow_private,
 		.ca_file = options->event_ca_file,
 		.hosts = options->event_callback_host,

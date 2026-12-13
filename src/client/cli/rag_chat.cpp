@@ -211,7 +211,7 @@ TrainingController *rag_chat_operator_training_controller(void)
 			return NULL;
 	}
 
-	return training_controller_new(store, training_root, &opts);
+	return TrainingController::create(store, training_root, &opts);
 }
 
 /**

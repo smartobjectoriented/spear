@@ -333,16 +333,13 @@ int recording_mixin_record_verification(AgentContext *context,
  * completion, and a mutation whose effect was never verified makes the
  * generation a failure whatever its checks said.
  *
- * @param self     Runtime.
  * @param context  Task to complete.
  * @param result   Result built for the task; refreshed from the working state.
  * @return `result`; NULL with a pending error on failure.
  * @exception ValueError when the result belongs to another task.
  */
 
-AgentResult *recording_mixin_complete(AgentRuntime *self,
-					      AgentContext *context,
-					      AgentResult *result)
+AgentResult *AgentRuntime::complete_task(AgentContext *context, AgentResult *result)
 {
 	WorkingState *state = context->working_state;
 	CompletionEvaluation *evaluation;

@@ -553,8 +553,7 @@ bool reply_edits_try_surgical_edits(ModelBackend *backend, const char *system_pr
 	opts.conversation = msgs;
 	opts.on_token = count_token;
 	opts.on_token_ctx = spinner;
-	turn = model_turn_mixin_complete_model_turn(runtime ? runtime : AgentRuntime::create(),
-						    agent_context, true, &opts);
+	turn = (runtime ? runtime : AgentRuntime::create())->complete_model_turn(agent_context, true, &opts);
 	failure = sp_err_fetch();
 	spinner->exit();
 	sp_err_restore(failure);

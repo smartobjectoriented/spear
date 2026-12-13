@@ -18,7 +18,7 @@ static void test_controller(void)
 	ToolGuardrailDecision *d;
 	IdenticalCallObservation *obs;
 
-	ctl = tool_call_guardrail_controller_new(ToolCallGuardrailConfig::from_mapping(
+	ctl = ToolCallGuardrailController::create(ToolCallGuardrailConfig::from_mapping(
 		sp_json_loads("{\"hard_stop_enabled\": \"yes\", \"hard_stop_after\": "
 			      "{\"exact_failure\": 3}, \"warn_after\": {\"exact_failure\": null}}"),
 		"cli"));
@@ -159,7 +159,7 @@ static void test_controller(void)
 		      "Stopped skill_view: the same call with identical arguments returned the "
 		      "same result 5 times in a row. Stop repeating it unchanged; use the resul"
 		      "t already provided or change strategy.");
-	ctl = tool_call_guardrail_controller_new(ToolCallGuardrailConfig::from_mapping(
+	ctl = ToolCallGuardrailController::create(ToolCallGuardrailConfig::from_mapping(
 		sp_json_loads(
 			"{\"loop_caps\": {\"max_subagents\": \"2\", \"max_web_searches\": 1}}"),
 		NULL));

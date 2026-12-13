@@ -134,7 +134,7 @@ void NullRuntimeObserver::notice(const char *kind, const sp_val *metadata)
  * @return A fresh observer.
  */
 
-RuntimeObserver *null_runtime_observer_new(void)
+RuntimeObserver *NullRuntimeObserver::create(void)
 {
 	return new NullRuntimeObserver();
 }
@@ -162,7 +162,7 @@ AgentContext *AgentContext::create()
 	self->failed_effects = Strv::create();
 	self->normative_authority = "";
 	self->safety_margin = 768;
-	self->observer = null_runtime_observer_new();
+	self->observer = NullRuntimeObserver::create();
 	self->task_trace_metadata = spv_dict();
 	self->cancellation = CANCELLATION_NEVER_CANCELLED;
 	self->retry_policy = RetryPolicy::create(NULL);

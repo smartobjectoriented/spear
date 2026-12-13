@@ -16,10 +16,16 @@
 #define AGENT_INTEGRATION_AGENT_RUNTIME_H
 
 #include <common/sp.h>
+#include <client/state/tracing.h>
 
 class AgentContext;
 class AgentResult;
 class AgentRuntime;
+class ContextSnapshot;
+class Injection;
+class ModelTurn;
+class StandardAnswerPolicy;
+struct model_turn_mixin_complete_model_turn_opts;
 
 /** @brief The same value, under the name of the constant. */
 
@@ -163,7 +169,6 @@ public:
 	 * model, of a tool or of the loop itself end the task and are reported in
 	 * the result, not raised.
 	 *
-	 * @param self              Runtime.
 	 * @param context           Task to run; its conversation, working state,
 	 *                          tool log and trajectory are updated in place.
 	 * @param defer_completion  Leave the task and its checkpoint open for the
@@ -173,8 +178,167 @@ public:
 	 *         the outcome itself fails.
 	 */
 
-	static AgentResult *run(AgentRuntime *self, AgentContext *context,
+	AgentResult *run(AgentContext *context,
 					bool defer_completion);
+
+	/**
+	 * @brief Runs one implementation turn through the agent core.
+	 *
+	 * Starts the task, runs the core against the context's host, records every
+	 * call, judges the final source epoch against the project's own validation,
+	 * grants at most one repair pass, and qualifies the answer with the verdict.
+	 * An interruption ends the turn as interrupted instead of propagating.
+	 *
+	 * @param context           Task to run; its coding_host must be set.
+	 * @param defer_completion  Leave the completion of the task to the caller.
+	 * @return The turn's result; NULL with a pending error on failure.
+	 */
+
+	AgentResult *run_core(AgentContext *context, bool defer_completion);
+
+	/**
+	 * @brief One model call, repeated as long as the retry policy allows.
+	 *
+	 * A cancellation and a spent budget are never retried. A failed attempt is
+	 * refunded to the budget, since it gave the turn nothing to build on.
+	 *
+	 * @param context    Task the call belongs to.
+	 * @param use_tools  Whether the tools are offered.
+	 * @param opts       Optional parts; NULL for the defaults.
+	 * @return The model's turn; NULL with a pending error on failure.
+	 * @exception OperationCancelled when the task was cancelled.
+	 * @exception BudgetExceeded when a budget is spent.
+	 */
+
+	ModelTurn *complete_with_retry(AgentContext *context, bool use_tools,
+				       const struct model_turn_mixin_complete_model_turn_opts *opts);
+
+	/**
+	 * @brief One model call: composed, charged, traced and recorded.
+	 *
+	 * Input tokens are charged from the composed snapshot. A backend that
+	 * reports an error in the turn instead of failing is still recorded as a
+	 * failed action, and the turn is returned.
+	 *
+	 * @param context    Task the call belongs to.
+	 * @param use_tools  Whether the tools are offered.
+	 * @param opts       Optional parts; NULL for the defaults.
+	 * @return The model's turn; NULL with a pending error on failure.
+	 * @exception BudgetExceeded when a budget is spent.
+	 */
+
+	ModelTurn *complete_model_turn(AgentContext *context, bool use_tools,
+				       const struct model_turn_mixin_complete_model_turn_opts *opts);
+
+	/**
+	 * @brief Composes what one model request carries, compacting when it must.
+	 *
+	 * The working-state projection is regenerated and replaces the stale one in
+	 * the context items. Records in the context which tool results the request
+	 * left out.
+	 *
+	 * @param context       Task the request belongs to.
+	 * @param conversation  Messages to compose from, ConversationMessage *.
+	 * @param use_tools     Whether the tool schemas count against the input.
+	 * @param snapshot      Receives the engine's snapshot.
+	 * @param system        Receives the system prompt.
+	 * @param selected      Receives the messages kept, ConversationMessage *.
+	 * @return 0, or -1 with a pending error.
+	 */
+
+	int compose_context(AgentContext *context, const Vec *conversation, bool use_tools,
+			    ContextSnapshot **snapshot, const char **system, Vec **selected);
+
+	/**
+	 * @brief Completes a task: settles its verification, checkpoint and counters.
+	 *
+	 * Completion is deferred, with the task and its checkpoint left open, when a
+	 * declared contract prevents it or when a required review has not accepted a
+	 * verified generation. A checkpoint is only finalized behind a verified
+	 * completion, and a mutation whose effect was never verified makes the
+	 * generation a failure whatever its checks said.
+	 *
+	 * @param context  Task to complete.
+	 * @param result   Result built for the task; refreshed from the working state.
+	 * @return `result`; NULL with a pending error on failure.
+	 * @exception ValueError when the result belongs to another task.
+	 */
+
+	AgentResult *complete_task(AgentContext *context, AgentResult *result);
+
+	/**
+	 * @brief Runs one policy-issued evidence call and hands the result back.
+	 *
+	 * Appended to the conversation the way any tool result is, so the model
+	 * resumes from a turn that looks exactly like one it made itself. The model
+	 * is not told this happened; the user is, through the observer.
+	 *
+	 * @param context   The turn.
+	 * @param policy    The standard answer policy that issued the call.
+	 * @param injected  The call to make.
+	 * @param cache     The turn's execution cache.
+	 * @param tool_log  The turn's tool log, which numbers the call.
+	 * @return true when the call ran and its result was appended; false when the
+	 *         tool executor failed, which is reported to the observer and not
+	 *         left pending. Test sp_err() for a failure of the policy or the trace.
+	 */
+
+	bool inject_evidence_call(AgentContext *context, StandardAnswerPolicy *policy,
+				  const Injection *injected, sp_val *cache, const Strv *tool_log);
+
+	/**
+	 * @brief Emits a normative trace event, on a standard-bound turn only.
+	 *
+	 * @param context     The turn.
+	 * @param event_type  The event to emit, with the status "detected".
+	 * @param metadata    The event's metadata, a dict.
+	 */
+
+	void normative_event(AgentContext *context, enum event_type event_type,
+			     const sp_val *metadata);
+
+	/**
+	 * @brief Closes the tool window, and says so when it closes.
+	 *
+	 * Does nothing when the window is already closed. Leaves a pending error
+	 * when the announcement could not be added to the conversation.
+	 *
+	 * @param context   The turn.
+	 * @param reason    Why the window closes.
+	 * @param announce  Whether the model is told that no further tool is available.
+	 */
+
+	void enter_finalizing(AgentContext *context, const char *reason, bool announce);
+
+	/**
+	 * @brief Returns the turn's answer once the window is closed.
+	 *
+	 * A turn that wrote a tool call instead of answering is asked once more, with
+	 * no tool offered. A second tool call marks the window as failed.
+	 *
+	 * @param context  The turn.
+	 * @param turn     The model's reply to the closed window; may be NULL.
+	 * @return turn itself, the retried turn, or NULL when no answer was obtained.
+	 *         Test sp_err() to tell a failed model call from that.
+	 */
+
+	ModelTurn *finalized(AgentContext *context, ModelTurn *turn);
+
+	/**
+	 * @brief Asks the model one tool-less question, for the normative repair path.
+	 *
+	 * Deliberately the narrowest call the runtime can make: no tools, one
+	 * message, the composed system context the turn already had. A repair that
+	 * could reach a tool would be a second turn, which is the constraint the
+	 * repair contract is built on.
+	 *
+	 * @param context  The turn.
+	 * @param text     The question.
+	 * @return The model's text; "" when the call failed, reached for a tool or
+	 *         ran out of tokens. NULL only with a pending interrupt.
+	 */
+
+	const char *repair_ask(AgentContext *context, const char *text);
 };
 
 #endif

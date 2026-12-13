@@ -89,8 +89,7 @@ static TrainingControlResult *make_result(bool ok, const char *action,
  * @exception OSError when the job store cannot be created.
  */
 
-TrainingController *
-training_controller_new(TrainingStore *training_store, const char *training_root,
+TrainingController *TrainingController::create(TrainingStore *training_store, const char *training_root,
 			const struct training_controller_new_opts *opts)
 {
 	static const struct training_controller_new_opts defaults = {};
@@ -142,7 +141,7 @@ static TrainingLauncher *get_launcher(TrainingController *self)
 	if (!self->execution)
 		return static_cast<TrainingLauncher*>(sp_raise(&TrainingControllerError, "training execution is not configured"));
 
-	ssh = ssh_training_launcher_new(self->execution, NULL);
+	ssh = SshTrainingLauncher::create(self->execution, NULL);
 
 	if (!ssh)
 		return NULL;
@@ -212,7 +211,7 @@ static int get_handoff(TrainingController *self, TrainingResourceHandoff **hando
 	if (!lease)
 		return -1;
 
-	self->resource_handoff = training_resource_handoff_new(
+	self->resource_handoff = TrainingResourceHandoff::create(
 		service, lease);
 	*handoff = self->resource_handoff;
 
@@ -444,7 +443,7 @@ LocalDoctorReport *TrainingController::doctor(bool remote, RemoteReadinessReport
 
 	configuration = this->execution ? this->execution : TrainingExecutionConfiguration::create();
 	probe = this->remote_probe ? this->remote_probe
-				   : ssh_remote_probe_new(configuration, NULL, 20);
+				   : SshRemoteProbe::create(configuration, NULL, 20);
 
 	if (!probe)
 		return NULL;
@@ -704,7 +703,7 @@ static TrainingControlResult *prepare_method(TrainingController *self,
 
 	emit(self, "finetune_prepare_started", spv_dict_of("method", spv_str(method), NULL));
 
-	builder = training_bundle_builder_new(self->training_store, configuration_for(self, force),
+	builder = TrainingBundleBuilder::create(self->training_store, configuration_for(self, force),
 					      NULL);
 
 	if (!builder || !builder->freeze(self->training_root, false, &path))

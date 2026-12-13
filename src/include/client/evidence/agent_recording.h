@@ -4,8 +4,8 @@
  * completion.
  *
  * This is the recording part of the agent runtime. The runtime holds no
- * state, so every function but recording_mixin_complete() takes the task's
- * context alone.
+ * state, so these functions take the task's context alone; completing a
+ * task is AgentRuntime::complete_task().
  */
 
 #ifndef EVIDENCE_AGENT_RECORDING_H
@@ -84,26 +84,6 @@ int recording_mixin_record_tool_result(AgentContext *context,
 
 int recording_mixin_record_verification(AgentContext *context,
 					const VerificationEvidence *evidence);
-
-/**
- * @brief Completes a task: settles its verification, checkpoint and counters.
- *
- * Completion is deferred, with the task and its checkpoint left open, when a
- * declared contract prevents it or when a required review has not accepted a
- * verified generation. A checkpoint is only finalized behind a verified
- * completion, and a mutation whose effect was never verified makes the
- * generation a failure whatever its checks said.
- *
- * @param self     Runtime.
- * @param context  Task to complete.
- * @param result   Result built for the task; refreshed from the working state.
- * @return `result`; NULL with a pending error on failure.
- * @exception ValueError when the result belongs to another task.
- */
-
-AgentResult *recording_mixin_complete(AgentRuntime *self,
-					      AgentContext *context,
-					      AgentResult *result);
 
 /**
  * @brief Traces and persists the start of a task, once.

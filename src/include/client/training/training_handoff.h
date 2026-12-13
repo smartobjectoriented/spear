@@ -130,18 +130,17 @@ public:
 	 */
 
 	sp_val *restore(const char *job_id, const sp_val *handoff);
+
+	/**
+	 * @brief Binds a handoff to the service it stops and to the lease it takes.
+	 *
+	 * @param controller  Controller of the inference service.
+	 * @param lease       Lease on the GPU; may be NULL.
+	 * @return The new handoff.
+	 */
+
+	static TrainingResourceHandoff *create(InferenceServiceController *controller,
+					       TrainingResourceLease *lease);
 };
-
-/**
- * @brief Binds a handoff to the service it stops and to the lease it takes.
- *
- * @param controller  Controller of the inference service.
- * @param lease       Lease on the GPU; may be NULL.
- * @return The new handoff.
- */
-
-TrainingResourceHandoff *
-training_resource_handoff_new(InferenceServiceController *controller,
-			      TrainingResourceLease *lease);
 
 #endif

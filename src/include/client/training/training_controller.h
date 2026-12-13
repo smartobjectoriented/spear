@@ -57,7 +57,7 @@ public:
 };
 
 /**
- * @brief Options of training_controller_new(); NULL stands for all defaults.
+ * @brief Options of TrainingController::create(); NULL stands for all defaults.
  */
 
 struct training_controller_new_opts {
@@ -241,20 +241,19 @@ public:
 	 */
 
 	LocalDoctorReport *doctor(bool remote, RemoteReadinessReport **remote_report);
+
+	/**
+	 * @brief Builds a controller over a training store and a training root.
+	 *
+	 * @param training_store  Store of sealed episodes.
+	 * @param training_root   Directory holding bundles, jobs and the GPU lease.
+	 * @param opts            Options; NULL for the defaults.
+	 * @return The controller; NULL with a pending error on failure.
+	 * @exception OSError when the job store cannot be created.
+	 */
+
+	static TrainingController *create(TrainingStore *training_store, const char *training_root,
+					  const struct training_controller_new_opts *opts);
 };
-
-/**
- * @brief Builds a controller over a training store and a training root.
- *
- * @param training_store  Store of sealed episodes.
- * @param training_root   Directory holding bundles, jobs and the GPU lease.
- * @param opts            Options; NULL for the defaults.
- * @return The controller; NULL with a pending error on failure.
- * @exception OSError when the job store cannot be created.
- */
-
-TrainingController *
-training_controller_new(TrainingStore *training_store, const char *training_root,
-			const struct training_controller_new_opts *opts);
 
 #endif

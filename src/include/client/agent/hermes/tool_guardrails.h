@@ -375,6 +375,15 @@ public:
 	IdenticalCallObservation *observe_call(const char *tool_name, const sp_val *args,
 					       const char *result, const char *tool_call_id,
 					       bool failed);
+
+	/**
+	 * @brief Creates a controller, ready for a turn.
+	 *
+	 * @param config  Thresholds; NULL takes the defaults.
+	 * @return The controller.
+	 */
+
+	static ToolCallGuardrailController *create(ToolCallGuardrailConfig *config);
 };
 
 /**
@@ -472,16 +481,6 @@ char *tool_guardrails_canonical_tool_args(const sp_val *args);
 
 bool tool_guardrails_classify_tool_failure(const char *tool_name, const char *result,
 					    const char **suffix);
-
-/**
- * @brief Creates a controller, ready for a turn.
- *
- * @param config  Thresholds; NULL takes the defaults.
- * @return The controller.
- */
-
-ToolCallGuardrailController *
-tool_call_guardrail_controller_new(ToolCallGuardrailConfig *config);
 
 /**
  * @brief The tool message content that stands for a blocked call.

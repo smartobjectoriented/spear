@@ -138,22 +138,4 @@ ProjectValidationEvidence *agent_core_turn_repairable_failure(
 char *agent_core_turn_repair_request(const ProjectValidationEvidence *failed,
 				     int64_t epoch);
 
-/**
- * @brief Runs one implementation turn through the agent core.
- *
- * Starts the task, runs the core against the context's host, records every
- * call, judges the final source epoch against the project's own validation,
- * grants at most one repair pass, and qualifies the answer with the verdict.
- * An interruption ends the turn as interrupted instead of propagating.
- *
- * @param self              Runtime the turn runs on.
- * @param context           Task to run; its coding_host must be set.
- * @param defer_completion  Leave the completion of the task to the caller.
- * @return The turn's result; NULL with a pending error on failure.
- */
-
-AgentResult *coding_core_mixin_run_core(AgentRuntime *self,
-						AgentContext *context,
-						bool defer_completion);
-
 #endif

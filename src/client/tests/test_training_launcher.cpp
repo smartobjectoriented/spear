@@ -68,7 +68,7 @@ static SshTrainingLauncher *make_launcher(struct fake_runner *fake)
 	config->inference_service_type = "disabled";
 	runner->fake = fake;
 
-	return ssh_training_launcher_new(config, runner);
+	return SshTrainingLauncher::create(config, runner);
 }
 
 /**

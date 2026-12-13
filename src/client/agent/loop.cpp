@@ -417,7 +417,7 @@ CoreResult *loop_run(const struct loop_run_opts *opts)
 		names->push(spv_to_str(spv_get(function, "name")));
 	}
 
-	guard = tool_call_guardrail_controller_new(
+	guard = ToolCallGuardrailController::create(
 		ToolCallGuardrailConfig::from_mapping(spv_dict(), "cli"));
 	guard->reset_for_turn();
 	state = tools_new_state();

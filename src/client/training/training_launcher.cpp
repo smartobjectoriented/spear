@@ -739,8 +739,7 @@ TrainingLauncherCommandRunner *TrainingLauncherCommandRunner::create()
  * @exception TrainingLauncherError when the configuration does not validate.
  */
 
-SshTrainingLauncher *
-ssh_training_launcher_new(TrainingExecutionConfiguration *configuration,
+SshTrainingLauncher *SshTrainingLauncher::create(TrainingExecutionConfiguration *configuration,
 			  TrainingLauncherCommandRunner *runner)
 {
 	SshTrainingLauncher *self;

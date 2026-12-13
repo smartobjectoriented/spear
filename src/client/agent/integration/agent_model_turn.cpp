@@ -3,6 +3,7 @@
  * One model call of an agent turn: its context, its compaction, its retries.
  */
 
+#include <client/agent/integration/agent_runtime.h>
 #include <client/agent/integration/agent_model_turn.h>
 
 #include <common/sp_fs.h>
@@ -578,7 +579,6 @@ static void training_capture_failed(AgentContext *context, const char *stage)
  * A cancellation and a spent budget are never retried. A failed attempt is
  * refunded to the budget, since it gave the turn nothing to build on.
  *
- * @param self       Runtime the call runs on.
  * @param context    Task the call belongs to.
  * @param use_tools  Whether the tools are offered.
  * @param opts       Optional parts; NULL for the defaults.
@@ -587,9 +587,8 @@ static void training_capture_failed(AgentContext *context, const char *stage)
  * @exception BudgetExceeded when a budget is spent.
  */
 
-ModelTurn *model_turn_mixin_complete_with_retry(
-	AgentRuntime *self, AgentContext *context, bool use_tools,
-	const struct model_turn_mixin_complete_model_turn_opts *opts)
+ModelTurn *AgentRuntime::complete_with_retry(AgentContext *context, bool use_tools,
+					     const struct model_turn_mixin_complete_model_turn_opts *opts)
 {
 	int64_t attempts = 0;
 
@@ -613,7 +612,7 @@ ModelTurn *model_turn_mixin_complete_with_retry(
 			    NULL) < 0)
 			return NULL;
 
-		turn = model_turn_mixin_complete_model_turn(self, context, use_tools, opts);
+		turn = this->complete_model_turn(context, use_tools, opts);
 
 		if (turn && context->cancellation->raise_if_cancelled() == 0 &&
 		    recording_mixin_persist_session(
@@ -738,7 +737,6 @@ static void model_call_raised(AgentContext *context, TrainingRecorder *recorder,
  * reports an error in the turn instead of failing is still recorded as a
  * failed action, and the turn is returned.
  *
- * @param self       Runtime the call runs on.
  * @param context    Task the call belongs to.
  * @param use_tools  Whether the tools are offered.
  * @param opts       Optional parts; NULL for the defaults.
@@ -746,9 +744,8 @@ static void model_call_raised(AgentContext *context, TrainingRecorder *recorder,
  * @exception BudgetExceeded when a budget is spent.
  */
 
-ModelTurn *model_turn_mixin_complete_model_turn(
-	AgentRuntime *self, AgentContext *context, bool use_tools,
-	const struct model_turn_mixin_complete_model_turn_opts *opts)
+ModelTurn *AgentRuntime::complete_model_turn(AgentContext *context, bool use_tools,
+					     const struct model_turn_mixin_complete_model_turn_opts *opts)
 {
 	static const struct model_turn_mixin_complete_model_turn_opts defaults = {};
 	const Vec *conversation;
@@ -769,8 +766,7 @@ ModelTurn *model_turn_mixin_complete_model_turn(
 	conversation = opts->conversation && opts->conversation->len ? opts->conversation
 								     : context->conversation;
 
-	if (model_turn_mixin_compose_context(self, context, conversation, use_tools, &snapshot,
-					     &system, &selected) < 0)
+	if (this->compose_context(context, conversation, use_tools, &snapshot, &system, &selected) < 0)
 		return NULL;
 
 	/*
@@ -1120,7 +1116,6 @@ static ContextRequest *compact_context(AgentContext *context,
  * the context items. Records in the context which tool results the request
  * left out.
  *
- * @param self          Runtime the call runs on.
  * @param context       Task the request belongs to.
  * @param conversation  Messages to compose from, ConversationMessage *.
  * @param use_tools     Whether the tool schemas count against the input.
@@ -1130,10 +1125,8 @@ static ContextRequest *compact_context(AgentContext *context,
  * @return 0, or -1 with a pending error.
  */
 
-int model_turn_mixin_compose_context(AgentRuntime *self, AgentContext *context,
-				     const Vec *conversation, bool use_tools,
-				     ContextSnapshot **snapshot, const char **system,
-				     Vec **selected)
+int AgentRuntime::compose_context(AgentContext *context, const Vec *conversation, bool use_tools,
+				  ContextSnapshot **snapshot, const char **system, Vec **selected)
 {
 	ContextItem *projection;
 	ContextRequest *request;

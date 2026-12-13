@@ -593,22 +593,21 @@ public:
 	 */
 
 	const char *kind() const override;
+
+	/**
+	 * @brief Builds an OpenAI-compatible backend over a client.
+	 *
+	 * @param client  The client to send requests through.
+	 * @param opts    Optional settings; NULL for all defaults.
+	 * @return The backend; NULL with a pending error.
+	 * @exception ModelBackendConfigurationError when the thinking profile of the
+	 *            environment cannot be applied.
+	 * @exception ValueError when SPEAR_TEMP or SPEAR_MAX_TOKENS is not a number.
+	 */
+
+	static OpenaiCompatibleBackend *create(OpenaiClient *client,
+					       const struct openai_compatible_backend_opts *opts);
 };
-
-/**
- * @brief Builds an OpenAI-compatible backend over a client.
- *
- * @param client  The client to send requests through.
- * @param opts    Optional settings; NULL for all defaults.
- * @return The backend; NULL with a pending error.
- * @exception ModelBackendConfigurationError when the thinking profile of the
- *            environment cannot be applied.
- * @exception ValueError when SPEAR_TEMP or SPEAR_MAX_TOKENS is not a number.
- */
-
-OpenaiCompatibleBackend *
-openai_compatible_backend_new(OpenaiClient *client,
-			      const struct openai_compatible_backend_opts *opts);
 
 /** @brief The error of a raw turn whose stream was closed by its stop function. */
 

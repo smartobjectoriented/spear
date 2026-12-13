@@ -251,7 +251,7 @@ ModelBackend *model_io_create_model_backend(const Strv *argv,
 		return NULL;
 
 	openai_opts.model = model;
-	compatible = openai_compatible_backend_new(client, &openai_opts);
+	compatible = OpenaiCompatibleBackend::create(client, &openai_opts);
 
 	if (!compatible)
 		return NULL;

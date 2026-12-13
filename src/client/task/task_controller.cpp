@@ -161,7 +161,7 @@ TaskController *TaskController::create(AgentRuntime *runtime,
 	if (!opts)
 		opts = &none;
 
-	self->runtime = runtime;
+	self->runtime = runtime ? runtime : AgentRuntime::create();
 	self->registry = registry;
 	self->tool_executor = tool_executor;
 	self->tool_executor_ctx = tool_executor_ctx;
@@ -808,7 +808,7 @@ static int bench(TaskController *self, AgentContext *context,
 				  "repair attempt, and verify again.") < 0)
 		return -1;
 
-	repair = AgentRuntime::run(self->runtime, context, true);
+	repair = self->runtime->run(context, true);
 	if (!repair)
 		return -1;
 
@@ -995,7 +995,7 @@ TaskResult *TaskController::run(TaskRequest *request)
 		}
 	}
 
-	agent_result = AgentRuntime::run(this->runtime, context, true);
+	agent_result = this->runtime->run(context, true);
 	if (!agent_result)
 		return NULL;
 
@@ -1044,7 +1044,7 @@ TaskResult *TaskController::run(TaskRequest *request)
 
 	warn(this, context, agent_result, verification, result, warnings);
 
-	agent_result = recording_mixin_complete(this->runtime, context, agent_result);
+	agent_result = this->runtime->complete_task(context, agent_result);
 	if (!agent_result)
 		return NULL;
 
@@ -1485,7 +1485,7 @@ static int review(TaskController *self, TaskRequest *request,
 					  "preferences.") < 0)
 			return -1;
 
-		repair = AgentRuntime::run(self->runtime, context, true);
+		repair = self->runtime->run(context, true);
 		if (!repair)
 			return -1;
 

@@ -321,7 +321,7 @@ static const char *repair_ask(void *ctx, const char *text)
 {
 	struct repair_closure *closure = static_cast<struct repair_closure*>(ctx);
 
-	return Finalization::mixin_repair_ask(closure->self, closure->context, text);
+	return closure->self->repair_ask(closure->context, text);
 }
 
 /**
@@ -549,9 +549,9 @@ static ModelTurn *complete_in_activity(struct legacy_turn *t, const char *label,
 	opts.grace = grace;
 
 	if (retry)
-		turn = model_turn_mixin_complete_with_retry(t->self, t->context, use_tools, &opts);
+		turn = t->self->complete_with_retry(t->context, use_tools, &opts);
 	else
-		turn = model_turn_mixin_complete_model_turn(t->self, t->context, use_tools, &opts);
+		turn = t->self->complete_model_turn(t->context, use_tools, &opts);
 
 	activity_close(t->context, activity);
 
@@ -1376,8 +1376,7 @@ static int legacy_loop(struct legacy_turn *t)
 			return -1;
 
 		if (opening) {
-			Finalization::mixin_inject_evidence_call(t->self, context, policy, opening,
-								t->cache, tool_log);
+			t->self->inject_evidence_call(context, policy, opening, t->cache, tool_log);
 
 			if (sp_err())
 				return -1;
@@ -1475,11 +1474,9 @@ static int legacy_loop(struct legacy_turn *t)
 		force_final = budget_final || concluding || scope_final;
 
 		if (force_final) {
-			Finalization::mixin_enter_finalizing(t->self, context,
-							    budget_final  ? "budget"
+			t->self->enter_finalizing(context, budget_final  ? "budget"
 							    : scope_final ? "read-only scope"
-									  : "concluding",
-							    true);
+									  : "concluding", true);
 
 			if (sp_err())
 				return -1;
@@ -1566,13 +1563,12 @@ static int legacy_loop(struct legacy_turn *t)
 
 		if ((force_final && calls->len) ||
 		    (!calls->len && ModelBackend::textual_tool_call(turn->text))) {
-			Finalization::mixin_enter_finalizing(t->self, context,
-							    "tool call written as text", false);
+			t->self->enter_finalizing(context, "tool call written as text", false);
 
 			if (sp_err())
 				return -1;
 
-			turn = Finalization::mixin_finalized(t->self, context, turn);
+			turn = t->self->finalized(context, turn);
 
 			if (!turn) {
 				if (sp_err())
@@ -1740,8 +1736,7 @@ static int legacy_loop(struct legacy_turn *t)
 					return -1;
 
 				if (injected) {
-					ran = Finalization::mixin_inject_evidence_call(
-						t->self, context, policy, injected, t->cache, tool_log);
+					ran = t->self->inject_evidence_call(context, policy, injected, t->cache, tool_log);
 
 					if (sp_err())
 						return -1;
@@ -2370,7 +2365,7 @@ static int legacy_loop(struct legacy_turn *t)
 					agent_notes_turn_evidence(tool_log), NULL)))
 			return -1;
 
-		Finalization::mixin_enter_finalizing(t->self, context, "rounds exhausted", false);
+		t->self->enter_finalizing(context, "rounds exhausted", false);
 
 		if (sp_err())
 			return -1;
@@ -2386,10 +2381,10 @@ static int legacy_loop(struct legacy_turn *t)
 
 		{
 			ModelTurn *completed =
-				model_turn_mixin_complete_with_retry(t->self, context, false, &opts);
+				t->self->complete_with_retry(context, false, &opts);
 
 			if (completed)
-				final_turn = Finalization::mixin_finalized(t->self, context, completed);
+				final_turn = t->self->finalized(context, completed);
 		}
 
 		activity_close(context, activity);
@@ -2539,7 +2534,7 @@ static AgentResult *on_budget_exceeded(struct legacy_turn *t, const struct caugh
 					agent_notes_turn_evidence(t->tool_log), NULL)))
 			return NULL;
 
-		Finalization::mixin_enter_finalizing(t->self, context, "budget exhausted", false);
+		t->self->enter_finalizing(context, "budget exhausted", false);
 
 		if (sp_err())
 			return NULL;
@@ -2713,7 +2708,6 @@ static AgentResult *on_failure(struct legacy_turn *t, const struct caught *exc)
  * model, of a tool or of the loop itself end the task and are reported in
  * the result, not raised.
  *
- * @param self              Runtime.
  * @param context           Task to run; its conversation, working state,
  *                          tool log and trajectory are updated in place.
  * @param defer_completion  Leave the task and its checkpoint open for the
@@ -2723,8 +2717,7 @@ static AgentResult *on_failure(struct legacy_turn *t, const struct caught *exc)
  *         the outcome itself fails.
  */
 
-AgentResult *AgentRuntime::run(AgentRuntime *self, AgentContext *context,
-				       bool defer_completion)
+AgentResult *AgentRuntime::run(AgentContext *context, bool defer_completion)
 {
 	struct legacy_turn *t;
 	struct repair_closure *closure;
@@ -2732,10 +2725,10 @@ AgentResult *AgentRuntime::run(AgentRuntime *self, AgentContext *context,
 	AgentResult *result;
 
 	if (sp_streq(context->execution_core, "coding"))
-		return coding_core_mixin_run_core(self, context, defer_completion);
+		return this->run_core(context, defer_completion);
 
 	t = SP_NEW(struct legacy_turn);
-	t->self = self;
+	t->self = this;
 	t->context = context;
 	t->defer_completion = defer_completion;
 	t->transcript = Strv::create();
@@ -2753,9 +2746,9 @@ AgentResult *AgentRuntime::run(AgentRuntime *self, AgentContext *context,
 	 */
 
 	closure = SP_NEW(struct repair_closure);
-	closure->self = self;
+	closure->self = this;
 	closure->context = context;
-	t->policy = agent_notes_standard_policy_for(context, repair_ask, closure);
+	t->policy = agent_notes_standard_policy_for(context, ::repair_ask, closure);
 
 	if (sp_err())
 		return NULL;
@@ -2786,9 +2779,7 @@ AgentResult *AgentRuntime::run(AgentRuntime *self, AgentContext *context,
 	}
 
 	context->finalization = Finalization::create();
-	Finalization::mixin_normative_event(
-		self, context, EVENT_TYPE_NORMATIVE_INVESTIGATION_STARTED,
-		spv_dict_of("tools",
+	this->normative_event(context, EVENT_TYPE_NORMATIVE_INVESTIGATION_STARTED, spv_dict_of("tools",
 			    spv_int(context->tools ? (int64_t)context->tools->len : 0), NULL));
 
 	if (sp_err())
@@ -2849,7 +2840,7 @@ AgentResult *AgentRuntime::run(AgentRuntime *self, AgentContext *context,
 	 * controller to review, repair or roll back before closing them.
 	 */
 
-	if (!defer_completion && !recording_mixin_complete(self, context, result))
+	if (!defer_completion && !this->complete_task(context, result))
 		return NULL;
 
 	return result;

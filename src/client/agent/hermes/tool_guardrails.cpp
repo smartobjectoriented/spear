@@ -754,8 +754,7 @@ out:
  * @return The controller.
  */
 
-ToolCallGuardrailController *
-tool_call_guardrail_controller_new(ToolCallGuardrailConfig *config)
+ToolCallGuardrailController *ToolCallGuardrailController::create(ToolCallGuardrailConfig *config)
 {
 	ToolCallGuardrailController *self =
 		SP_NEW(ToolCallGuardrailController);

@@ -256,7 +256,7 @@ static int run_freeze(const sp_val *args)
 	if (!store)
 		return -1;
 
-	builder = training_bundle_builder_new(store, configuration, NULL);
+	builder = TrainingBundleBuilder::create(store, configuration, NULL);
 
 	if (!builder)
 		return -1;

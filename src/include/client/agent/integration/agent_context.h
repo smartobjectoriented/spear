@@ -265,17 +265,17 @@ public:
 	 */
 
 	void notice(const char *kind, const sp_val *metadata) override;
+
+	/**
+	 * @brief An observer that shows nothing.
+	 *
+	 * Its activities carry no tick.
+	 *
+	 * @return A fresh observer.
+	 */
+
+	static RuntimeObserver *create(void);
 };
-
-/**
- * @brief An observer that shows nothing.
- *
- * Its activities carry no tick.
- *
- * @return A fresh observer.
- */
-
-RuntimeObserver *null_runtime_observer_new(void);
 
 /**
  * @brief Everything one task carries through the runtime.

@@ -396,8 +396,7 @@ static enum ssh_diagnosis diagnose_error(const char *stderr_text, int64_t return
  * @exception TrainingLauncherError when the configuration is invalid.
  */
 
-SshRemoteProbe *
-ssh_remote_probe_new(const TrainingExecutionConfiguration *configuration,
+SshRemoteProbe *SshRemoteProbe::create(const TrainingExecutionConfiguration *configuration,
 		     TrainingLauncherCommandRunner *runner, int64_t timeout)
 {
 	SshRemoteProbe *self;

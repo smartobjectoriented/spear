@@ -1179,7 +1179,7 @@ ReviewService *ReviewService::create(AgentRuntime *runtime,
 {
 	ReviewService *self = SP_NEW(ReviewService);
 
-	self->runtime = runtime;
+	self->runtime = runtime ? runtime : AgentRuntime::create();
 	self->role = role ? role : agent_roles_reviewer_role(NULL);
 	self->child_session_factory = child_session_factory;
 	self->child_session_factory_ctx = child_session_factory_ctx;
@@ -1974,7 +1974,7 @@ ReviewResult *ReviewService::review(const ReviewRequest *request,
 	 * review is blocked rather than silently absent.
 	 */
 
-	runtime_result = AgentRuntime::run(this->runtime, child, false);
+	runtime_result = this->runtime->run(child, false);
 	result = runtime_result ? result_of(request, child, runtime_result) : NULL;
 	this->active_cancellation = NULL;
 

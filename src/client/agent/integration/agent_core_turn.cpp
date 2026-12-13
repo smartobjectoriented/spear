@@ -3,6 +3,7 @@
  * Implementation turns, run by the agent core and recorded by SPEAR.
  */
 
+#include <client/agent/integration/agent_runtime.h>
 #include <client/agent/integration/agent_core_turn.h>
 
 #include <common/sp_fs.h>
@@ -2068,15 +2069,12 @@ static AgentResult *interrupted(struct core_turn *t, bool defer_completion)
  * grants at most one repair pass, and qualifies the answer with the verdict.
  * An interruption ends the turn as interrupted instead of propagating.
  *
- * @param self              Runtime the turn runs on.
  * @param context           Task to run; its coding_host must be set.
  * @param defer_completion  Leave the completion of the task to the caller.
  * @return The turn's result; NULL with a pending error on failure.
  */
 
-AgentResult *coding_core_mixin_run_core(AgentRuntime *self,
-						AgentContext *context,
-						bool defer_completion)
+AgentResult *AgentRuntime::run_core(AgentContext *context, bool defer_completion)
 {
 	struct core_turn *t = SP_NEW(struct core_turn);
 	struct finalization_mixin_result_opts result_opts = { 0 };
@@ -2095,7 +2093,7 @@ AgentResult *coding_core_mixin_run_core(AgentRuntime *self,
 	bool self_improvement;
 	size_t i;
 
-	t->self = self;
+	t->self = this;
 	t->context = context;
 	t->transcript = Strv::create();
 	t->tool_log = context->session_tool_log;
@@ -2366,7 +2364,7 @@ AgentResult *coding_core_mixin_run_core(AgentRuntime *self,
 		return NULL;
 
 	if (!defer_completion) {
-		if (!recording_mixin_complete(self, context, result))
+		if (!this->complete_task(context, result))
 			return NULL;
 
 		if (t->learning) {

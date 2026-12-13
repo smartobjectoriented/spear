@@ -134,7 +134,7 @@ static void test_dispatcher(void)
 
 static void test_transport_refusals(void)
 {
-	BridgeWebhooksTransport *transport = bridge_webhooks_transport_new(NULL);
+	BridgeWebhooksTransport *transport = BridgeWebhooksTransport::create(NULL);
 	struct sp_bytes body = { (const uint8_t *)"{}", 2 };
 
 	SP_EXPECT(!transport->post("https://127.0.0.1:9/x", &body, spv_dict()));
@@ -144,7 +144,7 @@ static void test_transport_refusals(void)
 	SP_EXPECT_STR(spv_get_str(sp_err_payload(), "detail"), "blocked address");
 	sp_err_clear();
 
-	transport = bridge_webhooks_transport_new(
+	transport = BridgeWebhooksTransport::create(
 		SP_TEMP(struct bridge_webhooks_transport_opts, { .allow_private = true, .timeout = 2 }));
 	SP_EXPECT(!transport->post("https://127.0.0.1:9/x", &body, spv_dict()));
 	SP_EXPECT(sp_err_is(&DeliveryError));

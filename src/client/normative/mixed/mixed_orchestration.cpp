@@ -1055,7 +1055,7 @@ static AgentResult *implement(MixedOrchestrator *self,
 		return NULL;
 
 	context->conversation->push(message);
-	result = AgentRuntime::run(self->controller->runtime, context, true);
+	result = self->controller->runtime->run(context, true);
 
 	if (!result)
 		return NULL;
@@ -1498,7 +1498,7 @@ TaskResult *MixedOrchestrator::run(TaskRequest *request,
 	if (!normative)
 		return NULL;
 
-	prepass = AgentRuntime::run(this->controller->runtime, normative, true);
+	prepass = this->controller->runtime->run(normative, true);
 
 	if (!prepass)
 		return NULL;
@@ -1653,7 +1653,7 @@ TaskResult *MixedOrchestrator::run(TaskRequest *request,
 	result->final_response = MixedOrchestrator::render(record, binding,
 							   sp_or(result->final_response, ""));
 	context->backend = metered->inner;
-	result = recording_mixin_complete(this->controller->runtime, context, result);
+	result = this->controller->runtime->complete_task(context, result);
 
 	if (!result)
 		return NULL;

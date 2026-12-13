@@ -240,8 +240,7 @@ static HandoffResult *make_result(bool ok, bool was_running, bool stopped_by_job
  * @return The new handoff.
  */
 
-TrainingResourceHandoff *
-training_resource_handoff_new(InferenceServiceController *controller,
+TrainingResourceHandoff *TrainingResourceHandoff::create(InferenceServiceController *controller,
 			      TrainingResourceLease *lease)
 {
 	TrainingResourceHandoff *self = SP_NEW(TrainingResourceHandoff);

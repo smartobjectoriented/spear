@@ -458,22 +458,21 @@ public:
 	 */
 
 	sp_val *freeze(const char *output_root, bool dry_run, const char **directory);
+
+	/**
+	 * @brief Binds a builder to a store.
+	 *
+	 * @param store          Store to freeze.
+	 * @param configuration  Policies and profiles; NULL for the defaults.
+	 * @param tokenizer      Tokenizer for exact length checks; may be NULL.
+	 * @return The builder; NULL with a pending error on failure.
+	 * @exception TrainingBundleError when the source model does not validate.
+	 */
+
+	static TrainingBundleBuilder *create(TrainingStore *store,
+					     TrainingBundleConfiguration *configuration,
+					     TrainingBundleTokenizer *tokenizer);
 };
-
-/**
- * @brief Binds a builder to a store.
- *
- * @param store          Store to freeze.
- * @param configuration  Policies and profiles; NULL for the defaults.
- * @param tokenizer      Tokenizer for exact length checks; may be NULL.
- * @return The builder; NULL with a pending error on failure.
- * @exception TrainingBundleError when the source model does not validate.
- */
-
-TrainingBundleBuilder *
-training_bundle_builder_new(TrainingStore *store,
-			    TrainingBundleConfiguration *configuration,
-			    TrainingBundleTokenizer *tokenizer);
 
 /**
  * @brief Verifies a bundle directory end to end.

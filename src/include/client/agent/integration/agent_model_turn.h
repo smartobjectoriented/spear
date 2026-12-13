@@ -79,66 +79,6 @@ struct model_turn_mixin_complete_model_turn_opts {
 };
 
 /**
- * @brief One model call, repeated as long as the retry policy allows.
- *
- * A cancellation and a spent budget are never retried. A failed attempt is
- * refunded to the budget, since it gave the turn nothing to build on.
- *
- * @param self       Runtime the call runs on.
- * @param context    Task the call belongs to.
- * @param use_tools  Whether the tools are offered.
- * @param opts       Optional parts; NULL for the defaults.
- * @return The model's turn; NULL with a pending error on failure.
- * @exception OperationCancelled when the task was cancelled.
- * @exception BudgetExceeded when a budget is spent.
- */
-
-ModelTurn *model_turn_mixin_complete_with_retry(
-	AgentRuntime *self, AgentContext *context, bool use_tools,
-	const struct model_turn_mixin_complete_model_turn_opts *opts);
-
-/**
- * @brief One model call: composed, charged, traced and recorded.
- *
- * Input tokens are charged from the composed snapshot. A backend that
- * reports an error in the turn instead of failing is still recorded as a
- * failed action, and the turn is returned.
- *
- * @param self       Runtime the call runs on.
- * @param context    Task the call belongs to.
- * @param use_tools  Whether the tools are offered.
- * @param opts       Optional parts; NULL for the defaults.
- * @return The model's turn; NULL with a pending error on failure.
- * @exception BudgetExceeded when a budget is spent.
- */
-
-ModelTurn *model_turn_mixin_complete_model_turn(
-	AgentRuntime *self, AgentContext *context, bool use_tools,
-	const struct model_turn_mixin_complete_model_turn_opts *opts);
-
-/**
- * @brief Composes what one model request carries, compacting when it must.
- *
- * The working-state projection is regenerated and replaces the stale one in
- * the context items. Records in the context which tool results the request
- * left out.
- *
- * @param self          Runtime the call runs on.
- * @param context       Task the request belongs to.
- * @param conversation  Messages to compose from, ConversationMessage *.
- * @param use_tools     Whether the tool schemas count against the input.
- * @param snapshot      Receives the engine's snapshot.
- * @param system        Receives the system prompt.
- * @param selected      Receives the messages kept, ConversationMessage *.
- * @return 0, or -1 with a pending error.
- */
-
-int model_turn_mixin_compose_context(AgentRuntime *self, AgentContext *context,
-				     const Vec *conversation, bool use_tools,
-				     ContextSnapshot **snapshot, const char **system,
-				     Vec **selected);
-
-/**
  * @brief A rough token count of the tool schemas one request carries.
  *
  * @param tools      Tools offered, ToolDefinition *.

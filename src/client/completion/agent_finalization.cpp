@@ -125,7 +125,6 @@ static int append_message(AgentContext *context, const char *role,
  * resumes from a turn that looks exactly like one it made itself. The model
  * is not told this happened; the user is, through the observer.
  *
- * @param self      The runtime.
  * @param context   The turn.
  * @param policy    The standard answer policy that issued the call.
  * @param injected  The call to make.
@@ -136,11 +135,9 @@ static int append_message(AgentContext *context, const char *role,
  *         left pending. Test sp_err() for a failure of the policy or the trace.
  */
 
-bool Finalization::mixin_inject_evidence_call(AgentRuntime *self,
-					      AgentContext *context,
-					      StandardAnswerPolicy *policy,
-					      const Injection *injected, sp_val *cache,
-					      const Strv *tool_log)
+bool AgentRuntime::inject_evidence_call(AgentContext *context, StandardAnswerPolicy *policy,
+					const Injection *injected, sp_val *cache,
+					const Strv *tool_log)
 {
 	char *call_id = sp_fmt("policy-%s-%zu", sp_lower(injected->origin),
 			       tool_log ? tool_log->len : 0);
@@ -202,14 +199,13 @@ bool Finalization::mixin_inject_evidence_call(AgentRuntime *self,
 /**
  * @brief Emits a normative trace event, on a standard-bound turn only.
  *
- * @param self        The runtime.
  * @param context     The turn.
  * @param event_type  The event to emit, with the status "detected".
  * @param metadata    The event's metadata, a dict.
  */
 
-void Finalization::mixin_normative_event(AgentRuntime *self, AgentContext *context,
-					 enum event_type event_type, const sp_val *metadata)
+void AgentRuntime::normative_event(AgentContext *context, enum event_type event_type,
+				   const sp_val *metadata)
 {
 	struct trace_fields fields = { 0 };
 
@@ -227,14 +223,12 @@ void Finalization::mixin_normative_event(AgentRuntime *self, AgentContext *conte
  * Does nothing when the window is already closed. Leaves a pending error
  * when the announcement could not be added to the conversation.
  *
- * @param self      The runtime.
  * @param context   The turn.
  * @param reason    Why the window closes.
  * @param announce  Whether the model is told that no further tool is available.
  */
 
-void Finalization::mixin_enter_finalizing(AgentRuntime *self, AgentContext *context,
-					  const char *reason, bool announce)
+void AgentRuntime::enter_finalizing(AgentContext *context, const char *reason, bool announce)
 {
 	Finalization *window = context->finalization;
 
@@ -249,8 +243,7 @@ void Finalization::mixin_enter_finalizing(AgentRuntime *self, AgentContext *cont
 			   TextBlock::create(AGENT_FINALIZATION_FINALIZATION_DEMAND)) < 0)
 		return;
 
-	Finalization::mixin_normative_event(self, context, EVENT_TYPE_NORMATIVE_FINALIZATION_STARTED,
-					   spv_dict_of("reason", spv_str(reason), NULL));
+	this->normative_event(context, EVENT_TYPE_NORMATIVE_FINALIZATION_STARTED, spv_dict_of("reason", spv_str(reason), NULL));
 }
 
 /**
@@ -295,9 +288,7 @@ static ModelTurn *retry_finalization(AgentRuntime *self,
 				      spv_int(window->retries), NULL);
 	context->trace->emit(EVENT_TYPE_RETRY, context->task_id(),
 			   &fields);
-	Finalization::mixin_normative_event(
-		self, context, EVENT_TYPE_NORMATIVE_FINALIZATION_RETRY,
-		spv_dict_of("retry", spv_int(window->retries), "structured_calls",
+	self->normative_event(context, EVENT_TYPE_NORMATIVE_FINALIZATION_RETRY, spv_dict_of("retry", spv_int(window->retries), "structured_calls",
 			    spv_int((int64_t)(turn->tool_calls ? turn->tool_calls->len : 0)),
 			    "written_call", spv_bool(ModelBackend::textual_tool_call(turn->text)),
 			    NULL));
@@ -309,7 +300,7 @@ static ModelTurn *retry_finalization(AgentRuntime *self,
 
 	opts.on_token = activity->tick;
 	opts.on_token_ctx = activity->tick_ctx;
-	retried = model_turn_mixin_complete_with_retry(self, context, false, &opts);
+	retried = self->complete_with_retry(context, false, &opts);
 	context->observer->model_activity_end(activity);
 
 	return retried;
@@ -321,20 +312,17 @@ static ModelTurn *retry_finalization(AgentRuntime *self,
  * A turn that wrote a tool call instead of answering is asked once more, with
  * no tool offered. A second tool call marks the window as failed.
  *
- * @param self     The runtime.
  * @param context  The turn.
  * @param turn     The model's reply to the closed window; may be NULL.
  * @return turn itself, the retried turn, or NULL when no answer was obtained.
  *         Test sp_err() to tell a failed model call from that.
  */
 
-ModelTurn *Finalization::mixin_finalized(AgentRuntime *self,
-						 AgentContext *context,
-						 ModelTurn *turn)
+ModelTurn *AgentRuntime::finalized(AgentContext *context, ModelTurn *turn)
 {
 	while (turn && ((turn->tool_calls && turn->tool_calls->len) ||
 			ModelBackend::textual_tool_call(turn->text))) {
-		turn = retry_finalization(self, context, turn);
+		turn = retry_finalization(this, context, turn);
 
 		if (!turn && sp_err())
 			return NULL;
@@ -356,15 +344,13 @@ ModelTurn *Finalization::mixin_finalized(AgentRuntime *self,
  * could reach a tool would be a second turn, which is the constraint the
  * repair contract is built on.
  *
- * @param self     The runtime.
  * @param context  The turn.
  * @param text     The question.
  * @return The model's text; "" when the call failed, reached for a tool or
  *         ran out of tokens. NULL only with a pending interrupt.
  */
 
-const char *Finalization::mixin_repair_ask(AgentRuntime *self,
-					   AgentContext *context, const char *text)
+const char *AgentRuntime::repair_ask(AgentContext *context, const char *text)
 {
 	struct model_turn_mixin_complete_model_turn_opts opts = { 0 };
 	ConversationMessage *message;
@@ -379,7 +365,7 @@ const char *Finalization::mixin_repair_ask(AgentRuntime *self,
 		opts.conversation = conversation;
 		opts.grace = true;
 		opts.purpose = "normative_repair";
-		turn = model_turn_mixin_complete_model_turn(self, context, false, &opts);
+		turn = this->complete_model_turn(context, false, &opts);
 	} else {
 		turn = NULL;
 	}

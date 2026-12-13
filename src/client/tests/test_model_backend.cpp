@@ -250,7 +250,7 @@ static void test_openai_complete(void)
 	opts.sleep_fn = no_sleep;
 	opts.sleep_ctx = &sleeps;
 	opts.thinking = ThinkingPolicy::create(NULL, NULL);
-	backend = openai_compatible_backend_new(OpenaiClient::with_transport(openai_transport(&s), NULL),
+	backend = OpenaiCompatibleBackend::create(OpenaiClient::with_transport(openai_transport(&s), NULL),
 						&opts);
 	conversation = Vec::create();
 	conversation->push(ConversationMessage::of("user", NULL, TextBlock::create("hi"), NULL));

@@ -418,20 +418,19 @@ public:
 	 */
 
 	sp_val *inspect(const TrainingJob *job) override;
+
+	/**
+	 * @brief Builds an SSH launcher over a validated configuration.
+	 *
+	 * @param configuration  Where and how to train.
+	 * @param runner         Command runner; NULL for the real one.
+	 * @return The launcher; NULL with a pending error on failure.
+	 * @exception TrainingLauncherError when the configuration does not validate.
+	 */
+
+	static SshTrainingLauncher *create(TrainingExecutionConfiguration *configuration,
+					   TrainingLauncherCommandRunner *runner);
 };
-
-/**
- * @brief Builds an SSH launcher over a validated configuration.
- *
- * @param configuration  Where and how to train.
- * @param runner         Command runner; NULL for the real one.
- * @return The launcher; NULL with a pending error on failure.
- * @exception TrainingLauncherError when the configuration does not validate.
- */
-
-SshTrainingLauncher *
-ssh_training_launcher_new(TrainingExecutionConfiguration *configuration,
-			  TrainingLauncherCommandRunner *runner);
 
 /**
  * @brief Recovers the SSH launcher behind a launcher interface.

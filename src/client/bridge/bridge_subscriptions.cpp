@@ -507,7 +507,7 @@ EventService *EventService::create(const Set *groups, const char *path,
 	if (opts && opts->transport)
 		self->transport = opts->transport;
 	else
-		self->transport = bridge_webhooks_transport_new(
+		self->transport = BridgeWebhooksTransport::create(
 			SP_TEMP(struct bridge_webhooks_transport_opts, { .hosts = hosts }));
 
 	self->dispatcher = opts && opts->dispatcher ?

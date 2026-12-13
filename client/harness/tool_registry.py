@@ -143,8 +143,10 @@ class ToolRegistry:
                 raise ValueError(f"duplicate tool: {spec.name}")
             raise ValueError(f"duplicate tool: {spec.name} (toolset {spec.toolset!r})")
 
-        # A command is dispatched through the caller's execution boundary
-        # rather than a handler, which is why it alone may register without one.
+        # A command may run without a handler -- it is dispatched through
+        # the caller's execution boundary, which is why it alone may
+        # register with none. A command WITH a handler runs through it,
+        # like every other category (M3B2b).
 
         if spec.category != ToolCategory.COMMAND and handler is None:
             raise ValueError(f"tool {spec.name} requires a handler")

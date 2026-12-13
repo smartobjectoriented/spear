@@ -676,10 +676,17 @@ class ToolRouter:
             context.cancellation.raise_if_cancelled()
 
             if spec.category == ToolCategory.COMMAND:
-                # Commands do not run through a handler: they cross a security
-                # boundary the caller owns, and its absence is a denial.
+                # A COMMAND spec may carry a registered handler; when it does,
+                # the handler is the execution path, exactly as for every
+                # other category. Commands without one cross the security
+                # boundary the caller owns, and its absence is a denial:
+                # the native bash path is unchanged.
 
-                if context.command_executor is None:
+                handler = self.registry.handler(name, toolset=toolset)
+
+                if handler is not None:
+                    raw = handler(replace(context, action_id=action_id), arguments)
+                elif context.command_executor is None:
                     raw = ToolHandlerResult(
                         "ERROR: command execution boundary unavailable",
                         ToolResultStatus.DENIED,

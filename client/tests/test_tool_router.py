@@ -208,7 +208,71 @@ class ToolRouterTests(unittest.TestCase):
         self.assertNotEqual(first.action_id, second.action_id)
         self.assertEqual(hook.events.count("on_tool_failure"), 2)
 
+    def test_registered_command_handler_executes_when_present(self):
+        # M3B2b: a COMMAND spec may carry a handler (the coding toolset's
+        # terminal will, once execution moves behind the router). The
+        # handler is the execution path; the caller's command boundary is
+        # not consulted.
+        invoked = []
+
+        def handler(context, arguments):
+            invoked.append(arguments["command"])
+            return ToolHandlerResult("OK: ran", exit_code=0)
+
+        registry = ToolRegistry()
+        command = ToolSpec(
+            "run", "Run", {"type": "object", "properties": {
+                "command": {"type": "string"}}, "required": ["command"]},
+            ToolCategory.COMMAND, ToolMutability.CONDITIONAL,
+        )
+        registry.register(command, handler)
+        executed = []
+        result = ToolRouter(registry).execute(
+            self.context(command_executor=lambda command: executed.append(command) or "safe"),
+            "call", "run", {"command": "pwd"},
+        )
+        self.assertTrue(result.success)
+        self.assertEqual(result.text, "OK: ran")
+        self.assertEqual(result.exit_code, 0)
+        self.assertEqual(invoked, ["pwd"])
+        self.assertEqual(executed, [], "the handler path must not touch the boundary")
+
+    def test_command_without_handler_falls_back_to_the_boundary(self):
+        # The native bash path: no handler registered, so the caller's
+        # command_executor runs the command string and its result stands.
+        registry = ToolRegistry()
+        command = ToolSpec(
+            "run", "Run", {"type": "object", "properties": {
+                "command": {"type": "string"}}, "required": ["command"]},
+            ToolCategory.COMMAND, ToolMutability.CONDITIONAL,
+        )
+        registry.register(command, None)
+        ran = []
+        result = ToolRouter(registry).execute(
+            self.context(command_executor=lambda command: ran.append(command) or "out"),
+            "call", "run", {"command": "pwd"},
+        )
+        self.assertTrue(result.success)
+        self.assertEqual(result.text, "out")
+        self.assertEqual(ran, ["pwd"])
+
+    def test_command_with_neither_handler_nor_executor_fails_closed(self):
+        registry = ToolRegistry()
+        command = ToolSpec(
+            "run", "Run", {"type": "object", "properties": {
+                "command": {"type": "string"}}, "required": ["command"]},
+            ToolCategory.COMMAND, ToolMutability.CONDITIONAL,
+        )
+        registry.register(command, None)
+        result = ToolRouter(registry).execute(
+            self.context(), "call", "run", {"command": "pwd"})
+        self.assertEqual(result.status, ToolResultStatus.DENIED)
+        self.assertIn("boundary unavailable", result.text)
+
     def test_registered_command_handler_cannot_bypass_router_boundary(self):
+        # The policy gate still owns the boundary: a command the scope
+        # refuses never reaches the handler, even though the handler would
+        # have executed it.
         invoked = []
         registry = ToolRegistry()
         command = ToolSpec(
@@ -216,15 +280,20 @@ class ToolRouterTests(unittest.TestCase):
                 "command": {"type": "string"}}, "required": ["command"]},
             ToolCategory.COMMAND, ToolMutability.CONDITIONAL,
         )
-        registry.register(command, lambda *_: invoked.append("unsafe") or "unsafe")
-        secured = []
+        registry.register(command, lambda *_: invoked.append("ran") or "ran")
+
+        from task.classification import request_scope
+
+        context = self.context(command_executor=lambda command: "safe")
+        context.scope = request_scope.RequestScope.of(
+            "build it", root=str(Path(self.temporary.name)))
+
         result = ToolRouter(registry).execute(
-            self.context(command_executor=lambda command: secured.append(command) or "safe"),
-            "call", "run", {"command": "pwd"},
-        )
-        self.assertEqual(result.text, "safe")
-        self.assertEqual(secured, ["pwd"])
-        self.assertEqual(invoked, [])
+            context, "call", "run", {"command": "find / -name build.sh"})
+
+        self.assertEqual(result.status, ToolResultStatus.DENIED)
+        self.assertEqual(result.error_category, "outside_project")
+        self.assertEqual(invoked, [], "a refused command never reaches the handler")
 
     def test_router_has_no_cli_or_concrete_tool_dependency(self):
         source = Path(__file__).resolve().parents[1].joinpath("harness/tool_router.py").read_text()

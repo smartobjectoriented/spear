@@ -68,6 +68,26 @@ training and replay. Moving execution itself behind ``ToolRouter.execute()``
 requires a separate result-contract migration; it is not implied by the
 registry and authorization change.
 
+.. _command-handlers:
+
+Command handlers
+================
+
+A ``COMMAND`` spec may carry a registered handler. When it does, the handler
+is the execution path, exactly as for every other tool category; the router
+invokes it and produces the envelope. When no handler is registered, the
+command crosses the caller-owned security boundary (``command_executor``),
+and its absence is a denial.
+
+This prepares the seam for a router-executed terminal: the coding toolset's
+``terminal`` tool will carry a real handler when execution moves behind the
+router (today it is registered with the ``_core_only`` guard, which refuses
+outside the agent core), while the native ``bash`` tool registers ``None``
+and continues to use the boundary. The default toolset and the native bash
+path are unchanged. The policy gate still owns the security boundary: scope
+refusals, execution mode denials and target protections stop a command
+before it reaches either the handler or the executor.
+
 The next migration step has a tested, typed ``envelope_to_record`` adapter in
 ``cli/tool_routing.py``. It projects the router's model-visible
 ``model_content``, status, exit code, read/affected paths and metadata into

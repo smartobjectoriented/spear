@@ -29,8 +29,8 @@ The pair
 Both run in the chat process rather than in the sandboxed shell.  That is a
 deliberate split, not a hole: the capability policy governs the arbitrary
 programs the model composes, while these are fixed read-only operations whose
-boundary is written in the code (``src/client/harness/web/web_search.c``,
-``src/client/harness/web/web_fetch.c``).  Reading a page needs no capability, so
+boundary is written in the code (``src/client/harness/web/web_search.cpp``,
+``src/client/harness/web/web_fetch.cpp``).  Reading a page needs no capability, so
 ``fetch_url`` works in ``SAFE``; ``--no-network`` withholds both tools and
 makes every web call refused.
 
@@ -50,7 +50,7 @@ What ``fetch_url`` refuses, and why
 Provider selection
 ==================
 
-``search_web`` (``src/client/harness/web/web_search.c``) picks the provider by
+``search_web`` (``src/client/harness/web/web_search.cpp``) picks the provider by
 configuration, never by guessing:
 
 * a controller-configured ``SPEAR_BRAVE_API_KEY`` selects the official Brave

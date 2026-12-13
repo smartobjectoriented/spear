@@ -66,7 +66,7 @@ spear-tools logo-proof      # renders proof.png: 16/24/32/48/64 px, sidebar,
                       # light card, dark, monochrome (not committed)
 ```
 
-`gen_identity.c` is the single description. The mark's box and the wordmark's
+`gen_identity.cpp` is the single description. The mark's box and the wordmark's
 cap height are constants there, and the lockups compute their alignment from
 them — a hand-placed offset goes wrong silently the first time either moves.
 

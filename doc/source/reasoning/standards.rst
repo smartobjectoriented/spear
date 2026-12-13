@@ -61,7 +61,7 @@ Most specifications follow the conventional reading, which is the default:
 A **profile** is written only where a document's own front matter says
 something different, or where it is worth recording that the conventional
 reading was checked against the document rather than assumed. Profiles live in
-``standard_profiles.c``, one short declaration each.
+``standard_profiles.cpp``, one short declaration each.
 
 .. note::
 
@@ -428,7 +428,7 @@ On a turn that engages it:
 * the four normative tools are put on the table;
 * on a turn whose scope is purely normative, the tools that reach a working
   tree — ``bash`` and the file-write tools (the ``COMMAND``, ``FILE_READ`` and
-  ``FILE_WRITE`` categories, ``answer_scope.c``) — are taken **off** the
+  ``FILE_WRITE`` categories, ``answer_scope.cpp``) — are taken **off** the
   table, not by instruction but by not offering them; ``search_corpus`` and
   the normative tools stay;
 * every normative claim in the answer is checked against what was retrieved.
@@ -468,7 +468,7 @@ one of them is not grounded by the others.
 
 SPEAR therefore records provisions, not section numbers. A provision's
 identity is its **section**, its **kind** (Rule, Permission, Observation, …)
-and its **ordinal** (``provision_identity.c``); its page and source id are
+and its **ordinal** (``provision_identity.cpp``); its page and source id are
 carried with it but are not part of the identity. Two provisions that print
 the same label are two records, and an answer that cites the label without saying which one it
 means is ambiguous — which the guards report rather than resolve by guessing.

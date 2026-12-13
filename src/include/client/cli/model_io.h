@@ -232,7 +232,7 @@ const char *model_io_tool_guide_file(void);
 /** @brief The tool-usage rules used when the guide file is missing or empty. */
 
 #define MODEL_IO_TOOL_GUIDE_FALLBACK \
-	"\n\n## Tool usage rules\n" \
+	(char*)"\n\n## Tool usage rules\n" \
 	"- Never invent command output; never claim a fix is applied unless a " \
 	"tool result confirms it.\n" \
 	"- Always answer in the language of the user's question."

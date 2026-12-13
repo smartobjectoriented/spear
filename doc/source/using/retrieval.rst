@@ -17,10 +17,10 @@ trees that live elsewhere.
 
 Two ingestion entry points:
 
-``spear-corpus index`` (``retrieval/index_corpus.c``)
+``spear-corpus index`` (``retrieval/index_corpus.cpp``)
    Full corpus build across the configured project set.
 
-``spear-corpus index-dir`` (``retrieval/index_dir.c``)
+``spear-corpus index-dir`` (``retrieval/index_dir.cpp``)
    Incremental ingestion of a single directory, for when one tree has moved on
    and a full rebuild would be wasteful.
 
@@ -72,7 +72,7 @@ Which trees are corpora, and how a path resolves, is the registry's business
 The vector store
 ================
 
-The store is SPEAR's own (``src/client/retrieval/vector_store.c``): a directory
+The store is SPEAR's own (``src/client/retrieval/vector_store.cpp``): a directory
 holding a SQLite catalogue of the collections and, per collection, the
 records in SQLite and the vectors and their HNSW graph in memory-mapped files.
 Any number of processes may read it while one writes a collection.  The

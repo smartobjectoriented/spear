@@ -464,7 +464,7 @@ struct sp_strv *spv_to_strv(const sp_val *list);
 #define SPV_LIST_FOREACH(lst, item)                                                   \
 	for (size_t sp_i_##item = 0;                                                  \
 	     spv_is_list(lst) && sp_i_##item < (lst)->u.list->len &&                  \
-	     ((item) = (lst)->u.list->items[sp_i_##item], 1);                         \
+	     ((item) = (sp_val *)(lst)->u.list->items[sp_i_##item], 1);               \
 	     sp_i_##item++)
 
 /**
@@ -641,7 +641,7 @@ struct sp_strv *spv_keys(const sp_val *d);
 	for (size_t sp_i_##k = 0;                                                     \
 	     spv_is_dict(d) && sp_i_##k < (d)->u.dict->len &&                         \
 	     ((k) = (d)->u.dict->entries[sp_i_##k].key,                               \
-	      (v) = (d)->u.dict->entries[sp_i_##k].value, 1);                         \
+	      (v) = (sp_val *)(d)->u.dict->entries[sp_i_##k].value, 1);               \
 	     sp_i_##k++)
 
 /*

@@ -47,7 +47,7 @@ struct skill {
 	const char *body;
 	const char *description;
 	struct sp_strv *scope;
-	struct sp_strv *requires;
+	struct sp_strv *requires_;
 	struct sp_strv *tags;
 	int64_t version;
 	const char *created;
@@ -76,7 +76,7 @@ struct skill_library_applies_to_opts {
 struct skill_library_save_opts {
 	const char *description;        /**< NULL or "" keeps the previous one */
 	const struct sp_strv *scope;    /**< NULL or empty keeps the previous one */
-	const struct sp_strv *requires; /**< NULL or empty keeps the previous one */
+	const struct sp_strv *requires_; /**< NULL or empty keeps the previous one */
 	const struct tm *now;           /**< local time to stamp; NULL takes the clock */
 };
 
@@ -101,7 +101,7 @@ struct skill_library_collection {
 
 	/** Removes records by id. -1 on error. */
 
-	int (*delete)(void *self, const struct sp_strv *ids);
+	int (*delete_)(void *self, const struct sp_strv *ids);
 	void *self;
 };
 

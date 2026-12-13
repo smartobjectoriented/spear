@@ -31,23 +31,23 @@ CORE / DEFAULT ON
 * the :term:`MIXED` orchestration: :term:`constraint packet`, :term:`structural coverage`,
   applicability, source predicates and bound conformance checks
 * ``AgentRuntime``, the :term:`normative runtime` (``GENERAL`` requests run
-  on the coding core, routed by ``task_controller.c``)
+  on the coding core, routed by ``task_controller.cpp``)
 * ``WorkingState`` and ``ContextEngine``
 * transactional semantic compaction
 * :term:`workspace knowledge` (``KnowledgeStore``)
 * ``ToolRegistry`` / ``ToolRouter`` / ``ResultStore``
 * ``SessionStore`` and cancellation
 * ``VerificationPolicy`` and ``CheckpointManager``
-* ``BudgetManager``, the failure and retry policy (``failure_policy.c``:
+* ``BudgetManager``, the failure and retry policy (``failure_policy.cpp``:
   ``FailureKind``, ``RetryPolicy``, ``RetryDecision``) and ``ProgressMonitor``
 * role-aware tool exposure
 
 OPTIONAL
 
 * deterministic planning when ``PlanningPolicy`` identifies a complex task
-* runtime tracing, when ``SPEAR_TRACE`` turns it on (``tracing.c``)
+* runtime tracing, when ``SPEAR_TRACE`` turns it on (``tracing.cpp``)
 * external capabilities, when a deployment registers MCP providers
-  (``capability_gateway.c``)
+  (``capability_gateway.cpp``)
 * compatibility code-block mutation fallback
 * legacy ``chat_once`` and ``execute_tool`` APIs
 

@@ -263,7 +263,7 @@ struct spear_host_opts {
 	void *resolve_ctx;
 	control_plane_write_fn write;
 	void *write_ctx;
-	control_plane_delete_fn delete;
+	control_plane_delete_fn delete_;
 	void *delete_ctx;
 	control_plane_run_fn run;
 	void *run_ctx;

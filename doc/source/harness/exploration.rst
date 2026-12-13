@@ -20,13 +20,13 @@ Where exploration actually happens
 
 There is no single exploration module responsible for all reads and searches.
 The action-selection policy is the model, invoked by
-``loop_run()`` in ``src/client/agent/loop.c``. It receives the current system prompt, history,
+``loop_run()`` in ``src/client/agent/loop.cpp``. It receives the current system prompt, history,
 request, tool schemas and accumulated tool responses. It proposes one or more
 calls; the loop deduplicates identical calls within a batch, validates and
 dispatches them, appends results, and asks the model again. A text-only final
 answer, a budget, cancellation or an enforced guard can end the loop.
 
-``src/client/agent/integration/agent_core_turn.c`` is the integration point. It assembles
+``src/client/agent/integration/agent_core_turn.cpp`` is the integration point. It assembles
 the prompt, connects the coding loop to SpearHost and observes canonical
 execution records. The ``record`` callback updates evidence and monitoring;
 ``pending_advisory`` is returned to the loop through its advisory callback.
@@ -40,15 +40,15 @@ exploration, and is not enabled merely because the model reads many files.
 Context and objective
 *********************
 
-Before the loop, ``cli/rag_chat.c``, ``cli/turn_context.c`` and
-``context/context_selection.c`` select workspace rules, skills, knowledge,
+Before the loop, ``cli/rag_chat.cpp``, ``cli/turn_context.cpp`` and
+``context/context_selection.cpp`` select workspace rules, skills, knowledge,
 metadata, capabilities and retrieval. Coding retrieval is optional and may
 supply leads from indexed corpora. The model can still read the current tree.
-``prompt_build()`` (``agent/prompt.c``) assembles the coding system prompt; the integration
+``prompt_build()`` (``agent/prompt.cpp``) assembles the coding system prompt; the integration
 adds the current operator objective, explicitly subordinating earlier
 conversation, recalled trajectories and internal repair to that objective.
 
-The pending ``answer_scope_standalone_self_improvement()`` (``task/classification/answer_scope.c``) heuristic
+The pending ``answer_scope_standalone_self_improvement()`` (``task/classification/answer_scope.cpp``) heuristic
 recognizes certain explicit English/French requests about the agent itself,
 excluding recognized referring/history expressions. For a matching standalone
 request the CLI omits project RAG and injected history; turn context omits
@@ -72,51 +72,51 @@ Feedback mechanisms
    * - Mechanism
      - Observed input and trigger
      - Effect
-   * - ``exploration/exploration_monitor.c``
+   * - ``exploration/exploration_monitor.cpp``
      - ``exploration_monitor_observe()``: implementation-intent, non-read-only
        live turns; 24 actions since observed mutation or relevant successful
        verification; counts inspections, failures and repeated result hashes.
        Later advisory gaps grow, capped at 256.
      - Advisory only. Reset on mutation or qualifying verification. Novel
        reads do not by themselves reset this counter.
-   * - ``exploration/progress_monitor.c``
+   * - ``exploration/progress_monitor.cpp``
      - ``observe_core_result()``: hash successful nonempty raw results;
        repeated, empty or failed results are non-progress signals. Default
        ``SPEAR_STALL_THRESHOLD=8`` (stall at threshold minus one).
      - Coding path emits an objective advisory and trace at the threshold,
        not a new hard stop. The normative path uses its own observation and
        termination integration.
-   * - ``exploration/progress_review.c``
+   * - ``exploration/progress_review.cpp``
      - ``progress_review_observe()``: interval counters for changes, checks,
        failures and outside-focus changes; every 32 live coding actions,
        12 for the recognized standalone self-improvement case.
      - Ask which uncertainty is resolved, whether evidence suffices, and
        what action advances the objective. No permissions change.
-   * - ``exploration/task_scope.c``
+   * - ``exploration/task_scope.cpp``
      - ``ScopeMonitor`` observes changed paths against the initial task focus.
      - Scope advisory; separate from actual authorization and target policy.
-   * - ``learning/causal_review.c``
+   * - ``learning/causal_review.cpp``
      - ``causal_review_observe()``: bounded comparisons of command outcomes,
        mutation generations and ambiguous or masked statuses. Enabled by
        default unless ``SPEAR_CAUSAL_REVIEW=0``.
      - Experimental reasoning guidance, not causal proof or a verdict.
-   * - ``learning/trajectory_learning.c``
+   * - ``learning/trajectory_learning.cpp``
      - ``EpisodeCollector`` records bounded observations; ``episode_store_recall()``
        retrieves eligible prior episodes for the same root and request.
      - Historical guidance, not current evidence. Live main coding turns
        with a configured store; excluded in the recognized standalone case.
-   * - ``learning/strategy_learning.c``
+   * - ``learning/strategy_learning.cpp``
      - Explicit experiment specification, oracle and recorded trials;
        comparisons of eligible episodes.
      - Optional adaptive recommendation/coaching, not automatic weight
        training or unrestricted self-modification.
-   * - ``agent/hermes/tool_guardrails.c``,
-       ``harness/safeguards/refusal_breaker.c``
+   * - ``agent/hermes/tool_guardrails.cpp``,
+       ``harness/safeguards/refusal_breaker.cpp``
      - Repeated non-progressing failures or refused operations; distinct
        from successful repeated reads.
      - Some guard decisions halt a turn. The refusal breaker has separate
        limits for repeated operations and capability refusals.
-   * - ``agent/loop.c``, ``runtime/budgets.c``
+   * - ``agent/loop.cpp``, ``runtime/budgets.cpp``
      - Tool-call, round, context and cancellation bounds.
      - Enforced termination/handoff, not evidence of success.
 
@@ -167,7 +167,7 @@ demonstrated. Replay and training compatibility remain unestablished.
 Finalization and provenance
 ***************************
 
-``agent_core_turn.c`` and ``agent_finalization.c`` connect the loop's stop
+``agent_core_turn.cpp`` and ``agent_finalization.cpp`` connect the loop's stop
 reason, canonical execution evidence and project verification to completion.
 A successful command status is not necessarily a successful experiment;
 a masked exit code, a stale verification generation or a model's claim

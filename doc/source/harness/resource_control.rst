@@ -372,7 +372,7 @@ container's own limits):
    cpu_quota_percent     = 800          no throttling except a massive build
 
 Ownership: the contract belongs to the command runner
-(``harness/sandbox/tool_runtime.c``), not to the sandbox.
+(``harness/sandbox/tool_runtime.cpp``), not to the sandbox.
 ``bubblewrap_sandbox_run()`` called without an explicit ``cgroup_limits``
 applies **none** — it is a mechanism, and keeping it that way is what lets
 preflight and the test suite run without a systemd user bus.  The production
@@ -461,7 +461,7 @@ change is SPEAR running on a many-core host.
 Current defaults and historical measurements
 ============================================
 
-The current defaults in ``src/client/harness/sandbox/resource_control.c``
+The current defaults in ``src/client/harness/sandbox/resource_control.cpp``
 (``resource_control_default_cgroup_limits()``) specify 6 GiB memory, zero swap, 256 tasks and 800 percent CPU quota.
 Earlier measurements on this page at other limits describe their recorded
 configuration, not a new measurement of the current checkout. Model response,

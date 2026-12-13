@@ -150,7 +150,7 @@ struct context_item {
 	const char *content;
 	int64_t priority; /**< 0 to 100, higher is kept longer */
 	enum freshness freshness;
-	bool protected;        /**< never evicted, at most truncated */
+	bool protected_;        /**< never evicted, at most truncated */
 	sp_val *token_estimate; /**< int; NULL until the engine estimates it */
 	int64_t token_overhead;
 	const char *inclusion_reason;

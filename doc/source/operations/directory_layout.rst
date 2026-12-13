@@ -35,7 +35,7 @@ Top level
        (build and documentation tools) and ``src/include/``, which holds
        every header under the same tree (``src/include/client/cli/…``).
        Each program is one file with its ``main()``:
-       ``src/client/spear-rag-chat.c``.
+       ``src/client/spear-rag-chat.cpp``.
    * - ``bin/``
      - The programs, ``spear-<name>``, as the build leaves them.  Not tracked.
    * - ``client/``
@@ -89,8 +89,8 @@ Every functional block in the source architecture has a corresponding
 directory under ``src/client/``, and its headers sit in the same place under
 ``src/include/client/``.  Include paths are rooted at ``src/include``
 (``#include <client/retrieval/embedding.h>``); the chat is
-``src/client/cli/rag_chat.c``, started by the ``main()`` of
-``src/client/spear-rag-chat.c``. The following table is the implemented layout,
+``src/client/cli/rag_chat.cpp``, started by the ``main()`` of
+``src/client/spear-rag-chat.cpp``. The following table is the implemented layout,
 not a proposed package structure.
 
 .. list-table::
@@ -275,7 +275,7 @@ names one existing directory holding source files.
      - outside the live turn
    * - General Implementation Path
      - *no directory*
-     - a route: ``task/classification/`` -> ``task/task_controller.c`` ->
+     - a route: ``task/classification/`` -> ``task/task_controller.cpp`` ->
        the coding core; explicitly not a block
    * - Operator terminal, spear-chat launch, ChatGPT
      - *no directory*
@@ -286,39 +286,39 @@ names one existing directory holding source files.
 
    spear/
      src/client/                     SPEAR Client (headers: src/include/client/)
-       cli/                          rag_chat.c
-       bridge/                       chatgpt_bridge.c, bridge_watch.c
-       supervisor/                   local_supervisor.c
-       task/                         task_controller.c, working_state.c
-         classification/             answer_scope.c, request_intent.c
-       context/                      context_selection.c, context_engine.c
-       agent/                        loop.c, host.c, dispatch.c
-         integration/                agent_core_turn.c, agent_runtime.c
-         hermes/                     loop_constants.c, tool_guardrails.c,
-                                     think.c, file_helpers.c
-       normative/                    normative_constraints.c, normative_evidence.c
-         mixed/                      mixed_orchestration.c
-       exploration/                  exploration_monitor.c, progress_monitor.c,
-                                     progress_review.c, task_scope.c
-       learning/                     causal_review.c, trajectory_learning.c,
-                                     strategy_learning.c
-       runtime/                      budgets.c, cancellation.c, planning.c
-       models/                       model_backend.c, inference_service.c
-       retrieval/                    embedding.c, index_corpus.c, vector_store.c
-       standard/                     standard_store.c, standard_retrieval.c
-       deploy/                       embed_worker.c
-       harness/                      control_plane.c, tool_router.c
-         sandbox/                    sandbox.c, workspace.c, tool_runtime.c
-         web/                        web_search.c, web_fetch.c
-         mcp/                        mcp_provider.c
-         safeguards/                 command_policy.c, target_policy.c,
-                                     mutation_boundary.c, refusal_breaker.c
-       evidence/                     agent_recording.c, agent_verification.c
-       completion/                   verdict.c, agent_finalization.c
-       state/                        session_store.c, tracing.c, workspace_knowledge.c
-       training/                     training_controller.c, training_data.c
+       cli/                          rag_chat.cpp
+       bridge/                       chatgpt_bridge.cpp, bridge_watch.cpp
+       supervisor/                   local_supervisor.cpp
+       task/                         task_controller.cpp, working_state.cpp
+         classification/             answer_scope.cpp, request_intent.cpp
+       context/                      context_selection.cpp, context_engine.cpp
+       agent/                        loop.cpp, host.cpp, dispatch.cpp
+         integration/                agent_core_turn.cpp, agent_runtime.cpp
+         hermes/                     loop_constants.cpp, tool_guardrails.cpp,
+                                     think.cpp, file_helpers.cpp
+       normative/                    normative_constraints.cpp, normative_evidence.cpp
+         mixed/                      mixed_orchestration.cpp
+       exploration/                  exploration_monitor.cpp, progress_monitor.cpp,
+                                     progress_review.cpp, task_scope.cpp
+       learning/                     causal_review.cpp, trajectory_learning.cpp,
+                                     strategy_learning.cpp
+       runtime/                      budgets.cpp, cancellation.cpp, planning.cpp
+       models/                       model_backend.cpp, inference_service.cpp
+       retrieval/                    embedding.cpp, index_corpus.cpp, vector_store.cpp
+       standard/                     standard_store.cpp, standard_retrieval.cpp
+       deploy/                       embed_worker.cpp
+       harness/                      control_plane.cpp, tool_router.cpp
+         sandbox/                    sandbox.cpp, workspace.cpp, tool_runtime.cpp
+         web/                        web_search.cpp, web_fetch.cpp
+         mcp/                        mcp_provider.cpp
+         safeguards/                 command_policy.cpp, target_policy.cpp,
+                                     mutation_boundary.cpp, refusal_breaker.cpp
+       evidence/                     agent_recording.cpp, agent_verification.cpp
+       completion/                   verdict.cpp, agent_finalization.cpp
+       state/                        session_store.cpp, tracing.cpp, workspace_knowledge.cpp
+       training/                     training_controller.cpp, training_data.cpp
      src/server/                     SPEAR Server (headers: src/include/server/)
-       embed/                        worker.c, protocol.c
+       embed/                        worker.cpp, protocol.cpp
      src/common/                     sp_*.c: the common library (headers: src/include/common/)
      src/tools/                      image and documentation tools
      server/inference/               serve.sh, install-llamacpp.sh
@@ -359,7 +359,7 @@ The server component
      - ``server.conf.example`` and ``gpu.conf.example``: what a deployment
        must say.  The real files live under the runtime root, never here.
    * - ``server/embed/``
-     - The embedding worker (``worker.c``, ``protocol.c``, built as
+     - The embedding worker (``worker.cpp``, ``protocol.cpp``, built as
        ``spear-embed-server``): it answers the client's remote embedding
        requests from this host's ``/v1/embeddings`` endpoint.
    * - ``server/runtime/``
@@ -437,7 +437,7 @@ each machine writes its own, usually from the ``.example`` file beside it.
    * - ``skills/``
      - tracked
      - Task recipes, each optionally opening with a ``SKILL.md`` frontmatter
-       block read by ``context/skill_library.c`` (:ref:`skill_library`).  The
+       block read by ``context/skill_library.cpp`` (:ref:`skill_library`).  The
        directory ships with only its ``README``.
 
 ``active-backend.conf`` is state, not configuration: see `Persistent state`_.
@@ -511,7 +511,7 @@ two rows below in one place.
      - Content
    * - ``vector-store/``
      - ``client/``
-     - The vector store (``retrieval/vector_store.c``, its own on-disk
+     - The vector store (``retrieval/vector_store.cpp``, its own on-disk
        format).  ``SPEAR_DB_PATH`` (``--db-path``) moves it;
        ``SPEAR_STATE_DIR`` does not.  Rebuildable from the sources it
        indexes.  A tree indexed before the rename keeps ``chromadb/``, which
@@ -634,7 +634,7 @@ this checkout's ``bin/``, else the programs ``make install`` put on
 from the tree they were built from; ``SPEAR_ROOT`` names another one.
 
 ``spear-corpus`` is a wrapper around
-``corpus_registry_handle_corpus_command()`` (``cli/corpus_registry.c``,
+``corpus_registry_handle_corpus_command()`` (``cli/corpus_registry.cpp``,
 run as ``spear-corpus command``), which is also what ``/corpus`` calls
 inside the chat: one registry, one implementation, and one environment — it
 reads ``machine.env`` exactly as ``spear-chat`` does.

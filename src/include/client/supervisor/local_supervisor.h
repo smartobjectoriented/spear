@@ -383,7 +383,7 @@ sp_val *local_supervisor_required_test_plan_entry(const sp_val *item);
  * @exception PlanError when the block names no call or names it wrongly.
  */
 
-sp_val *local_supervisor_validate_required(int64_t position, sp_val *requires);
+sp_val *local_supervisor_validate_required(int64_t position, sp_val *requires_);
 
 /**
  * @brief What the worker session looked like before the send.

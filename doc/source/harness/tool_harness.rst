@@ -5,16 +5,16 @@ Tool execution harness
 ======================
 
 ``client/harness/`` holds the tool execution harness.  Six of its modules are
-the security and command-execution substrate: ``tool_primitives.c`` (modes,
-capabilities, ``struct tool_result``), ``safeguards/command_policy.c``, and
-``sandbox/workspace.c``, ``sandbox/sandbox.c``, ``sandbox/resource_control.c``
-and ``sandbox/tool_runtime.c`` (the command runner and the audit logger).  The others sit above it: the control
-plane in front of the coding core (``control_plane.c``, ``safeguards/target_policy.c``,
-``safeguards/refusal_breaker.c``, ``host_commands.c``); the tool lifecycle
-(``tool_registry.c``, ``tool_router.c``, ``tool_exposure.c``,
-``tool_selection.c``); ``checkpoint.c`` and ``safeguards/approval_binding.c``;
-the external-capability gateway (``capabilities.c``, ``capability_gateway.c``,
-``mcp/mcp_provider.c``); and ``web/web_fetch.c``.  None includes
+the security and command-execution substrate: ``tool_primitives.cpp`` (modes,
+capabilities, ``struct tool_result``), ``safeguards/command_policy.cpp``, and
+``sandbox/workspace.cpp``, ``sandbox/sandbox.cpp``, ``sandbox/resource_control.cpp``
+and ``sandbox/tool_runtime.cpp`` (the command runner and the audit logger).  The others sit above it: the control
+plane in front of the coding core (``control_plane.cpp``, ``safeguards/target_policy.cpp``,
+``safeguards/refusal_breaker.cpp``, ``host_commands.cpp``); the tool lifecycle
+(``tool_registry.cpp``, ``tool_router.cpp``, ``tool_exposure.cpp``,
+``tool_selection.cpp``); ``checkpoint.cpp`` and ``safeguards/approval_binding.cpp``;
+the external-capability gateway (``capabilities.cpp``, ``capability_gateway.cpp``,
+``mcp/mcp_provider.cpp``); and ``web/web_fetch.cpp``.  None includes
 ``cli/rag_chat.h``, and the
 substrate is testable on its own.
 
@@ -26,7 +26,7 @@ The registry serves two vocabularies, and a turn sees exactly one of them:
 **The coding core's filesystem, terminal and native Web tools** (:doc:`/reasoning/implementation`) — on every
 request with no standard engaged, and in the implementation pass of a
 :term:`MIXED` request (it needs an OpenAI-compatible endpoint). The core reaches
-the :term:`harness` through :term:`SpearHost` (``control_plane.c``), which
+the :term:`harness` through :term:`SpearHost` (``control_plane.cpp``), which
 calls the same router authorization, workspace resolution, :term:`target
 policy`, command policy and sandbox described below. External capabilities and
 :term:`workspace knowledge` add no tool (:ref:`control_plane`).
@@ -62,7 +62,7 @@ This keeps validation-only policy fields (for example ``scope_reason`` or
 the legacy Web ``save_as``) available to the gate without changing what the
 coding model is offered.
 
-Execution is intentionally still performed by ``agent/dispatch.c`` and its
+Execution is intentionally still performed by ``agent/dispatch.cpp`` and its
 Hermes-compatible handlers. That path produces ``ToolRecord`` with the exact
 arguments, command, observed effects and result text consumed by evidence,
 training and replay. Moving execution itself behind ``tool_router_execute()``
@@ -90,10 +90,10 @@ refusals, execution mode denials and target protections stop a command
 before it reaches either the handler or the executor.
 
 The next migration step has a tested, typed ``tool_routing_envelope_to_record()`` adapter in
-``cli/tool_routing.c``. It projects the router's model-visible
+``cli/tool_routing.cpp``. It projects the router's model-visible
 ``model_content``, status, exit code, read/affected paths and metadata into
 ``ToolRecord``. It is not yet called by the live coding dispatch path:
-``agent/dispatch.c`` remains authoritative until command execution,
+``agent/dispatch.cpp`` remains authoritative until command execution,
 preflight ordering, repeat policy and result parity are migrated together.
 Coding specs reserve a 120k-character model/result budget (above the current
 Hermes tool output caps) and do not store large outputs by reference, so the
@@ -284,7 +284,7 @@ emitted as a ``repeated_refusal_stopped`` trace event, kept when tracing is on
 
 The core's ``terminal`` has bounds of its own: a call runs for 180 s unless
 it asks for another ``timeout``, and one above 600 s is refused; its output is
-cut to 50 000 characters, keeping the head and the tail (``agent/tools.c``).
+cut to 50 000 characters, keeping the head and the tail (``agent/tools.cpp``).
 The timeout replaces the sandbox's own default (45 s) for that call only.
 
 Once the sandbox is known to be down
@@ -303,8 +303,8 @@ from retrieved context alone is a change nobody can check — and the answer the
 user needs is that the sandbox is down, not a plausible patch.  ``DENIED`` and
 not ``FAILED``: the tool did not break, it declined.
 
-The guard lives in the router's file handlers (``cli/tool_handlers.c``).
-``execute_tool`` in ``cli/tool_routing.c`` is a legacy compatibility facade over
+The guard lives in the router's file handlers (``cli/tool_handlers.cpp``).
+``execute_tool`` in ``cli/tool_routing.cpp`` is a legacy compatibility facade over
 the same router, not a separate path that could bypass it.
 
 Preflight caching
@@ -321,7 +321,7 @@ Containment poisoning
 The network path has one failure mode that must never be retried blindly: the
 harness asked the sandbox child to die, and could not confirm that it did.
 
-If ``wait_pidfd_exit()`` (``harness/sandbox/sandbox.c``) cannot observe the child's termination, the sandbox
+If ``wait_pidfd_exit()`` (``harness/sandbox/sandbox.cpp``) cannot observe the child's termination, the sandbox
 sets ``network_containment_failed`` and every subsequent network request is
 refused for the lifetime of that sandbox object.  A namespace whose death is
 unverified may still hold a network namespace that a helper is attached to;

@@ -56,7 +56,7 @@ struct project_commands {
 
 	/** Paths, relative to the tree, that the declared commands need. */
 
-	struct sp_strv *requires;
+	struct sp_strv *requires_;
 };
 
 /**

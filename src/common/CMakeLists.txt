@@ -1,4 +1,4 @@
-file(GLOB sources CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/sp_*.c)
+file(GLOB sources CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/sp_*.cpp)
 
 add_library(spearcommon STATIC ${sources})
 target_include_directories(spearcommon PUBLIC ${CMAKE_SOURCE_DIR}/src/include)

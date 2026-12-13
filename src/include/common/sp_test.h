@@ -30,7 +30,7 @@ static int sp_test_checks;
 
 #define SP_EXPECT_STR(got, want)                                                    \
 	do {                                                                        \
-		const char *sp_got = (got), *sp_want = (want);                      \
+		const char *sp_got = (const char *)(got), *sp_want = (want);        \
 		sp_test_checks++;                                                   \
 		if (!sp_streq(sp_got, sp_want)) {                                   \
 			sp_test_failures++;                                         \

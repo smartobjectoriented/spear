@@ -10,6 +10,7 @@
 #ifndef SP_CORE_H
 #define SP_CORE_H
 
+#include <initializer_list>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -82,6 +83,25 @@ void *sp_realloc(void *ptr, size_t size);
 #define SP_NEW_N(T, n) ((T *)sp_alloc(sizeof(T) * (size_t)(n)))
 
 /**
+ * @brief Address of a temporary T built from a braced initializer, for an
+ *        options argument: SP_TEMP(struct sp_proc_opts, { .cwd = dir }).
+ *
+ * The temporary lives until the end of the full expression: the callee must
+ * not keep the pointer.
+ */
+
+#define SP_TEMP(T, ...) (&static_cast<const T &>((T)__VA_ARGS__))
+
+/**
+ * @brief Pointer to the first element of a temporary array of T built from a
+ *        braced list: SP_ARRAY(float, { 1, 0 }).
+ *
+ * The array lives until the end of the full expression.
+ */
+
+#define SP_ARRAY(T, ...) (const_cast<T *>(std::initializer_list<T>(__VA_ARGS__).begin()))
+
+/**
  * @brief Registers a function to run when an object is collected.
  *
  * Releases an external resource the object owns. Does nothing when the
@@ -101,7 +121,7 @@ void sp_set_finalizer(void *obj, void (*fn)(void *obj, void *ctx), void *ctx);
  * @param ...  Arguments of the format.
  */
 
-_Noreturn void sp_panic(const char *fmt, ...) SP_PRINTF(1, 2);
+[[noreturn]] void sp_panic(const char *fmt, ...) SP_PRINTF(1, 2);
 
 /**
  * @brief An exception type: a name and its place in the hierarchy.
@@ -131,7 +151,7 @@ struct sp_exc_type {
 #define SP_EXC_DEFINE(Name, Base) const struct sp_exc_type Name = { #Name, &Base }
 
 /**
- * @brief The exception types; sp_core.c gives the base of each.
+ * @brief The exception types; sp_core.cpp gives the base of each.
  */
 
 SP_EXC_DECLARE(BaseException);

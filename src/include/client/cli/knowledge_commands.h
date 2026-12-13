@@ -89,7 +89,7 @@ struct sp_vec *knowledge_commands_load_skills(void);
 
 char *knowledge_commands_skill_save(const char *name, const char *content,
 				    const char *description, const struct sp_strv *scope,
-				    const struct sp_strv *requires);
+				    const struct sp_strv *requires_);
 
 /**
  * @brief Lists every runnable skill.

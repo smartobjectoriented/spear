@@ -90,7 +90,7 @@ static inline struct training_store *training_fixture_store(const char *root)
 		return NULL;
 
 	for (i = 0; i < episodes->len; i++) {
-		if (!training_store_save_episode(store, episodes->items[i]))
+		if (!training_store_save_episode(store, static_cast<const struct training_episode*>(episodes->items[i])))
 			return NULL;
 	}
 

@@ -181,7 +181,8 @@ struct sp_map {
 #define SP_MAP_FOREACH(m, k, v)                                                       \
 	for (size_t sp_i_##k = 0;                                                     \
 	     (m) && sp_i_##k < (m)->len &&                                            \
-	     ((k) = (m)->entries[sp_i_##k].key, (v) = (m)->entries[sp_i_##k].value, 1); \
+	     ((k) = (m)->entries[sp_i_##k].key,                                       \
+	      (v) = static_cast<decltype(v)>((m)->entries[sp_i_##k].value), 1);         \
 	     sp_i_##k++)
 
 /**

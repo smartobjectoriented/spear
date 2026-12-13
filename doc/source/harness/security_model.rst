@@ -40,7 +40,7 @@ Local operator boundary
 
 The modes above govern the assistant and remote/non-interactive operator
 commands. A local interactive terminal has a separate, explicitly human
-shell route in ``cli/operator_input.c``. It requires both terminal streams
+shell route in ``cli/operator_input.cpp``. It requires both terminal streams
 to be TTYs and no ``SPEAR_BRIDGE_SESSION`` marker. The top-level CLI selects
 it at startup; the model tool dispatcher cannot request it. The MCP bridge
 launches children with pipes and a bridge marker, including sessions driven
@@ -79,7 +79,7 @@ of ``dd``, the operands of ``rm``, ``touch``, ``mkdir``, ``tee``,
 ``truncate`` or ``sed -i``, and any path an inline interpreter program names —
 with relative operands read from the directory the command runs in, a ``$VAR``
 read as the value the command assigned it, ``x>>file`` read without its
-spaces, and ``cp src dir/`` judged on ``dir/src`` (``task/classification/request_scope.c``). **A terminal command cannot make a change the file
+spaces, and ``cp src dir/`` judged on ``dir/src`` (``task/classification/request_scope.cpp``). **A terminal command cannot make a change the file
 tools would refuse.**
 
 An explicit grant in the request ("you may modify the related modules", "you
@@ -103,7 +103,7 @@ count (Linux's ``init/Kconfig`` uses *auto-generated* in a help text), nor do
 they in the ``+`` lines of a patch, and a saved Kconfig configuration
 (``defconfig``, ``*_defconfig``) is a source even under its *Automatically
 generated file; DO NOT EDIT.* header. The rule belongs to the target, not to
-the tool (``harness/safeguards/target_policy.c``): ``write_file``, ``patch``, ``delete_file``
+the tool (``harness/safeguards/target_policy.cpp``): ``write_file``, ``patch``, ``delete_file``
 and every shell write listed above ask the same question, about the path as
 written and about its ``realpath``, so a link or a ``..`` does not change the
 answer.
@@ -114,7 +114,7 @@ back read-only the protected files the command can reach — those its words
 name, those named in the files it runs or feeds (a diff given to ``patch``, a
 script, the tests a runner discovers, a here-document) and every file refused
 earlier in the session — and, unless the command builds or tests, the
-generated and snapshot trees themselves (``harness/safeguards/write_protection.c``). A build
+generated and snapshot trees themselves (``harness/safeguards/write_protection.cpp``). A build
 (``make``, ``cmake``, ``ninja``, ``bitbake``, a project's ``build.sh``,
 ``configure`` or a layer's ``updiff.sh``, a compiler, a test runner) keeps
 writing its output, which is how generated files are meant to change; only
@@ -147,11 +147,11 @@ file (a worktree's or a submodule's) and the git directory it names, or any
 directory holding git's ``HEAD`` beside its ``objects`` — is never edited by a
 tool: the coding core's file tools, the legacy ones (``edit_file``,
 ``append_file`` and ``fetch_url``'s ``save_as`` included) and every shell
-write are refused it (``harness/safeguards/target_policy.c``). Since a terminal command
+write are refused it (``harness/safeguards/target_policy.cpp``). Since a terminal command
 may run a program whose writes no parser sees — a script, ``patch`` fed on
 stdin, a Makefile rule — the sandbox also binds every ``.git`` and the git
 directories they name read-only, on top of the writable tree, for every
-command granted workspace write (``harness/safeguards/write_protection.c``, :doc:`sandbox`).
+command granted workspace write (``harness/safeguards/write_protection.cpp``, :doc:`sandbox`).
 ``git status``, ``log``, ``diff`` and ``show`` keep working.
 
 Git itself keeps its records. ``add``, ``checkout``, ``restore``,
@@ -194,7 +194,7 @@ it (below), through the sandbox's own network stack.
 
 **What the model is told.** Only a ``denied`` result becomes a refusal: it
 reaches the coding core as a one-line ``refused: …`` reason
-(``harness/control_plane.c``).  A command the operator declines in ``ASK`` comes back
+(``harness/control_plane.cpp``).  A command the operator declines in ``ASK`` comes back
 ``cancelled`` and is read as an interrupted command; one that cannot be
 confined — the sandbox, ``prlimit`` or the cgroup mechanism unavailable — comes
 back ``failed`` with its reason (:ref:`fail_closed`).  A turn that keeps
@@ -216,7 +216,7 @@ Capabilities
 
 .. code-block:: c
 
-   /* harness/tool_primitives.c: the values of enum tool_primitives_capability */
+   /* harness/tool_primitives.cpp: the values of enum tool_primitives_capability */
    static const char *const capability_values[] = {
        "filesystem:read",
        "host:read",
@@ -333,7 +333,7 @@ policy entirely, so a flag that only emptied the execution modes would have
 read as offline without being it.
 
 Reading a page needs no capability at all: ``fetch_url`` is a native tool, so
-it works in ``SAFE``.  Its boundary is written in ``harness/web/web_fetch.c`` instead —
+it works in ``SAFE``.  Its boundary is written in ``harness/web/web_fetch.cpp`` instead —
 http/https only, public addresses re-checked at every redirect, a byte cap
 enforced while streaming.  Saving one to disk is a mutation and goes through
 the ordinary write authorization, so ``SAFE`` refuses it.
@@ -343,7 +343,7 @@ Declared but not implemented
 
 ``gpu``, ``ssh``, ``container-runtime`` and ``secrets`` are named in the enum
 but have no implementation.  The sandbox refuses a profile that asks for one
-before anything is executed (``harness/sandbox/sandbox.c``):
+before anything is executed (``harness/sandbox/sandbox.cpp``):
 
 .. code-block:: c
 
@@ -457,7 +457,7 @@ anything traversing out of a mount (``/workspace/../etc``) stay dangerous.
 Audit
 =====
 
-``audit_logger_record_mutation()`` (``harness/sandbox/tool_runtime.c``) appends a metadata-only record for mutating
+``audit_logger_record_mutation()`` (``harness/sandbox/tool_runtime.cpp``) appends a metadata-only record for mutating
 attempts.  What is deliberately **not** recorded: file contents, command
 output, environment values, bus addresses, cgroup paths, unit names.
 

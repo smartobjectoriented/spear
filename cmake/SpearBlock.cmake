@@ -1,4 +1,4 @@
-# One architecture block is one directory and one object library: every .c
+# One architecture block is one directory and one object library: every .cpp
 # file directly in the directory belongs to it. Headers live under
 # src/include/<component>/, and every source includes them as
 # <component/block/file.h>.
@@ -13,8 +13,8 @@ endif()
 # and names the library the block goes into.
 
 function(spear_block name component)
-  file(GLOB sources CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.c)
-  file(GLOB tests CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test_*.c)
+  file(GLOB sources CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
+  file(GLOB tests CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test_*.cpp)
 
   if(tests)
     list(REMOVE_ITEM sources ${tests})
@@ -38,9 +38,9 @@ function(spear_block name component)
 endfunction()
 
 # Links every block of a component into the static library spear<component>,
-# then builds each program of the component: src/<component>/spear-*.c holds
+# then builds each program of the component: src/<component>/spear-*.cpp holds
 # the main() of one executable of the same name, which lands in bin/.
-# Tests a block directory holds (test_*.c) are built against the library.
+# Tests a block directory holds (test_*.cpp) are built against the library.
 
 function(spear_component component)
   get_property(blocks GLOBAL PROPERTY SPEAR_${component}_BLOCKS)
@@ -59,7 +59,7 @@ function(spear_component component)
     target_link_libraries(spear${component} PUBLIC spearcommon)
   endif()
 
-  file(GLOB programs CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/spear-*.c)
+  file(GLOB programs CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/spear-*.cpp)
 
   foreach(source ${programs})
     get_filename_component(exe ${source} NAME_WE)
@@ -90,8 +90,8 @@ function(spear_test prefix source library)
   add_test(NAME ${prefix}_${test} COMMAND ${prefix}_${test} WORKING_DIRECTORY ${dir})
 endfunction()
 
-# The tests directory of a component: every test_*.c is one ctest program;
-# any other .c file is a helper program the tests start, with its own main(),
+# The tests directory of a component: every test_*.cpp is one ctest program;
+# any other .cpp file is a helper program the tests start, with its own main(),
 # built next to them where sp_app_program() finds it.
 
 function(spear_tests component library)
@@ -99,8 +99,8 @@ function(spear_tests component library)
     return()
   endif()
 
-  file(GLOB tests CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test_*.c)
-  file(GLOB helpers CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.c)
+  file(GLOB tests CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test_*.cpp)
+  file(GLOB helpers CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
   set(helper_targets)
 
   if(tests)

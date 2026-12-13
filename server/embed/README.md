@@ -3,8 +3,8 @@
 The client offloads corpus embedding to a machine with a GPU. This directory
 is what that machine runs: a wire format and a worker that speaks it.
 
-    protocol.h, protocol.c   the format, and the whole contract.
-    worker.h, worker.c       spear-embed-server: one request in, one
+    protocol.h, protocol.cpp   the format, and the whole contract.
+    worker.h, worker.cpp       spear-embed-server: one request in, one
                              response out, then exit.
 
 The worker computes nothing itself. It relays the request to the
@@ -140,6 +140,6 @@ vectors of the PyTorch models the Python implementation computed with. An
 index built before the port is rebuilt, never extended
 (`doc/source/using/retrieval.rst`).
 
-`src/server/tests/test_embed_worker.c` checks the worker against a stand-in
+`src/server/tests/test_embed_worker.cpp` checks the worker against a stand-in
 endpoint: the request it sends, the header and body it writes, and the
 failures it reports.

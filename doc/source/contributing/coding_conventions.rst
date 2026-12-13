@@ -13,10 +13,10 @@ to understand.
 Language and layout
 *******************
 
-C11 with the GNU extensions, built by CMake with ``-Wall -Wextra``
+C++11 (``-std=c++11``), built by CMake with ``-Wall -Wextra``
 (``SPEAR_WERROR=ON`` makes the warnings errors).  One functional block is one
 directory, and one module is a source file in it with its header at the same
-place under ``src/include`` (``src/client/harness/tool_router.c``,
+place under ``src/include`` (``src/client/harness/tool_router.cpp``,
 ``src/include/client/harness/tool_router.h``).  Includes are rooted at
 ``src/include`` and use angle brackets: ``#include
 <client/harness/tool_router.h>``.  What every module shares — strings,
@@ -25,7 +25,7 @@ library, ``src/common/`` (``<common/sp.h>`` and the ``sp_*.h`` it is split
 into).
 
 Each program is one file of its own at the top of its component,
-``src/client/spear-<name>.c``, holding its ``main()``; the build makes it
+``src/client/spear-<name>.cpp``, holding its ``main()``; the build makes it
 the executable ``bin/spear-<name>``.
 
 Style

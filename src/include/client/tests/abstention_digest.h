@@ -41,25 +41,25 @@ static inline sp_val *abstention_record(const struct scenario *s)
 	size_t i;
 
 	for (i = 0; s->units && i < s->units->len; i++) {
-		unit = s->units->items[i];
+		unit = static_cast<const struct unit*>(s->units->items[i]);
 		spv_append(units, spv_list_of(5, spv_str(unit->key), spv_str(unit->section),
 					      spv_int(unit->page), spv_str(unit->text),
 					      spv_str(unit->content_type)));
 	}
 
 	for (i = 0; s->structures && i < s->structures->len; i++) {
-		structure = s->structures->items[i];
+		structure = static_cast<const struct structure*>(s->structures->items[i]);
 		spv_append(structures, spv_list_of(2, spv_str(structure->key), structure->payload));
 	}
 
 	for (i = 0; s->required_supported_facts && i < s->required_supported_facts->len; i++) {
-		fact = s->required_supported_facts->items[i];
+		fact = static_cast<const struct supported_fact*>(s->required_supported_facts->items[i]);
 		spv_append(required, spv_list_of(3, spv_str(fact->label), spv_str(fact->dimension),
 						 spv_str(fact->value)));
 	}
 
 	for (i = 0; s->expected_unresolved_facts && i < s->expected_unresolved_facts->len; i++) {
-		open = s->expected_unresolved_facts->items[i];
+		open = static_cast<const struct unresolved_fact*>(s->expected_unresolved_facts->items[i]);
 		spv_append(unresolved, spv_list_of(2, spv_str(open->label),
 						   spv_str(open->dimension)));
 	}

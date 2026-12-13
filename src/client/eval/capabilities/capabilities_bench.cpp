@@ -463,7 +463,7 @@ int capabilities_bench_discovery_bench(const char *url, const char *name)
  * @return The provider.
  */
 
-static struct capability_provider *provider_for(void *ctx, const ProviderConfig *config,
+static CapabilityProvider *provider_for(void *ctx, const ProviderConfig *config,
 						const char *cwd)
 {
 	return McpProvider::provider_for(config, cwd);
@@ -493,7 +493,7 @@ int capabilities_bench_latency_bench(void)
 	for (run = 0; run < 5; run++) {
 		ProviderConfig *config = ProviderConfig::create("fixture", "stdio");
 		Vec *configs = Vec::create();
-		struct capability_provider *provider;
+		CapabilityProvider *provider;
 		Registry *registry;
 		Gateway *door;
 		const char *text;
@@ -516,7 +516,7 @@ int capabilities_bench_latency_bench(void)
 		clock = perf_counter();
 		provider = registry->provider("fixture");
 
-		if (!provider || (!provider->list(provider->self) && sp_err()))
+		if (!provider || (!provider->list() && sp_err()))
 			return -1;
 
 		record(static_cast<Vec*>(rows->get("cached list")), perf_counter() - clock);

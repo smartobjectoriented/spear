@@ -539,7 +539,7 @@ bool Skill::library_applies_to(const struct skill_library_applies_to_opts *opts)
  */
 
 sp_val *Skill::library_reconcile(const Vec *skills,
-				 struct skill_library_collection *collection, const char *project)
+				 SkillLibraryCollection *collection, const char *project)
 {
 	Map *by_name = Map::create();
 	Map *indexed = Map::create(); /* id -> sp_val * digest */
@@ -551,7 +551,7 @@ sp_val *Skill::library_reconcile(const Vec *skills,
 	size_t i, n;
 
 	index_by_name(by_name, skills);
-	existing = collection->get(collection->self, Strv::of("metadatas", NULL));
+	existing = collection->get(Strv::of("metadatas", NULL));
 
 	if (!existing)
 		return NULL;
@@ -607,11 +607,11 @@ sp_val *Skill::library_reconcile(const Vec *skills,
 					       NULL));
 		}
 
-		if (collection->upsert(collection->self, stale_ids, documents, records) < 0)
+		if (collection->upsert(stale_ids, documents, records) < 0)
 			return NULL;
 	}
 
-	if (orphaned->len && collection->delete_(collection->self, orphaned) < 0)
+	if (orphaned->len && collection->remove(orphaned) < 0)
 		return NULL;
 
 	for (i = 0; i < stale->len; i++) {

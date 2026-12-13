@@ -37,11 +37,13 @@ class Gateway;
 class Host;
 class MixedRecord;
 class ModelBackend;
+class NullRuntimeObserver;
 class ProgressMonitor;
 class ProjectCommands;
 class RequirementSet;
 class RetryPolicy;
 class RollbackResult;
+class RuntimeObserver;
 class SessionHandle;
 class SessionSnapshot;
 class StandardAnswerPolicy;
@@ -186,22 +188,83 @@ struct runtime_observer_activity {
  * path too.
  */
 
-struct runtime_observer {
-	void *self;
+class RuntimeObserver : public Object {
+public:
+	/**
+	 * @brief Opens the activity named by label.
+	 *
+	 * @param label  What the model is doing.
+	 * @return The activity; NULL with a pending error on failure.
+	 */
 
-	/** Opens the activity named by label; NULL with a pending error on failure. */
+	virtual struct runtime_observer_activity *model_activity(const char *label) = 0;
 
-	struct runtime_observer_activity *(*model_activity)(void *self, const char *label);
+	/**
+	 * @brief Closes an activity model_activity() opened.
+	 *
+	 * @param activity  The activity.
+	 */
 
-	void (*model_activity_end)(void *self, struct runtime_observer_activity *activity);
+	virtual void model_activity_end(struct runtime_observer_activity *activity) = 0;
 
-	/** Shows text the model wrote before its final answer. */
+	/**
+	 * @brief Shows text the model wrote before its final answer.
+	 *
+	 * @param text  The text.
+	 */
 
-	void (*intermediate_text)(void *self, const char *text);
+	virtual void intermediate_text(const char *text) = 0;
 
-	/** Reports a harness event by kind, with its metadata dict. */
+	/**
+	 * @brief Reports a harness event.
+	 *
+	 * @param kind      The kind of event.
+	 * @param metadata  Its metadata dict.
+	 */
 
-	void (*notice)(void *self, const char *kind, const sp_val *metadata);
+	virtual void notice(const char *kind, const sp_val *metadata) = 0;
+};
+
+/**
+ * @brief An observer that shows nothing; its activities carry no tick.
+ */
+
+class NullRuntimeObserver : public RuntimeObserver {
+public:
+
+	/**
+	 * @brief Opens an activity that shows nothing and counts no token.
+	 *
+	 * @param label  Unused.
+	 * @return The activity, without a tick.
+	 */
+
+	struct runtime_observer_activity *model_activity(const char *label) override;
+
+	/**
+	 * @brief Closes an activity of the silent observer.
+	 *
+	 * @param activity  Unused.
+	 */
+
+	void model_activity_end(struct runtime_observer_activity *activity) override;
+
+	/**
+	 * @brief Drops text the model wrote before its final answer.
+	 *
+	 * @param text  Unused.
+	 */
+
+	void intermediate_text(const char *text) override;
+
+	/**
+	 * @brief Drops a harness event.
+	 *
+	 * @param kind      Unused.
+	 * @param metadata  Unused.
+	 */
+
+	void notice(const char *kind, const sp_val *metadata) override;
 };
 
 /**
@@ -212,7 +275,7 @@ struct runtime_observer {
  * @return A fresh observer.
  */
 
-struct runtime_observer *null_runtime_observer_new(void);
+RuntimeObserver *null_runtime_observer_new(void);
 
 /**
  * @brief Everything one task carries through the runtime.
@@ -310,7 +373,7 @@ public:
 	const char *model;
 	sp_val *output_reserve;			/**< An int; NULL asks the backend. */
 	int64_t safety_margin;
-	struct runtime_observer *observer;
+	RuntimeObserver *observer;
 	sp_val *task_trace_metadata;		/**< A dict. */
 	bool trace_started;
 	SessionHandle *session;		/**< NULL when the task is not persisted. */
@@ -515,7 +578,7 @@ public:
 
 struct agent_context_from_session_snapshot_opts {
 	sp_val *output_reserve;				/**< An int, or NULL. */
-	struct runtime_observer *observer;		/**< NULL shows nothing. */
+	RuntimeObserver *observer;		/**< NULL shows nothing. */
 	CompactionPolicy *compaction_policy;	/**< NULL takes the default. */
 	VerificationPolicy *verification_policy;	/**< NULL takes the default. */
 	CheckpointManager *checkpoint_manager;	/**< NULL resumes unable to roll back. */

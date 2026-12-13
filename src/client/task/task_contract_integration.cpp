@@ -409,9 +409,8 @@ int task_contract_integration_record_contract_verification(AgentContext *context
 		if (recording_mixin_record_verification(context, evidence) < 0)
 			return -1;
 
-		if (context->observer && context->observer->notice)
-			context->observer->notice(
-				context->observer->self, "task_contract_check",
+		if (context->observer)
+			context->observer->notice("task_contract_check",
 				spv_dict_of("check_id", spv_str(result->check_id),
 					    "required", spv_bool(result->required),
 					    "status", spv_str(check_status_str(result->status)),

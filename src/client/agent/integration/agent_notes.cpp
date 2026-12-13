@@ -658,8 +658,7 @@ bool agent_notes_wants_write(AgentContext *context, const char *question)
 					     BUDGET_KIND_AUXILIARY_MODEL_CALLS);
 
 		if (model) {
-			context->observer->notice(
-				context->observer->self, "intent_judged",
+			context->observer->notice("intent_judged",
 				spv_dict_of("write", model, "asked",
 					    spv_str(sp_cpslice(sp_or(question, ""), 0, 80)), NULL));
 

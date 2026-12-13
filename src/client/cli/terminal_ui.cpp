@@ -1342,56 +1342,6 @@ static void observer_tick(void *ctx)
 }
 
 /**
- * @brief Interface entry for cli_runtime_observer_model_activity().
- *
- * @param self   The observer.
- * @param label  What the model is doing.
- * @return The activity.
- */
-
-static struct runtime_observer_activity *iface_model_activity(void *self, const char *label)
-{
-	return cli_runtime_observer_model_activity(static_cast<CliRuntimeObserver*>(self), label);
-}
-
-/**
- * @brief Interface entry for CliRuntimeObserver::model_activity_end().
- *
- * @param self      The observer.
- * @param activity  The activity.
- */
-
-static void iface_model_activity_end(void *self, struct runtime_observer_activity *activity)
-{
-	(static_cast<CliRuntimeObserver*>(self))->model_activity_end(activity);
-}
-
-/**
- * @brief Interface entry for CliRuntimeObserver::intermediate_text().
- *
- * @param self  The observer.
- * @param text  The text.
- */
-
-static void iface_intermediate_text(void *self, const char *text)
-{
-	(static_cast<CliRuntimeObserver*>(self))->intermediate_text(text);
-}
-
-/**
- * @brief Interface entry for CliRuntimeObserver::notice().
- *
- * @param self      The observer.
- * @param kind      Kind of the notice.
- * @param metadata  Its details.
- */
-
-static void iface_notice(void *self, const char *kind, const sp_val *metadata)
-{
-	(static_cast<CliRuntimeObserver*>(self))->notice(kind, metadata);
-}
-
-/**
  * @brief Creates the observer.
  *
  * @return The observer.
@@ -1399,13 +1349,7 @@ static void iface_notice(void *self, const char *kind, const sp_val *metadata)
 
 CliRuntimeObserver *CliRuntimeObserver::create()
 {
-	CliRuntimeObserver *self = SP_NEW(CliRuntimeObserver);
-
-	self->iface.self = self;
-	self->iface.model_activity = iface_model_activity;
-	self->iface.model_activity_end = iface_model_activity_end;
-	self->iface.intermediate_text = iface_intermediate_text;
-	self->iface.notice = iface_notice;
+	CliRuntimeObserver *self = new CliRuntimeObserver();
 
 	return self;
 }
@@ -1416,13 +1360,11 @@ CliRuntimeObserver *CliRuntimeObserver::create()
  * The activity's tick counts one token on the spinner and records a sign of
  * life.
  *
- * @param self   Observer.
  * @param label  What the model is doing.
  * @return The activity, to close with CliRuntimeObserver::model_activity_end().
  */
 
-struct runtime_observer_activity *
-cli_runtime_observer_model_activity(CliRuntimeObserver *self, const char *label)
+struct runtime_observer_activity *CliRuntimeObserver::model_activity(const char *label)
 {
 	struct runtime_observer_activity *activity = SP_NEW(struct runtime_observer_activity);
 	Spinner *spinner;
@@ -1439,7 +1381,7 @@ cli_runtime_observer_model_activity(CliRuntimeObserver *self, const char *label)
 /**
  * @brief Ends the activity's spinner.
  *
- * @param activity  What cli_runtime_observer_model_activity() returned.
+ * @param activity  What CliRuntimeObserver::model_activity() returned.
  */
 
 void CliRuntimeObserver::model_activity_end(struct runtime_observer_activity *activity)
@@ -1621,10 +1563,10 @@ void CliRuntimeObserver::notice(const char *kind, const sp_val *md)
  * @return The runtime's observer interface, bound to `self`.
  */
 
-struct runtime_observer *
+RuntimeObserver *
 cli_runtime_observer_as_runtime_observer(CliRuntimeObserver *self)
 {
-	return &self->iface;
+	return self;
 }
 
 /**

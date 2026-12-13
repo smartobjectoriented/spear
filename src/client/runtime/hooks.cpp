@@ -97,18 +97,14 @@ static void notify(HookManager *self, enum hook_method method,
 	size_t i;
 
 	for (i = 0; i < self->hooks->len; i++) {
-		struct tool_lifecycle_hook *hook = SP_VEC_AT(struct tool_lifecycle_hook, self->hooks, i);
-		void (*entry)(void *self, const ToolHookEvent *event);
+		ToolLifecycleHook *hook = SP_VEC_AT(ToolLifecycleHook, self->hooks, i);
 
-		entry = method == HOOK_BEFORE_TOOL ? hook->before_tool
-		      : method == HOOK_AFTER_TOOL ? hook->after_tool
-		      : hook->on_tool_failure;
-
-		if (entry)
-			entry(hook->self, event);
+		if (method == HOOK_BEFORE_TOOL)
+			hook->before_tool(event);
+		else if (method == HOOK_AFTER_TOOL)
+			hook->after_tool(event);
 		else
-			sp_raise(&AttributeError, "'tool_lifecycle_hook' object has no attribute %s",
-				 sp_repr(name));
+			hook->on_tool_failure(event);
 
 		if (!sp_err())
 			continue;
@@ -121,6 +117,50 @@ static void notify(HookManager *self, enum hook_method method,
 				       sp_cpslice(sp_err_msg(), 0, 160), NULL));
 		sp_err_clear();
 	}
+}
+
+/**
+ * @brief Raises the AttributeError of a hook method left out.
+ *
+ * @param name  The method.
+ */
+
+static void missing(const char *name)
+{
+	sp_raise(&AttributeError, "'tool_lifecycle_hook' object has no attribute %s", sp_repr(name));
+}
+
+/**
+ * @brief A hook that does not watch calls starting.
+ *
+ * @param event  Ignored.
+ */
+
+void ToolLifecycleHook::before_tool(const ToolHookEvent *event)
+{
+	missing("before_tool");
+}
+
+/**
+ * @brief A hook that does not watch calls ending.
+ *
+ * @param event  Ignored.
+ */
+
+void ToolLifecycleHook::after_tool(const ToolHookEvent *event)
+{
+	missing("after_tool");
+}
+
+/**
+ * @brief A hook that does not watch failures.
+ *
+ * @param event  Ignored.
+ */
+
+void ToolLifecycleHook::on_tool_failure(const ToolHookEvent *event)
+{
+	missing("on_tool_failure");
 }
 
 /**

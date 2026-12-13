@@ -12,16 +12,18 @@
  * @brief A transport that answers from a list and records what it was sent.
  */
 
-struct scripted {
-	GitlabMrTransport base; /**< The interface. */
+class Scripted : public GitlabMrTransport {
+public:
 	Vec *replies;          /**< TransportReply *, in answer order. */
 	Strv *calls;           /**< "METHOD url body" per request. */
+
+	TransportReply *request(const char *method, const char *url, const sp_val *headers,
+				const struct sp_bytes *body, double timeout) override;
 };
 
 /**
  * @brief Answers the next scripted reply.
  *
- * @param self     The struct scripted.
  * @param method   HTTP method.
  * @param url      The URL.
  * @param headers  Unused.
@@ -30,11 +32,10 @@ struct scripted {
  * @return The reply.
  */
 
-static TransportReply *answer(void *self, const char *method, const char *url,
-				      const sp_val *headers, const struct sp_bytes *body,
-				      double timeout)
+TransportReply *Scripted::request(const char *method, const char *url, const sp_val *headers,
+				   const struct sp_bytes *body, double timeout)
 {
-	struct scripted *script = static_cast<struct scripted*>(self);
+	Scripted *script = this;
 
 	script->calls->push(sp_fmt("%s %s %s", method, url,
 					   body ? (const char *)body->data : "-"));
@@ -50,7 +51,7 @@ static TransportReply *answer(void *self, const char *method, const char *url,
  * @param doc     The body.
  */
 
-static void queue(struct scripted *script, int status, const sp_val *doc)
+static void queue(Scripted *script, int status, const sp_val *doc)
 {
 	char *text = const_cast<char*>(doc ? sp_json_dumps(doc) : "");
 
@@ -82,17 +83,15 @@ static sp_val *bad_mr(void)
 
 static void test_client(void)
 {
-	struct scripted *script = SP_NEW(struct scripted);
+	Scripted *script = new Scripted();
 	struct gitlab_mr_client_merge_opts opts = { 0 };
 	GitlabMrClient *client;
 	sp_val *good, *result;
 
-	script->base.request = answer;
-	script->base.self = script;
 	script->replies = Vec::create();
 	script->calls = Strv::create();
 	client = GitlabMrClient::create("grp/proj", " tok ", "https://gitlab.com/api/v4/",
-				      &script->base);
+				      script);
 	SP_EXPECT(client != NULL);
 
 	queue(script, 200, bad_mr());

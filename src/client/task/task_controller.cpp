@@ -1637,8 +1637,8 @@ static bool capture_failed(AgentContext *context, const char *stage)
 	category = sp_err_type()->name;
 	sp_err_clear();
 
-	if (context->observer && context->observer->notice)
-		context->observer->notice(context->observer->self, "training_capture_error",
+	if (context->observer)
+		context->observer->notice("training_capture_error",
 					  spv_dict_of("stage", spv_str(stage),
 						      "error_category", spv_str(category), NULL));
 

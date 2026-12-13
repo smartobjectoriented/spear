@@ -377,8 +377,8 @@ static void event(AgentContext *context, enum event_type event_type, sp_val *met
 		context->trace->emit(event_type, context->task_id(),
 				   &fields);
 
-	if (context->observer && context->observer->notice)
-		context->observer->notice(context->observer->self, event_type_str(event_type),
+	if (context->observer)
+		context->observer->notice(event_type_str(event_type),
 					  metadata);
 }
 

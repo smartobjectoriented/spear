@@ -23,7 +23,7 @@
 
 struct started_provider {
 	const char *digest;                   /**< ProviderConfig::digest() at start. */
-	struct capability_provider *provider; /**< The running provider. */
+	CapabilityProvider *provider; /**< The running provider. */
 };
 
 /**
@@ -131,23 +131,23 @@ Registry *Registry::create(const Vec *configs,
  * @exception CapabilityError when the factory could not start it.
  */
 
-struct capability_provider *Registry::provider(const char *provider_id)
+CapabilityProvider *Registry::provider(const char *provider_id)
 {
 	ProviderConfig *config = static_cast<ProviderConfig*>(this->configs->get(provider_id));
 	struct started_provider *current;
 	const char *digest;
 
 	if (!config)
-		return static_cast<struct capability_provider*>(sp_raise(&KeyError, "%s", sp_repr(provider_id)));
+		return static_cast<CapabilityProvider*>(sp_raise(&KeyError, "%s", sp_repr(provider_id)));
 
 	current = static_cast<struct started_provider*>(this->providers->get(provider_id));
 	digest = config->digest();
 
 	if (!current || !sp_streq(current->digest, digest)) {
-		struct capability_provider *provider;
+		CapabilityProvider *provider;
 
 		if (current) {
-			current->provider->close(current->provider->self);
+			current->provider->close();
 
 			if (sp_err())
 				return NULL;
@@ -180,7 +180,7 @@ void Registry::close()
 	for (i = 0; i < started->len; i++) {
 		struct started_provider *current = static_cast<struct started_provider*>(started->items[i]);
 
-		current->provider->close(current->provider->self);
+		current->provider->close();
 
 		if (sp_err())
 			return;
@@ -288,7 +288,7 @@ char *Gateway::prepare()
 
 	for (i = 0; i < this->providers->len; i++) {
 		const char *provider_id = this->providers->items[i];
-		struct capability_provider *provider;
+		CapabilityProvider *provider;
 		const Strv *skipped = NULL;
 		Vec *listed = NULL;
 		double clock = perf_counter();
@@ -297,7 +297,7 @@ char *Gateway::prepare()
 		provider = this->registry->provider(provider_id);
 
 		if (provider)
-			listed = provider->list(provider->self);
+			listed = provider->list();
 
 		if (!listed) {
 			const char *reason;
@@ -330,8 +330,7 @@ char *Gateway::prepare()
 		if (!provider)
 			return NULL;
 
-		if (provider->skipped)
-			skipped = provider->skipped(provider->self);
+		skipped = provider->skipped_declarations();
 
 		for (j = 0; skipped && j < skipped->len; j++)
 			event(this, EVENT_TYPE_EXTERNAL_CAPABILITY_FAILED,
@@ -650,7 +649,7 @@ static int64_t invoke(Gateway *self, const char *capability_id, const char *raw,
 		      const char **text)
 {
 	CapabilitiesCapability *item = self->resolve(capability_id);
-	struct capability_provider *provider;
+	CapabilityProvider *provider;
 	Invocation *result = NULL;
 	const char *problem;
 	const char *refusal;
@@ -698,7 +697,7 @@ static int64_t invoke(Gateway *self, const char *capability_id, const char *raw,
 	provider = self->registry->provider(item->provider);
 
 	if (provider)
-		result = provider->invoke(provider->self, item->name, arguments);
+		result = provider->invoke(item->name, arguments);
 
 	if (!result) {
 		const char *outcome;

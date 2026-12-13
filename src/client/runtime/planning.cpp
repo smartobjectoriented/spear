@@ -370,14 +370,14 @@ static int charge_tokens(BudgetManager *budget, const sp_val *prompt,
 
 static ModelTurn *complete_plan(AgentContext *context, const sp_val *prompt)
 {
-	struct runtime_observer *observer = context->observer;
+	RuntimeObserver *observer = context->observer;
 	struct runtime_observer_activity *activity;
 	ConversationMessage *message;
 	ModelTurn *turn = NULL;
 	struct sp_err_state *pending;
 	Vec *conversation;
 
-	activity = observer->model_activity(observer->self, "Planning…");
+	activity = observer->model_activity("Planning…");
 	if (!activity)
 		return NULL;
 
@@ -395,7 +395,7 @@ static ModelTurn *complete_plan(AgentContext *context, const sp_val *prompt)
 	}
 
 	pending = sp_err_fetch();
-	observer->model_activity_end(observer->self, activity);
+	observer->model_activity_end(activity);
 	sp_err_restore(pending);
 
 	return turn;

@@ -353,8 +353,8 @@ static const char *port_authorize(void *ctx, const char *name, sp_val *arguments
 	limit = ac ? ac->max_tool_actions : 0;
 
 	if (limit && turn->executed >= limit) {
-		if (ac && ac->observer && ac->observer->notice)
-			ac->observer->notice(ac->observer->self, "tool_budget_refused",
+		if (ac && ac->observer)
+			ac->observer->notice("tool_budget_refused",
 					     spv_dict_of("tool", spv_str(name), "executed",
 							 spv_int(turn->executed), "limit",
 							 spv_int(limit), NULL));

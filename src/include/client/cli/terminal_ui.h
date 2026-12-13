@@ -26,7 +26,6 @@ class TaskResult;
 class TerminalUiInterruptible;
 class TerminalUiOperatorPrompt;
 
-struct runtime_observer;
 struct runtime_observer_activity;
 
 /**
@@ -572,9 +571,8 @@ void terminal_ui_trace_harness_overrun(const char *name, double elapsed, const c
 
 /** The observer, its runtime interface bound to itself. */
 
-class CliRuntimeObserver {
+class CliRuntimeObserver : public RuntimeObserver {
 public:
-	struct runtime_observer iface;
 
 	/**
 	 * @brief Creates the observer.
@@ -590,7 +588,7 @@ public:
 	 * @param activity  What cli_runtime_observer_model_activity() returned.
 	 */
 
-	void model_activity_end(struct runtime_observer_activity *activity);
+	void model_activity_end(struct runtime_observer_activity *activity) override;
 
 	/**
 	 * @brief Prints text the model produced between two tool rounds.
@@ -598,7 +596,7 @@ public:
 	 * @param text  The text.
 	 */
 
-	void intermediate_text(const char *text);
+	void intermediate_text(const char *text) override;
 
 	/**
 	 * @brief Prints the line of one runtime notice; unknown kinds print nothing.
@@ -607,22 +605,20 @@ public:
 	 * @param metadata  Its details, a dict.
 	 */
 
-	void notice(const char *kind, const sp_val *metadata);
+	void notice(const char *kind, const sp_val *metadata) override;
+
+	/**
+	 * @brief Shows a spinner for a model call.
+	 *
+	 * The activity's tick counts one token on the spinner and records a sign of
+	 * life.
+	 *
+	 * @param label  What the model is doing.
+	 * @return The activity, to close with CliRuntimeObserver::model_activity_end().
+	 */
+
+	struct runtime_observer_activity *model_activity(const char *label) override;
 };
-
-/**
- * @brief Shows a spinner for a model call.
- *
- * The activity's tick counts one token on the spinner and records a sign of
- * life.
- *
- * @param self   Observer.
- * @param label  What the model is doing.
- * @return The activity, to close with CliRuntimeObserver::model_activity_end().
- */
-
-struct runtime_observer_activity *
-cli_runtime_observer_model_activity(CliRuntimeObserver *self, const char *label);
 
 /**
  * @brief The observer in the form the runtime takes one.
@@ -631,7 +627,7 @@ cli_runtime_observer_model_activity(CliRuntimeObserver *self, const char *label)
  * @return The runtime's observer interface, bound to `self`.
  */
 
-struct runtime_observer *
+RuntimeObserver *
 cli_runtime_observer_as_runtime_observer(CliRuntimeObserver *self);
 
 /**

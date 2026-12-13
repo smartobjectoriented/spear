@@ -40,7 +40,7 @@ class TraceEmitter;
  * @return The provider; NULL with a pending error.
  */
 
-typedef struct capability_provider *(*capability_gateway_factory_fn)(
+typedef CapabilityProvider *(*capability_gateway_factory_fn)(
 	void *ctx, const ProviderConfig *config, const char *cwd);
 
 /**
@@ -160,7 +160,7 @@ public:
 	 * @exception CapabilityError when the factory could not start it.
 	 */
 
-	struct capability_provider *provider(const char *provider_id);
+	CapabilityProvider *provider(const char *provider_id);
 
 	/**
 	 * @brief Closes every provider started so far and forgets them.

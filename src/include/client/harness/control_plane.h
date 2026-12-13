@@ -233,7 +233,6 @@ public:
 
 	struct control_plane_door *status;
 
-
 	/**
 	 * Private: the ports, the mirror of the core's terminal session and
 	 * the host view handed to the core.

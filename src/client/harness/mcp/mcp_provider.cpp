@@ -63,7 +63,7 @@ sp_val *McpProvider::client()
 
 McpProvider *McpProvider::create(const ProviderConfig *config, const char *cwd)
 {
-	McpProvider *self = SP_NEW(McpProvider);
+	McpProvider *self = new McpProvider();
 
 	self->config = config;
 	self->id = config->id;
@@ -678,52 +678,14 @@ void McpProvider::close()
 }
 
 /**
- * @brief Lists the tools, behind the capability provider interface.
- *
- * @param self  The McpProvider.
- * @return As McpProvider::list().
- */
-
-static Vec *provider_list(void *self)
-{
-	return (static_cast<McpProvider*>(self))->list();
-}
-
-/**
- * @brief Calls one tool, behind the capability provider interface.
- *
- * @param self       The McpProvider.
- * @param name       Tool name.
- * @param arguments  The call's arguments.
- * @return As McpProvider::invoke().
- */
-
-static Invocation *provider_invoke(void *self, const char *name, const sp_val *arguments)
-{
-	return (static_cast<McpProvider*>(self))->invoke(name, arguments);
-}
-
-/**
- * @brief Stops the server, behind the capability provider interface.
- *
- * @param self  The McpProvider.
- */
-
-static void provider_close(void *self)
-{
-	(static_cast<McpProvider*>(self))->close();
-}
-
-/**
  * @brief Why tools were left out of the last listing.
  *
- * @param self  The McpProvider.
- * @return The reasons, one per tool.
+ * @return The reasons.
  */
 
-static const Strv *provider_skipped(void *self)
+const Strv *McpProvider::skipped_declarations()
 {
-	return ((McpProvider *)self)->skipped;
+	return this->skipped;
 }
 
 /**
@@ -737,22 +699,12 @@ static const Strv *provider_skipped(void *self)
  *            are not MCP over stdio.
  */
 
-struct capability_provider *McpProvider::provider_for(const ProviderConfig *config,
+CapabilityProvider *McpProvider::provider_for(const ProviderConfig *config,
 						      const char *cwd)
 {
-	struct capability_provider *provider;
-
 	if (!sp_streq(config->protocol, "mcp") || !sp_streq(config->transport, "stdio"))
-		return static_cast<struct capability_provider*>(sp_raise(&CapabilityError, "%s: %s over %s is not supported", config->id,
+		return static_cast<CapabilityProvider*>(sp_raise(&CapabilityError, "%s: %s over %s is not supported", config->id,
 				config->protocol, config->transport));
 
-	provider = SP_NEW(struct capability_provider);
-	provider->self = McpProvider::create(config, cwd);
-	provider->id = config->id;
-	provider->list = provider_list;
-	provider->invoke = provider_invoke;
-	provider->close = provider_close;
-	provider->skipped = provider_skipped;
-
-	return provider;
+	return McpProvider::create(config, cwd);
 }

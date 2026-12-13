@@ -20,18 +20,11 @@
 
 #include <common/sp.h>
 
+class BufferedWebFetchResponse;
 class FetchResult;
+class WebFetchResponse;
 
-/**
- * @brief Sends one GET without following redirects.
- *
- * @param ctx     The caller's context.
- * @param target  Absolute url of this hop.
- * @return The response; NULL with a pending error on a connection, TLS or
- *         timeout failure.
- */
-
-typedef struct web_fetch_response *(*web_fetch_get_fn)(void *ctx, const char *target);
+typedef WebFetchResponse *(*web_fetch_get_fn)(void *ctx, const char *target);
 
 /**
  * @brief Resolves a host name.
@@ -43,6 +36,15 @@ typedef struct web_fetch_response *(*web_fetch_get_fn)(void *ctx, const char *ta
  */
 
 typedef Strv *(*web_fetch_resolve_fn)(void *ctx, const char *host);
+
+/**
+ * @brief Sends one GET without following redirects.
+ *
+ * @param ctx     The caller's context.
+ * @param target  Absolute url of this hop.
+ * @return The response; NULL with a pending error on a connection, TLS or
+ *         timeout failure.
+ */
 
 /** Byte cap of a body read into text. */
 
@@ -116,22 +118,49 @@ public:
  * What a request function hands back: tests supply their own.
  */
 
-struct web_fetch_response {
+class WebFetchResponse : public Object {
+public:
 	int64_t status_code;   /**< HTTP status code. */
 	const sp_val *headers; /**< Response headers, a dict of strings; names match in any case. */
 	const char *encoding;  /**< Charset the response declares; NULL when it declares none. */
 
 	/**
-	 * Reads the next part of the body into buf. Returns the number of
-	 * bytes read, 0 at the end, -1 with a pending error on failure.
+	 * @brief Reads the next part of the body.
+	 *
+	 * @param buf  Receives the bytes.
+	 * @param cap  Most bytes read.
+	 * @return The number of bytes read, 0 at the end; -1 with a pending error.
 	 */
 
-	ssize_t (*read)(void *self, uint8_t *buf, size_t cap);
+	virtual ssize_t read(uint8_t *buf, size_t cap) = 0;
 
-	/** Abandons the rest of the body; may be NULL. */
+	/**
+	 * @brief Abandons the rest of the body; nothing to do by default.
+	 */
 
-	void (*close)(void *self);
-	void *self;            /**< Passed back to read and close. */
+	virtual void close();
+};
+
+/**
+ * @brief A response whose body is already in memory, read from where the
+ *        last read stopped.
+ */
+
+class BufferedWebFetchResponse : public WebFetchResponse {
+public:
+	const char *data; /**< The body. */
+	size_t len;       /**< Its size. */
+	size_t pos;       /**< Bytes already read. */
+
+	/**
+	 * @brief Reads the next part of the body.
+	 *
+	 * @param buf  Receives the bytes.
+	 * @param cap  Most bytes read.
+	 * @return The number of bytes read; 0 at the end.
+	 */
+
+	ssize_t read(uint8_t *buf, size_t cap) override;
 };
 
 /**

@@ -351,8 +351,8 @@ static bool still_visible(void *ctx, const char *call_id)
 
 static int notice(AgentContext *context, const char *kind, sp_val *metadata)
 {
-	if (context->observer && context->observer->notice)
-		context->observer->notice(context->observer->self, kind,
+	if (context->observer)
+		context->observer->notice(kind,
 					  metadata ? metadata : spv_dict());
 
 	return sp_err() ? -1 : 0;
@@ -495,10 +495,10 @@ static int cancel_pending(AgentContext *context, Vec *blocks,
 static struct runtime_observer_activity *activity_open(AgentContext *context,
 						       const char *label)
 {
-	if (!context->observer || !context->observer->model_activity)
+	if (!context->observer)
 		return SP_NEW(struct runtime_observer_activity);
 
-	return context->observer->model_activity(context->observer->self, label);
+	return context->observer->model_activity(label);
 }
 
 /**
@@ -512,11 +512,11 @@ static void activity_close(AgentContext *context, struct runtime_observer_activi
 {
 	struct sp_err_state *saved;
 
-	if (!context->observer || !context->observer->model_activity_end)
+	if (!context->observer)
 		return;
 
 	saved = sp_err_fetch();
-	context->observer->model_activity_end(context->observer->self, activity);
+	context->observer->model_activity_end(activity);
 	sp_err_restore(saved);
 }
 

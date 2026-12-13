@@ -86,12 +86,11 @@ bool runtime_terminal_reason_parse(const char *value, enum runtime_terminal_reas
 /**
  * @brief Opens an activity that shows nothing and counts no token.
  *
- * @param self   Unused.
  * @param label  Unused.
  * @return The activity, without a tick.
  */
 
-static struct runtime_observer_activity *null_model_activity(void *self, const char *label)
+struct runtime_observer_activity *NullRuntimeObserver::model_activity(const char *label)
 {
 	return SP_NEW(struct runtime_observer_activity);
 }
@@ -99,34 +98,31 @@ static struct runtime_observer_activity *null_model_activity(void *self, const c
 /**
  * @brief Closes an activity of the silent observer.
  *
- * @param self      Unused.
  * @param activity  Unused.
  */
 
-static void null_model_activity_end(void *self, struct runtime_observer_activity *activity)
+void NullRuntimeObserver::model_activity_end(struct runtime_observer_activity *activity)
 {
 }
 
 /**
  * @brief Drops text the model wrote before its final answer.
  *
- * @param self  Unused.
  * @param text  Unused.
  */
 
-static void null_intermediate_text(void *self, const char *text)
+void NullRuntimeObserver::intermediate_text(const char *text)
 {
 }
 
 /**
  * @brief Drops a harness event.
  *
- * @param self      Unused.
  * @param kind      Unused.
  * @param metadata  Unused.
  */
 
-static void null_notice(void *self, const char *kind, const sp_val *metadata)
+void NullRuntimeObserver::notice(const char *kind, const sp_val *metadata)
 {
 }
 
@@ -138,17 +134,9 @@ static void null_notice(void *self, const char *kind, const sp_val *metadata)
  * @return A fresh observer.
  */
 
-struct runtime_observer *null_runtime_observer_new(void)
+RuntimeObserver *null_runtime_observer_new(void)
 {
-	struct runtime_observer *observer = SP_NEW(struct runtime_observer);
-
-	observer->self = observer;
-	observer->model_activity = null_model_activity;
-	observer->model_activity_end = null_model_activity_end;
-	observer->intermediate_text = null_intermediate_text;
-	observer->notice = null_notice;
-
-	return observer;
+	return new NullRuntimeObserver();
 }
 
 /**

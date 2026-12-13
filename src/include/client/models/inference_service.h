@@ -108,8 +108,6 @@ public:
 class InferenceServiceController : public Object {
 public:
 
-
-
 	/**
 	 * @brief Reports the state of the service.
 	 *

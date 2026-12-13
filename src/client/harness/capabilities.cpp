@@ -838,3 +838,14 @@ char *capabilities_render(const Vec *items, const char *mode)
 
 	return sp_fmt("\n\n## External capabilities\n\n%s\n\n%s\n", sp_join("\n", lines), how);
 }
+
+/**
+ * @brief Why declarations were left out of the last listing: none by default.
+ *
+ * @return NULL.
+ */
+
+const Strv *CapabilityProvider::skipped_declarations()
+{
+	return NULL;
+}

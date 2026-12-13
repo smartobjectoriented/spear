@@ -10,6 +10,7 @@
 
 class HookManager;
 class ToolHookEvent;
+class ToolLifecycleHook;
 
 /**
  * @brief What a hook is told about one tool call.
@@ -56,14 +57,35 @@ public:
  * @brief Observer contract: a hook is told about a call and cannot block it.
  *
  * A hook that fails leaves an error pending when it returns; the manager
- * records it and carries on.
+ * records it and carries on. A method a hook does not override fails with
+ * AttributeError, which the manager records the same way.
  */
 
-struct tool_lifecycle_hook {
-	void *self;
-	void (*before_tool)(void *self, const ToolHookEvent *event);
-	void (*after_tool)(void *self, const ToolHookEvent *event);
-	void (*on_tool_failure)(void *self, const ToolHookEvent *event);
+class ToolLifecycleHook : public Object {
+public:
+	/**
+	 * @brief Told that a call is about to run.
+	 *
+	 * @param event  The call.
+	 */
+
+	virtual void before_tool(const ToolHookEvent *event);
+
+	/**
+	 * @brief Told that a call has run.
+	 *
+	 * @param event  The call and its outcome.
+	 */
+
+	virtual void after_tool(const ToolHookEvent *event);
+
+	/**
+	 * @brief Told that a call failed.
+	 *
+	 * @param event  The call and its failure.
+	 */
+
+	virtual void on_tool_failure(const ToolHookEvent *event);
 };
 
 /**
@@ -72,7 +94,7 @@ struct tool_lifecycle_hook {
 
 class HookManager {
 public:
-	Vec *hooks;		/**< Internal: struct tool_lifecycle_hook *. */
+	Vec *hooks;		/**< Internal: ToolLifecycleHook *. */
 	Vec *failures;	/**< Strv * of three items: the method
 					 *   notified, the error type name, and the first
 					 *   160 characters of its message. */

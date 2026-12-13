@@ -90,8 +90,8 @@ char *agent_finalization_finalization_failed_note(const AgentContext *context)
 
 static void notice(AgentContext *context, const char *kind, const sp_val *metadata)
 {
-	if (context->observer && context->observer->notice)
-		context->observer->notice(context->observer->self, kind, metadata);
+	if (context->observer)
+		context->observer->notice(kind, metadata);
 }
 
 /**
@@ -302,8 +302,7 @@ static ModelTurn *retry_finalization(AgentRuntime *self,
 			    "written_call", spv_bool(ModelBackend::textual_tool_call(turn->text)),
 			    NULL));
 
-	activity = context->observer->model_activity(context->observer->self,
-						     "Concluding\xE2\x80\xA6");
+	activity = context->observer->model_activity("Concluding\xE2\x80\xA6");
 
 	if (!activity)
 		return NULL;
@@ -311,7 +310,7 @@ static ModelTurn *retry_finalization(AgentRuntime *self,
 	opts.on_token = activity->tick;
 	opts.on_token_ctx = activity->tick_ctx;
 	retried = model_turn_mixin_complete_with_retry(self, context, false, &opts);
-	context->observer->model_activity_end(context->observer->self, activity);
+	context->observer->model_activity_end(activity);
 
 	return retried;
 }

@@ -176,7 +176,7 @@ sp_val *TransportReply::json() const
 
 GitlabMrTransport *GitlabMrTransport::create()
 {
-	return SP_NEW(GitlabMrTransport);
+	return new GitlabMrTransport();
 }
 
 /**
@@ -189,52 +189,25 @@ GitlabMrTransport *GitlabMrTransport::create()
  * @param timeout  Timeout in seconds; callers wanting the default pass
  *                 GITLAB_MR_REQUEST_TIMEOUT_SECONDS.
  * @return The reply; NULL with a pending error on failure.
- * @exception NotImplementedError when the transport has no request function.
+ * @exception NotImplementedError always: the bare interface sends nothing.
  */
 
-TransportReply *GitlabMrTransport::get_request(const char *method, const char *url,
+TransportReply *GitlabMrTransport::request(const char *method, const char *url,
 						       const sp_val *headers,
 						       const struct sp_bytes *body, double timeout)
 {
-	if (!this->request)
-		return static_cast<TransportReply*>(sp_raise(&NotImplementedError, "%s", ""));
-
-	return this->request(this->self, method, url, headers, body, timeout);
-}
-
-/**
- * @brief The HTTPS transport behind the transport interface.
- *
- * @param self     The UrllibTransport.
- * @param method   HTTP method.
- * @param url      Absolute URL.
- * @param headers  Request headers.
- * @param body     Request body, or NULL.
- * @param timeout  Timeout in seconds.
- * @return As UrllibTransport::request().
- */
-
-static TransportReply *urllib_request(void *self, const char *method, const char *url,
-					      const sp_val *headers, const struct sp_bytes *body,
-					      double timeout)
-{
-	return (static_cast<UrllibTransport*>(self))->request(method, url, headers, body, timeout);
+	return static_cast<TransportReply*>(sp_raise(&NotImplementedError, "%s", ""));
 }
 
 /**
  * @brief Builds the HTTPS transport.
  *
- * @return The transport; its base is what a client takes.
+ * @return The transport.
  */
 
 UrllibTransport *UrllibTransport::create()
 {
-	UrllibTransport *self = SP_NEW(UrllibTransport);
-
-	self->base.request = urllib_request;
-	self->base.self = self;
-
-	return self;
+	return new UrllibTransport();
 }
 
 /**
@@ -673,7 +646,7 @@ GitlabMrClient *GitlabMrClient::create(const char *project, const char *token,
 	if (!self->base)
 		return NULL;
 
-	self->transport = transport ? transport : &UrllibTransport::create()->base;
+	self->transport = transport ? transport : UrllibTransport::create();
 
 	return self;
 }
@@ -834,7 +807,7 @@ static TransportReply *send_request(GitlabMrClient *self, const char *method,
 		body.len = strlen(json_body);
 	}
 
-	reply = self->transport->get_request(method, url,
+	reply = self->transport->request(method, url,
 					    headers(self, json_body != NULL),
 					    json_body ? &body : NULL,
 					    GITLAB_MR_REQUEST_TIMEOUT_SECONDS);

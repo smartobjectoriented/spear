@@ -734,7 +734,7 @@ static Set *providers_reported;
  * @return The provider.
  */
 
-static struct capability_provider *provider_for(void *ctx, const ProviderConfig *config,
+static CapabilityProvider *provider_for(void *ctx, const ProviderConfig *config,
 						const char *cwd)
 {
 	return McpProvider::provider_for(config, cwd);

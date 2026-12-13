@@ -187,7 +187,7 @@ static int require_public(const char *host, web_fetch_resolve_fn resolve, void *
  * @exception Whatever the response's read raises.
  */
 
-static struct sp_bytes *read_capped(struct web_fetch_response *response, int64_t cap,
+static struct sp_bytes *read_capped(WebFetchResponse *response, int64_t cap,
 				    bool *capped)
 {
 	struct sp_bytes *found = SP_NEW(struct sp_bytes);
@@ -201,14 +201,13 @@ static struct sp_bytes *read_capped(struct web_fetch_response *response, int64_t
 		ssize_t got;
 
 		if (!want) {
-			if (response->close)
-				response->close(response->self);
+			response->close();
 
 			*capped = true;
 			break;
 		}
 
-		got = response->read(response->self, data + size, want);
+		got = response->read(data + size, want);
 
 		if (got < 0)
 			return NULL;
@@ -219,8 +218,7 @@ static struct sp_bytes *read_capped(struct web_fetch_response *response, int64_t
 		size += (size_t)got;
 
 		if (size >= (size_t)cap) {
-			if (response->close)
-				response->close(response->self);
+			response->close();
 
 			*capped = true;
 			break;
@@ -608,33 +606,29 @@ static const char *header(const sp_val *headers, const char *name)
 }
 
 /**
- * @brief The body of a real response, read from where the transfer left it.
- */
-
-struct real_body {
-	const char *data; /**< The body collected, at most the cap. */
-	size_t len;       /**< Its size. */
-	size_t pos;       /**< Bytes already read. */
-};
-
-/**
- * @brief Reads the next part of a real response's body.
+ * @brief Reads the next part of the body.
  *
- * @param self  The struct real_body.
- * @param buf   Receives the bytes.
- * @param cap   Most bytes read.
+ * @param buf  Receives the bytes.
+ * @param cap  Most bytes read.
  * @return The number of bytes read; 0 at the end.
  */
 
-static ssize_t real_read(void *self, uint8_t *buf, size_t cap)
+ssize_t BufferedWebFetchResponse::read(uint8_t *buf, size_t cap)
 {
-	struct real_body *body = static_cast<struct real_body*>(self);
-	size_t n = body->len - body->pos < cap ? body->len - body->pos : cap;
+	size_t n = this->len - this->pos < cap ? this->len - this->pos : cap;
 
-	memcpy(buf, body->data + body->pos, n);
-	body->pos += n;
+	memcpy(buf, this->data + this->pos, n);
+	this->pos += n;
 
 	return (ssize_t)n;
+}
+
+/**
+ * @brief Abandons the rest of the body: nothing to release by default.
+ */
+
+void WebFetchResponse::close()
+{
 }
 
 /**
@@ -692,12 +686,11 @@ static const char *declared_encoding(const sp_val *headers)
  * @return The response; NULL with a pending error.
  */
 
-static struct web_fetch_response *real_get(void *ctx, const char *target)
+static WebFetchResponse *real_get(void *ctx, const char *target)
 {
 	HttpReq *request = HttpReq::create("GET", target);
-	struct web_fetch_response *response;
+	BufferedWebFetchResponse *response;
 	HttpResp *answer;
-	struct real_body *body;
 	sp_val *headers = spv_dict();
 	size_t i;
 
@@ -736,15 +729,12 @@ static struct web_fetch_response *real_get(void *ctx, const char *target)
 			spv_set_str(headers, name, value);
 	}
 
-	body = SP_NEW(struct real_body);
-	body->data = answer->body;
-	body->len = answer->body_len;
-	response = SP_NEW(struct web_fetch_response);
+	response = new BufferedWebFetchResponse();
+	response->data = answer->body;
+	response->len = answer->body_len;
 	response->status_code = answer->status;
 	response->headers = headers;
 	response->encoding = declared_encoding(headers);
-	response->read = real_read;
-	response->self = body;
 
 	return response;
 }
@@ -779,7 +769,7 @@ static struct fetched *request(const char *url, web_fetch_get_fn get, void *get_
 			       web_fetch_resolve_fn resolve, void *resolve_ctx, int64_t cap)
 {
 	struct fetched *found = SP_NEW(struct fetched);
-	struct web_fetch_response *response = NULL;
+	WebFetchResponse *response = NULL;
 	const char *current = url, *host, *content_type;
 	int64_t *cap_ctx = SP_NEW(int64_t);
 	int hop;

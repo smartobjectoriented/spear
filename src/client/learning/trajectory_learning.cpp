@@ -1088,8 +1088,8 @@ char *EpisodeStore::inspect(const char *root, int64_t limit)
 
 static void notice(AgentContext *context, const char *kind, const sp_val *metadata)
 {
-	if (context->observer && context->observer->notice)
-		context->observer->notice(context->observer->self, kind, metadata);
+	if (context->observer)
+		context->observer->notice(kind, metadata);
 }
 
 /**

@@ -21,6 +21,7 @@
 #include <common/sp.h>
 
 class Skill;
+class SkillLibraryCollection;
 
 /**
  * @brief Finds a command on this machine.
@@ -218,7 +219,7 @@ public:
 	 */
 
 	static sp_val *library_reconcile(const Vec *skills,
-					 struct skill_library_collection *collection,
+					 SkillLibraryCollection *collection,
 					 const char *project);
 
 	/**
@@ -268,25 +269,37 @@ struct skill_library_save_opts {
  * @brief The part of a vector collection the library is reconciled against.
  */
 
-struct skill_library_collection {
+class SkillLibraryCollection : public Object {
+public:
 	/**
-	 * Reads every record with the fields named in include.
+	 * @brief Reads every record with the fields named in include.
 	 *
-	 * Returns a dict with "ids" and one list per included field, or NULL
-	 * with a pending error.
+	 * @param include  Fields wanted, such as "metadatas".
+	 * @return A dict with "ids" and one list per included field; NULL with a
+	 *         pending error.
 	 */
 
-	sp_val *(*get)(void *self, const Strv *include);
+	virtual sp_val *get(const Strv *include) = 0;
 
-	/** Adds or replaces records; metadatas is a list of dicts. -1 on error. */
+	/**
+	 * @brief Adds or replaces records.
+	 *
+	 * @param ids        Their ids.
+	 * @param documents  Their texts.
+	 * @param metadatas  A list of dicts, one per record.
+	 * @return 0, or -1 with a pending error.
+	 */
 
-	int (*upsert)(void *self, const Strv *ids, const Strv *documents,
-		      const sp_val *metadatas);
+	virtual int upsert(const Strv *ids, const Strv *documents, const sp_val *metadatas) = 0;
 
-	/** Removes records by id. -1 on error. */
+	/**
+	 * @brief Removes records.
+	 *
+	 * @param ids  Their ids.
+	 * @return 0, or -1 with a pending error.
+	 */
 
-	int (*delete_)(void *self, const Strv *ids);
-	void *self;
+	virtual int remove(const Strv *ids) = 0;
 };
 
 #endif

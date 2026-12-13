@@ -31,23 +31,6 @@ class GitlabMrTransport;
 class TransportReply;
 class UrllibTransport;
 
-/**
- * @brief Performs one HTTP exchange for a transport.
- *
- * @param self     The transport's own state.
- * @param method   HTTP method, e.g. "GET" or "PUT".
- * @param url      Absolute URL of the request.
- * @param headers  Request headers, a dict of strings in sending order.
- * @param body     Request body; NULL when the request has none.
- * @param timeout  Timeout of the exchange, in seconds.
- * @return The reply, whatever its status; NULL with a pending error on failure.
- */
-
-typedef TransportReply *(*gitlab_mr_request_fn)(void *self, const char *method,
-							const char *url, const sp_val *headers,
-							const struct sp_bytes *body,
-							double timeout);
-
 /** API base used when the operator configured none. */
 
 #define GITLAB_MR_DEFAULT_BASE_URL "https://gitlab.com/api/v4"
@@ -163,15 +146,12 @@ public:
  * @brief Interface the client talks to; injectable so tests can mock it.
  */
 
-class GitlabMrTransport {
+class GitlabMrTransport : public Object {
 public:
-	gitlab_mr_request_fn request; /**< NULL in the bare interface. */
-	void *self;                   /**< Passed back to request. */
-
 	/**
 	 * @brief Builds the bare interface, whose request is not implemented.
 	 *
-	 * @return A transport with no request function.
+	 * @return A transport whose request() is not implemented.
 	 */
 
 	static GitlabMrTransport *create();
@@ -186,22 +166,20 @@ public:
 	 * @param timeout  Timeout in seconds; callers wanting the default pass
 	 *                 GITLAB_MR_REQUEST_TIMEOUT_SECONDS.
 	 * @return The reply; NULL with a pending error on failure.
-	 * @exception NotImplementedError when the transport has no request function.
+	 * @exception NotImplementedError in the bare interface.
 	 */
 
-	TransportReply *get_request(const char *method, const char *url,
-					    const sp_val *headers, const struct sp_bytes *body,
-					    double timeout);
+	virtual TransportReply *request(const char *method, const char *url,
+					const sp_val *headers, const struct sp_bytes *body,
+					double timeout);
 };
 
 /**
  * @brief Bounded, HTTPS-only transport that never follows a redirect.
  */
 
-class UrllibTransport {
+class UrllibTransport : public GitlabMrTransport {
 public:
-	GitlabMrTransport base; /**< First member: usable wherever a transport is asked. */
-
 	/**
 	 * @brief Builds the HTTPS transport.
 	 *
@@ -228,7 +206,7 @@ public:
 	 */
 
 	TransportReply *request(const char *method, const char *url, const sp_val *headers,
-					const struct sp_bytes *body, double timeout);
+					const struct sp_bytes *body, double timeout) override;
 };
 
 /**

@@ -6,36 +6,6 @@
 #include <client/harness/web/web_fetch.h>
 
 /**
- * @brief A scripted body, read from where the last read stopped.
- */
-
-struct body {
-	const char *data;
-	size_t len;
-	size_t pos;
-};
-
-/**
- * @brief Reads the next part of a scripted body.
- *
- * @param self  The struct body.
- * @param buf   Receives the bytes.
- * @param cap   Most bytes read.
- * @return The number of bytes read.
- */
-
-static ssize_t body_read(void *self, uint8_t *buf, size_t cap)
-{
-	struct body *b = static_cast<struct body*>(self);
-	size_t n = b->len - b->pos < cap ? b->len - b->pos : cap;
-
-	memcpy(buf, b->data + b->pos, n);
-	b->pos += n;
-
-	return (ssize_t)n;
-}
-
-/**
  * @brief Builds a scripted response.
  *
  * @param status        HTTP status.
@@ -46,19 +16,16 @@ static ssize_t body_read(void *self, uint8_t *buf, size_t cap)
  * @return The response.
  */
 
-static struct web_fetch_response *reply(int status, const char *name, const char *value,
+static WebFetchResponse *reply(int status, const char *name, const char *value,
 					const char *data, const char *encoding)
 {
-	struct web_fetch_response *response = SP_NEW(struct web_fetch_response);
-	struct body *b = SP_NEW(struct body);
+	BufferedWebFetchResponse *response = new BufferedWebFetchResponse();
 
-	b->data = data;
-	b->len = strlen(data);
+	response->data = data;
+	response->len = strlen(data);
 	response->status_code = status;
 	response->headers = name ? spv_dict_of(name, spv_str(value), NULL) : spv_dict();
 	response->encoding = encoding;
-	response->read = body_read;
-	response->self = b;
 
 	return response;
 }
@@ -71,7 +38,7 @@ static struct web_fetch_response *reply(int status, const char *name, const char
  * @return The response.
  */
 
-static struct web_fetch_response *get(void *ctx, const char *target)
+static WebFetchResponse *get(void *ctx, const char *target)
 {
 	if (sp_streq(target, "http://a.example/"))
 		return reply(302, "Location", "/doc", "", NULL);

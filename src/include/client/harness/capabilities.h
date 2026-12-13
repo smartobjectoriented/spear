@@ -28,6 +28,7 @@
 #include <common/sp.h>
 
 class CapabilitiesCapability;
+class CapabilityProvider;
 class Invocation;
 class ProviderConfig;
 
@@ -168,32 +169,44 @@ public:
 /**
  * @brief Anything that offers capabilities.
  *
- * Every function receives self as its first argument and may leave a
- * CapabilityError (or one of its kinds) pending.
+ * Every member may leave a CapabilityError (or one of its kinds) pending.
  */
 
-struct capability_provider {
-	void *self;     /**< The implementation's object. */
+class CapabilityProvider : public Object {
+public:
 	const char *id; /**< The id it is registered under. */
 
-	/** Lists what it offers: a vector of CapabilitiesCapability *. */
-
-	Vec *(*list)(void *self);
-
-	/** Runs one capability by its name, with a dict of arguments. */
-
-	Invocation *(*invoke)(void *self, const char *name, const sp_val *arguments);
-
-	/** Releases the connection. */
-
-	void (*close)(void *self);
-
 	/**
-	 * Optional: why declarations were left out of the last listing. NULL,
-	 * or a function returning NULL, means none were.
+	 * @brief Lists what the provider offers.
+	 *
+	 * @return A vector of CapabilitiesCapability *; NULL with a pending error.
 	 */
 
-	const Strv *(*skipped)(void *self);
+	virtual Vec *list() = 0;
+
+	/**
+	 * @brief Runs one capability.
+	 *
+	 * @param name       The capability's name.
+	 * @param arguments  Dict of its arguments.
+	 * @return The result; NULL with a pending error.
+	 */
+
+	virtual Invocation *invoke(const char *name, const sp_val *arguments) = 0;
+
+	/**
+	 * @brief Releases the connection.
+	 */
+
+	virtual void close() = 0;
+
+	/**
+	 * @brief Why declarations were left out of the last listing.
+	 *
+	 * @return The reasons; NULL when none were, the default.
+	 */
+
+	virtual const Strv *skipped_declarations();
 };
 
 /**

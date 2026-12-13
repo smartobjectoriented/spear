@@ -566,7 +566,7 @@ static void training_capture_failed(AgentContext *context, const char *stage)
 	const char *category = sp_err_type()->name;
 
 	sp_err_clear();
-	context->observer->notice(context->observer->self, "training_capture_error",
+	context->observer->notice("training_capture_error",
 				  spv_dict_of("stage", spv_str(stage), "error_category",
 					      spv_str(category), NULL));
 	context->training_recorder = NULL;
@@ -955,7 +955,7 @@ static void end_activity(AgentContext *context, struct runtime_observer_activity
 {
 	struct sp_err_state *saved = sp_err_fetch();
 
-	context->observer->model_activity_end(context->observer->self, activity);
+	context->observer->model_activity_end(activity);
 	sp_err_restore(saved);
 }
 
@@ -1052,8 +1052,7 @@ static ContextRequest *compact_context(AgentContext *context,
 
 	/* Compaction is a model call, and work the operator waits for has to be visible. */
 
-	activity = context->observer->model_activity(context->observer->self,
-						     "Compacting context\xE2\x80\xA6");
+	activity = context->observer->model_activity("Compacting context\xE2\x80\xA6");
 
 	if (activity) {
 		result = service->compact(compaction_request);
@@ -1105,7 +1104,7 @@ static ContextRequest *compact_context(AgentContext *context,
 
 	if (!context->compaction_failure_reported) {
 		context->compaction_failure_reported = true;
-		context->observer->notice(context->observer->self, "compaction_failed",
+		context->observer->notice("compaction_failed",
 					  spv_dict_of("reason", spv_str(sp_cpslice(message, 0, 160)),
 						      "trigger", spv_str("context_pressure"),
 						      NULL));
@@ -1271,6 +1270,6 @@ void model_turn_mixin_show_intermediate(AgentContext *context,
 	if (sp_empty(text))
 		return;
 
-	context->observer->intermediate_text(context->observer->self, text);
+	context->observer->intermediate_text(text);
 	transcript->push(text);
 }

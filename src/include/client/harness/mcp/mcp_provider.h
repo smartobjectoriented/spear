@@ -17,13 +17,12 @@
 #ifndef HARNESS_MCP_MCP_PROVIDER_H
 #define HARNESS_MCP_MCP_PROVIDER_H
 
+#include <client/harness/capabilities.h>
 #include <common/sp.h>
 
 class Invocation;
 class McpProvider;
 class ProviderConfig;
-
-struct capability_provider;
 
 /** The one protocol version spoken. */
 
@@ -39,10 +38,9 @@ struct mcp_provider_io;
  * @brief One registered MCP server, spoken to over stdio.
  */
 
-class McpProvider {
+class McpProvider : public CapabilityProvider {
 public:
 	const ProviderConfig *config; /**< The registration. */
-	const char *id;                       /**< The registration's id. */
 	Strv *skipped;              /**< Why tools were left out of the last listing. */
 	const char *cwd;                      /**< Directory the server starts in; NULL inherits. */
 	struct mcp_provider_io *io;           /**< Private. */
@@ -81,7 +79,7 @@ public:
 	 * @exception CapabilityError when the server answers with an error.
 	 */
 
-	Vec *list();
+	Vec *list() override;
 
 	/**
 	 * @brief Calls one tool of the server.
@@ -100,14 +98,14 @@ public:
 	 * @exception CapabilityError when the server answers with an error.
 	 */
 
-	Invocation *invoke(const char *name, const sp_val *arguments);
+	Invocation *invoke(const char *name, const sp_val *arguments) override;
 
 	/**
 	 * @brief Stops the server and forgets what it listed.
 	 *
 	 */
 
-	void close();
+	void close() override;
 
 	/**
 	 * @brief The provider for a registration, behind the capability provider interface.
@@ -120,8 +118,10 @@ public:
 	 *            are not MCP over stdio.
 	 */
 
-	static struct capability_provider *provider_for(const ProviderConfig *config,
+	static CapabilityProvider *provider_for(const ProviderConfig *config,
 							const char *cwd);
+
+	const Strv *skipped_declarations() override;
 };
 
 #endif

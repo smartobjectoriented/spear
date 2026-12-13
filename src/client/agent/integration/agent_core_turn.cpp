@@ -926,8 +926,7 @@ static int measured(AgentContext *context, TraceSpan *span,
 	tokens = spv_get(metrics, "reasoning_tokens");
 
 	if (spv_truthy(reached)) {
-		context->observer->notice(
-			context->observer->self, "reasoning_budget_reached",
+		context->observer->notice("reasoning_budget_reached",
 			spv_dict_of("budget", spv_get(thinking, "budget"),
 				    "finish_reason", raw->finish_reason ? spv_str(raw->finish_reason)
 									: NULL,
@@ -939,8 +938,7 @@ static int measured(AgentContext *context, TraceSpan *span,
 		/* Only a stated budget can be found unenforced; measuring never ends the turn. */
 
 		if (spv_as_float(tokens, 0) > spv_as_float(budget, 0) + 1)
-			context->observer->notice(context->observer->self,
-						  "reasoning_budget_not_enforced",
+			context->observer->notice("reasoning_budget_not_enforced",
 						  spv_dict_of("budget", budget, "reasoning_tokens",
 							      tokens, NULL));
 	}
@@ -984,7 +982,7 @@ static TrainingRecorder *begin_core_turn(AgentContext *context,
 
 	category = sp_err_type()->name;
 	sp_err_clear();
-	context->observer->notice(context->observer->self, "training_capture_error",
+	context->observer->notice("training_capture_error",
 				  spv_dict_of("stage", spv_str("model_input"), "error_category",
 					      spv_str(category), NULL));
 	context->training_recorder = NULL;
@@ -1094,7 +1092,7 @@ static void comparison_notice(struct core_turn *t, sp_val *evidence, const char 
 		t->comparison_unavailable = true;
 	}
 
-	context->observer->notice(context->observer->self, sp_fmt("replay_result_%s", kind),
+	context->observer->notice(sp_fmt("replay_result_%s", kind),
 				  spv_dict_of("category", spv_get(evidence, "category"),
 					      "position", spv_get(evidence, "position"),
 					      "tool", spv_get(evidence, "name"),
@@ -1144,7 +1142,7 @@ static int compare_results(struct core_turn *t, ToolRecord *item)
 
 			category = sp_err_type()->name;
 			sp_err_clear();
-			context->observer->notice(context->observer->self, "recording_error",
+			context->observer->notice("recording_error",
 						  spv_dict_of("stage", spv_str("tool_result"),
 							      "error_category", spv_str(category),
 							      NULL));
@@ -1203,7 +1201,7 @@ static void record(void *ctx, ToolRecord *item)
 	struct core_turn *t = static_cast<struct core_turn*>(ctx);
 	AgentContext *context = t->context;
 	WorkingState *state = context->working_state;
-	struct runtime_observer *observer = context->observer;
+	RuntimeObserver *observer = context->observer;
 	ToolResultEnvelope *envelope;
 	VerificationEvidence *evidence;
 	SpearHost *spear = SpearHost::from_host(t->host);
@@ -1265,7 +1263,7 @@ static void record(void *ctx, ToolRecord *item)
 
 		category = sp_err_type()->name;
 		sp_err_clear();
-		observer->notice(observer->self, "training_capture_error",
+		observer->notice("training_capture_error",
 				 spv_dict_of("stage", spv_str("tool_result"), "error_category",
 					     spv_str(category), NULL));
 		context->training_recorder = NULL;
@@ -1293,7 +1291,7 @@ static void record(void *ctx, ToolRecord *item)
 		if (advice) {
 			spv_set_str(t->pending_advisory, item->call_id,
 				    advice->diagnostic());
-			observer->notice(observer->self, "exploration_advisory",
+			observer->notice("exploration_advisory",
 					 t->exploration->to_dict());
 		}
 	}
@@ -1305,7 +1303,7 @@ static void record(void *ctx, ToolRecord *item)
 		if (outside && outside->len) {
 			add_advisory(t, item->call_id,
 				     t->scope_monitor->diagnostic(outside));
-			observer->notice(observer->self, "task_scope_advisory",
+			observer->notice("task_scope_advisory",
 					 spv_dict_of("scope_id",
 						     spv_str(t->scope_monitor->scope->scope_id),
 						     "paths", spv_from_strv(outside), NULL));
@@ -1340,7 +1338,7 @@ static void record(void *ctx, ToolRecord *item)
 			metadata = spv_dict_of("repeat_count", spv_int(count), "advisory_only",
 					       spv_bool(true), "arguments_recorded", spv_bool(false),
 					       NULL);
-			observer->notice(observer->self, "objective_stall", metadata);
+			observer->notice("objective_stall", metadata);
 			fields.status = EVENT_STATUS_DETECTED;
 			fields.action_id = envelope->action_id;
 			fields.metadata = metadata;
@@ -1363,8 +1361,7 @@ static void record(void *ctx, ToolRecord *item)
 			if (!stall_advised)
 				add_advisory(t, item->call_id, review->diagnostic(t->objective));
 
-			observer->notice(
-				observer->self, "objective_review",
+			observer->notice("objective_review",
 				spv_dict_of("total_actions", spv_int(t->progress_review->total),
 					    "interval_actions", spv_int(review->actions),
 					    "observed_mutations", spv_int(review->changes),
@@ -1385,7 +1382,7 @@ static void record(void *ctx, ToolRecord *item)
 
 			add_advisory(t, item->call_id, note->diagnostic());
 			metadata = note->metadata();
-			observer->notice(observer->self, "causal_review", metadata);
+			observer->notice("causal_review", metadata);
 			fields.session_id = context->session_id();
 			fields.action_id = envelope->action_id;
 			fields.metadata = metadata;
@@ -1404,8 +1401,7 @@ static void record(void *ctx, ToolRecord *item)
 
 				if (!sp_empty(note)) {
 					add_advisory(t, item->call_id, note);
-					observer->notice(
-						observer->self, "strategy_review",
+					observer->notice("strategy_review",
 						spv_dict_of("actions", spv_int(trial->coach->actions),
 							    "probe_seen",
 							    spv_bool(trial->coach->probe_seen), NULL));
@@ -1421,7 +1417,7 @@ static void record(void *ctx, ToolRecord *item)
 
 			category = sp_err_type()->name;
 			sp_err_clear();
-			observer->notice(observer->self, "trajectory_learning_error",
+			observer->notice("trajectory_learning_error",
 					 spv_dict_of("stage", spv_str("observe"), "error_category",
 						     spv_str(category), NULL));
 		}
@@ -1434,7 +1430,7 @@ static void record(void *ctx, ToolRecord *item)
 
 		if (!sp_empty(reminder)) {
 			add_advisory(t, item->call_id, reminder);
-			observer->notice(observer->self, "evidence_redirect",
+			observer->notice("evidence_redirect",
 					 spv_dict_of("tool", spv_str(item->name), NULL));
 		}
 	}
@@ -1449,7 +1445,7 @@ static void record(void *ctx, ToolRecord *item)
 
 	if (*effect) {
 		t->failed_effects->push(effect);
-		observer->notice(observer->self, "mutation_effect_unverified",
+		observer->notice("mutation_effect_unverified",
 				 spv_dict_of("tool", spv_str(item->name), "effect", spv_str(effect),
 					     "call_id", spv_str(item->call_id), NULL));
 	}
@@ -1591,7 +1587,7 @@ static RawTurn *core_model(void *ctx, sp_val *messages, sp_val *tools,
 					EVENT_TYPE_MODEL_CALL_FAILED, context->task_id(),
 					&fields);
 
-	activity = context->observer->model_activity(context->observer->self, label);
+	activity = context->observer->model_activity(label);
 
 	if (activity) {
 		struct sp_err_state *saved;
@@ -1601,7 +1597,7 @@ static RawTurn *core_model(void *ctx, sp_val *messages, sp_val *tools,
 						      t->streams_cancellably ? stream_stop : NULL,
 						      t->streams_cancellably ? context : NULL);
 		saved = sp_err_fetch();
-		context->observer->model_activity_end(context->observer->self, activity);
+		context->observer->model_activity_end(activity);
 		sp_err_restore(saved);
 	} else {
 		raw = NULL;
@@ -1632,7 +1628,7 @@ static RawTurn *core_model(void *ctx, sp_val *messages, sp_val *tools,
 
 		category = sp_err_type()->name;
 		sp_err_clear();
-		context->observer->notice(context->observer->self, "training_capture_error",
+		context->observer->notice("training_capture_error",
 					  spv_dict_of("stage", spv_str("model_output"),
 						      "error_category", spv_str(category), NULL));
 		context->training_recorder = NULL;
@@ -1850,7 +1846,7 @@ static Verdict *judge(struct core_turn *t, const CoreResult *core,
 static int recall_learning(struct core_turn *t, const char *request, const char **note)
 {
 	AgentContext *context = t->context;
-	struct runtime_observer *observer = context->observer;
+	RuntimeObserver *observer = context->observer;
 	EpisodeStore *store = context->trajectory_learning_store;
 	const char *category;
 
@@ -1895,7 +1891,7 @@ static int recall_learning(struct core_turn *t, const char *request, const char 
 
 			trial = Trial::create(spec, selected);
 			context->trajectory_learning_note = advice;
-			observer->notice(observer->self, "strategy_experiment",
+			observer->notice("strategy_experiment",
 					 spv_dict_of("case", spv_str(spec->case_), "mode",
 						     spv_str(spec->mode), "advice", spv_str(selected),
 						     NULL));
@@ -1908,7 +1904,7 @@ static int recall_learning(struct core_turn *t, const char *request, const char 
 			context->trajectory_learning_note = recalled;
 
 			if (*recalled)
-				observer->notice(observer->self, "trajectory_learning_recalled",
+				observer->notice("trajectory_learning_recalled",
 						 spv_dict());
 		}
 
@@ -1925,7 +1921,7 @@ failed:
 
 	category = sp_err_type()->name;
 	sp_err_clear();
-	observer->notice(observer->self, "trajectory_learning_error",
+	observer->notice("trajectory_learning_error",
 			 spv_dict_of("stage", spv_str("recall"), "error_category",
 				     spv_str(category), NULL));
 

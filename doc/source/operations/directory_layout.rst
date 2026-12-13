@@ -93,6 +93,14 @@ directory under ``src/client/``, and its headers sit in the same place under
 ``src/client/spear-rag-chat.cpp``. The following table is the implemented layout,
 not a proposed package structure.
 
+Each block is C++ classes, at least one per block: ``ToolRouter`` and
+``Host`` in ``harness/``, ``AgentRuntime`` in ``agent/integration/``,
+``ModelBackend`` and its implementations in ``models/``, ``VectorStore`` in
+``retrieval/``.  What the client and the server both need is a class of
+``src/common/``, such as ``EmbedProtocol``, the wire format between the
+embedding client and the worker.  :ref:`coding_conventions` says how the
+classes are written.
+
 .. list-table::
    :header-rows: 1
    :widths: 32 68

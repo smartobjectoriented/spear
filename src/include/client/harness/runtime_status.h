@@ -14,6 +14,7 @@
 #define HARNESS_RUNTIME_STATUS_H
 
 #include <common/sp.h>
+#include <client/harness/control_plane.h>
 
 class RuntimeStatusDoor;
 
@@ -46,7 +47,7 @@ typedef sp_val *(*runtime_status_facts_fn)(void *ctx);
  * @brief Answers spear-status from the facts the session hands it.
  */
 
-class RuntimeStatusDoor {
+class RuntimeStatusDoor : public ControlPlaneDoor {
 public:
 	runtime_status_facts_fn facts; /**< Asked at every run. */
 	void *ctx;                     /**< Passed back to facts. */
@@ -75,7 +76,7 @@ public:
 	 *         could not be obtained.
 	 */
 
-	int64_t run(const char *command, const char **text);
+	int64_t run(const char *command, const char **text) override;
 };
 
 #endif

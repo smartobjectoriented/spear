@@ -202,7 +202,7 @@ void Registry::close()
 
 Gateway *Gateway::create(Registry *registry, const Strv *providers)
 {
-	Gateway *self = SP_NEW(Gateway);
+	Gateway *self = new Gateway();
 
 	self->registry = registry;
 	self->providers = providers ? providers->copy() : Strv::create();

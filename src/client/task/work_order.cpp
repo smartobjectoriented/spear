@@ -91,7 +91,7 @@ static const char *base_name(const char *path)
  * @return The block's text or tool result content.
  */
 
-static const char *block_text(const struct content_block *block)
+static const char *block_text(const ContentBlock *block)
 {
 	const char *text = "";
 
@@ -125,7 +125,7 @@ const char *work_order_find(const Vec *conversation)
 
 		for (j = 0; message->content && j < message->content->len; j++) {
 			const char *text =
-				block_text(SP_VEC_AT(struct content_block, message->content, j));
+				block_text(SP_VEC_AT(ContentBlock, message->content, j));
 			Match *found;
 			const char *body;
 

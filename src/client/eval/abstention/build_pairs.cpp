@@ -550,7 +550,7 @@ sp_val *build_pairs_trainer_record(const sp_val *record)
  */
 
 char *build_pairs_render_completion(const sp_val *turn,
-				    const struct build_pairs_tokenizer *tokenizer)
+				    const BuildPairsTokenizer *tokenizer)
 {
 	sp_val *content = spv_get(turn, "content");
 	sp_val *dummy = spv_dict_of("role", spv_str("user"), "content", spv_str(DUMMY_CONTENT),
@@ -561,8 +561,7 @@ char *build_pairs_render_completion(const sp_val *turn,
 	if (!spv_is_str(content) || sp_empty(sp_strip(spv_as_str(content))))
 		return static_cast<char*>(sp_raise(&ValueError, "an assistant target must carry non-empty text"));
 
-	text = tokenizer->apply_chat_template(tokenizer->self,
-					      spv_list_of(2, dummy, spv_copy(turn)), NULL, false);
+	text = tokenizer->apply_chat_template(spv_list_of(2, dummy, spv_copy(turn)), NULL, false);
 
 	if (!text)
 		return NULL;
@@ -622,7 +621,7 @@ static const sp_val *record_tools(const sp_val *record)
  */
 
 sp_val *build_pairs_render_dpo_strings(const sp_val *record,
-				       const struct build_pairs_tokenizer *tokenizer)
+				       const BuildPairsTokenizer *tokenizer)
 {
 	const Strv *fields = build_pairs_axolotl_fields();
 	sp_val *prompt, *turns, *last;
@@ -654,7 +653,7 @@ sp_val *build_pairs_render_dpo_strings(const sp_val *record,
 				 !spv_truthy(spv_get(last, "tool_calls"))))
 		return static_cast<sp_val*>(sp_raise(&ValueError, "the shared prefix must not already end in an answer"));
 
-	rendered = tokenizer->apply_chat_template(tokenizer->self, prompt, record_tools(record),
+	rendered = tokenizer->apply_chat_template(prompt, record_tools(record),
 						  true);
 
 	if (!rendered)
@@ -686,7 +685,7 @@ sp_val *build_pairs_render_dpo_strings(const sp_val *record,
  */
 
 char *build_pairs_conversational_reference(const sp_val *record, const char *side,
-					   const struct build_pairs_tokenizer *tokenizer)
+					   const BuildPairsTokenizer *tokenizer)
 {
 	sp_val *prompt = need(record, "prompt");
 	sp_val *answer, *messages;
@@ -702,7 +701,7 @@ char *build_pairs_conversational_reference(const sp_val *record, const char *sid
 	messages = spv_slice(prompt, 0, SP_END);
 	spv_extend(messages, answer);
 
-	return tokenizer->apply_chat_template(tokenizer->self, messages, record_tools(record),
+	return tokenizer->apply_chat_template(messages, record_tools(record),
 					      false);
 }
 
@@ -1175,6 +1174,18 @@ static char *server_render(const char *url, const sp_val *messages, const sp_val
 }
 
 /**
+ * @brief The chat template of the harvest server, reached over HTTP.
+ */
+
+class ServerChatTemplate : public BuildPairsTokenizer {
+public:
+	const char *url; /**< Template endpoint URL. */
+
+	char *apply_chat_template(const sp_val *messages, const sp_val *tools,
+				  bool add_generation_prompt) const override;
+};
+
+/**
  * @brief Renders a conversation through the server's chat template.
  *
  * The server continues a conversation that ends in an assistant message
@@ -1184,7 +1195,6 @@ static char *server_render(const char *url, const sp_val *messages, const sp_val
  * a conversation of one, since the template may open any conversation with a
  * default system turn.
  *
- * @param self                   Template endpoint URL.
  * @param messages               List of message dicts.
  * @param tools                  Tool definitions, NULL for none.
  * @param add_generation_prompt  End where the assistant is expected to speak.
@@ -1193,11 +1203,11 @@ static char *server_render(const char *url, const sp_val *messages, const sp_val
  * @exception ValueError when the closing turn cannot be cut off again.
  */
 
-static char *server_apply_chat_template(void *self, const sp_val *messages, const sp_val *tools,
-					bool add_generation_prompt)
+char *ServerChatTemplate::apply_chat_template(const sp_val *messages, const sp_val *tools,
+					      bool add_generation_prompt) const
 {
 	static const char *const closing_content = "[[closing_message]]";
-	const char *url = static_cast<const char*>(self);
+	const char *url = this->url;
 	sp_val *last = spv_len(messages) ? spv_at(messages, -1) : NULL;
 	sp_val *closing, *extended;
 	char *full, *once, *twice, *turn;
@@ -1234,9 +1244,9 @@ static char *server_apply_chat_template(void *self, const sp_val *messages, cons
  * @exception OSError when the template cannot be obtained.
  */
 
-struct build_pairs_tokenizer *build_pairs_load_tokenizer(void)
+BuildPairsTokenizer *build_pairs_load_tokenizer(void)
 {
-	struct build_pairs_tokenizer *found = SP_NEW(struct build_pairs_tokenizer);
+	ServerChatTemplate *found = new ServerChatTemplate();
 	char *url = sp_cat(sp_removesuffix(HARVEST_ENDPOINT, "/v1/chat/completions"),
 			   TEMPLATE_PATH, NULL);
 	sp_val *probe = spv_list_of(1, spv_dict_of("role", spv_str("user"),
@@ -1247,8 +1257,7 @@ struct build_pairs_tokenizer *build_pairs_load_tokenizer(void)
 	if (!server_render(url, probe, NULL, true))
 		return NULL;
 
-	found->self = url;
-	found->apply_chat_template = server_apply_chat_template;
+	found->url = url;
 
 	return found;
 }
@@ -1290,7 +1299,7 @@ static int write_line(FILE *handle, const char *path, const sp_val *value)
  */
 
 static int write_split(const char *out, const char *split, const char *name,
-		       const sp_val *records, const struct build_pairs_tokenizer *tokenizer)
+		       const sp_val *records, const BuildPairsTokenizer *tokenizer)
 {
 	sp_val *chosen = spv_list();
 	sp_val *record, *trainer, *strings;
@@ -1362,7 +1371,7 @@ static int write_split(const char *out, const char *split, const char *name,
  * @exception ValueError when a record cannot be rendered for the trainer.
  */
 
-sp_val *build_pairs_main_with(const char *out_dir, const struct build_pairs_tokenizer *tokenizer)
+sp_val *build_pairs_main_with(const char *out_dir, const BuildPairsTokenizer *tokenizer)
 {
 	Strv *problems;
 	sp_val *records;

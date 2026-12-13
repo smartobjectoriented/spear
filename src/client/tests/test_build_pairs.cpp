@@ -15,17 +15,26 @@
 #include <client/eval/abstention/pair_spec.h>
 
 /**
+ * @brief A tokenizer whose template writes each message between im markers.
+ */
+
+class ImTemplate : public BuildPairsTokenizer {
+public:
+	char *apply_chat_template(const sp_val *messages, const sp_val *tools,
+				  bool add_generation_prompt) const override;
+};
+
+/**
  * @brief A chat template that writes each message between im markers.
  *
- * @param self                   Unused.
  * @param messages               Messages to render.
  * @param tools                  Tool definitions, NULL for none.
  * @param add_generation_prompt  End with the assistant header.
  * @return The rendered text.
  */
 
-static char *fake_template(void *self, const sp_val *messages, const sp_val *tools,
-			   bool add_generation_prompt)
+char *ImTemplate::apply_chat_template(const sp_val *messages, const sp_val *tools,
+				      bool add_generation_prompt) const
 {
 	Buf *out = Buf::create();
 	sp_val *message, *call, *arguments, *function;
@@ -61,7 +70,7 @@ static char *fake_template(void *self, const sp_val *messages, const sp_val *too
 	return out->str();
 }
 
-static const struct build_pairs_tokenizer tokenizer = { NULL, fake_template };
+static ImTemplate tokenizer;
 
 /**
  * @brief Converts one argument value and gives the result or the error message.

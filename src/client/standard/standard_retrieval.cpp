@@ -575,7 +575,7 @@ static const char *capability(const char *requested, const char *used)
  */
 
 StandardRetrieval *StandardRetrieval::create(StandardStore *store,
-						     struct local_standard_embedder *embedder,
+						     StandardEmbedder *embedder,
 						     StandardRetrievalPolicy *policy)
 {
 	StandardRetrieval *self = SP_NEW(StandardRetrieval);
@@ -740,7 +740,7 @@ static Vec *vector(StandardRetrieval *self, const char *standard_id,
 		return static_cast<Vec*>(sp_raise(&StandardStoreError,
 				"configured embedding model does not match vector index"));
 
-	query_vector = self->embedder->embed_query(self->embedder->self, query, &dimension);
+	query_vector = self->embedder->embed_query(query, &dimension);
 
 	if (!query_vector)
 		return NULL;

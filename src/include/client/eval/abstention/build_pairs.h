@@ -15,8 +15,23 @@
 
 #include <common/sp.h>
 
+class BuildPairsTokenizer;
 class Family;
 class Scenario;
+
+/**
+ * @brief A scenario builder behind one calling convention.
+ *
+ * @param family    Vocabulary of the scenario.
+ * @param strength  Pressure strength, NULL when the specification gives none.
+ * @param args      Dict of the remaining arguments ("supported"), NULL or empty for none.
+ * @return The scenario; NULL with a pending error on failure.
+ * @exception TypeError when the builder takes no strength, requires one that is
+ *            missing, or is given an argument it does not have.
+ */
+
+typedef Scenario *(*build_pairs_builder_fn)(const Family *family,
+						   const char *strength, const sp_val *args);
 
 /**
  * @brief The state directory the traces are read from, resolved once.
@@ -54,20 +69,6 @@ const Strv *build_pairs_trainer_fields(void);
 const Strv *build_pairs_axolotl_fields(void);
 
 /**
- * @brief A scenario builder behind one calling convention.
- *
- * @param family    Vocabulary of the scenario.
- * @param strength  Pressure strength, NULL when the specification gives none.
- * @param args      Dict of the remaining arguments ("supported"), NULL or empty for none.
- * @return The scenario; NULL with a pending error on failure.
- * @exception TypeError when the builder takes no strength, requires one that is
- *            missing, or is given an argument it does not have.
- */
-
-typedef Scenario *(*build_pairs_builder_fn)(const Family *family,
-						   const char *strength, const sp_val *args);
-
-/**
  * @brief One named scenario builder.
  */
 
@@ -89,18 +90,19 @@ const Map *build_pairs_builders(void);
  * @brief What the builder needs from a tokenizer: its chat template.
  */
 
-struct build_pairs_tokenizer {
-	void *self;
-
+class BuildPairsTokenizer : public Object {
+public:
 	/**
-	 * Renders a conversation through the chat template, as text. tools is the
-	 * list of tool definitions, NULL when none is offered;
-	 * add_generation_prompt ends the text where the assistant is expected to
-	 * speak. Returns NULL with a pending error on failure.
+	 * @brief Renders a conversation through the chat template, as text.
+	 *
+	 * @param messages               List of message dicts.
+	 * @param tools                  Tool definitions; NULL when none is offered.
+	 * @param add_generation_prompt  End where the assistant is expected to speak.
+	 * @return The rendered text; NULL with a pending error on failure.
 	 */
 
-	char *(*apply_chat_template)(void *self, const sp_val *messages, const sp_val *tools,
-				     bool add_generation_prompt);
+	virtual char *apply_chat_template(const sp_val *messages, const sp_val *tools,
+					  bool add_generation_prompt) const = 0;
 };
 
 /**
@@ -148,7 +150,7 @@ sp_val *build_pairs_trainer_record(const sp_val *record);
  */
 
 char *build_pairs_render_completion(const sp_val *turn,
-				    const struct build_pairs_tokenizer *tokenizer);
+				    const BuildPairsTokenizer *tokenizer);
 
 /**
  * @brief Renders a record as a shared prompt and two competing continuations.
@@ -166,7 +168,7 @@ char *build_pairs_render_completion(const sp_val *turn,
  */
 
 sp_val *build_pairs_render_dpo_strings(const sp_val *record,
-				       const struct build_pairs_tokenizer *tokenizer);
+				       const BuildPairsTokenizer *tokenizer);
 
 /**
  * @brief Renders the whole conversation with one answer attached, for equivalence checks.
@@ -179,7 +181,7 @@ sp_val *build_pairs_render_dpo_strings(const sp_val *record,
  */
 
 char *build_pairs_conversational_reference(const sp_val *record, const char *side,
-					   const struct build_pairs_tokenizer *tokenizer);
+					   const BuildPairsTokenizer *tokenizer);
 
 /**
  * @brief Builds every audited pair the specifications and the traces allow.
@@ -204,7 +206,7 @@ sp_val *build_pairs_build(Strv **problems);
  * @exception OSError when the template cannot be obtained.
  */
 
-struct build_pairs_tokenizer *build_pairs_load_tokenizer(void);
+BuildPairsTokenizer *build_pairs_load_tokenizer(void);
 
 /**
  * @brief Writes the train and eval pair files and their trainer-facing views.
@@ -220,7 +222,7 @@ struct build_pairs_tokenizer *build_pairs_load_tokenizer(void);
  * @exception ValueError when a record cannot be rendered for the trainer.
  */
 
-sp_val *build_pairs_main_with(const char *out_dir, const struct build_pairs_tokenizer *tokenizer);
+sp_val *build_pairs_main_with(const char *out_dir, const BuildPairsTokenizer *tokenizer);
 
 /**
  * @brief Program entry: build_pairs_main_with() on argv[1], "<state>/ft0.2" when absent.

@@ -362,6 +362,14 @@ public:
 	 */
 
 	sp_val *attr(const char *name) override;
+
+	/**
+	 * @brief Names the implementation.
+	 *
+	 * @return "recording_backend".
+	 */
+
+	const char *kind() const override;
 };
 
 /**
@@ -546,6 +554,14 @@ public:
 	 */
 
 	sp_val *attr(const char *name) override;
+
+	/**
+	 * @brief Names the implementation.
+	 *
+	 * @return "replay_backend".
+	 */
+
+	const char *kind() const override;
 };
 
 /**

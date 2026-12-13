@@ -23,6 +23,7 @@
 #define HARNESS_CAPABILITY_GATEWAY_H
 
 #include <common/sp.h>
+#include <client/harness/control_plane.h>
 
 #include <client/harness/capabilities.h>
 #include <client/harness/host_commands.h>
@@ -177,7 +178,7 @@ public:
  * and the gateway keeps what it listed, described and failed to reach.
  */
 
-class Gateway {
+class Gateway : public ControlPlaneDoor {
 public:
 	Registry *registry;
 	Strv *providers;    /**< The provider ids this turn admits. */
@@ -256,7 +257,7 @@ public:
 	 *         error when something other than the provider failed.
 	 */
 
-	int64_t run(const char *command, const char **text);
+	int64_t run(const char *command, const char **text) override;
 
 	/**
 	 * @brief Finds the admitted capability a model named.

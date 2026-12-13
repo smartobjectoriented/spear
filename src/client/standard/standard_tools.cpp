@@ -1081,7 +1081,7 @@ static Vec *interleave(const Vec *rankings, int64_t limit)
  */
 
 StandardToolService *StandardToolService::create(StandardStore *store,
-							  struct local_standard_embedder *embedder)
+							  StandardEmbedder *embedder)
 {
 	StandardToolService *self = SP_NEW(StandardToolService);
 

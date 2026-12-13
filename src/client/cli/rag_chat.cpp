@@ -662,7 +662,7 @@ static Host *coding_host(void *ctx, AgentContext *context, sp_val *cache,
 {
 	SpearHost *host = tool_routing_coding_host(context, cache, record, record_ctx);
 
-	return host ? SpearHost::as_host(host) : NULL;
+	return host ? host : NULL;
 }
 
 /**

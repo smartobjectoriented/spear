@@ -73,7 +73,7 @@ static void test_store(void)
 	SourceRef *source;
 	Vec *stale;
 	const char *why;
-	char *output;
+	const char *output;
 
 	audited = Strv::create();
 	sp_fs_mkdir(ws, 0777, true, true);

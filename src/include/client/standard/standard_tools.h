@@ -13,6 +13,7 @@
 
 #include <common/sp.h>
 
+class StandardEmbedder;
 class StandardRetrieval;
 class StandardStore;
 class StandardStructureAccess;
@@ -20,8 +21,6 @@ class StandardToolService;
 class ToolExecutionContext;
 class ToolHandlerResult;
 class ToolRegistry;
-
-struct local_standard_embedder;
 
 /**
  * @brief Refusal reason: the identifier is not a canonical source id.
@@ -90,7 +89,7 @@ public:
 	 */
 
 	static StandardToolService *create(StandardStore *store,
-						    struct local_standard_embedder *embedder);
+						    StandardEmbedder *embedder);
 
 	/**
 	 * @brief Handles `standard.search`.

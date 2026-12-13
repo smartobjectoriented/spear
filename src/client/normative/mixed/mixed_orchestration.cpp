@@ -69,6 +69,14 @@ public:
 				   model_backend_stop_fn stop, void *stop_ctx) override;
 	const char *discover_model_name() override;
 	sp_val *attr(const char *name) override;
+
+	/**
+	 * @brief Names the implementation.
+	 *
+	 * @return "metered".
+	 */
+
+	const char *kind() const override;
 };
 
 /**
@@ -307,7 +315,6 @@ Metered::Metered(ModelBackend *inner, sp_val *tokens)
 	this->inner = inner;
 	this->tokens = tokens;
 	this->phase = "prepass";
-	this->kind = "metered";
 }
 
 /**
@@ -1857,4 +1864,15 @@ Map *mixed_orchestration_final_files(const char *root)
 	}
 
 	return files;
+}
+
+/**
+ * @brief Names the implementation.
+ *
+ * @return "metered".
+ */
+
+const char *Metered::kind() const
+{
+	return "metered";
 }

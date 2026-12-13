@@ -2514,7 +2514,7 @@ Selection *workspace_knowledge_select(const Vec *records, const char *request)
 WorkspaceKnowledgeDoor *WorkspaceKnowledgeDoor::create(KnowledgeStore *store,
 								const char *workspace_id)
 {
-	WorkspaceKnowledgeDoor *self = SP_NEW(WorkspaceKnowledgeDoor);
+	WorkspaceKnowledgeDoor *self = new WorkspaceKnowledgeDoor();
 
 	self->store = store;
 	self->workspace_id = workspace_id;
@@ -2646,7 +2646,7 @@ static Record *door_propose(WorkspaceKnowledgeDoor *self, const char *json)
  * @exception SqliteError when a query fails.
  */
 
-int64_t WorkspaceKnowledgeDoor::run(const char *command, char **output)
+int64_t WorkspaceKnowledgeDoor::run(const char *command, const char **output)
 {
 	static const enum lifecycle active[] = { LIFECYCLE_ACTIVE };
 	const char *problem, *verb;

@@ -21,14 +21,13 @@
 
 class Completion;
 class StandardCitation;
+class StandardEmbedder;
 class StandardIndexManifest;
 class StandardRetrieval;
 class StandardRetrievalPolicy;
 class StandardSearchResponse;
 class StandardSearchResult;
 class StandardStore;
-
-struct local_standard_embedder;
 
 /** @brief Version of the lexical indexer, bound into the index fingerprint. */
 
@@ -182,7 +181,7 @@ public:
 class StandardRetrieval {
 public:
 	StandardStore *store;
-	struct local_standard_embedder *embedder;       /**< NULL: no vector search. */
+	StandardEmbedder *embedder;       /**< NULL: no vector search. */
 	StandardRetrievalPolicy *policy;
 	StandardSearchResponse *last_response; /**< NULL before the first search. */
 
@@ -247,7 +246,7 @@ public:
 	 */
 
 	static StandardRetrieval *create(StandardStore *store,
-						 struct local_standard_embedder *embedder,
+						 StandardEmbedder *embedder,
 						 StandardRetrievalPolicy *policy);
 
 	/**

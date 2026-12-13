@@ -1097,7 +1097,7 @@ CompactionRequest *CompactionRequest::create(WorkingState *working_state,
 
 ExtractiveSummarizer *ExtractiveSummarizer::create()
 {
-	return SP_NEW(ExtractiveSummarizer);
+	return new ExtractiveSummarizer();
 }
 
 /**
@@ -1140,42 +1140,6 @@ char *ExtractiveSummarizer::summarize(const StructuredCompactionState *structure
 }
 
 /**
- * @brief Summarizer entry of the contract for the extractive summarizer.
- *
- * @param self               ExtractiveSummarizer *.
- * @param structured_state   Projection.
- * @param existing_summary   Previous summary.
- * @param source_text        Context being compacted.
- * @param max_summary_chars  Characters to keep.
- * @return As ExtractiveSummarizer::summarize().
- */
-
-static char *extractive_entry(void *self, const StructuredCompactionState *structured_state,
-			      const char *existing_summary, const char *source_text,
-			      int64_t max_summary_chars)
-{
-	return (static_cast<ExtractiveSummarizer*>(self))->summarize(structured_state, existing_summary,
-					       source_text, max_summary_chars);
-}
-
-/**
- * @brief Presents the extractive summarizer through the summarizer contract.
- *
- * @param self  Summarizer.
- * @return The contract bound to it.
- */
-
-struct conversation_summarizer *ExtractiveSummarizer::as_conversation_summarizer(ExtractiveSummarizer *self)
-{
-	struct conversation_summarizer *contract = SP_NEW(struct conversation_summarizer);
-
-	contract->self = self;
-	contract->summarize = extractive_entry;
-
-	return contract;
-}
-
-/**
  * @brief Creates a model-backed summarizer.
  *
  * @param backend         Backend to call.
@@ -1192,12 +1156,12 @@ ModelBackendSummarizer *ModelBackendSummarizer::create(ModelBackend *backend,
 								const char *model,
 								BudgetManager *budget_manager)
 {
-	ModelBackendSummarizer *self = SP_NEW(ModelBackendSummarizer);
+	ModelBackendSummarizer *self = new ModelBackendSummarizer();
 	const sp_val *own_model = ModelBackend::get_attr(backend, "model");
 
 	self->backend = backend;
 	self->trace = trace;
-	self->provider = sp_or(provider, backend ? backend->kind : NULL);
+	self->provider = sp_or(provider, backend ? backend->kind() : NULL);
 	self->model = sp_or(model, own_model ? spv_to_str(own_model) : NULL);
 	self->budget_manager = budget_manager;
 
@@ -1382,42 +1346,6 @@ char *ModelBackendSummarizer::summarize(const StructuredCompactionState *structu
 }
 
 /**
- * @brief Summarizer entry of the contract for the model-backed summarizer.
- *
- * @param self               ModelBackendSummarizer *.
- * @param structured_state   Projection.
- * @param existing_summary   Previous summary.
- * @param source_text        Context being compacted.
- * @param max_summary_chars  Length asked for.
- * @return As ModelBackendSummarizer::summarize().
- */
-
-static char *model_entry(void *self, const StructuredCompactionState *structured_state,
-			 const char *existing_summary, const char *source_text,
-			 int64_t max_summary_chars)
-{
-	return (static_cast<ModelBackendSummarizer*>(self))->summarize(structured_state, existing_summary,
-						  source_text, max_summary_chars);
-}
-
-/**
- * @brief Presents the model-backed summarizer through the summarizer contract.
- *
- * @param self  Summarizer.
- * @return The contract bound to it.
- */
-
-struct conversation_summarizer *ModelBackendSummarizer::as_conversation_summarizer(ModelBackendSummarizer *self)
-{
-	struct conversation_summarizer *contract = SP_NEW(struct conversation_summarizer);
-
-	contract->self = self;
-	contract->summarize = model_entry;
-
-	return contract;
-}
-
-/**
  * @brief Builds a validation verdict.
  *
  * @param errors  What failed; empty when valid.
@@ -1551,7 +1479,7 @@ struct compaction_validation_result *compaction_validate_compaction(
  */
 
 CompactionService *CompactionService::create(ContextEngine *engine,
-						     struct conversation_summarizer *summarizer,
+						     ConversationSummarizer *summarizer,
 						     CompactionPolicy *policy,
 						     TraceEmitter *trace)
 {
@@ -1559,8 +1487,7 @@ CompactionService *CompactionService::create(ContextEngine *engine,
 
 	self->engine = engine ? engine : ContextEngine::create(NULL);
 	self->summarizer = summarizer ? summarizer
-				      : ExtractiveSummarizer::as_conversation_summarizer(
-					      ExtractiveSummarizer::create());
+				      : ExtractiveSummarizer::create();
 	self->policy = policy ? policy : CompactionPolicy::create(NULL);
 	self->trace = trace;
 
@@ -1902,7 +1829,7 @@ static CompactionArtifact *attempt_once(CompactionService *self,
 	char *raw;
 	size_t i;
 
-	raw = self->summarizer->summarize(self->summarizer->self, structured,
+	raw = self->summarizer->summarize(structured,
 					  existing ? existing->conversation_summary->content : NULL,
 					  source, *asked_chars);
 	if (!raw && sp_err())

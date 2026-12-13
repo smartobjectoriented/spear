@@ -16,19 +16,30 @@ struct fake_runner {
 };
 
 /**
+ * @brief The runner over a fake_runner.
+ */
+
+class ScriptedRunner : public TrainingLauncherCommandRunner {
+public:
+	struct fake_runner *fake; /**< What it answers and remembers. */
+
+	struct training_launcher_command_result *run(const Strv *argv, const char *input_text,
+						     int64_t timeout) override;
+};
+
+/**
  * @brief Answers a command with the configured output and remembers it.
  *
- * @param self        The fake runner.
  * @param argv        The command.
  * @param input_text  Ignored.
  * @param timeout     Ignored.
  * @return A successful result carrying the output.
  */
 
-static struct training_launcher_command_result *fake_run(void *self, const Strv *argv,
-							 const char *input_text, int64_t timeout)
+struct training_launcher_command_result *ScriptedRunner::run(const Strv *argv,
+							   const char *input_text, int64_t timeout)
 {
-	struct fake_runner *fake = static_cast<struct fake_runner*>(self);
+	struct fake_runner *fake = this->fake;
 	struct training_launcher_command_result *result =
 		SP_NEW(struct training_launcher_command_result);
 
@@ -50,13 +61,12 @@ static struct training_launcher_command_result *fake_run(void *self, const Strv 
 static SshTrainingLauncher *make_launcher(struct fake_runner *fake)
 {
 	TrainingExecutionConfiguration *config = TrainingExecutionConfiguration::create();
-	TrainingLauncherCommandRunner *runner = TrainingLauncherCommandRunner::create();
+	ScriptedRunner *runner = new ScriptedRunner();
 
 	config->host = "gpu.example";
 	config->remote_root = "/srv/spear";
 	config->inference_service_type = "disabled";
-	runner->run = fake_run;
-	runner->self = fake;
+	runner->fake = fake;
 
 	return ssh_training_launcher_new(config, runner);
 }

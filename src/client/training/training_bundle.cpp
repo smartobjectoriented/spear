@@ -942,7 +942,7 @@ char *AxolotlConfigGenerator::dpo() const
  */
 
 TokenizerValidator *TokenizerValidator::create(const char *tokenizer_path,
-						       struct training_bundle_tokenizer *tokenizer)
+						       TrainingBundleTokenizer *tokenizer)
 {
 	TokenizerValidator *self = SP_NEW(TokenizerValidator);
 
@@ -953,9 +953,19 @@ TokenizerValidator *TokenizerValidator::create(const char *tokenizer_path,
 }
 
 /**
+ * @brief The tokenizer of a model server, reached over HTTP.
+ */
+
+class ServerTokenizer : public TrainingBundleTokenizer {
+public:
+	const char *base; /**< Base URL of the server, without a trailing slash. */
+
+	sp_val *apply_chat_template(const sp_val *messages, const sp_val *tools) override;
+};
+
+/**
  * @brief Renders and tokenizes a chat with a model server's own template and tokenizer.
  *
- * @param self      Base URL of the server, without a trailing slash.
  * @param messages  Messages to render.
  * @param tools     Tool schemas rendered with them; NULL for none.
  * @return The token ids, a list; NULL with a pending error.
@@ -963,9 +973,9 @@ TokenizerValidator *TokenizerValidator::create(const char *tokenizer_path,
  * @exception KeyError when an answer lacks "prompt" or "tokens".
  */
 
-static sp_val *server_chat_tokens(void *self, const sp_val *messages, const sp_val *tools)
+sp_val *ServerTokenizer::apply_chat_template(const sp_val *messages, const sp_val *tools)
 {
-	const char *base = static_cast<const char*>(self);
+	const char *base = this->base;
 	HttpResp *resp;
 	sp_val *request = spv_dict_of("messages", spv_copy(messages), NULL);
 	sp_val *answer;
@@ -1031,8 +1041,8 @@ static sp_val *approximate(const char *reason)
 sp_val *TokenizerValidator::validate(TokenizerValidator *self, const sp_val *records,
 				     int64_t sequence_len)
 {
-	struct training_bundle_tokenizer *tokenizer = self->tokenizer;
-	struct training_bundle_tokenizer server = { server_chat_tokens, NULL };
+	TrainingBundleTokenizer *tokenizer = self->tokenizer;
+	ServerTokenizer *server;
 	sp_val *overlong = spv_list();
 	sp_val *record;
 	sp_val *tokens;
@@ -1054,8 +1064,9 @@ sp_val *TokenizerValidator::validate(TokenizerValidator *self, const sp_val *rec
 		if (!sp_startswith(self->path, "http://") && !sp_startswith(self->path, "https://"))
 			return approximate("local_tokenizer_unavailable:ImportError");
 
-		server.self = sp_rstrip_chars(self->path, "/");
-		tokenizer = &server;
+		server = new ServerTokenizer();
+		server->base = sp_rstrip_chars(self->path, "/");
+		tokenizer = server;
 		remote = true;
 	}
 
@@ -1073,8 +1084,7 @@ sp_val *TokenizerValidator::validate(TokenizerValidator *self, const sp_val *rec
 		if (!need(record, "messages") && sp_err())
 			return NULL;
 
-		tokens = tokenizer->apply_chat_template(tokenizer->self,
-							spv_get(record, "messages"), tools);
+		tokens = tokenizer->apply_chat_template(spv_get(record, "messages"), tools);
 
 		if (!tokens) {
 			if (remote && sp_err_is(&OSError)) {
@@ -1204,7 +1214,7 @@ int training_bundle_validate_loss_mask_intent(const sp_val *record)
 TrainingBundleBuilder *
 training_bundle_builder_new(TrainingStore *store,
 			    TrainingBundleConfiguration *configuration,
-			    struct training_bundle_tokenizer *tokenizer)
+			    TrainingBundleTokenizer *tokenizer)
 {
 	TrainingBundleBuilder *self = SP_NEW(TrainingBundleBuilder);
 

@@ -8,18 +8,27 @@
 #include <client/training/training_launcher.h>
 
 /**
+ * @brief A runner that answers as a healthy host.
+ */
+
+class HealthyHostRunner : public TrainingLauncherCommandRunner {
+public:
+	struct training_launcher_command_result *run(const Strv *argv, const char *input_text,
+						     int64_t timeout) override;
+};
+
+/**
  * @brief Answers every ssh command as a healthy host whose probe prints a
  *        fixed inventory.
  *
- * @param self        Ignored.
  * @param argv        The command.
  * @param input_text  The remote script, or NULL for the connection checks.
  * @param timeout     Ignored.
  * @return The result.
  */
 
-static struct training_launcher_command_result *fake_run(void *self, const Strv *argv,
-							 const char *input_text, int64_t timeout)
+struct training_launcher_command_result *HealthyHostRunner::run(const Strv *argv,
+							      const char *input_text, int64_t timeout)
 {
 	struct training_launcher_command_result *r =
 		SP_NEW(struct training_launcher_command_result);
@@ -42,7 +51,7 @@ static struct training_launcher_command_result *fake_run(void *self, const Strv 
 
 static void test_inspect(void)
 {
-	TrainingLauncherCommandRunner runner = { fake_run, NULL };
+	TrainingLauncherCommandRunner *runner = new HealthyHostRunner();
 	TrainingExecutionConfiguration *c = TrainingExecutionConfiguration::create();
 	RemoteReadinessReport *report;
 	SshRemoteProbe *probe;
@@ -54,7 +63,7 @@ static void test_inspect(void)
 	c->inference_service_type = "disabled";
 	c->minimum_free_vram_gib = spv_float(40.0);
 	c->minimum_model_storage_gib = spv_float(200.0);
-	probe = ssh_remote_probe_new(c, &runner, REMOTE_READINESS_SSH_REMOTE_PROBE_TIMEOUT);
+	probe = ssh_remote_probe_new(c, runner, REMOTE_READINESS_SSH_REMOTE_PROBE_TIMEOUT);
 	SP_EXPECT(probe != NULL);
 	report = probe->inspect();
 

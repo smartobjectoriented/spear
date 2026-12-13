@@ -928,8 +928,6 @@ RecordingBackend *RecordingBackend::create(ModelBackend *inner, const char *path
 	if (!text || sp_fs_write_text(path, sp_cat(text, "\n", NULL)) < 0)
 		return NULL;
 
-	self->kind = "recording_backend";
-
 	return self;
 }
 
@@ -942,10 +940,7 @@ RecordingBackend *RecordingBackend::create(ModelBackend *inner, const char *path
 
 RecordingBackend *RecordingBackend::cast(ModelBackend *backend)
 {
-	if (!backend || !sp_streq(backend->kind, "recording_backend"))
-		return NULL;
-
-	return static_cast<RecordingBackend*>(backend);
+	return dynamic_cast<RecordingBackend *>(backend);
 }
 
 /**
@@ -1457,8 +1452,6 @@ ReplayBackend *ReplayBackend::create(const char *path, const sp_val *conditions)
 	if (spv_truthy(conditions) && apply_restated(self, conditions) < 0)
 		return NULL;
 
-	self->kind = "replay_backend";
-
 	return self;
 }
 
@@ -1471,10 +1464,7 @@ ReplayBackend *ReplayBackend::create(const char *path, const sp_val *conditions)
 
 ReplayBackend *ReplayBackend::cast(ModelBackend *backend)
 {
-	if (!backend || !sp_streq(backend->kind, "replay_backend"))
-		return NULL;
-
-	return static_cast<ReplayBackend*>(backend);
+	return dynamic_cast<ReplayBackend *>(backend);
 }
 
 /**
@@ -1760,4 +1750,26 @@ ModelBackend *session_replay_wrap(ModelBackend *backend, bool coding)
 	}
 
 	return backend;
+}
+
+/**
+ * @brief Names the implementation.
+ *
+ * @return "recording_backend".
+ */
+
+const char *RecordingBackend::kind() const
+{
+	return "recording_backend";
+}
+
+/**
+ * @brief Names the implementation.
+ *
+ * @return "replay_backend".
+ */
+
+const char *ReplayBackend::kind() const
+{
+	return "replay_backend";
 }

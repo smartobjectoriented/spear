@@ -181,13 +181,14 @@ enum content_block_kind {
 };
 
 /**
- * @brief The common head of the three content blocks.
+ * @brief What the three content blocks share.
  *
  * A message's content is a vector of blocks of mixed kinds: read an item
- * through this struct, test its kind, then cast it to the matching struct.
+ * as a ContentBlock, test its kind, then cast it to the matching class.
  */
 
-struct content_block {
+class ContentBlock {
+public:
 	enum content_block_kind kind;
 };
 
@@ -195,9 +196,8 @@ struct content_block {
  * @brief A piece of text said by the user or the model.
  */
 
-class TextBlock {
+class TextBlock : public ContentBlock {
 public:
-	enum content_block_kind kind; /**< CONTENT_BLOCK_TEXT */
 	const char *text;
 
 	/**
@@ -214,9 +214,8 @@ public:
  * @brief A tool call made by the model.
  */
 
-class ToolUseBlock {
+class ToolUseBlock : public ContentBlock {
 public:
-	enum content_block_kind kind; /**< CONTENT_BLOCK_TOOL_USE */
 	const char *id;
 	const char *name;
 	sp_val *arguments; /**< Dict of the call's arguments. */
@@ -237,9 +236,8 @@ public:
  * @brief The answer to a tool call, returned to the model.
  */
 
-class ToolResultBlock {
+class ToolResultBlock : public ContentBlock {
 public:
-	enum content_block_kind kind; /**< CONTENT_BLOCK_TOOL_RESULT */
 	const char *tool_call_id;
 	const char *content;
 	bool is_error;
@@ -270,7 +268,7 @@ public:
 class ConversationMessage {
 public:
 	const char *role;        /**< "user" or "assistant". */
-	Vec *content;  /**< Of struct content_block *; never NULL. */
+	Vec *content;  /**< Of ContentBlock *; never NULL. */
 	const char *authored_by; /**< "operator" or "harness". */
 
 	/**
@@ -337,14 +335,12 @@ public:
 /**
  * @brief A model provider, as the rest of the harness holds it.
  *
- * Whatever completes canonical turns fills one of these: the two backends
- * of this module, a recorder or a replay wrapped around one, a scripted
- * double. Call it through the model_backend_ functions below.
+ * Whatever completes canonical turns derives from it: the two backends of
+ * this module, a recorder or a replay wrapped around one, a scripted double.
  */
 
 class ModelBackend : public Object {
 public:
-	const char *kind; /**< Names the struct behind self, e.g. "openai_compatible_backend". */
 
 	/**
 	 * Completes one call on OpenAI-format messages; NULL when the backend
@@ -482,6 +478,14 @@ public:
 	 */
 
 	static bool anthropic_credentials_available();
+
+	/**
+	 * @brief Names the implementation.
+	 *
+	 * @return The name; NULL when the backend states none.
+	 */
+
+	virtual const char *kind() const;
 };
 
 /**
@@ -552,16 +556,6 @@ public:
 				    model_backend_token_fn on_token, void *on_token_ctx) override;
 
 	/**
-	 * @brief The backend as the provider-neutral handle the harness passes around.
-	 *
-	 * @param self  The backend.
-	 * @return A handle of kind "openai_compatible_backend" whose entries call
-	 *         the functions above.
-	 */
-
-	static ModelBackend *as_model_backend(OpenaiCompatibleBackend *self);
-
-	/**
 	 * @brief Handle entry: complete_messages of the OpenAI-compatible backend.
 	 *
 	 * @param messages      OpenAI-format messages.
@@ -586,6 +580,14 @@ public:
 	 */
 
 	sp_val *attr(const char *name) override;
+
+	/**
+	 * @brief Names the implementation.
+	 *
+	 * @return "openai_compatible_backend".
+	 */
+
+	const char *kind() const override;
 };
 
 /**
@@ -790,16 +792,6 @@ public:
 				    model_backend_token_fn on_token, void *on_token_ctx) override;
 
 	/**
-	 * @brief The backend as the provider-neutral handle the harness passes around.
-	 *
-	 * @param self  The backend.
-	 * @return A handle of kind "anthropic_backend" whose entries call the
-	 *         functions above; its complete_messages entry ignores stop.
-	 */
-
-	static ModelBackend *as_model_backend(AnthropicBackend *self);
-
-	/**
 	 * @brief Handle entry: the attributes of the Anthropic backend.
 	 *
 	 * @param name  Attribute name.
@@ -824,6 +816,14 @@ public:
 	RawTurn *complete_messages(const sp_val *messages, const sp_val *tools, int64_t max_tokens,
 				  model_backend_token_fn on_token, void *on_token_ctx,
 				  model_backend_stop_fn stop, void *stop_ctx) override;
+
+	/**
+	 * @brief Names the implementation.
+	 *
+	 * @return "anthropic_backend".
+	 */
+
+	const char *kind() const override;
 };
 
 #endif

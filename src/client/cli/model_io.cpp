@@ -240,7 +240,7 @@ ModelBackend *model_io_create_model_backend(const Strv *argv,
 		if (!anthropic)
 			return NULL;
 
-		return session_replay_wrap(AnthropicBackend::as_model_backend(anthropic), false);
+		return session_replay_wrap(anthropic, false);
 	}
 
 	client_opts.base_url = chat_settings_llama_server_url();
@@ -256,7 +256,7 @@ ModelBackend *model_io_create_model_backend(const Strv *argv,
 	if (!compatible)
 		return NULL;
 
-	return session_replay_wrap(OpenaiCompatibleBackend::as_model_backend(compatible), false);
+	return session_replay_wrap(compatible, false);
 }
 
 /**

@@ -1014,7 +1014,7 @@ static StandardVectorIndexManifest *build_vector_index(StandardOperator *op,
 								  const char **error)
 {
 	StandardIngestionManifest *source;
-	struct local_standard_embedder *embedder;
+	StandardEmbedder *embedder;
 	StandardVectorIndexManifest *manifest;
 	const char *origin;
 

@@ -205,7 +205,7 @@ ToolResultBlock *ToolResultBlock::create(const char *tool_call_id, const char *c
 /**
  * @brief Whether a message's content holds a block of the given kind.
  *
- * @param content  Vector of struct content_block *.
+ * @param content  Vector of ContentBlock *.
  * @param kind     The kind looked for.
  * @return true when one block has that kind.
  */
@@ -215,7 +215,7 @@ static bool has_block(const Vec *content, enum content_block_kind kind)
 	size_t i;
 
 	for (i = 0; i < content->len; i++) {
-		if (SP_VEC_AT(struct content_block, content, i)->kind == kind)
+		if (SP_VEC_AT(ContentBlock, content, i)->kind == kind)
 			return true;
 	}
 
@@ -301,7 +301,7 @@ RawTurn *ModelBackend::complete_messages(const sp_val *messages, const sp_val *t
 						     void *stop_ctx)
 {
 	return static_cast<RawTurn*>(sp_raise(&AttributeError, "'%s' object has no attribute 'complete_messages'",
-			sp_or(this->kind, "model_backend")));
+			sp_or(this->kind(), "model_backend")));
 }
 
 /**
@@ -754,7 +754,7 @@ static sp_val *openai_messages(const char *system, const Vec *conversation)
 		sp_val *results = spv_list();
 
 		for (j = 0; j < message->content->len; j++) {
-			const struct content_block *block = static_cast<const struct content_block*>(message->content->items[j]);
+			const ContentBlock *block = static_cast<const ContentBlock*>(message->content->items[j]);
 
 			if (block->kind == CONTENT_BLOCK_TEXT) {
 				text->add(((const TextBlock *)block)->text);
@@ -1175,21 +1175,6 @@ sp_val *OpenaiCompatibleBackend::attr(const char *name)
 		return spv_ptr(backend->thinking, "thinking_policy");
 
 	return NULL;
-}
-
-/**
- * @brief The backend as the provider-neutral handle the harness passes around.
- *
- * @param self  The backend.
- * @return A handle of kind "openai_compatible_backend" whose entries call
- *         the functions above.
- */
-
-ModelBackend *OpenaiCompatibleBackend::as_model_backend(OpenaiCompatibleBackend *self)
-{
-	self->kind = "openai_compatible_backend";
-
-	return self;
 }
 
 /**
@@ -1976,7 +1961,7 @@ static sp_val *anthropic_messages(const Vec *conversation)
 		sp_val *content = spv_list();
 
 		for (j = 0; j < message->content->len; j++) {
-			const struct content_block *block = static_cast<const struct content_block*>(message->content->items[j]);
+			const ContentBlock *block = static_cast<const ContentBlock*>(message->content->items[j]);
 
 			if (block->kind == CONTENT_BLOCK_TEXT) {
 				const TextBlock *text = static_cast<const TextBlock*>((const void *)block);
@@ -2675,16 +2660,34 @@ RawTurn *AnthropicBackend::complete_messages(const sp_val *messages, const sp_va
 }
 
 /**
- * @brief The backend as the provider-neutral handle the harness passes around.
+ * @brief Names the implementation.
  *
- * @param self  The backend.
- * @return A handle of kind "anthropic_backend" whose entries call the
- *         functions above; its complete_messages entry ignores stop.
+ * @return "openai_compatible_backend".
  */
 
-ModelBackend *AnthropicBackend::as_model_backend(AnthropicBackend *self)
+const char *OpenaiCompatibleBackend::kind() const
 {
-	self->kind = "anthropic_backend";
+	return "openai_compatible_backend";
+}
 
-	return self;
+/**
+ * @brief Names the implementation.
+ *
+ * @return "anthropic_backend".
+ */
+
+const char *AnthropicBackend::kind() const
+{
+	return "anthropic_backend";
+}
+
+/**
+ * @brief Names the implementation, e.g. "openai_compatible_backend".
+ *
+ * @return NULL: a backend states none unless it says otherwise.
+ */
+
+const char *ModelBackend::kind() const
+{
+	return NULL;
 }

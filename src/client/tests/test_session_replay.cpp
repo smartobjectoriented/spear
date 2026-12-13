@@ -66,12 +66,14 @@ static const char *const reference_recording =
 class FakeBackend : public ModelBackend {
 public:
 	/**
-	 * @brief Names the backend "fake".
+	 * @brief Names the backend.
+	 *
+	 * @return "fake".
 	 */
 
-	FakeBackend()
+	const char *kind() const override
 	{
-		kind = "fake";
+		return "fake";
 	}
 
 	ModelTurn *complete(const char *system, const Vec *conversation, const Vec *tools,
@@ -90,12 +92,14 @@ public:
 class BareBackend : public ModelBackend {
 public:
 	/**
-	 * @brief Names the backend "bare".
+	 * @brief Names the backend.
+	 *
+	 * @return "bare".
 	 */
 
-	BareBackend()
+	const char *kind() const override
 	{
-		kind = "bare";
+		return "bare";
 	}
 
 	/**

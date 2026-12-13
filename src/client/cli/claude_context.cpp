@@ -547,8 +547,8 @@ int claude_context_knowledge_command(const Strv *argv, FILE *out)
 	KnowledgeStore *store;
 	Strv *command;
 	sp_val *projects;
-	char *workspace_id, *root, *text = NULL;
-	const char *cwd;
+	char *workspace_id, *root;
+	const char *cwd, *text = NULL;
 	int64_t code;
 
 	projects = corpus_registry_load_projects();

@@ -147,7 +147,7 @@ static TrainingLauncher *get_launcher(TrainingController *self)
 	if (!ssh)
 		return NULL;
 
-	self->launcher = ssh->as_launcher();
+	self->launcher = ssh;
 
 	return self->launcher;
 }
@@ -213,7 +213,7 @@ static int get_handoff(TrainingController *self, TrainingResourceHandoff **hando
 		return -1;
 
 	self->resource_handoff = training_resource_handoff_new(
-		SshInferenceServiceController::as_controller(service), lease);
+		service, lease);
 	*handoff = self->resource_handoff;
 
 	return 0;

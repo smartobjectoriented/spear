@@ -249,15 +249,6 @@ public:
 	 */
 
 	InferenceServiceResult *wait_ready() override;
-
-	/**
-	 * @brief The controller as the generic handle.
-	 *
-	 * @param self  The controller.
-	 * @return A handle without an owner whose entries call the functions above.
-	 */
-
-	static InferenceServiceController *as_controller(SshInferenceServiceController *self);
 };
 
 /**
@@ -343,15 +334,6 @@ public:
 	 */
 
 	InferenceServiceResult *wait_ready() override;
-
-	/**
-	 * @brief The double as the generic handle.
-	 *
-	 * @param self  The double.
-	 * @return A handle whose owner points at the double's owner field.
-	 */
-
-	static InferenceServiceController *as_controller(FakeInferenceServiceController *self);
 
 	const enum gpu_workload_owner *workload_owner() const override;
 };

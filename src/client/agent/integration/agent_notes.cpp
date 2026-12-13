@@ -395,8 +395,8 @@ const char *agent_notes_asked(const Vec *conversation)
 			continue;
 
 		for (j = 0; message->content && j < message->content->len; j++) {
-			const struct content_block *block =
-				SP_VEC_AT(struct content_block, message->content, j);
+			const ContentBlock *block =
+				SP_VEC_AT(ContentBlock, message->content, j);
 
 			if (block->kind == CONTENT_BLOCK_TEXT &&
 			    !sp_empty(((const TextBlock *)block)->text))

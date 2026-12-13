@@ -217,7 +217,7 @@ static int supervisor(const char *state, Strv *lines)
 
 RuntimeStatusDoor *RuntimeStatusDoor::create(runtime_status_facts_fn facts, void *ctx)
 {
-	RuntimeStatusDoor *self = SP_NEW(RuntimeStatusDoor);
+	RuntimeStatusDoor *self = new RuntimeStatusDoor();
 
 	self->facts = facts;
 	self->ctx = ctx;

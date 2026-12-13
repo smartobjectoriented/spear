@@ -339,7 +339,7 @@ static bool names_link(SpearHost *self, const char *path)
 static CommandOutcome *answer(SpearHost *self, const char *command)
 {
 	const char *name = host_commands_recognised(command);
-	struct control_plane_door *door;
+	ControlPlaneDoor *door;
 	const char *missing;
 	const char *text = NULL;
 	int64_t code;
@@ -361,7 +361,7 @@ static CommandOutcome *answer(SpearHost *self, const char *command)
 		code = 1;
 		text = missing;
 	} else {
-		code = door->run(door->self, command, &text);
+		code = door->run(command, &text);
 
 		if (sp_err()) {
 			if (!sp_err_is(&Exception))
@@ -550,25 +550,10 @@ SpearHost *SpearHost::create(const struct spear_host_opts *opts)
 }
 
 /**
- * @brief Gives the host as the interface the coding core calls.
- *
- * A SpearHost is a Host: the view is the host itself.
- *
- * @param self  Host.
- * @return The host view.
- */
-
-Host *SpearHost::as_host(SpearHost *self)
-{
-	return self;
-}
-
-/**
- * @brief Gives the SPEAR host behind a host view.
+ * @brief Gives the SPEAR host a host is, if it is one.
  *
  * @param host  A host the core runs against; may be NULL.
- * @return The host that SpearHost::as_host() built the view from, or NULL
- *         when the view belongs to another implementation.
+ * @return The host as a SpearHost, or NULL when it is another implementation.
  */
 
 SpearHost *SpearHost::from_host(Host *host)

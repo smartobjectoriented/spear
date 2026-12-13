@@ -318,8 +318,8 @@ static sp_val *core_history(const Vec *conversation, const char **request)
 		char *content;
 
 		for (j = 0; j < message->content->len; j++) {
-			struct content_block *block =
-				SP_VEC_AT(struct content_block, message->content, j);
+			ContentBlock *block =
+				SP_VEC_AT(ContentBlock, message->content, j);
 
 			if (block->kind == CONTENT_BLOCK_TEXT)
 				text->add(((TextBlock *)block)->text);
@@ -423,7 +423,7 @@ static const char *field_text(const sp_val *d, const char *key)
 /**
  * @brief Tells whether every block of a list is a tool result.
  *
- * @param blocks  struct content_block *.
+ * @param blocks  ContentBlock *.
  * @return true for tool results only, an empty list included.
  */
 
@@ -432,7 +432,7 @@ static bool all_tool_results(const Vec *blocks)
 	size_t i;
 
 	for (i = 0; i < blocks->len; i++) {
-		if (SP_VEC_AT(struct content_block, blocks, i)->kind != CONTENT_BLOCK_TOOL_RESULT)
+		if (SP_VEC_AT(ContentBlock, blocks, i)->kind != CONTENT_BLOCK_TOOL_RESULT)
 			return false;
 	}
 
@@ -444,7 +444,7 @@ static bool all_tool_results(const Vec *blocks)
  *
  * @param conversation  Messages built so far, ConversationMessage *.
  * @param role          Role of the blocks.
- * @param blocks        struct content_block *.
+ * @param blocks        ContentBlock *.
  * @return 0, or -1 with a pending error.
  */
 

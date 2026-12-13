@@ -167,7 +167,7 @@ static char *message_context_content(const ConversationMessage *message,
 	*text_only = true;
 
 	for (i = 0; i < message->content->len; i++) {
-		struct content_block *block = SP_VEC_AT(struct content_block, message->content, i);
+		ContentBlock *block = SP_VEC_AT(ContentBlock, message->content, i);
 
 		if (block->kind == CONTENT_BLOCK_TEXT) {
 			parts->push(((TextBlock *)block)->text);
@@ -229,8 +229,8 @@ static Vec *conversation_context_items(const Vec *conversation)
 			return NULL;
 
 		for (i = 0; i < message->content->len; i++) {
-			struct content_block *block =
-				SP_VEC_AT(struct content_block, message->content, i);
+			ContentBlock *block =
+				SP_VEC_AT(ContentBlock, message->content, i);
 
 			if (block->kind == CONTENT_BLOCK_TOOL_USE)
 				call_ids->push(((ToolUseBlock *)block)->id);
@@ -327,8 +327,8 @@ Set *agent_model_turn_tool_result_ids(const Vec *messages)
 			SP_VEC_AT(ConversationMessage, messages, i);
 
 		for (j = 0; message && message->content && j < message->content->len; j++) {
-			struct content_block *block =
-				SP_VEC_AT(struct content_block, message->content, j);
+			ContentBlock *block =
+				SP_VEC_AT(ContentBlock, message->content, j);
 			ToolResultBlock *result = (ToolResultBlock *)block;
 
 			if (block->kind == CONTENT_BLOCK_TOOL_RESULT && !sp_empty(result->content))
@@ -351,7 +351,7 @@ static bool all_text(const ConversationMessage *message)
 	size_t i;
 
 	for (i = 0; i < message->content->len; i++) {
-		if (SP_VEC_AT(struct content_block, message->content, i)->kind != CONTENT_BLOCK_TEXT)
+		if (SP_VEC_AT(ContentBlock, message->content, i)->kind != CONTENT_BLOCK_TEXT)
 			return false;
 	}
 
@@ -988,9 +988,9 @@ static ContextRequest *compact_context(AgentContext *context,
 
 	service = CompactionService::create(
 		context->context_engine,
-		ModelBackendSummarizer::as_conversation_summarizer(ModelBackendSummarizer::create(
+		ModelBackendSummarizer::create(
 			context->backend, context->trace, context->provider, context->model,
-			context->budget_manager)),
+			context->budget_manager),
 		context->compaction_policy, context->trace);
 
 	effective = artifact ? service->apply_artifact(request, artifact)

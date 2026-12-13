@@ -744,7 +744,7 @@ malformed:
  *            that are not JSON-compatible.
  */
 
-static sp_val *block_to_val(const struct content_block *block)
+static sp_val *block_to_val(const ContentBlock *block)
 {
 	const ToolUseBlock *use;
 	const ToolResultBlock *result;
@@ -1144,7 +1144,7 @@ sp_val *SessionSnapshot::to_val() const
 		sp_val *blocks = spv_list();
 
 		for (j = 0; j < message->content->len; j++) {
-			sp_val *block = block_to_val(static_cast<const struct content_block*>(message->content->items[j]));
+			sp_val *block = block_to_val(static_cast<const ContentBlock*>(message->content->items[j]));
 
 			if (!block)
 				return NULL;
@@ -2388,7 +2388,7 @@ static int cancel_unanswered(Vec *conversation)
 		const ConversationMessage *item = static_cast<const ConversationMessage*>(conversation->items[i]);
 
 		for (j = 0; j < item->content->len; j++) {
-			const struct content_block *block = static_cast<const struct content_block*>(item->content->items[j]);
+			const ContentBlock *block = static_cast<const ContentBlock*>(item->content->items[j]);
 
 			if (block->kind == CONTENT_BLOCK_TOOL_USE)
 				outstanding->push((void *)block);

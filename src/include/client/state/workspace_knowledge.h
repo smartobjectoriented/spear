@@ -26,6 +26,7 @@
 #define STATE_WORKSPACE_KNOWLEDGE_H
 
 #include <common/sp.h>
+#include <client/harness/control_plane.h>
 
 class KnowledgeStore;
 class Outcome;
@@ -889,7 +890,7 @@ Selection *workspace_knowledge_select(const Vec *records, const char *request);
  * never shown to a turn, never acted on, until the operator accepts it.
  */
 
-class WorkspaceKnowledgeDoor {
+class WorkspaceKnowledgeDoor : public ControlPlaneDoor {
 public:
 	KnowledgeStore *store;
 	const char *workspace_id;
@@ -915,7 +916,7 @@ public:
 	 * @exception SqliteError when a query fails.
 	 */
 
-	int64_t run(const char *command, char **output);
+	int64_t run(const char *command, const char **output) override;
 };
 
 /**

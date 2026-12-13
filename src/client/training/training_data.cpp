@@ -1069,7 +1069,7 @@ static sp_val *canonical_message(const ConversationMessage *message)
 	size_t i;
 
 	for (i = 0; message->content && i < message->content->len; i++) {
-		const struct content_block *block = static_cast<const struct content_block*>(message->content->items[i]);
+		const ContentBlock *block = static_cast<const ContentBlock*>(message->content->items[i]);
 
 		if (block->kind == CONTENT_BLOCK_TEXT) {
 			const TextBlock *text = static_cast<const TextBlock*>((const void *)block);

@@ -181,7 +181,7 @@ SentenceTransformerStandardEmbedder *SentenceTransformerStandardEmbedder::create
 		return static_cast<SentenceTransformerStandardEmbedder*>(sp_raise(&RuntimeError,
 				"standard embedding model is not present in the local cache"));
 
-	self = SP_NEW(SentenceTransformerStandardEmbedder);
+	self = new SentenceTransformerStandardEmbedder();
 	self->model_id = model_id;
 	self->model_revision = model_revision;
 	self->document_prefix = entry ? entry->document_prefix : "";
@@ -294,54 +294,6 @@ double *SentenceTransformerStandardEmbedder::embed_query(const char *text, size_
 }
 
 /**
- * @brief Adapter: embeds documents through a local embedder.
- *
- * @param self   SentenceTransformerStandardEmbedder *.
- * @param texts  Texts to embed.
- * @return The vectors; NULL with a pending error on failure.
- */
-
-static struct standard_vector_index_rows *local_embed_documents(void *self,
-								 const Strv *texts)
-{
-	return (static_cast<SentenceTransformerStandardEmbedder*>(self))->embed_documents(texts);
-}
-
-/**
- * @brief Adapter: embeds a query through a local embedder.
- *
- * @param self       SentenceTransformerStandardEmbedder *.
- * @param text       The query.
- * @param dimension  Receives the number of components.
- * @return The vector; NULL with a pending error on failure.
- */
-
-static double *local_embed_query(void *self, const char *text, size_t *dimension)
-{
-	return (static_cast<SentenceTransformerStandardEmbedder*>(self))->embed_query(text, dimension);
-}
-
-/**
- * @brief The embedder as the index sees it.
- *
- * @param self  The embedder.
- * @return An embedder interface computing locally, with no target.
- */
-
-struct local_standard_embedder *SentenceTransformerStandardEmbedder::as_embedder(SentenceTransformerStandardEmbedder *self)
-{
-	struct local_standard_embedder *embedder = SP_NEW(struct local_standard_embedder);
-
-	embedder->model_id = self->model_id;
-	embedder->model_revision = self->model_revision;
-	embedder->embed_documents = local_embed_documents;
-	embedder->embed_query = local_embed_query;
-	embedder->self = self;
-
-	return embedder;
-}
-
-/**
  * @brief An embedder that sends documents to a GPU host.
  *
  * The pinned revision is enforced on both ends: the host must resolve the
@@ -361,7 +313,7 @@ OffloadedStandardEmbedder *OffloadedStandardEmbedder::create(const char *model_i
 								      const char *model_revision,
 								      const char *target)
 {
-	OffloadedStandardEmbedder *self = SP_NEW(OffloadedStandardEmbedder);
+	OffloadedStandardEmbedder *self = new OffloadedStandardEmbedder();
 	char *remote;
 
 	self->model_id = model_id;
@@ -453,57 +405,6 @@ struct standard_vector_index_rows *OffloadedStandardEmbedder::embed_documents(co
 double *OffloadedStandardEmbedder::embed_query(const char *text, size_t *dimension)
 {
 	return this->local->embed_query(text, dimension);
-}
-
-/**
- * @brief Adapter: embeds documents on the GPU host.
- *
- * @param self   OffloadedStandardEmbedder *.
- * @param texts  Texts to embed.
- * @return The vectors; NULL with a pending error on failure.
- */
-
-static struct standard_vector_index_rows *offload_embed_documents(void *self,
-								   const Strv *texts)
-{
-	return (static_cast<OffloadedStandardEmbedder*>(self))->embed_documents(texts);
-}
-
-/**
- * @brief Adapter: embeds a query on this machine for an offloading embedder.
- *
- * @param self       OffloadedStandardEmbedder *.
- * @param text       The query.
- * @param dimension  Receives the number of components.
- * @return The vector; NULL with a pending error on failure.
- */
-
-static double *offload_embed_query(void *self, const char *text, size_t *dimension)
-{
-	return (static_cast<OffloadedStandardEmbedder*>(self))->embed_query(text, dimension);
-}
-
-/**
- * @brief The embedder as the index sees it.
- *
- * @param self  The embedder.
- * @return An embedder interface carrying the target and both compute labels.
- */
-
-struct local_standard_embedder *OffloadedStandardEmbedder::as_embedder(OffloadedStandardEmbedder *self)
-{
-	struct local_standard_embedder *embedder = SP_NEW(struct local_standard_embedder);
-
-	embedder->model_id = self->model_id;
-	embedder->model_revision = self->model_revision;
-	embedder->compute_label = self->compute_label();
-	embedder->legacy_compute_label = self->legacy_compute_label();
-	embedder->target = self->target;
-	embedder->embed_documents = offload_embed_documents;
-	embedder->embed_query = offload_embed_query;
-	embedder->self = self;
-
-	return embedder;
 }
 
 /**
@@ -707,7 +608,7 @@ int standard_vector_index_record_offload_disclosure(StandardStore *store,
  * @exception RuntimeError when the model is absent or the GPU host disagrees.
  */
 
-struct local_standard_embedder *standard_vector_index_configured_embedder(
+StandardEmbedder *standard_vector_index_configured_embedder(
 	const char *source_origin, bool allow_offload)
 {
 	const char *model_id, *revision;
@@ -729,7 +630,7 @@ struct local_standard_embedder *standard_vector_index_configured_embedder(
 	revision = sp_env_get("SPEAR_STANDARD_EMBED_REVISION", NULL);
 
 	if (sp_empty(revision))
-		return static_cast<struct local_standard_embedder*>(sp_raise(&ValueError,
+		return static_cast<StandardEmbedder*>(sp_raise(&ValueError,
 				"SPEAR_STANDARD_EMBED_REVISION must pin the local model revision"));
 
 	target = sp_strip(sp_env_get("SPEAR_STANDARD_EMBED_REMOTE", ""));
@@ -739,12 +640,12 @@ struct local_standard_embedder *standard_vector_index_configured_embedder(
 		OffloadedStandardEmbedder *offloaded =
 			OffloadedStandardEmbedder::create(model_id, revision, target);
 
-		return offloaded ? OffloadedStandardEmbedder::as_embedder(offloaded) : NULL;
+		return offloaded ? offloaded : NULL;
 	} else {
 		SentenceTransformerStandardEmbedder *local =
 			SentenceTransformerStandardEmbedder::create(model_id, revision);
 
-		return local ? SentenceTransformerStandardEmbedder::as_embedder(local) : NULL;
+		return local ? local : NULL;
 	}
 }
 
@@ -759,7 +660,7 @@ struct local_standard_embedder *standard_vector_index_configured_embedder(
  * @exception RuntimeError when the model is not present locally.
  */
 
-struct local_standard_embedder *standard_vector_index_configured_local_embedder(void)
+StandardEmbedder *standard_vector_index_configured_local_embedder(void)
 {
 	return standard_vector_index_configured_embedder(STANDARD_VECTOR_INDEX_LICENSED_ORIGIN,
 							 false);
@@ -1248,7 +1149,7 @@ static double *legacy_vector(const char *cache_dir, const char *name, size_t *co
 
 StandardVectorIndexManifest *standard_vector_index_rebuild_vector_index(
 	StandardStore *store, const char *standard_id, const char *revision,
-	const struct local_standard_embedder *embedder, const char *created_at,
+	StandardEmbedder *embedder, const char *created_at,
 	standard_progress_fn progress, void *progress_ctx)
 {
 	StandardIngestionManifest *source;
@@ -1292,7 +1193,7 @@ StandardVectorIndexManifest *standard_vector_index_rebuild_vector_index(
 	 * two materially different indexes are the same one.
 	 */
 
-	compute = embedder->compute_label ? embedder->compute_label : "local";
+	compute = embedder->compute_label() ? embedder->compute_label() : "local";
 	config = spv_dict_of("version", spv_str(STANDARD_VECTOR_INDEX_EMBEDDING_CONFIG_VERSION),
 			     "model_id", spv_str(embedder->model_id),
 			     "model_revision", spv_str(embedder->model_revision),
@@ -1347,12 +1248,12 @@ StandardVectorIndexManifest *standard_vector_index_rebuild_vector_index(
 	 * reused, then removed below, since it names the host.
 	 */
 
-	if (!cache->matrix && embedder->legacy_compute_label &&
-	    !sp_streq(embedder->legacy_compute_label, compute)) {
+	if (!cache->matrix && embedder->legacy_compute_label() &&
+	    !sp_streq(embedder->legacy_compute_label(), compute)) {
 		sp_val *legacy_config = spv_copy(config);
 		char *legacy_fingerprint;
 
-		spv_set_str(legacy_config, "compute", embedder->legacy_compute_label);
+		spv_set_str(legacy_config, "compute", embedder->legacy_compute_label());
 
 		legacy_fingerprint = standard_schema_sha256_json(legacy_config);
 		if (!legacy_fingerprint)
@@ -1466,7 +1367,7 @@ StandardVectorIndexManifest *standard_vector_index_rebuild_vector_index(
 			for (j = start; j < end; j++)
 				chunk->push(texts->items[missing[j]]);
 
-			generated = embedder->embed_documents(embedder->self, chunk);
+			generated = embedder->embed_documents(chunk);
 			if (!generated)
 				return NULL;
 
@@ -1665,4 +1566,26 @@ double standard_vector_index_cosine_similarity(const double *left, size_t left_l
 		total += left[i] * right[i];
 
 	return total;
+}
+
+/**
+ * @brief Names the machine that computes the vectors: this one.
+ *
+ * @return NULL, read as "local".
+ */
+
+char *StandardEmbedder::compute_label() const
+{
+	return NULL;
+}
+
+/**
+ * @brief Names the machine as older indexes recorded it: never recorded.
+ *
+ * @return NULL.
+ */
+
+char *StandardEmbedder::legacy_compute_label() const
+{
+	return NULL;
 }

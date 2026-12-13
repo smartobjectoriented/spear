@@ -261,7 +261,7 @@ bool request_intent_advisory(const char *text, const Re *write_pattern)
 
 static bool operator_turn(const ConversationMessage *message)
 {
-	const struct content_block *block;
+	const ContentBlock *block;
 	size_t i;
 
 	if (!sp_streq(message->role, "user"))
@@ -271,7 +271,7 @@ static bool operator_turn(const ConversationMessage *message)
 		return false;
 
 	for (i = 0; message->content && i < message->content->len; i++) {
-		block = SP_VEC_AT(struct content_block, message->content, i);
+		block = SP_VEC_AT(ContentBlock, message->content, i);
 
 		if (block && block->kind == CONTENT_BLOCK_TEXT &&
 		    !sp_empty(((const TextBlock *)block)->text))

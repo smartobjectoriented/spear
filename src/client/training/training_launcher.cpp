@@ -682,9 +682,8 @@ sp_val *StatusResult::to_val() const
 }
 
 /**
- * @brief Runs a command on this host, capturing its outputs as text.
+ * @brief Runs one command on this host.
  *
- * @param self        Unused.
  * @param argv        Program and arguments.
  * @param input_text  Standard input; NULL leaves it inherited.
  * @param timeout     Seconds before the command is killed.
@@ -694,10 +693,9 @@ sp_val *StatusResult::to_val() const
  * @exception UnicodeDecodeError when an output is not UTF-8.
  */
 
-static struct training_launcher_command_result *run_locally(void *self,
-							    const Strv *argv,
-							    const char *input_text,
-							    int64_t timeout)
+struct training_launcher_command_result *TrainingLauncherCommandRunner::run(const Strv *argv,
+									  const char *input_text,
+									  int64_t timeout)
 {
 	struct sp_proc_opts opts = { 0 };
 	struct training_launcher_command_result *result;
@@ -729,32 +727,7 @@ static struct training_launcher_command_result *run_locally(void *self,
 
 TrainingLauncherCommandRunner *TrainingLauncherCommandRunner::create()
 {
-	TrainingLauncherCommandRunner *self =
-		SP_NEW(TrainingLauncherCommandRunner);
-
-	self->run = run_locally;
-
-	return self;
-}
-
-/**
- * @brief Runs one command through a runner.
- *
- * @param self        Runner.
- * @param argv        Program and arguments.
- * @param input_text  Text for the standard input; NULL for none.
- * @param timeout     Seconds to wait; callers normally pass 30.
- * @return The result; NULL with a pending error on failure.
- * @exception OSError when the program cannot be started.
- * @exception TimeoutExpired when it runs past timeout.
- */
-
-struct training_launcher_command_result *
-training_launcher_command_runner_run(TrainingLauncherCommandRunner *self,
-				     const Strv *argv, const char *input_text,
-				     int64_t timeout)
-{
-	return self->run(self->self, argv, input_text, timeout);
+	return new TrainingLauncherCommandRunner();
 }
 
 /**
@@ -782,17 +755,6 @@ ssh_training_launcher_new(TrainingExecutionConfiguration *configuration,
 
 
 	return self;
-}
-
-/**
- * @brief Gives the launcher interface bound to an SSH launcher.
- *
- * @return The interface whose functions act on self.
- */
-
-TrainingLauncher *SshTrainingLauncher::as_launcher()
-{
-	return this;
 }
 
 /**
@@ -895,7 +857,7 @@ remote_run(SshTrainingLauncher *self, const char *script, const Strv *args,
 	argv->push("--");
 	argv->extend(args);
 
-	return training_launcher_command_runner_run(self->runner, argv, script, timeout);
+	return self->runner->run(argv, script, timeout);
 }
 
 /**
@@ -1124,11 +1086,8 @@ static struct training_launcher_command_result *transfer(SshTrainingLauncher *se
 	if (!source)
 		return NULL;
 
-	return training_launcher_command_runner_run(
-		self->runner,
-		Strv::of("rsync", "--archive", "--checksum", "--protect-args", "--rsh", rsh, "--",
-			   sp_cat(source, "/", NULL), destination, NULL),
-		NULL, 600);
+	return self->runner->run(Strv::of("rsync", "--archive", "--checksum", "--protect-args", "--rsh", rsh, "--",
+			   sp_cat(source, "/", NULL), destination, NULL), NULL, 600);
 }
 
 /**

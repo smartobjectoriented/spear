@@ -231,9 +231,6 @@ struct coding_turn {
 	Ledger *ledger;
 	sp_val *observing; /**< Keys the current call would observe, or NULL. */
 	SpearHost *host;
-	struct control_plane_door capabilities;
-	struct control_plane_door knowledge;
-	struct control_plane_door status;
 	RuntimeStatusDoor *status_door;
 };
 
@@ -990,53 +987,6 @@ static sp_val *authorization_state(void *ctx)
 }
 
 /**
- * @brief Runs a spear-capability command through the turn's gateway.
- *
- * @param self     The gateway.
- * @param command  The command line.
- * @param text     Receives what the model reads.
- * @return The exit code.
- */
-
-static int64_t capabilities_run(void *self, const char *command, const char **text)
-{
-	return (static_cast<Gateway*>(self))->run(command, text);
-}
-
-/**
- * @brief Runs a spear-knowledge command through the turn's knowledge door.
- *
- * @param self     The knowledge door.
- * @param command  The command line.
- * @param text     Receives what the model reads.
- * @return The exit code; -1 with a pending error.
- */
-
-static int64_t knowledge_run(void *self, const char *command, const char **text)
-{
-	char *output = NULL;
-	int64_t code = (static_cast<WorkspaceKnowledgeDoor*>(self))->run(command, &output);
-
-	*text = output;
-
-	return code;
-}
-
-/**
- * @brief Runs a spear-status command through the runtime status door.
- *
- * @param self     The runtime status door.
- * @param command  The command line.
- * @param text     Receives what the model reads.
- * @return The exit code; -1 with a pending error.
- */
-
-static int64_t status_run(void *self, const char *command, const char **text)
-{
-	return (static_cast<RuntimeStatusDoor*>(self))->run(command, text);
-}
-
-/**
  * @brief Gives what spear-status states of this session: no key, no token.
  *
  * @param ctx  The turn's state.
@@ -1171,15 +1121,11 @@ SpearHost *tool_routing_coding_host(AgentContext *agent_context, sp_val *cache,
 	opts.web_ctx = turn;
 
 	if (gateway) {
-		turn->capabilities.run = capabilities_run;
-		turn->capabilities.self = gateway;
-		opts.capabilities = &turn->capabilities;
+		opts.capabilities = gateway;
 	}
 
 	if (agent_context && agent_context->knowledge_door) {
-		turn->knowledge.run = knowledge_run;
-		turn->knowledge.self = agent_context->knowledge_door;
-		opts.knowledge = &turn->knowledge;
+		opts.knowledge = agent_context->knowledge_door;
 	}
 
 	opts.authorization_state = authorization_state;
@@ -1190,9 +1136,7 @@ SpearHost *tool_routing_coding_host(AgentContext *agent_context, sp_val *cache,
 		return NULL;
 
 	turn->status_door = RuntimeStatusDoor::create(runtime_facts, turn);
-	turn->status.run = status_run;
-	turn->status.self = turn->status_door;
-	turn->host->status = &turn->status;
+	turn->host->status = turn->status_door;
 
 	return turn->host;
 }
@@ -1535,8 +1479,8 @@ static Strv *operator_turns(const Vec *conversation)
 			continue;
 
 		for (j = 0; message->content && j < message->content->len; j++) {
-			const struct content_block *block =
-				SP_VEC_AT(struct content_block, message->content, j);
+			const ContentBlock *block =
+				SP_VEC_AT(ContentBlock, message->content, j);
 
 			if (block->kind == CONTENT_BLOCK_TEXT &&
 			    !sp_empty(((const TextBlock *)block)->text))
@@ -1689,8 +1633,8 @@ static bool evidence_in_context(void *ctx, const char *tool_call_id)
 			SP_VEC_AT(ConversationMessage, conversation, i);
 
 		for (j = 0; message->content && j < message->content->len; j++) {
-			const struct content_block *block =
-				SP_VEC_AT(struct content_block, message->content, j);
+			const ContentBlock *block =
+				SP_VEC_AT(ContentBlock, message->content, j);
 			const ToolResultBlock *result;
 
 			if (block->kind != CONTENT_BLOCK_TOOL_RESULT)

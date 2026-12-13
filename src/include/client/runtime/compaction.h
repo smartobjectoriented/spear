@@ -20,6 +20,7 @@ class CompactionService;
 class ContextEngine;
 class ContextItem;
 class ContextRequest;
+class ConversationSummarizer;
 class ConversationSummary;
 class ExtractiveSummarizer;
 class ModelBackend;
@@ -363,18 +364,26 @@ public:
 };
 
 /**
- * @brief Contract of a summarizer.
- *
- * @c summarize returns the raw answer, expected to be a JSON object with a
- * "narrative_summary" string and optionally a "structured_state" restating
- * the projection. It returns NULL with a pending error on failure.
+ * @brief What compacts a conversation into a summary.
  */
 
-struct conversation_summarizer {
-	void *self;
-	char *(*summarize)(void *self, const StructuredCompactionState *structured_state,
-			   const char *existing_summary, const char *source_text,
-			   int64_t max_summary_chars);
+class ConversationSummarizer : public Object {
+public:
+	/**
+	 * @brief Summarizes the context being compacted.
+	 *
+	 * @param structured_state   Projection of the session.
+	 * @param existing_summary   Previous summary.
+	 * @param source_text        Context being compacted.
+	 * @param max_summary_chars  Characters to keep.
+	 * @return The raw answer, expected to be a JSON object with a
+	 *         "narrative_summary" string and optionally a "structured_state"
+	 *         restating the projection; NULL with a pending error.
+	 */
+
+	virtual char *summarize(const StructuredCompactionState *structured_state,
+				const char *existing_summary, const char *source_text,
+				int64_t max_summary_chars) = 0;
 };
 
 /**
@@ -385,10 +394,8 @@ struct conversation_summarizer {
  * @brief The extractive summarizer holds no state; the member gives it a size.
  */
 
-class ExtractiveSummarizer {
+class ExtractiveSummarizer : public ConversationSummarizer {
 public:
-	char unused;
-
 	/**
 	 * @brief Creates the extractive summarizer.
 	 *
@@ -409,23 +416,14 @@ public:
 
 	char *summarize(const StructuredCompactionState *structured_state,
 			const char *existing_summary, const char *source_text,
-			int64_t max_summary_chars);
-
-	/**
-	 * @brief Presents the extractive summarizer through the summarizer contract.
-	 *
-	 * @param self  Summarizer.
-	 * @return The contract bound to it.
-	 */
-
-	static struct conversation_summarizer *as_conversation_summarizer(ExtractiveSummarizer *self);
+			int64_t max_summary_chars) override;
 };
 
 /**
  * @brief Summarizer that asks the configured model backend.
  */
 
-class ModelBackendSummarizer {
+class ModelBackendSummarizer : public ConversationSummarizer {
 public:
 	ModelBackend *backend;
 	TraceEmitter *trace;		/**< May be NULL. */
@@ -467,16 +465,7 @@ public:
 
 	char *summarize(const StructuredCompactionState *structured_state,
 			const char *existing_summary, const char *source_text,
-			int64_t max_summary_chars);
-
-	/**
-	 * @brief Presents the model-backed summarizer through the summarizer contract.
-	 *
-	 * @param self  Summarizer.
-	 * @return The contract bound to it.
-	 */
-
-	static struct conversation_summarizer *as_conversation_summarizer(ModelBackendSummarizer *self);
+			int64_t max_summary_chars) override;
 };
 
 /**
@@ -515,7 +504,7 @@ struct compaction_validation_result *compaction_validate_compaction(
 class CompactionService {
 public:
 	ContextEngine *engine;
-	struct conversation_summarizer *summarizer;
+	ConversationSummarizer *summarizer;
 	CompactionPolicy *policy;
 	TraceEmitter *trace;	/**< May be NULL. */
 
@@ -530,7 +519,7 @@ public:
 	 */
 
 	static CompactionService *create(ContextEngine *engine,
-						 struct conversation_summarizer *summarizer,
+						 ConversationSummarizer *summarizer,
 						 CompactionPolicy *policy,
 						 TraceEmitter *trace);
 

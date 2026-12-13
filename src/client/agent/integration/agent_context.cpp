@@ -203,10 +203,10 @@ static const char *backend_type_name(const ModelBackend *backend)
 	Buf *name;
 	size_t i;
 
-	if (!backend || sp_empty(backend->kind))
+	if (!backend || sp_empty(backend->kind()))
 		return "";
 
-	words = sp_split(backend->kind, "_");
+	words = sp_split(backend->kind(), "_");
 	name = Buf::create();
 
 	for (i = 0; i < words->len; i++) {

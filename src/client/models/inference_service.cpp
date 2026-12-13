@@ -174,7 +174,7 @@ ssh(SshInferenceServiceController *self, const char *script,
 					self->configuration->host, "sh", "-s", "--", NULL));
 	argv->extend(args);
 
-	return training_launcher_command_runner_run(self->runner, argv, script, timeout);
+	return self->runner->run(argv, script, timeout);
 }
 
 /**
@@ -449,18 +449,6 @@ static Map *values(const char *output)
 }
 
 /**
- * @brief The controller as the generic handle.
- *
- * @param self  The controller.
- * @return A handle without an owner whose entries call the functions above.
- */
-
-InferenceServiceController *SshInferenceServiceController::as_controller(SshInferenceServiceController *self)
-{
-	return self;
-}
-
-/**
  * @brief Builds the double.
  *
  * @param opts  Settings; NULL for FAKE_INFERENCE_SERVICE_CONTROLLER_OPTS_INIT.
@@ -566,18 +554,6 @@ InferenceServiceResult *FakeInferenceServiceController::wait_stopped()
 InferenceServiceResult *FakeInferenceServiceController::wait_ready()
 {
 	return this->status();
-}
-
-/**
- * @brief The double as the generic handle.
- *
- * @param self  The double.
- * @return A handle whose owner points at the double's owner field.
- */
-
-InferenceServiceController *FakeInferenceServiceController::as_controller(FakeInferenceServiceController *self)
-{
-	return self;
 }
 
 /**

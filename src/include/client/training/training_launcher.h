@@ -264,16 +264,12 @@ struct training_launcher_command_result {
 /**
  * @brief Runs local commands for the launchers; replaceable to observe or fake them.
  *
- * run starts argv without a shell, feeds input_text (may be NULL) to its
+ * run() starts argv without a shell, feeds input_text (may be NULL) to its
  * standard input, captures both outputs and waits at most timeout seconds.
  */
 
-class TrainingLauncherCommandRunner {
+class TrainingLauncherCommandRunner : public Object {
 public:
-	struct training_launcher_command_result *(*run)(void *self, const Strv *argv,
-							const char *input_text, int64_t timeout);
-	void *self;
-
 	/**
 	 * @brief Allocates the runner that really executes commands on this host.
 	 *
@@ -281,24 +277,22 @@ public:
 	 */
 
 	static TrainingLauncherCommandRunner *create();
+
+	/**
+	 * @brief Runs one command on this host.
+	 *
+	 * @param argv        Program and arguments.
+	 * @param input_text  Text for the standard input; NULL for none.
+	 * @param timeout     Seconds to wait; callers normally pass 30.
+	 * @return The result; NULL with a pending error on failure.
+	 * @exception OSError when the program cannot be started.
+	 * @exception TimeoutExpired when it runs past timeout.
+	 * @exception UnicodeDecodeError when an output is not UTF-8.
+	 */
+
+	virtual struct training_launcher_command_result *run(const Strv *argv, const char *input_text,
+							      int64_t timeout);
 };
-
-/**
- * @brief Runs one command through a runner.
- *
- * @param self        Runner.
- * @param argv        Program and arguments.
- * @param input_text  Text for the standard input; NULL for none.
- * @param timeout     Seconds to wait; callers normally pass 30.
- * @return The result; NULL with a pending error on failure.
- * @exception OSError when the program cannot be started.
- * @exception TimeoutExpired when it runs past timeout.
- */
-
-struct training_launcher_command_result *
-training_launcher_command_runner_run(TrainingLauncherCommandRunner *self,
-				     const Strv *argv, const char *input_text,
-				     int64_t timeout);
 
 /**
  * @brief A narrow SSH transport using trusted scripts and validated positional arguments.
@@ -312,14 +306,6 @@ class SshTrainingLauncher : public TrainingLauncher {
 public:
 	TrainingExecutionConfiguration *configuration;
 	TrainingLauncherCommandRunner *runner;
-
-	/**
-	 * @brief Gives the launcher interface bound to an SSH launcher.
-	 *
-	 * @return The interface whose functions act on self.
-	 */
-
-	TrainingLauncher *as_launcher();
 
 	/**
 	 * @brief Gives the remote directory of a job, confined to the configured root.

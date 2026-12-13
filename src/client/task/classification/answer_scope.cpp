@@ -383,7 +383,7 @@ Strv *answer_scope_operator_messages(const Vec *conversation)
 	Strv *said = Strv::create();
 	Strv *parts;
 	ConversationMessage *message;
-	struct content_block *block;
+	ContentBlock *block;
 	const char *text;
 	size_t i, j;
 
@@ -399,7 +399,7 @@ Strv *answer_scope_operator_messages(const Vec *conversation)
 		parts = Strv::create();
 
 		for (j = 0; message->content && j < message->content->len; j++) {
-			block = SP_VEC_AT(struct content_block, message->content, j);
+			block = SP_VEC_AT(ContentBlock, message->content, j);
 
 			if (!block || block->kind != CONTENT_BLOCK_TEXT)
 				continue;

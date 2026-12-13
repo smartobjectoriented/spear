@@ -30,6 +30,7 @@
 #include <common/sp.h>
 
 class CommandOutcome;
+class ControlPlaneDoor;
 class Host;
 class SpearHost;
 class ToolRecord;
@@ -199,15 +200,21 @@ char *control_plane_core_vocabulary(const char *text);
 /**
  * @brief What answers one host command: the capability gateway, the
  *        workspace knowledge, the runtime status.
- *
- * run() takes the terminal command as the model wrote it, sets *text to what
- * the model reads and returns the exit code; it may leave an error pending,
- * which the host turns into an answer.
  */
 
-struct control_plane_door {
-	int64_t (*run)(void *self, const char *command, const char **text);
-	void *self;
+class ControlPlaneDoor : public Object {
+public:
+	/**
+	 * @brief Answers one command.
+	 *
+	 * May leave an error pending, which the host turns into an answer.
+	 *
+	 * @param command  The terminal command as the model wrote it.
+	 * @param text     Receives what the model reads.
+	 * @return The exit code.
+	 */
+
+	virtual int64_t run(const char *command, const char **text) = 0;
 };
 
 struct spear_host_state;
@@ -223,15 +230,15 @@ public:
 
 	/** Answers spear-capability; NULL when the turn has no external capability. */
 
-	struct control_plane_door *capabilities;
+	ControlPlaneDoor *capabilities;
 
 	/** Answers spear-knowledge; NULL when the turn has no workspace knowledge. */
 
-	struct control_plane_door *knowledge;
+	ControlPlaneDoor *knowledge;
 
 	/** Answers spear-status; NULL when the runtime status is not available. */
 
-	struct control_plane_door *status;
+	ControlPlaneDoor *status;
 
 	/**
 	 * Private: the ports, the mirror of the core's terminal session and
@@ -250,23 +257,10 @@ public:
 	static SpearHost *create(const struct spear_host_opts *opts);
 
 	/**
-	 * @brief Gives the host as the interface the coding core calls.
-	 *
-	 * The same Host on every call, with self pointing at @p self. Its
-	 * execute_tool member is NULL unless an execution port was supplied.
-	 *
-	 * @param self  Host.
-	 * @return The host view.
-	 */
-
-	static Host *as_host(SpearHost *self);
-
-	/**
-	 * @brief Gives the SPEAR host behind a host view.
+	 * @brief Gives the SPEAR host a host is, if it is one.
 	 *
 	 * @param host  A host the core runs against; may be NULL.
-	 * @return The host that SpearHost::as_host() built the view from, or NULL
-	 *         when the view belongs to another implementation.
+	 * @return The host as a SpearHost, or NULL when it is another implementation.
 	 */
 
 	static SpearHost *from_host(Host *host);
@@ -486,14 +480,14 @@ struct spear_host_opts {
 	control_plane_record_fn record;
 	void *record_ctx;
 	const char *collation_locale;           /**< NULL when unknown. */
-	struct control_plane_door *capabilities; /**< NULL for none. */
-	struct control_plane_door *knowledge;    /**< NULL for none. */
+	ControlPlaneDoor *capabilities; /**< NULL for none. */
+	ControlPlaneDoor *knowledge;    /**< NULL for none. */
 
 	/** NULL: the authorization state is always None. */
 
 	control_plane_authorization_state_fn authorization_state;
 	void *authorization_state_ctx;
-	struct control_plane_door *status; /**< NULL for none. */
+	ControlPlaneDoor *status; /**< NULL for none. */
 
 	/** NULL: web access is unavailable in this host. */
 

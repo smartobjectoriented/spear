@@ -16,6 +16,7 @@ class SplitConfiguration;
 class TokenizerValidator;
 class TrainingBundleBuilder;
 class TrainingBundleConfiguration;
+class TrainingBundleTokenizer;
 class TrainingDataGovernancePolicy;
 class TrainingHardwareReport;
 class TrainingReadinessPolicy;
@@ -358,17 +359,21 @@ public:
 
 /**
  * @brief A tokenizer able to render and tokenize a chat, supplied by the caller.
- *
- * apply_chat_template renders messages (a list of message dicts) with the
- * model's chat template, without generation prompt, together with tools (a
- * list of tool schemas, or NULL when the record has none), and returns the
- * token ids: a list, or a dict holding the list under "input_ids". It fails
- * with NULL and a pending error.
  */
 
-struct training_bundle_tokenizer {
-	sp_val *(*apply_chat_template)(void *self, const sp_val *messages, const sp_val *tools);
-	void *self;
+class TrainingBundleTokenizer : public Object {
+public:
+	/**
+	 * @brief Renders a chat with the model's template, without generation
+	 *        prompt, and tokenizes it.
+	 *
+	 * @param messages  A list of message dicts.
+	 * @param tools     A list of tool schemas; NULL when the record has none.
+	 * @return The token ids: a list, or a dict holding the list under
+	 *         "input_ids"; NULL with a pending error.
+	 */
+
+	virtual sp_val *apply_chat_template(const sp_val *messages, const sp_val *tools) = 0;
 };
 
 /**
@@ -378,7 +383,7 @@ struct training_bundle_tokenizer {
 class TokenizerValidator {
 public:
 	const char *path;                              /**< Local tokenizer; may be NULL. */
-	struct training_bundle_tokenizer *tokenizer;   /**< Supplied tokenizer; may be NULL. */
+	TrainingBundleTokenizer *tokenizer;   /**< Supplied tokenizer; may be NULL. */
 
 	/**
 	 * @brief Allocates a validator.
@@ -389,7 +394,7 @@ public:
 	 */
 
 	static TokenizerValidator *create(const char *tokenizer_path,
-						  struct training_bundle_tokenizer *tokenizer);
+						  TrainingBundleTokenizer *tokenizer);
 
 	/**
 	 * @brief Counts the tokens of each record and lists the ones over the sequence length.
@@ -432,7 +437,7 @@ class TrainingBundleBuilder {
 public:
 	TrainingStore *store;
 	TrainingBundleConfiguration *configuration;
-	struct training_bundle_tokenizer *tokenizer;   /**< May be NULL. */
+	TrainingBundleTokenizer *tokenizer;   /**< May be NULL. */
 
 	/**
 	 * @brief Builds the bundle of the store's current content, or only reports on it.
@@ -470,7 +475,7 @@ public:
 TrainingBundleBuilder *
 training_bundle_builder_new(TrainingStore *store,
 			    TrainingBundleConfiguration *configuration,
-			    struct training_bundle_tokenizer *tokenizer);
+			    TrainingBundleTokenizer *tokenizer);
 
 /**
  * @brief Verifies a bundle directory end to end.

@@ -17,31 +17,9 @@
 class OffloadedStandardEmbedder;
 class SentenceTransformerStandardEmbedder;
 class StandardDocumentUnit;
+class StandardEmbedder;
 class StandardStore;
 class StandardVectorIndexManifest;
-
-/**
- * @brief Embeds documents, one vector per text and in the same order.
- *
- * @param self   The embedder's own state.
- * @param texts  Texts to embed.
- * @return The vectors; NULL with a pending error on failure.
- */
-
-typedef struct standard_vector_index_rows *(*standard_vector_index_embed_documents_fn)(
-	void *self, const Strv *texts);
-
-/**
- * @brief Embeds one query.
- *
- * @param self       The embedder's own state.
- * @param text       The query.
- * @param dimension  Receives the number of components.
- * @return The vector; NULL with a pending error on failure.
- */
-
-typedef double *(*standard_vector_index_embed_query_fn)(void *self, const char *text,
-							size_t *dimension);
 
 /** Version of the index layout: the vectors live in a float32 matrix file. */
 
@@ -85,20 +63,48 @@ struct standard_vector_index_rows {
 
 /**
  * @brief What the index needs from an embedding backend.
- *
- * Anything that fills this in can build and search an index; the two
- * embedders below do, through their as_embedder functions.
  */
 
-struct local_standard_embedder {
+class StandardEmbedder : public Object {
+public:
 	const char *model_id;
 	const char *model_revision;
-	const char *compute_label;		/**< which machine computes; NULL means "local" */
-	const char *legacy_compute_label;	/**< label of older indexes; NULL for none */
-	const char *target;			/**< host documents are sent to; NULL for none */
-	standard_vector_index_embed_documents_fn embed_documents;
-	standard_vector_index_embed_query_fn embed_query;
-	void *self;				/**< passed to both functions */
+	const char *target;	/**< host documents are sent to; NULL for none */
+
+	/**
+	 * @brief Embeds documents, one vector per text and in the same order.
+	 *
+	 * @param texts  Texts to embed.
+	 * @return The vectors; NULL with a pending error on failure.
+	 */
+
+	virtual struct standard_vector_index_rows *embed_documents(const Strv *texts) = 0;
+
+	/**
+	 * @brief Embeds one query.
+	 *
+	 * @param text       The query.
+	 * @param dimension  Receives the number of components.
+	 * @return The vector; NULL with a pending error on failure.
+	 */
+
+	virtual double *embed_query(const char *text, size_t *dimension) = 0;
+
+	/**
+	 * @brief Names the machine that computes the vectors.
+	 *
+	 * @return The label; NULL means "local".
+	 */
+
+	virtual char *compute_label() const;
+
+	/**
+	 * @brief Names the machine as older indexes recorded it.
+	 *
+	 * @return The label; NULL for none.
+	 */
+
+	virtual char *legacy_compute_label() const;
 };
 
 /**
@@ -131,10 +137,8 @@ char *standard_vector_index_retrieval_text(const StandardDocumentUnit *unit);
 
 /** Strictly local embedder over one of the configured embedding models. */
 
-class SentenceTransformerStandardEmbedder {
+class SentenceTransformerStandardEmbedder : public StandardEmbedder {
 public:
-	const char *model_id;
-	const char *model_revision;
 	const char *document_prefix;	/**< prepended to every document */
 	const char *query_prefix;	/**< prepended to every query */
 	bool trust;			/**< the model needs its own loading code */
@@ -165,7 +169,7 @@ public:
 	 * @exception RuntimeError when the backend fails.
 	 */
 
-	struct standard_vector_index_rows *embed_documents(const Strv *texts);
+	struct standard_vector_index_rows *embed_documents(const Strv *texts) override;
 
 	/**
 	 * @brief Embeds one query on this machine, unit-normalized.
@@ -176,16 +180,7 @@ public:
 	 * @exception RuntimeError when the backend fails.
 	 */
 
-	double *embed_query(const char *text, size_t *dimension);
-
-	/**
-	 * @brief The embedder as the index sees it.
-	 *
-	 * @param self  The embedder.
-	 * @return An embedder interface computing locally, with no target.
-	 */
-
-	static struct local_standard_embedder *as_embedder(SentenceTransformerStandardEmbedder *self);
+	double *embed_query(const char *text, size_t *dimension) override;
 };
 
 /**
@@ -196,11 +191,8 @@ public:
  * the corpus's origin.
  */
 
-class OffloadedStandardEmbedder {
+class OffloadedStandardEmbedder : public StandardEmbedder {
 public:
-	const char *model_id;
-	const char *model_revision;
-	const char *target;		/**< ssh target of the GPU host */
 	SentenceTransformerStandardEmbedder *local;	/**< embeds the queries */
 
 	/**
@@ -233,7 +225,7 @@ public:
 	 * @return standard_vector_index_offload_label() of the target.
 	 */
 
-	char *compute_label() const;
+	char *compute_label() const override;
 
 	/**
 	 * @brief The label indexes were stamped with before: the target verbatim.
@@ -243,7 +235,7 @@ public:
 	 * @return "offload:" followed by the target.
 	 */
 
-	char *legacy_compute_label() const;
+	char *legacy_compute_label() const override;
 
 	/**
 	 * @brief Embeds documents on the GPU host.
@@ -256,7 +248,7 @@ public:
 	 * @exception RuntimeError when embedding on the host fails.
 	 */
 
-	struct standard_vector_index_rows *embed_documents(const Strv *texts);
+	struct standard_vector_index_rows *embed_documents(const Strv *texts) override;
 
 	/**
 	 * @brief Embeds one query on this machine.
@@ -267,16 +259,7 @@ public:
 	 * @exception RuntimeError when the backend fails.
 	 */
 
-	double *embed_query(const char *text, size_t *dimension);
-
-	/**
-	 * @brief The embedder as the index sees it.
-	 *
-	 * @param self  The embedder.
-	 * @return An embedder interface carrying the target and both compute labels.
-	 */
-
-	static struct local_standard_embedder *as_embedder(OffloadedStandardEmbedder *self);
+	double *embed_query(const char *text, size_t *dimension) override;
 };
 
 /**
@@ -357,7 +340,7 @@ int standard_vector_index_record_offload_disclosure(StandardStore *store,
  * @exception RuntimeError when the model is absent or the GPU host disagrees.
  */
 
-struct local_standard_embedder *standard_vector_index_configured_embedder(
+StandardEmbedder *standard_vector_index_configured_embedder(
 	const char *source_origin, bool allow_offload);
 
 /**
@@ -371,7 +354,7 @@ struct local_standard_embedder *standard_vector_index_configured_embedder(
  * @exception RuntimeError when the model is not present locally.
  */
 
-struct local_standard_embedder *standard_vector_index_configured_local_embedder(void);
+StandardEmbedder *standard_vector_index_configured_local_embedder(void);
 
 /**
  * @brief Builds and stores the vector index of a revision.
@@ -397,7 +380,7 @@ struct local_standard_embedder *standard_vector_index_configured_local_embedder(
 
 StandardVectorIndexManifest *standard_vector_index_rebuild_vector_index(
 	StandardStore *store, const char *standard_id, const char *revision,
-	const struct local_standard_embedder *embedder, const char *created_at,
+	StandardEmbedder *embedder, const char *created_at,
 	standard_progress_fn progress, void *progress_ctx);
 
 /**

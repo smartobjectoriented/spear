@@ -483,7 +483,7 @@ ssh(SshRemoteProbe *self, const char *script, const Strv *args)
 					"--", self->configuration->host, "sh", "-s", "--", NULL));
 	argv->extend(args);
 
-	return training_launcher_command_runner_run(self->runner, argv, script, self->timeout + 5);
+	return self->runner->run(argv, script, self->timeout + 5);
 }
 
 /**
@@ -526,7 +526,7 @@ enum ssh_diagnosis SshRemoteProbe::diagnose_ssh(sp_val **detail)
 
 	argv = ssh_argv(this);
 	argv->extend(Strv::of("-G", "--", this->configuration->host, NULL));
-	config = training_launcher_command_runner_run(this->runner, argv, NULL, this->timeout);
+	config = this->runner->run(argv, NULL, this->timeout);
 
 	if (config && config->returncode) {
 		diagnosis = diagnose_error(config->stderr_text, config->returncode);
@@ -545,8 +545,7 @@ enum ssh_diagnosis SshRemoteProbe::diagnose_ssh(sp_val **detail)
 						sp_fmt("ConnectTimeout=%lld",
 						       (long long)this->timeout),
 						"--", this->configuration->host, "true", NULL));
-		result = training_launcher_command_runner_run(this->runner, argv, NULL,
-							      this->timeout + 2);
+		result = this->runner->run(argv, NULL, this->timeout + 2);
 	}
 
 	if (!result) {

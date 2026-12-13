@@ -1232,7 +1232,7 @@ sp_val *chatgpt_bridge_supervisor_alive(const char *pid_file)
 	}
 
 	for (size_t i = 0; i < cmdline->len; i++) {
-		static const char name[] = "spear-local-supervisor";
+		static const char name[] = "spear-supervisor";
 		size_t n = sizeof(name) - 1;
 
 		if (i + n <= cmdline->len && memcmp(cmdline->data + i, name, n) == 0)

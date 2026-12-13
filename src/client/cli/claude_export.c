@@ -487,7 +487,7 @@ int claude_export_write_tree(const struct sp_map *files, const char *directory)
  * @param flag   The option.
  * @param value  Receives its value, or NULL when the option is absent.
  * @return 0; -1 with a pending SystemExit when the option is last.
- * @exception SystemExit "spear-claude-export: <flag> needs a value".
+ * @exception SystemExit "spear-claude export: <flag> needs a value".
  */
 
 static int option(const struct sp_strv *argv, const char *flag, const char **value)
@@ -500,7 +500,7 @@ static int option(const struct sp_strv *argv, const char *flag, const char **val
 		return 0;
 
 	if ((size_t)at + 1 >= argv->len) {
-		sp_raise_with(&SystemExit, spv_int(1), "spear-claude-export: %s needs a value",
+		sp_raise_with(&SystemExit, spv_int(1), "spear-claude export: %s needs a value",
 			      flag);
 
 		return -1;
@@ -543,7 +543,7 @@ static int run(const struct sp_strv *argv)
 	}
 
 	if (sp_strv_contains(argv, "-h") || sp_strv_contains(argv, "--help")) {
-		sp_eprint("usage: spear-claude-export [--corpus NAME] [--tree DIR] [--out DIR]");
+		sp_eprint("usage: spear-claude export [--corpus NAME] [--tree DIR] [--out DIR]");
 
 		return 2;
 	}
@@ -554,7 +554,7 @@ static int run(const struct sp_strv *argv)
 
 	if (!sp_empty(corpus) && !spv_has(projects, corpus)) {
 		listing = sp_strv_sorted(spv_keys(projects));
-		sp_eprint("spear-claude-export: no corpus named '%s' (known: %s)", corpus,
+		sp_eprint("spear-claude export: no corpus named '%s' (known: %s)", corpus,
 			  listing->len ? sp_join(", ", listing) : "none");
 
 		return 2;
@@ -672,14 +672,14 @@ static int run(const struct sp_strv *argv)
 		return -1;
 	}
 
-	sp_eprint("spear-claude-export: %zu files for %s", sp_map_len(files),
+	sp_eprint("spear-claude export: %zu files for %s", sp_map_len(files),
 		  !sp_empty(corpus) ? sp_fmt("'%s'", corpus) : "any tree");
 
 	return 0;
 }
 
 /**
- * @brief Entry point of the spear-claude-export program.
+ * @brief Entry point of the spear-claude export program.
  *
  * `--corpus NAME` selects what is exported, `--tree DIR` the working
  * directory whose map is read (the current one by default), `--out DIR` a

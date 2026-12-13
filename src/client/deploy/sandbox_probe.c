@@ -12,7 +12,7 @@
 #include <client/harness/tool_primitives.h>
 
 /**
- * @brief Entry point of spear-sandbox-probe.
+ * @brief Entry point of spear-setup sandbox-probe.
  *
  * Runs /bin/true in the sandbox, on a temporary workspace removed afterwards.
  *

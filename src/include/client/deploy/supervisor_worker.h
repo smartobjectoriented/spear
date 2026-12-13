@@ -13,9 +13,9 @@
 #include <common/sp.h>
 
 /**
- * @brief Entry point of spear-supervisor-worker.
+ * @brief Entry point of spear-supervisor worker.
  *
- *     spear-supervisor-worker URL STATE_DIR CWD GROUP
+ *     spear-supervisor worker URL STATE_DIR CWD GROUP
  *
  * URL is the bridge's MCP endpoint, STATE_DIR the state directory holding
  * its token; an empty CWD or GROUP is not passed on. Prints the session's id

@@ -17,10 +17,10 @@ trees that live elsewhere.
 
 Two ingestion entry points:
 
-``spear-index-corpus`` (``retrieval/index_corpus.c``)
+``spear-corpus index`` (``retrieval/index_corpus.c``)
    Full corpus build across the configured project set.
 
-``spear-index-dir`` (``retrieval/index_dir.c``)
+``spear-corpus index-dir`` (``retrieval/index_dir.c``)
    Incremental ingestion of a single directory, for when one tree has moved on
    and a full rebuild would be wasteful.
 
@@ -45,7 +45,7 @@ CLI, both calling ``corpus_registry_handle_corpus_command()``.
 A truncated index is a refusal, not a warning
 ---------------------------------------------
 
-``spear-index-dir`` walks until it hits ``--max-files`` (60000 by default,
+``spear-corpus index-dir`` walks until it hits ``--max-files`` (60000 by default,
 ``SPEAR_INDEX_MAX_FILES``).
 Reaching that cap is an **error**: exit 2, nothing embedded, nothing committed,
 and the previous index left intact — the staged collection is only swapped in
@@ -82,8 +82,8 @@ It replaces the ChromaDB store of the Python implementation, and differs from
 it on purpose:
 
 * **Its own format.**  A ChromaDB index is not read.  A tree indexed before
-  the port must be indexed again (``/reindex``, ``spear-index-corpus`` or
-  ``spear-index-dir``).  A directory still named ``chromadb/`` is used only
+  the port must be indexed again (``/reindex``, ``spear-corpus index`` or
+  ``spear-corpus index-dir``).  A directory still named ``chromadb/`` is used only
   when it already holds a native store (``vector-store.sqlite3``); otherwise
   the store is ``vector-store/``, and ``spear-chat`` indexes the corpus on the
   first launch that finds none.

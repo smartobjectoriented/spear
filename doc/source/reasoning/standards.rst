@@ -294,7 +294,7 @@ only structures a person has approved:
 
 .. code-block:: text
 
-   spear-standard-structure-review --standard <id> --revision <revision> --bitfields
+   spear-standard structure-review --standard <id> --revision <revision> --bitfields
    /standard approve-bitfield <id> <revision> <candidate-id> <verdict> <role,role,...>
    /standard build-structure <id> <revision>
 

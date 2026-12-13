@@ -26,7 +26,7 @@
  *               named in an image anyone may pull. Unmarked means private.
  *               The other two profiles take the whole map here; a reds image
  *               is then cut down to what it bakes
- *               (spear-stage-corpora --restrict-registry).
+ *               (spear-tools stage-corpora --restrict-registry).
  *
  *   collections The vector collection is named EXPLICITLY, computed from the
  *               resolved HOST path. The derivation is an md5 of the absolute

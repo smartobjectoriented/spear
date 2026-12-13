@@ -156,7 +156,7 @@ static void print_totals(const sp_val *counts)
 }
 
 /**
- * @brief Entry point of spear-consolidate.
+ * @brief Entry point of spear-setup consolidate.
  *
  * @param argc  Argument count.
  * @param argv  Argument vector.

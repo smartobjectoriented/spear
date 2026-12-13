@@ -23,9 +23,9 @@ static int by_name(const void *a, const void *b, void *ctx)
 }
 
 /**
- * @brief Entry point of spear-index-status.
+ * @brief Entry point of spear-corpus status.
  *
- *     spear-index-status [STORE]
+ *     spear-corpus status [STORE]
  *
  * STORE defaults to the vector-store directory of the application. The store is only
  * read; benchmark collections (bench_*) are left out.

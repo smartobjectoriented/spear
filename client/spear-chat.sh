@@ -102,8 +102,8 @@ fi
 
 # ── which backend? an explicit flag wins; otherwise ask on a TTY, or reuse the
 #    last choice. The picker writes its own persistence and prints ONE token.
-BACKEND_SELECT="$(spear_program spear-backend-select)" || exit 1
-CHOICE=$("$BACKEND_SELECT" "${ARGS[@]}" ${MODE:+--$MODE})
+BACKEND_SELECT="$(spear_program spear-setup)" || exit 1
+CHOICE=$("$BACKEND_SELECT" backend-select "${ARGS[@]}" ${MODE:+--$MODE})
 BACKEND="${CHOICE%%:*}"
 CHOSEN_MODEL="${CHOICE#*:}"; [ "$CHOSEN_MODEL" = "$CHOICE" ] && CHOSEN_MODEL=""
 case "$BACKEND" in
@@ -134,8 +134,8 @@ DB_PATH="$SCRIPT_DIR/vector-store"
 [ ! -e "$DB_PATH" ] && [ -f "$SCRIPT_DIR/chromadb/vector-store.sqlite3" ] && DB_PATH="$SCRIPT_DIR/chromadb"
 if [ ! -d "$DB_PATH" ]; then
     echo "First launch — indexing the corpus..."
-    INDEX_CORPUS="$(spear_program spear-index-corpus)" || exit 1
-    "$INDEX_CORPUS"; echo ""
+    INDEX_CORPUS="$(spear_program spear-corpus)" || exit 1
+    "$INDEX_CORPUS" index; echo ""
 fi
 
 if [ "$MODE" = anthropic ]; then

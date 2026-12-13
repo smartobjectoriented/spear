@@ -2,7 +2,7 @@
 /*
  * Merges users' workspace knowledge into the team's common store.
  *
- *     spear-consolidate [--into COMMON] FROM.sqlite3... [--workspaces a,b] [--apply]
+ *     spear-setup consolidate [--into COMMON] FROM.sqlite3... [--workspaces a,b] [--apply]
  *
  * COMMON defaults to $SPEAR_COMMON_STATE_DIR/knowledge.sqlite3 and is created
  * on the first --apply. Each FROM is a user's own store: ~/.local/state/spear
@@ -18,7 +18,7 @@
 #include <common/sp.h>
 
 /**
- * @brief Entry point of spear-consolidate.
+ * @brief Entry point of spear-setup consolidate.
  *
  * @param argc  Argument count.
  * @param argv  Argument vector.

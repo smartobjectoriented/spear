@@ -37,6 +37,40 @@ void sp_app_init(int argc, char **argv);
 int sp_app_run(int argc, char **argv, int (*entry)(int argc, char **argv));
 
 /**
+ * @brief One subcommand of a program that groups several.
+ */
+
+struct sp_command {
+	/** @brief What follows the program's name on the command line. */
+	const char *name;
+
+	/** @brief The subcommand's body, called as a program's entry. */
+	int (*entry)(int argc, char **argv);
+
+	/** @brief One line for the program's list of subcommands. */
+	const char *summary;
+
+	/**
+	 * @brief Whether entry parses the subcommand itself: it then sees
+	 * argv[1] = name, else argv[0] = "program name".
+	 */
+	bool whole;
+};
+
+/**
+ * @brief Runs the subcommand argv[1] names, as sp_app_run() runs a program.
+ *
+ * With no subcommand, -h or --help, lists them.
+ *
+ * @param argc      Argument count of main().
+ * @param argv      Argument vector of main().
+ * @param commands  The subcommands, ended by one with a NULL name.
+ * @return The exit status for main(); 2 for a missing or unknown subcommand.
+ */
+
+int sp_app_run_commands(int argc, char **argv, const struct sp_command *commands);
+
+/**
  * @brief The arguments the program was started with, argv[0] included.
  *
  * @return The arguments; an empty vector before sp_app_init().
@@ -72,7 +106,7 @@ const char *sp_app_bin_dir(void);
 /**
  * @brief Path of another harness executable, to start it as a child.
  *
- * @param name  Executable name, e.g. "spear-index-dir".
+ * @param name  Executable name, e.g. "spear-corpus index-dir".
  * @return name under sp_app_bin_dir(); whether it exists is not checked.
  */
 

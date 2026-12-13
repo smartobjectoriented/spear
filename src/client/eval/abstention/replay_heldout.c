@@ -127,7 +127,7 @@ int replay_heldout_main_with(const char *out_path)
 int replay_heldout_main(int argc, char **argv)
 {
 	if (argc < 2) {
-		sp_eprint("usage: spear-abstention-replay-heldout OUT_JSON");
+		sp_eprint("usage: spear-eval abstention-replay-heldout OUT_JSON");
 
 		return 1;
 	}

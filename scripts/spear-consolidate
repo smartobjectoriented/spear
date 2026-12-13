@@ -14,5 +14,5 @@
 REPO="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 . "$REPO/scripts/common/spear-bin.sh"
 [ -z "${SPEAR_APP:-}" ] || export SPEAR_APP_DIR="$SPEAR_APP"
-CONSOLIDATE="$(spear_program spear-consolidate)" || exit 1
-exec "$CONSOLIDATE" "$@"
+CONSOLIDATE="$(spear_program spear-setup)" || exit 1
+exec "$CONSOLIDATE" consolidate "$@"

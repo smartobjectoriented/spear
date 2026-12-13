@@ -15,7 +15,7 @@
 # prints its id: the session a plan names. It is the operator's action; the
 # supervisor itself never starts a session.
 #
-# start runs spear-local-supervisor --run detached, under the
+# start runs spear-supervisor local --run detached, under the
 # canonical per-worker lease and the controller lock the supervisor itself
 # takes, so no second controller dispatches to the same worker. The plan is
 # the operator's: an explicit, finite JSON document naming the worker
@@ -64,7 +64,7 @@ alive() {
     echo "$pid"
 }
 
-supervisor_pid() { alive supervisor "spear-local-supervisor"; }
+supervisor_pid() { alive supervisor "spear-supervisor local"; }
 
 # ── checks ────────────────────────────────────────────────────────────
 
@@ -73,10 +73,10 @@ supervisor_pid() { alive supervisor "spear-local-supervisor"; }
 # from the same directory, so the plan is read by the code that runs it.
 
 check_source() {
-    if [ -x "$SRC_BIN/spear-local-supervisor" ]; then
+    if [ -x "$SRC_BIN/spear-supervisor" ]; then
         BIN="$SRC_BIN"
         export SPEAR_APP_DIR="$SRC/client"
-    elif [ -x "$IMAGE_BIN/spear-local-supervisor" ]; then
+    elif [ -x "$IMAGE_BIN/spear-supervisor" ]; then
         BIN="$IMAGE_BIN"
     else
         die "no supervisor in $SRC_BIN nor in $IMAGE_BIN: set SPEAR_SOURCE, and build its checkout"
@@ -94,7 +94,7 @@ plan_session() {
 # stopped -- and refused while it is still going or awaits a review.
 
 archive_finished() {
-    "$BIN/spear-supervisor-archive" "$CONF" "$1"
+    "$BIN/spear-supervisor" archive "$CONF" "$1"
 }
 
 # ── worker ────────────────────────────────────────────────────────────
@@ -106,7 +106,7 @@ start_worker() {
     # A session takes minutes to open on a new image; the supervisor
     # dispatches only into an idle one, so the helper waits until it is.
 
-    "$BIN/spear-supervisor-worker" "$URL" "$STATE" "$WORKER_CWD" "$GROUP"
+    "$BIN/spear-supervisor" worker "$URL" "$STATE" "$WORKER_CWD" "$GROUP"
 }
 
 check_state() {
@@ -207,7 +207,7 @@ start_supervisor() {
     # controller lock and the per-worker lease) refuse a second controller;
     # this launcher adds no lock of its own to duplicate them.
 
-    setsid "$BIN/spear-local-supervisor" "$(readlink -f "$PLAN")" \
+    setsid "$BIN/spear-supervisor" local "$(readlink -f "$PLAN")" \
         --state-dir "$STATE" --url "$URL" --interval "$INTERVAL" \
         --run "${args[@]}" >> "$LOGS/supervisor.log" 2>&1 < /dev/null &
     echo $! > "$RUN/supervisor.pid"
@@ -244,7 +244,7 @@ stop_supervisor() {
     done
 
     if [ -n "$plan" ] && [ -f "$plan" ]; then
-        "$BIN/spear-local-supervisor" "$plan" \
+        "$BIN/spear-supervisor" local "$plan" \
             --state-dir "$STATE" --url "$URL" --stop >/dev/null 2>&1 || true
     fi
 

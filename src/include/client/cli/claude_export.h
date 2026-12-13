@@ -158,7 +158,7 @@ int claude_export_write_tar(const struct sp_map *files, FILE *out);
 int claude_export_write_tree(const struct sp_map *files, const char *directory);
 
 /**
- * @brief Entry point of the spear-claude-export program.
+ * @brief Entry point of the spear-claude export program.
  *
  * `--corpus NAME` selects what is exported, `--tree DIR` the working
  * directory whose map is read (the current one by default), `--out DIR` a

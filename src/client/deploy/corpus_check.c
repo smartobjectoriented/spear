@@ -189,7 +189,7 @@ static int report_index(const sp_val *projects)
 }
 
 /**
- * @brief Entry point of spear-corpus-check.
+ * @brief Entry point of spear-corpus check.
  *
  * @param argc  Argument count.
  * @param argv  Argument vector; no argument is read.

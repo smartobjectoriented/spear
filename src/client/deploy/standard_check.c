@@ -27,7 +27,7 @@ static const char *take_error_name(void)
 }
 
 /**
- * @brief Entry point of spear-standard-check.
+ * @brief Entry point of spear-standard check.
  *
  * Never fails the start: a store that cannot be read is reported as
  * unavailable.

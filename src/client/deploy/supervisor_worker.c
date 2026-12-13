@@ -107,9 +107,9 @@ static char *console_tail(struct client *client, const char *name)
 }
 
 /**
- * @brief Entry point of spear-supervisor-worker.
+ * @brief Entry point of spear-supervisor worker.
  *
- *     spear-supervisor-worker URL STATE_DIR CWD GROUP
+ *     spear-supervisor worker URL STATE_DIR CWD GROUP
  *
  * URL is the bridge's MCP endpoint, STATE_DIR the state directory holding
  * its token; an empty CWD or GROUP is not passed on. Prints the session's id
@@ -129,7 +129,7 @@ int supervisor_worker_main(int argc, char **argv)
 	char *token, *tail;
 
 	if (argc != 5) {
-		fprintf(stderr, "usage: spear-supervisor-worker URL STATE_DIR CWD GROUP\n");
+		fprintf(stderr, "usage: spear-supervisor worker URL STATE_DIR CWD GROUP\n");
 
 		return 2;
 	}

@@ -5,5 +5,5 @@ REPO="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 # The release this is: "[spear vX.Y.Z] <script> <args>" on stderr, once.
 [ -r "$REPO/scripts/common/banner.sh" ] && . "$REPO/scripts/common/banner.sh"
 . "$REPO/scripts/common/spear-bin.sh"
-MACHINE_CONFIG="$(spear_program spear-machine-config)" || exit 1
-exec "$MACHINE_CONFIG" "$@"
+MACHINE_CONFIG="$(spear_program spear-setup)" || exit 1
+exec "$MACHINE_CONFIG" machine-config "$@"

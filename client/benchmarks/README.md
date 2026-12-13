@@ -9,18 +9,18 @@ Examples (from `spear/client`, with the programs built by `make`):
 
 ```bash
 # Infrastructure smoke run (writes only under audit/benchmarks/)
-spear-runner --smoke \
+spear-eval runner --smoke \
   --task control-edit --output audit/benchmarks/smoke
 
 # Real local-model trial, one repetition of the control task
-spear-runner --real \
+spear-eval runner --real \
   --configuration full --task control-edit --repetitions 1 \
   --output audit/benchmarks/real-control
 
 # Resume incomplete runs and aggregate an existing manifest
-spear-runner --real --resume \
+spear-eval runner --real --resume \
   --output audit/benchmarks/real-control
-spear-runner --report \
+spear-eval runner --report \
   --output audit/benchmarks/real-control
 ```
 

@@ -6,8 +6,8 @@
 #     scripts/bootstrap-buildhost.sh --index-from /path/to/vector-store
 #     scripts/bootstrap-buildhost.sh --projects /path/to/projects.json
 #
-# `spear-image build` reuses the staging tools (spear-gen-registry,
-# spear-stage-*), programs of the harness's own build that read the corpus
+# `spear-image build` reuses the staging tools (spear-tools gen-registry,
+# spear-tools stage-*), programs of the harness's own build that read the corpus
 # index -- so a checkout cannot build an image until it has three
 # machine-local things the repository deliberately does not carry: the built
 # programs (bin/), a corpus registry (client/projects.json) and a

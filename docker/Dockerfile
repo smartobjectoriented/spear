@@ -161,8 +161,8 @@ COPY --from=baked --chmod=0777 . /corpora/
 # THE COMMON STATE: what the image gives everyone who runs it, read under each
 # user's own state and never written. The normative store, so that a harness
 # that can bind a standard has one to bind (which documents travel is decided
-# per document -- see spear-stage-standards), and the workspace
-# knowledge the build was asked to ship (spear-stage-knowledge).
+# per document -- see spear-tools stage-standards), and the workspace
+# knowledge the build was asked to ship (spear-tools stage-knowledge).
 COPY --from=common . /opt/spear/common/
 
 # The launcher for a machine that has this image and nothing else: a recipient

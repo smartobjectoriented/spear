@@ -16,7 +16,7 @@
  * itself. What is printed stays under the size Claude Code reads in full:
  * passages are left out from the end, never cut.
  *
- *   spear-claude-context                                    the hook
+ *   spear-claude context                                    the hook
  *   spear-knowledge list | show <id> | propose '<json>'     the records
  */
 
@@ -198,7 +198,7 @@ int claude_context_hook(const struct sp_strv *argv, FILE *in, FILE *out);
 int claude_context_knowledge_command(const struct sp_strv *argv, FILE *out);
 
 /**
- * @brief Entry point of the spear-claude-context program.
+ * @brief Entry point of the spear-claude context program.
  *
  * A first argument "knowledge" runs the knowledge command with the rest;
  * anything else runs the hook on the standard streams.

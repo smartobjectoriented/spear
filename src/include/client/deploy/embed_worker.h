@@ -21,7 +21,7 @@
 
 /** @brief Name of the executable whose entry point is embed_worker_main(). */
 
-#define EMBED_WORKER_PROGRAM "spear-embed-worker"
+#define EMBED_WORKER_PROGRAM "spear-corpus embed-worker"
 
 /**
  * @brief Entry point of EMBED_WORKER_PROGRAM.

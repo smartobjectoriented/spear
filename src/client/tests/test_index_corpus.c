@@ -204,7 +204,7 @@ static void test_run(void)
 	sp_env_set("SPEAR_EMBED_URL", sp_fmt("http://127.0.0.1:%d", sp_httpd_port(server)));
 	sp_env_set("SPEAR_EMBED_REMOTE", "");
 	sp_env_unset("SPEAR_EMBED_MODEL");
-	SP_EXPECT_INT(index_corpus_main(4, (char *[]){ "spear-index-corpus", root, "--collection",
+	SP_EXPECT_INT(index_corpus_main(4, (char *[]){ "spear-corpus index", root, "--collection",
 						      "corpus_test", NULL }), 0);
 
 	store = vector_store_open(db);
@@ -224,7 +224,7 @@ static void test_run(void)
 				"# File: build/conf/local.conf (lines 1-"));
 	vector_store_close(store);
 
-	SP_EXPECT_INT(index_corpus_main(2, (char *[]){ "spear-index-corpus", "--help", NULL }), 0);
+	SP_EXPECT_INT(index_corpus_main(2, (char *[]){ "spear-corpus index", "--help", NULL }), 0);
 	sp_httpd_close(server);
 	if (!getenv("KEEP"))
 		sp_fs_rmtree(dir, true);

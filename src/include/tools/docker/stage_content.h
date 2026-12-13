@@ -9,7 +9,7 @@
  * `scope:` header, a skill's `scope:` front matter -- and matched against
  * what the image carries: the baked corpora and the families they declare.
  *
- *     spear-stage-content --bake a,b [--registry FILE] [--rules DIR]
+ *     spear-tools stage-content --bake a,b [--registry FILE] [--rules DIR]
  *         [--skills DIR] [--benches DIR] [--tree DIR]... OUT
  *
  * A deployment usually has one content tree, named by --rules, --skills and

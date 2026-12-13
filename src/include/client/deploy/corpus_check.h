@@ -15,7 +15,7 @@
 #include <common/sp.h>
 
 /**
- * @brief Entry point of spear-corpus-check.
+ * @brief Entry point of spear-corpus check.
  *
  * @param argc  Argument count.
  * @param argv  Argument vector; no argument is read.

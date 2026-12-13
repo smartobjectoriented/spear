@@ -45,7 +45,7 @@ COPY --from=repo corpora/ /corpora/spear/corpora/
 COPY --from=baked --chmod=0777 . /corpora/
 
 # The common knowledge seed and the standards store (which documents travel is
-# decided per document -- see spear-stage-standards).
+# decided per document -- see spear-tools stage-standards).
 
 COPY --from=common . /opt/spear/common/
 COPY --from=standards --chmod=0777 . /opt/spear/common/standards/

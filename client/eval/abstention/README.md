@@ -20,7 +20,7 @@ private traces.
     validate.c     audit a pair file before anyone trains on it
 
 Each module that is a program is built as `spear-abstention-<name>`
-(`spear-abstention-build`, `spear-abstention-assemble`, ...); `git grep
+(`spear-eval abstention-build`, `spear-eval abstention-assemble`, ...); `git grep
 '^SP_PROGRAM(' client/eval/abstention` lists them.
 
 ## Status

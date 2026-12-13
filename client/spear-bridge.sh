@@ -23,6 +23,6 @@ fi
 
 # The bridge program by absolute path, for the reason spear-chat.sh gives.
 . "$SCRIPT_DIR/../scripts/common/spear-bin.sh"
-BRIDGE="$(spear_program spear-chatgpt-bridge)" || exit 1
+BRIDGE="$(spear_program spear-bridge)" || exit 1
 
-exec "$BRIDGE" "$@"
+exec "$BRIDGE" serve "$@"

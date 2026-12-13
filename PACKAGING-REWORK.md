@@ -47,9 +47,9 @@ no baked corpus), `reds` (corpora named by `--bake` + cut index, HEIG registry),
 `private` (everything the host has). The reusable machinery already exists:
 
 - **Per-corpus visibility** `"public": true` in `projects.json`
-  (`spear-gen-registry`); unmarked ⇒ private (fail-safe).
+  (`spear-tools gen-registry`); unmarked ⇒ private (fail-safe).
 - **Per-document provenance** `source_origin` PUBLIC | LICENSED_STANDARD
-  (`spear-stage-standards`); unknown ⇒ licensed (fail-safe).
+  (`spear-tools stage-standards`); unknown ⇒ licensed (fail-safe).
 - **Commons vs per-user state already separated**: `/opt/spear/common`
   (`SPEAR_COMMON_STATE_DIR`, read-only seed) vs `/opt/spear/state`
   (`SPEAR_STATE_DIR`, writable, one run's history/memory/audit).
@@ -131,18 +131,18 @@ Three links in a `FROM` chain, so each layer is reused by the next:
   - `project`: `FROM` the base tag, bake `--tree`'s content and `--bake` corpora.
   - Keep `public`/`reds`/`private` as thin aliases for one release (migration).
 
-- **`spear-gen-registry`.** A `base` registry = that company's commons corpora
+- **`spear-tools gen-registry`.** A `base` registry = that company's commons corpora
   (common set, the build system included); a `project` registry overlays the
   project's own corpora on top.
 
-- **`spear-stage-standards`.** The base takes the standards its company may carry
+- **`spear-tools stage-standards`.** The base takes the standards its company may carry
   (PUBLIC always; a company's licensed docs when it owns them); a project adds
   nothing new unless it owns standards of its own.
 
-- **`spear-stage-content` / `spear-stage-corpora` / `spear-stage-knowledge` /
-  `spear-stage-index`.** Unchanged logic, invoked once for the base commons and
-  once for a project delta. `spear-stage-corpora --bake` already copies a tree
-  writable into `/corpora`; `spear-stage-index --bake` cuts the index to a set.
+- **`spear-tools stage-content` / `spear-tools stage-corpora` / `spear-tools stage-knowledge` /
+  `spear-tools stage-index`.** Unchanged logic, invoked once for the base commons and
+  once for a project delta. `spear-tools stage-corpora --bake` already copies a tree
+  writable into `/corpora`; `spear-tools stage-index --bake` cuts the index to a set.
 
 - **`scripts/spear-image`.** New verbs: `build harness`, `build base --entity
   --commons [...]`, `build project --from base --tree [...]`. `run`/`save`/
@@ -200,8 +200,8 @@ Three links in a `FROM` chain, so each layer is reused by the next:
 ## 8. Implementation status (branch `spear-packaging-rework`)
 
 A first implementation is on this branch, built to be **additive and safe**: the
-legacy flat build (`build.sh`, `docker/Dockerfile`, `spear-gen-registry`,
-`spear-stage-standards`) is **untouched**, so nothing existing breaks. The new tier
+legacy flat build (`build.sh`, `docker/Dockerfile`, `spear-tools gen-registry`,
+`spear-tools stage-standards`) is **untouched**, so nothing existing breaks. The new tier
 build lives in its own script.
 
 Added / changed:
@@ -215,7 +215,7 @@ Added / changed:
   the base's (the reds-base + a private standard case).
 - `scripts/docker/build-tiered.sh` — orchestrates `harness` / `base` /
   `project`: stages via the existing `stage-*` scripts (unchanged), maps the
-  profile for `spear-stage-standards` (base → public, or private with `--licensed`;
+  profile for `spear-tools stage-standards` (base → public, or private with `--licensed`;
   project → private) so no staging program needed a new profile value, derives
   `redistributable` from the baked corpora, and writes the manifest.
 - `scripts/spear-image` — `build harness|base|project` dispatch to

@@ -16,7 +16,7 @@
 /client/share/
 
 # ─────────────────────────────────────────────────────────────────────────
-# Cache reconstructible : index vectoriel (spear-index-corpus).
+# Cache reconstructible : index vectoriel (spear-corpus index).
 # ─────────────────────────────────────────────────────────────────────────
 /client/vector-store/
 /client/chromadb/
@@ -97,7 +97,7 @@
 /server/config/gpu.conf
 /server/config/*.local.conf
 
-# Build output, not source: spear-gen-registry regenerates it from this
+# Build output, not source: spear-tools gen-registry regenerates it from this
 # machine's projects.json on every scripts/docker/build.sh run. A committed copy is
 # one machine's corpus graph — names, federations and collection hashes —
 # published for no benefit, and stale the moment a corpus is added.

@@ -20,7 +20,7 @@ Architecture
    below specify the actual control flows. EXPLORATION-03C is not active.
    The editable source of this illustration is
    ``doc/design/illustration_spec.json`` rendered by
-   ``spear-render-illustration``; edit both in the same change.
+   ``spear-tools render-illustration``; edit both in the same change.
 
 The **SPEAR Client** runs in the operator container. From the host terminal,
 run ``spear`` to enter the container, then ``spear-chat`` to start a local

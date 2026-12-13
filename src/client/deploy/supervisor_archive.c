@@ -52,9 +52,9 @@ static sp_val *read_state(const char *conf)
 }
 
 /**
- * @brief Entry point of spear-supervisor-archive.
+ * @brief Entry point of spear-supervisor archive.
  *
- *     spear-supervisor-archive CONF PLAN
+ *     spear-supervisor archive CONF PLAN
  *
  * CONF is the supervisor's state directory, PLAN the plan about to start.
  * Nothing is moved when the state is unreadable or already holds that plan.
@@ -75,7 +75,7 @@ int supervisor_archive_main(int argc, char **argv)
 	size_t i;
 
 	if (argc != 3) {
-		fprintf(stderr, "usage: spear-supervisor-archive CONF PLAN\n");
+		fprintf(stderr, "usage: spear-supervisor archive CONF PLAN\n");
 
 		return 2;
 	}

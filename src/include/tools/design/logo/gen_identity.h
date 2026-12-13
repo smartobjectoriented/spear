@@ -8,7 +8,7 @@
  * the two colours carry that meaning rather than decorating it: warm is the
  * authoritative source, accent is everything derived from it.
  *
- *     spear-gen-identity     # writes the four canonical SVGs into doc/source/img
+ *     spear-tools gen-identity     # writes the four canonical SVGs into doc/source/img
  *
  * Everything is drawn here rather than typed into the files, because the
  * mark and the wordmark share a stroke weight and a corner radius and those

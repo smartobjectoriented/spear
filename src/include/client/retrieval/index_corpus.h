@@ -19,7 +19,7 @@
 
 /** @brief Name of the executable whose entry point is index_corpus_main(). */
 
-#define INDEX_CORPUS_PROGRAM "spear-index-corpus"
+#define INDEX_CORPUS_PROGRAM "spear-corpus index"
 
 /** @brief Characters a chunk aims for, the newline of each line included. */
 
@@ -223,7 +223,7 @@ const char *index_corpus_file_type(const char *filepath);
 struct sp_vec *index_corpus_collect_files(void);
 
 /**
- * @brief Entry point of INDEX_CORPUS_PROGRAM: `[checkout] [--collection NAME]`.
+ * @brief Entry point of `spear-corpus index`: `[checkout] [--collection NAME]`.
  *
  * Builds the index in a working collection and swaps it in at the end, so a
  * failure leaves the previous index intact. --help and -h print the usage

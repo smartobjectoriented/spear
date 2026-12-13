@@ -9,7 +9,7 @@
 #include <client/cli/corpus_registry.h>
 
 /**
- * @brief Entry point of spear-corpus-where.
+ * @brief Entry point of spear-corpus where.
  *
  * Prints the corpus name, or an empty line when the directory is in none.
  *

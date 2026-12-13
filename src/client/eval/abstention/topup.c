@@ -146,7 +146,7 @@ int topup_main(int argc, char **argv)
 	int i;
 
 	if (argc < 2) {
-		sp_eprint("usage: spear-abstention-topup HARVEST_JSON [SCENARIO_ID ...]");
+		sp_eprint("usage: spear-eval abstention-topup HARVEST_JSON [SCENARIO_ID ...]");
 
 		return 1;
 	}

@@ -7,8 +7,8 @@
  * stays the approved raster, as no SVG-to-PNG converter is used. No GUI,
  * network or font installation is required. Re-run after editing the spec:
  *
- *     $ spear-render-illustration
- *     $ spear-render-illustration --check
+ *     $ spear-tools render-illustration
+ *     $ spear-tools render-illustration --check
  */
 
 #ifndef DOC_DESIGN_RENDER_ILLUSTRATION_H

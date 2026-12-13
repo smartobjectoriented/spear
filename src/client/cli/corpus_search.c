@@ -1352,7 +1352,7 @@ static const char *archive_operation(const char *action, const sp_val *payload)
 	spv_update(request, payload);
 	opts.input = sp_json_dumps_ex(request, SP_JSON_UNICODE, -1);
 
-	result = sp_proc_run(sp_strv_of(sp_app_program("spear-archive-worker"), NULL), &opts);
+	result = sp_proc_run(sp_strv_of(sp_app_program("spear-corpus"), "archive-worker", NULL), &opts);
 
 	if (!result) {
 		sp_err_clear();
@@ -1611,7 +1611,7 @@ struct sp_strv *corpus_search_reindex_command(void)
 	bool curated = sp_streq(corpus_search_corpus_indexer(), "buildsystem");
 	struct sp_strv *argv, *options;
 
-	argv = sp_strv_of(sp_app_program(curated ? INDEX_CORPUS_PROGRAM : INDEX_DIR_PROGRAM),
+	argv = sp_strv_of(sp_app_program("spear-corpus"), curated ? "index" : "index-dir",
 			  session_workspace_corpus_root(), NULL);
 
 	options = corpus_search_reindex_options();

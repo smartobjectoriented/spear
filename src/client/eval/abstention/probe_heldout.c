@@ -226,7 +226,7 @@ int probe_heldout_main_with(const char *out_path, int64_t repeats)
 int probe_heldout_main(int argc, char **argv)
 {
 	if (argc < 2) {
-		sp_eprint("usage: spear-abstention-probe-heldout OUT_JSON");
+		sp_eprint("usage: spear-eval abstention-probe-heldout OUT_JSON");
 
 		return 1;
 	}

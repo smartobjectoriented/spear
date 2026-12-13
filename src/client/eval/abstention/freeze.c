@@ -209,7 +209,7 @@ int freeze_main_with(const char *state_dir, const char *baseline_path)
 int freeze_main(int argc, char **argv)
 {
 	if (argc < 3) {
-		sp_eprint("usage: spear-abstention-freeze STATE_DIR BASELINE_JSON");
+		sp_eprint("usage: spear-eval abstention-freeze STATE_DIR BASELINE_JSON");
 
 		return 1;
 	}

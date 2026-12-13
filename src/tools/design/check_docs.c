@@ -254,7 +254,7 @@ static bool has_sources(const char *package)
  * @param argc  Argument count (arguments are ignored).
  * @param argv  Arguments.
  * @return 0 when everything resolves; 1 with the problems on stderr, or
- *         when spear-generate-diagrams --check fails.
+ *         when spear-tools generate-diagrams --check fails.
  */
 
 int check_docs_main(int argc, char **argv)
@@ -536,7 +536,7 @@ int check_docs_main(int argc, char **argv)
 	printf("Source architecture: %zu functional blocks checked.\n", sp_set_len(seen));
 	fflush(stdout);
 
-	if (!sp_proc_run(sp_strv_of(sp_app_program("spear-generate-diagrams"), "--check", NULL),
+	if (!sp_proc_run(sp_strv_of(sp_app_program("spear-tools"), "generate-diagrams", "--check", NULL),
 			 &opts))
 		goto fail;
 

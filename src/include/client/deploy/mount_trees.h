@@ -15,9 +15,9 @@
 #include <common/sp.h>
 
 /**
- * @brief Entry point of spear-mount-trees.
+ * @brief Entry point of spear-corpus mount.
  *
- *     spear-mount-trees CWD
+ *     spear-corpus mount CWD
  *
  * Prints one directory per line, in code-point order: the real paths of the
  * corpora, of the repository and of CWD that exist, a tree lying inside

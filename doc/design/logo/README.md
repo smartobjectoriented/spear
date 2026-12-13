@@ -61,8 +61,8 @@ part of a project mark.
 ## Maintaining it
 
 ```sh
-spear-gen-identity    # rewrites the four SVGs in doc/source/img
-spear-logo-proof      # renders proof.png: 16/24/32/48/64 px, sidebar,
+spear-tools gen-identity    # rewrites the four SVGs in doc/source/img
+spear-tools logo-proof      # renders proof.png: 16/24/32/48/64 px, sidebar,
                       # light card, dark, monochrome (not committed)
 ```
 

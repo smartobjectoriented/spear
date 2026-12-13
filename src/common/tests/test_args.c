@@ -670,7 +670,7 @@ static const struct parse_case parse_cases[] = {
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-preference-export [-h] --source SOURCE --output OUTPUT\n"
+	  "usage: spear-training preference-export [-h] --source SOURCE --output OUTPUT\n"
 	  "                               [--profile {paired_dpo,unpaired_outcome}]\n"
 	  "                               [--train-percent TRAIN_PERCENT]\n"
 	  "                               [--validation-percent VALIDATION_PERCENT]\n"
@@ -681,12 +681,12 @@ static const struct parse_case parse_cases[] = {
 	  "                               [--superseded-memory-id SUPERSEDED_MEMORY_ID]\n"
 	  "                               [--allow-external-web] [--dry-run]\n"
 	  "                               [--report-only] [--rebuild-index]\n"
-	  "spear-preference-export: error: argument --split: invalid choice: 'dev' (choose from 'train', 'validation', 'test')\n" },
+	  "spear-training preference-export: error: argument --split: invalid choice: 'dev' (choose from 'train', 'validation', 'test')\n" },
 	{ "preference", "[\"--output\", \"o\"]", false, 2,
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-preference-export [-h] --source SOURCE --output OUTPUT\n"
+	  "usage: spear-training preference-export [-h] --source SOURCE --output OUTPUT\n"
 	  "                               [--profile {paired_dpo,unpaired_outcome}]\n"
 	  "                               [--train-percent TRAIN_PERCENT]\n"
 	  "                               [--validation-percent VALIDATION_PERCENT]\n"
@@ -697,12 +697,12 @@ static const struct parse_case parse_cases[] = {
 	  "                               [--superseded-memory-id SUPERSEDED_MEMORY_ID]\n"
 	  "                               [--allow-external-web] [--dry-run]\n"
 	  "                               [--report-only] [--rebuild-index]\n"
-	  "spear-preference-export: error: the following arguments are required: --source\n" },
+	  "spear-training preference-export: error: the following arguments are required: --source\n" },
 	{ "preference", "[]", false, 2,
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-preference-export [-h] --source SOURCE --output OUTPUT\n"
+	  "usage: spear-training preference-export [-h] --source SOURCE --output OUTPUT\n"
 	  "                               [--profile {paired_dpo,unpaired_outcome}]\n"
 	  "                               [--train-percent TRAIN_PERCENT]\n"
 	  "                               [--validation-percent VALIDATION_PERCENT]\n"
@@ -713,12 +713,12 @@ static const struct parse_case parse_cases[] = {
 	  "                               [--superseded-memory-id SUPERSEDED_MEMORY_ID]\n"
 	  "                               [--allow-external-web] [--dry-run]\n"
 	  "                               [--report-only] [--rebuild-index]\n"
-	  "spear-preference-export: error: the following arguments are required: --source, --output\n" },
+	  "spear-training preference-export: error: the following arguments are required: --source, --output\n" },
 	{ "preference", "[\"--source\", \"s\", \"--output\", \"o\", \"--max-approximate-tokens\", \"1e3\"]", false, 2,
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-preference-export [-h] --source SOURCE --output OUTPUT\n"
+	  "usage: spear-training preference-export [-h] --source SOURCE --output OUTPUT\n"
 	  "                               [--profile {paired_dpo,unpaired_outcome}]\n"
 	  "                               [--train-percent TRAIN_PERCENT]\n"
 	  "                               [--validation-percent VALIDATION_PERCENT]\n"
@@ -729,7 +729,7 @@ static const struct parse_case parse_cases[] = {
 	  "                               [--superseded-memory-id SUPERSEDED_MEMORY_ID]\n"
 	  "                               [--allow-external-web] [--dry-run]\n"
 	  "                               [--report-only] [--rebuild-index]\n"
-	  "spear-preference-export: error: argument --max-approximate-tokens: invalid int value: '1e3'\n" },
+	  "spear-training preference-export: error: argument --max-approximate-tokens: invalid int value: '1e3'\n" },
 	{ "standards", "[\"--profile\", \"reds\", \"out\"]", false, -1,
 	  "{\"out\": \"out\", \"profile\": \"reds\", \"store\": null}",
 	  NULL,
@@ -1527,7 +1527,7 @@ static const struct text_case text_cases[] = {
 	  "  --inherit-registry INHERIT_REGISTRY\n"
 	  "                        registry carried by the base image\n" },
 	{ "preference", false, NULL,
-	  "usage: spear-preference-export [-h] --source SOURCE --output OUTPUT\n"
+	  "usage: spear-training preference-export [-h] --source SOURCE --output OUTPUT\n"
 	  "                               [--profile {paired_dpo,unpaired_outcome}]\n"
 	  "                               [--train-percent TRAIN_PERCENT]\n"
 	  "                               [--validation-percent VALIDATION_PERCENT]\n"
@@ -1539,7 +1539,7 @@ static const struct text_case text_cases[] = {
 	  "                               [--allow-external-web] [--dry-run]\n"
 	  "                               [--report-only] [--rebuild-index]\n" },
 	{ "preference", false, "40",
-	  "usage: spear-preference-export\n"
+	  "usage: spear-training preference-export\n"
 	  "       [-h] --source SOURCE --output\n"
 	  "       OUTPUT\n"
 	  "       [--profile {paired_dpo,unpaired_outcome}]\n"
@@ -2077,7 +2077,7 @@ static struct sp_args *corpora_parser(void)
 static struct sp_args *preference_parser(void)
 {
 	struct sp_args *p = PARSER(
-		.prog = "spear-preference-export",
+		.prog = "spear-training preference-export",
 		.description = "Mine grounded preference data from canonical SPEAR episodes.");
 
 	ARG(p, "--source", .required = true);

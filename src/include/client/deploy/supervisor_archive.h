@@ -13,9 +13,9 @@
 #include <common/sp.h>
 
 /**
- * @brief Entry point of spear-supervisor-archive.
+ * @brief Entry point of spear-supervisor archive.
  *
- *     spear-supervisor-archive CONF PLAN
+ *     spear-supervisor archive CONF PLAN
  *
  * CONF is the supervisor's state directory, PLAN the plan about to start.
  * Nothing is moved when the state is unreadable or already holds that plan.

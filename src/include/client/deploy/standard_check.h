@@ -16,7 +16,7 @@
 #include <common/sp.h>
 
 /**
- * @brief Entry point of spear-standard-check.
+ * @brief Entry point of spear-standard check.
  *
  * Never fails the start: a store that cannot be read is reported as
  * unavailable.

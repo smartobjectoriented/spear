@@ -91,7 +91,7 @@ static int bridge(const char *state, struct sp_strv *lines)
 	const char *session = sp_env_get("SPEAR_BRIDGE_SESSION", "");
 	const char *group = sp_env_get("SPEAR_BRIDGE_GROUP", "");
 	const char *run = sp_path_pure(sp_env_get("SPEAR_CONNECT_RUN", "/tmp/spear-connect"));
-	int64_t pid = alive(sp_path_div(run, "bridge.pid", NULL), "spear-chatgpt-bridge");
+	int64_t pid = alive(sp_path_div(run, "bridge.pid", NULL), "spear-bridge");
 	const char *sessions = sp_path_div(state, "bridge", "sessions", NULL);
 	size_t count = 0;
 
@@ -137,7 +137,7 @@ static int supervisor(const char *state, struct sp_strv *lines)
 	const char *home = sp_path_div(state, "supervisor", NULL);
 	const char *run = sp_path_pure(sp_env_get("SPEAR_SUPERVISOR_RUN",
 						  "/tmp/spear-supervisor"));
-	int64_t pid = alive(sp_path_div(run, "supervisor.pid", NULL), "spear-local-supervisor");
+	int64_t pid = alive(sp_path_div(run, "supervisor.pid", NULL), "spear-supervisor");
 	char *text;
 	sp_val *record, *items, *item;
 	int64_t done = 0;

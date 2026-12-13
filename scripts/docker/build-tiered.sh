@@ -27,8 +27,8 @@
 # (public|reds|private) stay in build.sh, untouched; this script only knows the
 # three new tiers and leaves everything else alone.
 #
-# It reuses the staging programs as they are. spear-gen-registry takes any non-
-# "public" profile as "the whole map", and spear-stage-standards's profile is
+# It reuses the staging programs as they are. spear-tools gen-registry takes any non-
+# "public" profile as "the whole map", and spear-tools stage-standards's profile is
 # mapped here (base -> public, or private with --licensed; project -> private),
 # so neither needs a new profile value.
 
@@ -37,7 +37,7 @@ set -e
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 [ -r "$REPO/scripts/common/banner.sh" ] && . "$REPO/scripts/common/banner.sh"
 HERE="$REPO/scripts/docker"
-# The staging programs (spear-gen-registry, spear-stage-*), as the build installs them.
+# The staging programs (spear-tools gen-registry, spear-tools stage-*), as the build installs them.
 BIN="${SPEAR_BIN_DIR:-$REPO/bin}"
 APP="${SPEAR_APP:-$REPO/client}"
 VERSION="$("$REPO/scripts/spearversion.sh")"
@@ -241,11 +241,11 @@ base)
     # content from the machine's dirs and content trees, the standards, the
     # knowledge seed, and the baked corpora.
 
-    "$BIN/spear-gen-registry" --profile private || echo "   (some corpora skipped)" >&2
+    "$BIN/spear-tools" gen-registry --profile private || echo "   (some corpora skipped)" >&2
 
     IDX="${SPEAR_INDEX_DIR:-$APP/vector-store}"
     if [ -d "$IDX" ]; then
-        "$BIN/spear-stage-index" --bake "$COMMONS" --index "$IDX" "$STAGE/index"
+        "$BIN/spear-tools" stage-index --bake "$COMMONS" --index "$IDX" "$STAGE/index"
     else
         echo "   index    (absent — base carries no prebuilt index)"; mkdir -p "$STAGE/index"
     fi
@@ -258,15 +258,15 @@ base)
         IFS=: read -r -a _t <<<"$SPEAR_CONTENT_TREES"
         for t in "${_t[@]}"; do [ -d "$t" ] && CONTENT+=(--tree "$t"); done
     fi
-    "$BIN/spear-stage-content" --bake "$COMMONS" "${CONTENT[@]}" "$STAGE/content"
+    "$BIN/spear-tools" stage-content --bake "$COMMONS" "${CONTENT[@]}" "$STAGE/content"
 
     STD_PROFILE=public; [ "$LICENSED" = 1 ] && STD_PROFILE=private
-    "$BIN/spear-stage-standards" --profile "$STD_PROFILE" "$STAGE/standards"
+    "$BIN/spear-tools" stage-standards --profile "$STD_PROFILE" "$STAGE/standards"
 
     SPEAR_COMMON_STATE_DIR="${SPEAR_COMMON_STATE_DIR:-}" \
-        "$BIN/spear-stage-knowledge" --workspaces "$KNOWLEDGE" "$STAGE/common"
+        "$BIN/spear-tools" stage-knowledge --workspaces "$KNOWLEDGE" "$STAGE/common"
 
-    "$BIN/spear-stage-corpora" --bake "$COMMONS" --restrict-registry "$STAGE/baked" || true
+    "$BIN/spear-tools" stage-corpora --bake "$COMMONS" --restrict-registry "$STAGE/baked" || true
 
     NOTES="${SPEAR_NOTES_DIR:-$REPO/claude}"; [ -d "$NOTES" ] || NOTES="$EMPTY"
 
@@ -306,12 +306,12 @@ project)
     TAG="${TAG:-spear:$VERSION-$(spear_image_tier_suffix project)}"
     HARNESS=""
 
-    "$BIN/spear-gen-registry" --profile private || echo "   (some corpora skipped)" >&2
+    "$BIN/spear-tools" gen-registry --profile private || echo "   (some corpora skipped)" >&2
 
     # Keep the base's immutable index layer; export only the project delta.
     IDX="${SPEAR_INDEX_DIR:-$APP/vector-store}"
     if [ -d "$IDX" ] && [ -n "$BAKE" ]; then
-        "$BIN/spear-stage-index" --bake "$BAKE" --index "$IDX" "$STAGE/index"
+        "$BIN/spear-tools" stage-index --bake "$BAKE" --index "$IDX" "$STAGE/index"
     else
         mkdir -p "$STAGE/index"
     fi
@@ -323,9 +323,9 @@ project)
 
     CONTENT=()
     for t in "${TREES[@]}"; do [ -d "$t" ] && CONTENT+=(--tree "$t") || die "not a directory: $t"; done
-    "$BIN/spear-stage-content" --bake "$BAKE" "${CONTENT[@]}" "$STAGE/content"
+    "$BIN/spear-tools" stage-content --bake "$BAKE" "${CONTENT[@]}" "$STAGE/content"
 
-    "$BIN/spear-stage-corpora" --bake "$BAKE" --restrict-registry \
+    "$BIN/spear-tools" stage-corpora --bake "$BAKE" --restrict-registry \
         --inherit-registry "$STAGE/base-registry.json" "$STAGE/baked" || die "project corpus staging failed"
 
     # The project's own standards: a licensed document it is entitled to
@@ -335,7 +335,7 @@ project)
     if [ -n "$STANDARDS_STORE" ] || [ "$LICENSED" = 1 ]; then
         STD_PROFILE=public; [ "$LICENSED" = 1 ] && STD_PROFILE=private
         STORE_ARG=(); [ -n "$STANDARDS_STORE" ] && STORE_ARG=(--store "$STANDARDS_STORE")
-        "$BIN/spear-stage-standards" --profile "$STD_PROFILE" "${STORE_ARG[@]}" "$STAGE/standards"
+        "$BIN/spear-tools" stage-standards --profile "$STD_PROFILE" "${STORE_ARG[@]}" "$STAGE/standards"
     else
         mkdir -p "$STAGE/standards"
     fi

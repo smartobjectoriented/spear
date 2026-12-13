@@ -94,7 +94,51 @@ On Debian or Ubuntu the packages are:
          bubblewrap poppler-utils jq git curl
 
 The programs land in ``bin/`` as ``spear-<name>``; ``BUILD`` names
-another build directory and ``JOBS`` the parallelism.  The CMake options:
+another build directory and ``JOBS`` the parallelism.
+
+A program groups the commands of one use: ``spear-corpus index-dir``,
+``spear-bridge serve``.  ``spear-<program> --help`` lists its commands and
+``spear-<program> <command> --help`` describes one.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 76
+
+   * - Program
+     - Commands
+   * - ``spear-rag-chat``
+     - The chat (started by ``client/spear-chat.sh``).
+   * - ``spear-corpus``
+     - ``check``, ``command``, ``where``, ``index``, ``index-dir``,
+       ``status``, ``mount``, ``mcp``, ``embed-worker``, ``archive-worker``.
+   * - ``spear-bridge``
+     - ``serve`` (the MCP bridge), ``stats``, ``watch``.
+   * - ``spear-supervisor``
+     - ``local`` (the local supervisor), ``worker``, ``archive``.
+   * - ``spear-eval``
+     - ``run``, ``runner``, ``capabilities``, ``knowledge``, ``skill-gate``,
+       ``embedders`` and the ``abstention-*`` steps.
+   * - ``spear-training``
+     - ``readiness``, ``freeze``, ``inspect-bundle``, ``validate-bundle``,
+       ``export``, ``preference-export``.
+   * - ``spear-standard``
+     - ``check``, ``review``, ``structure-review``.
+   * - ``spear-claude``
+     - ``context``, ``export``.
+   * - ``spear-setup``
+     - ``machine-config``, ``backend-select``, ``bake-state``,
+       ``consolidate``, ``sandbox-probe``.
+   * - ``spear-tools``
+     - The image staging (``stage-*``, ``gen-registry``) and documentation
+       (``check-docs``, ``generate-diagrams``, ``render-illustration``,
+       ``gen-identity``, ``logo-proof``) tools.
+   * - ``spear-embed-server``
+     - The embedding server.
+
+Three programs stay on their own because they are shipped on their own:
+``spear-acceptance-child`` is copied into the sandbox that runs a task's
+acceptance tests, ``spear-network-watch`` into an image's bootstrap kit, and
+``spear-embed-probe`` onto an inference host.  The CMake options:
 
 .. list-table::
    :header-rows: 1

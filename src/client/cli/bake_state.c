@@ -704,7 +704,7 @@ static int bake(const char *state, const char *home)
 }
 
 /**
- * @brief Entry point of the spear-bake-state program.
+ * @brief Entry point of the spear-setup bake-state program.
  *
  * Takes two arguments: the state directory and the home directory of the
  * user. Prints one line per kind of content baked, then opens the image's
@@ -718,7 +718,7 @@ static int bake(const char *state, const char *home)
 int bake_state_main(int argc, char **argv)
 {
 	if (argc != 3) {
-		sp_eprint("usage: spear-bake-state STATE_DIR HOME_OF_THE_USER");
+		sp_eprint("usage: spear-setup bake-state STATE_DIR HOME_OF_THE_USER");
 
 		return 2;
 	}

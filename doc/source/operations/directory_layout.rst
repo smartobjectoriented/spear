@@ -182,7 +182,7 @@ Block-to-directory mapping
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Every block and nested block of the source architecture figure, and of the
-opening illustration, with its single source directory. ``spear-check-docs``
+opening illustration, with its single source directory. ``spear-tools check-docs``
 checks the canonical diagram specification behind this table: every block
 names one existing directory holding source files.
 
@@ -635,6 +635,6 @@ from the tree they were built from; ``SPEAR_ROOT`` names another one.
 
 ``spear-corpus`` is a wrapper around
 ``corpus_registry_handle_corpus_command()`` (``cli/corpus_registry.c``,
-run as ``spear-corpus-command``), which is also what ``/corpus`` calls
+run as ``spear-corpus command``), which is also what ``/corpus`` calls
 inside the chat: one registry, one implementation, and one environment — it
 reads ``machine.env`` exactly as ``spear-chat`` does.

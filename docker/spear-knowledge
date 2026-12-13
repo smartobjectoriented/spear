@@ -6,4 +6,4 @@
 # SPEAR answers this command itself inside its own turns; here it is a
 # program, so that any other assistant in the container reads the same store.
 
-exec /opt/spear/bin/spear-claude-context knowledge "$@"
+exec /opt/spear/bin/spear-claude context knowledge "$@"

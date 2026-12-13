@@ -1,10 +1,10 @@
 #!/bin/sh
 # Put this tree's commands on PATH:   . ./env.sh   (from the tree's root)
 #
-# Only scripts/ goes on PATH, not scripts/docker/. The latter holds a
-# build.sh, and a shell that has also sourced another tree's env.sh with a
-# build.sh of its own would then have two, the first one found winning. The
-# image commands in scripts/docker/ are reached through `spear-image`;
+# scripts/ and the built programs of bin/ go on PATH, not scripts/docker/.
+# The latter holds a build.sh, and a shell that has also sourced another
+# tree's env.sh with a build.sh of its own would then have two, the first one
+# found winning. The image commands in scripts/docker/ are reached through `spear-image`;
 # scripts/spear is the standalone launcher entry point.
 
 if [ ! -f "$PWD/env.sh" ] || [ ! -d "$PWD/scripts/docker" ]; then
@@ -18,6 +18,7 @@ if [ -n "$SPEAR_ROOT_DIR" ] && [ "$SPEAR_ROOT_DIR" != "$PWD" ]; then
 	_escaped_root=$(printf '%s' "$SPEAR_ROOT_DIR" | sed 's|[][\.*^$()+?{}\|]|\\&|g')
 	PATH=$(printf '%s:' "$PATH" | \
 		sed -e "s|$_escaped_root/scripts:||g" \
+		    -e "s|$_escaped_root/bin:||g" \
 		    -e 's/:$//')
 	unset _escaped_root
 fi
@@ -25,9 +26,21 @@ fi
 export SPEAR_ROOT_DIR=$PWD
 
 # Prepend, and only once: re-sourcing in the same tree must not grow PATH.
-case ":$PATH:" in
-	*":$PWD/scripts:"*) ;;
-	*) PATH="$PWD/scripts:$PATH" ;;
-esac
+for _dir in bin scripts; do
+	case ":$PATH:" in
+		*":$PWD/$_dir:"*) ;;
+		*) PATH="$PWD/$_dir:$PATH" ;;
+	esac
+done
+unset _dir
 
 export PATH
+
+# This machine's settings, as the launchers of client/ read them, so that a
+# program of bin/ started by hand sees the same state directory and trees.
+
+if [ -r "$PWD/client/local.conf" ]; then
+	. "$PWD/client/local.conf"
+elif [ -r "$PWD/client/machine.env" ]; then
+	. "$PWD/client/machine.env"
+fi

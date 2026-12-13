@@ -205,7 +205,7 @@ COPY --chmod=0755 --from=repo docker/spear-claude-export /usr/local/bin/spear-cl
 COPY --chmod=0755 --from=repo docker/spear-shell docker/spear-chat docker/spear-where \
     docker/spear-bake-state docker/spear-claude-context docker/spear-knowledge \
     docker/spear-claude-setup docker/spear-chat-source docker/spear-connect \
-    docker/spear-supervisor /usr/local/bin/
+    docker/spear-supervisorctl /usr/local/bin/
 COPY --chmod=0755 --from=repo docker/spear-claude-context /opt/spear/libexec/spear-claude-context
 COPY --from=repo docker/claude-managed-settings.json /etc/claude-code/managed-settings.json
 COPY --chmod=0755 --from=repo docker/claude-launcher /usr/local/bin/claude

@@ -17,7 +17,10 @@
 
 static const struct sp_command commands[] = {
 	{ "check", CorpusCheck::main, "which corpora resolved and which are indexed, at container start" },
-	{ "command", CorpusCommand::main, "the corpus registry: list, add, rm, scan" },
+	{ "list", CorpusCommand::main, "the registered corpora", true },
+	{ "add", CorpusCommand::main, "register a corpus: add NAME PATH", true },
+	{ "rm", CorpusCommand::main, "unregister a corpus", true },
+	{ "scan", CorpusCommand::main, "register the build-system checkouts found under a directory", true },
 	{ "where", CorpusWhere::main, "the registered corpus the current directory is in" },
 	{ "index", index_corpus_main, "index a build-system checkout into the vector store" },
 	{ "index-dir", index_dir_main, "index any directory (ad-hoc mode)" },

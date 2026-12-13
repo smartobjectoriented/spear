@@ -8,7 +8,7 @@
 #include <client/cli/corpus_registry.h>
 
 /**
- * @brief Entry point of spear-corpus command.
+ * @brief Entry point of spear-corpus list, add, rm and scan.
  *
  * Prints the answer of the command its arguments spell, verb first; no
  * argument lists the registry. Run outside a session, so no corpus is the

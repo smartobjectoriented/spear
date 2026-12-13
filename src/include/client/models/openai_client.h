@@ -28,6 +28,7 @@
 #include <common/sp.h>
 
 class OpenaiClient;
+class OpenaiClientTransport;
 
 /**
  * @brief Receives one decoded object of a stream.
@@ -215,28 +216,39 @@ SP_EXC_DECLARE(openai_RemoteProtocolError);
  * @brief What performs the exchanges of a client.
  *
  * The functions of this header go through these two entries, so a client
- * built with OpenaiClient::new_with_ops() can answer from a recording or a
+ * built with OpenaiClient::with_transport() can answer from a recording or a
  * script instead of the network. Both follow the error convention of the
  * public functions they back.
  */
 
-struct openai_client_ops {
+class OpenaiClientTransport : public Object {
+public:
 	/**
-	 * Sends one request and returns the decoded JSON answer. path is
-	 * relative to the base URL ("/chat/completions"); params is the
-	 * request dict described at the top of this file, NULL for none.
+	 * @brief Sends one request and returns the decoded JSON answer.
+	 *
+	 * @param method  HTTP method.
+	 * @param path    Relative to the base URL ("/chat/completions").
+	 * @param params  The request dict described at the top of this file.
+	 * @return The answer; NULL with a pending error.
 	 */
 
-	sp_val *(*request)(void *self, const char *method, const char *path, const sp_val *params);
+	virtual sp_val *request(const char *method, const char *path, const sp_val *params) = 0;
 
 	/**
-	 * Sends one request and feeds on_chunk with each object of the
-	 * streamed answer. Sets *opened (when not NULL) once the response has
-	 * started with a success status. Returns 0, or -1 with an error pending.
+	 * @brief Sends one request and feeds on_chunk with each object of the streamed answer.
+	 *
+	 * @param method    HTTP method.
+	 * @param path      Relative to the base URL.
+	 * @param params    The request dict.
+	 * @param on_chunk  Receives each object.
+	 * @param ctx       Passed to on_chunk.
+	 * @param opened    Set, when not NULL, once the response has started with a
+	 *                  success status.
+	 * @return 0, or -1 with an error pending.
 	 */
 
-	int (*stream)(void *self, const char *method, const char *path, const sp_val *params,
-		      openai_client_chunk_fn on_chunk, void *ctx, bool *opened);
+	virtual int stream(const char *method, const char *path, const sp_val *params,
+			   openai_client_chunk_fn on_chunk, void *ctx, bool *opened) = 0;
 };
 
 /**
@@ -274,8 +286,7 @@ public:
 	sp_val *default_query;
 	openai_client_sleep_fn sleep_fn;
 	void *sleep_ctx;
-	const struct openai_client_ops *ops;
-	void *self; /**< First argument of the ops; the client itself over HTTP. */
+	OpenaiClientTransport *transport; /**< Sends the requests; over HTTP, the client's own. */
 
 	/**
 	 * @brief Builds a client that talks HTTP.
@@ -300,8 +311,7 @@ public:
 	 * @return The client.
 	 */
 
-	static OpenaiClient *new_with_ops(const struct openai_client_ops *ops, void *self,
-						  const char *base_url);
+	static OpenaiClient *with_transport(OpenaiClientTransport *transport, const char *base_url);
 
 	/**
 	 * @brief Creates a chat completion and returns it whole.

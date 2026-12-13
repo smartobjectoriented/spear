@@ -39,6 +39,19 @@ SP_EXC_DEFINE(openai_ReadError, openai_NetworkError);
 SP_EXC_DEFINE(openai_ProtocolError, openai_TransportError);
 SP_EXC_DEFINE(openai_RemoteProtocolError, openai_ProtocolError);
 
+/**
+ * @brief The transport of a client over HTTP: the client sends its own requests.
+ */
+
+class OpenaiHttpTransport : public OpenaiClientTransport {
+public:
+	OpenaiClient *client; /**< The client whose settings the requests follow. */
+
+	sp_val *request(const char *method, const char *path, const sp_val *params) override;
+	int stream(const char *method, const char *path, const sp_val *params,
+		   openai_client_chunk_fn on_chunk, void *ctx, bool *opened) override;
+};
+
 /** @brief Names of the request options, which are never sent in the body. */
 
 static const char *const request_options[] = { "extra_headers", "extra_query", "extra_body",
@@ -68,12 +81,6 @@ static char *with_trailing_slash(const char *url)
 	return sp_endswith(url, "/") ? sp_strdup(url) : sp_cat(url, "/", NULL);
 }
 
-static sp_val *http_request(void *self, const char *method, const char *path,
-			    const sp_val *params);
-static int http_stream(void *self, const char *method, const char *path, const sp_val *params,
-		       openai_client_chunk_fn on_chunk, void *ctx, bool *opened);
-
-static const struct openai_client_ops http_ops = { http_request, http_stream };
 
 /**
  * @brief Builds a client that talks HTTP.
@@ -89,6 +96,7 @@ static const struct openai_client_ops http_ops = { http_request, http_stream };
 
 OpenaiClient *OpenaiClient::create(const struct openai_client_opts *opts)
 {
+	OpenaiHttpTransport *http;
 	static const struct openai_client_opts defaults = {};
 	OpenaiClient *self = SP_NEW(OpenaiClient);
 	const char *base_url;
@@ -137,8 +145,9 @@ OpenaiClient *OpenaiClient::create(const struct openai_client_opts *opts)
 	self->default_query = opts->default_query ? spv_copy(opts->default_query) : spv_dict();
 	self->sleep_fn = opts->sleep_fn ? opts->sleep_fn : real_sleep;
 	self->sleep_ctx = opts->sleep_fn ? opts->sleep_ctx : NULL;
-	self->ops = &http_ops;
-	self->self = self;
+	http = new OpenaiHttpTransport();
+	http->client = self;
+	self->transport = http;
 
 	return self;
 }
@@ -146,14 +155,12 @@ OpenaiClient *OpenaiClient::create(const struct openai_client_opts *opts)
 /**
  * @brief Builds a client whose exchanges are performed by the caller.
  *
- * @param ops       The two entry points; must outlive the client.
- * @param self      Passed back as their first argument.
- * @param base_url  Reported as the client's base URL; NULL for "".
+ * @param transport  Sends the requests.
+ * @param base_url   Reported as the client's base URL; NULL for "".
  * @return The client.
  */
 
-OpenaiClient *OpenaiClient::new_with_ops(const struct openai_client_ops *ops, void *self,
-						 const char *base_url)
+OpenaiClient *OpenaiClient::with_transport(OpenaiClientTransport *transport, const char *base_url)
 {
 	OpenaiClient *client = SP_NEW(OpenaiClient);
 
@@ -164,8 +171,7 @@ OpenaiClient *OpenaiClient::new_with_ops(const struct openai_client_ops *ops, vo
 	client->default_headers = spv_dict();
 	client->default_query = spv_dict();
 	client->sleep_fn = real_sleep;
-	client->ops = ops;
-	client->self = self;
+	client->transport = transport;
 
 	return client;
 }
@@ -283,7 +289,7 @@ sp_val *OpenaiClient::embeddings_create(const sp_val *params)
 
 sp_val *OpenaiClient::request(const char *method, const char *path, const sp_val *params)
 {
-	return this->ops->request(this->self, method, path, params);
+	return this->transport->request(method, path, params);
 }
 
 /**
@@ -305,7 +311,7 @@ int OpenaiClient::stream(const char *method, const char *path, const sp_val *par
 	if (opened)
 		*opened = false;
 
-	return this->ops->stream(this->self, method, path, params, on_chunk, ctx, opened);
+	return this->transport->stream(method, path, params, on_chunk, ctx, opened);
 }
 
 /**
@@ -987,17 +993,15 @@ static HttpResp *exchange(OpenaiClient *client, const char *method,
 /**
  * @brief The HTTP implementation of the request entry.
  *
- * @param self    The client.
  * @param method  The method.
  * @param path    The path.
  * @param params  The request dict.
  * @return The decoded answer; NULL with or without a pending error.
  */
 
-static sp_val *http_request(void *self, const char *method, const char *path,
-			    const sp_val *params)
+sp_val *OpenaiHttpTransport::request(const char *method, const char *path, const sp_val *params)
 {
-	HttpResp *resp = exchange(static_cast<OpenaiClient*>(self), method, path, params, NULL);
+	HttpResp *resp = exchange(this->client, method, path, params, NULL);
 	sp_val *value;
 
 	if (!resp)
@@ -1026,7 +1030,6 @@ static sp_val *http_request(void *self, const char *method, const char *path,
 /**
  * @brief The HTTP implementation of the stream entry.
  *
- * @param self      The client.
  * @param method    The method.
  * @param path      The path.
  * @param params    The request dict.
@@ -1036,11 +1039,15 @@ static sp_val *http_request(void *self, const char *method, const char *path,
  * @return 0, or -1 with a pending error.
  */
 
-static int http_stream(void *self, const char *method, const char *path, const sp_val *params,
-		       openai_client_chunk_fn on_chunk, void *ctx, bool *opened)
+int OpenaiHttpTransport::stream(const char *method,
+				const char *path,
+				const sp_val *params,
+				openai_client_chunk_fn on_chunk,
+				void *ctx,
+				bool *opened)
 {
 	struct stream_state state = { .on_chunk = on_chunk, .ctx = ctx };
-	HttpResp *resp = exchange(static_cast<OpenaiClient*>(self), method, path, params, &state);
+	HttpResp *resp = exchange(this->client, method, path, params, &state);
 	struct sp_sse_event *event;
 	int rc;
 

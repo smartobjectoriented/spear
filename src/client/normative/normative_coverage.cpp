@@ -211,7 +211,7 @@ static char *list_of(const Universe *self, const ProvisionRecord *record)
 
 static char *table_of(const TableRowKey *key)
 {
-	return spv_repr(spv_list_of(2, spv_str(key->base.section), spv_str(key->table)));
+	return spv_repr(spv_list_of(2, spv_str(key->section), spv_str(key->table)));
 }
 
 /**

@@ -42,6 +42,7 @@
 #include <client/models/openai_client.h>
 
 class AnthropicClient;
+class AnthropicClientTransport;
 class AnthropicCredentials;
 
 /**
@@ -293,27 +294,38 @@ public:
  * @brief What performs the exchanges of a client.
  *
  * The functions of this header go through these two entries, so a client
- * built with AnthropicClient::new_with_ops() can answer from a script
+ * built with AnthropicClient::with_transport() can answer from a script
  * instead of the network.
  */
 
-struct anthropic_client_ops {
+class AnthropicClientTransport : public Object {
+public:
 	/**
-	 * Sends one request and returns the decoded JSON answer. path is
-	 * relative to the base URL ("/v1/messages"); params is the request
-	 * dict described at the top of this file.
+	 * @brief Sends one request and returns the decoded JSON answer.
+	 *
+	 * @param method  HTTP method.
+	 * @param path    Relative to the base URL ("/v1/messages").
+	 * @param params  The request dict described at the top of this file.
+	 * @return The answer; NULL with a pending error.
 	 */
 
-	sp_val *(*request)(void *self, const char *method, const char *path, const sp_val *params);
+	virtual sp_val *request(const char *method, const char *path, const sp_val *params) = 0;
 
 	/**
-	 * Sends one request and feeds on_event with each event of the
-	 * streamed answer; "ping" events are dropped and an "error" event is
-	 * raised. Returns 0, or -1 with an error pending.
+	 * @brief Sends one request and feeds on_event with each event of the streamed answer.
+	 *
+	 * "ping" events are dropped and an "error" event is raised.
+	 *
+	 * @param method    HTTP method.
+	 * @param path      Relative to the base URL.
+	 * @param params    The request dict.
+	 * @param on_event  Receives each event.
+	 * @param ctx       Passed to on_event.
+	 * @return 0, or -1 with an error pending.
 	 */
 
-	int (*stream)(void *self, const char *method, const char *path, const sp_val *params,
-		      anthropic_client_event_fn on_event, void *ctx);
+	virtual int stream(const char *method, const char *path, const sp_val *params,
+			   anthropic_client_event_fn on_event, void *ctx) = 0;
 };
 
 /**
@@ -352,8 +364,7 @@ public:
 	sp_val *default_headers; /**< The caller's and the profile's additions. */
 	openai_client_sleep_fn sleep_fn;
 	void *sleep_ctx;
-	const struct anthropic_client_ops *ops;
-	void *self; /**< First argument of the ops; the client itself over HTTP. */
+	AnthropicClientTransport *transport; /**< Sends the requests; over HTTP, the client's own. */
 
 	/**
 	 * @brief Runs steps 2 to 4 of the resolution described at the top of this file.
@@ -403,8 +414,8 @@ public:
 	 * @return The client.
 	 */
 
-	static AnthropicClient *new_with_ops(const struct anthropic_client_ops *ops,
-						     void *self, const char *base_url);
+	static AnthropicClient *with_transport(AnthropicClientTransport *transport,
+					     const char *base_url);
 
 	/**
 	 * @brief Creates a message and returns it whole.

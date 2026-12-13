@@ -37,6 +37,19 @@ SP_EXC_DEFINE(anthropic_OverloadedError, anthropic_APIStatusError);
 SP_EXC_DEFINE(anthropic_InternalServerError, anthropic_APIStatusError);
 SP_EXC_DEFINE(anthropic_WorkloadIdentityError, anthropic_AnthropicError);
 
+/**
+ * @brief The transport of a client over HTTP: the client sends its own requests.
+ */
+
+class AnthropicHttpTransport : public AnthropicClientTransport {
+public:
+	AnthropicClient *client; /**< The client whose settings the requests follow. */
+
+	sp_val *request(const char *method, const char *path, const sp_val *params) override;
+	int stream(const char *method, const char *path, const sp_val *params,
+		   anthropic_client_event_fn on_event, void *ctx) override;
+};
+
 #define TOKEN_ENDPOINT "/v1/oauth/token"
 #define TOKEN_EXCHANGE_TIMEOUT 30.0
 #define ADVISORY_REFRESH_SECONDS 120
@@ -1194,12 +1207,6 @@ static char *with_trailing_slash(const char *url)
 	return sp_endswith(url, "/") ? sp_strdup(url) : sp_cat(url, "/", NULL);
 }
 
-static sp_val *http_request(void *self, const char *method, const char *path,
-			    const sp_val *params);
-static int http_stream(void *self, const char *method, const char *path, const sp_val *params,
-		       anthropic_client_event_fn on_event, void *ctx);
-
-static const struct anthropic_client_ops http_ops = { http_request, http_stream };
 
 /**
  * @brief Builds a client that talks HTTP, resolving its credential.
@@ -1221,6 +1228,7 @@ static const struct anthropic_client_ops http_ops = { http_request, http_stream 
 
 AnthropicClient *AnthropicClient::create(const struct anthropic_client_opts *opts)
 {
+	AnthropicHttpTransport *http;
 	static const struct anthropic_client_opts defaults = {};
 	AnthropicClient *self = SP_NEW(AnthropicClient);
 	AnthropicCredentials *credentials;
@@ -1331,8 +1339,9 @@ AnthropicClient *AnthropicClient::create(const struct anthropic_client_opts *opt
 					      : ANTHROPIC_CLIENT_DEFAULT_MAX_RETRIES;
 	self->sleep_fn = opts->sleep_fn ? opts->sleep_fn : real_sleep;
 	self->sleep_ctx = opts->sleep_fn ? opts->sleep_ctx : NULL;
-	self->ops = &http_ops;
-	self->self = self;
+	http = new AnthropicHttpTransport();
+	http->client = self;
+	self->transport = http;
 
 	return self;
 }
@@ -1340,14 +1349,13 @@ AnthropicClient *AnthropicClient::create(const struct anthropic_client_opts *opt
 /**
  * @brief Builds a client whose exchanges are performed by the caller.
  *
- * @param ops       The two entry points; must outlive the client.
- * @param self      Passed back as their first argument.
- * @param base_url  Reported as the client's base URL; NULL for "".
+ * @param transport  Sends the requests.
+ * @param base_url   Reported as the client's base URL; NULL for "".
  * @return The client.
  */
 
-AnthropicClient *AnthropicClient::new_with_ops(const struct anthropic_client_ops *ops,
-						       void *self, const char *base_url)
+AnthropicClient *AnthropicClient::with_transport(AnthropicClientTransport *transport,
+					       const char *base_url)
 {
 	AnthropicClient *client = SP_NEW(AnthropicClient);
 
@@ -1357,8 +1365,7 @@ AnthropicClient *AnthropicClient::new_with_ops(const struct anthropic_client_ops
 	client->max_retries = ANTHROPIC_CLIENT_DEFAULT_MAX_RETRIES;
 	client->default_headers = spv_dict();
 	client->sleep_fn = real_sleep;
-	client->ops = ops;
-	client->self = self;
+	client->transport = transport;
 
 	return client;
 }
@@ -1402,7 +1409,7 @@ sp_val *AnthropicClient::messages_create(const sp_val *params)
 				"https://docs.anthropic.com/en/api/errors#long-requests "
 				"for more details"));
 
-	return this->ops->request(this->self, "POST", "/v1/messages", params);
+	return this->transport->request("POST", "/v1/messages", params);
 }
 
 /**
@@ -1499,7 +1506,7 @@ sp_val *AnthropicClient::messages_stream(const sp_val *params, anthropic_client_
 
 	spv_set_bool(request, "stream", true);
 
-	if (this->ops->stream(this->self, "POST", "/v1/messages", request, accumulate,
+	if (this->transport->stream("POST", "/v1/messages", request, accumulate,
 				&acc) < 0)
 		return NULL;
 
@@ -2271,17 +2278,15 @@ static HttpResp *exchange(AnthropicClient *client, const char *method,
 /**
  * @brief The HTTP implementation of the request entry.
  *
- * @param self    The client.
  * @param method  The method.
  * @param path    The path.
  * @param params  The request dict.
  * @return The decoded answer; NULL with a pending error.
  */
 
-static sp_val *http_request(void *self, const char *method, const char *path,
-			    const sp_val *params)
+sp_val *AnthropicHttpTransport::request(const char *method, const char *path, const sp_val *params)
 {
-	HttpResp *resp = exchange(static_cast<AnthropicClient*>(self), method, path, params, NULL);
+	HttpResp *resp = exchange(this->client, method, path, params, NULL);
 	sp_val *value;
 
 	if (!resp)
@@ -2307,7 +2312,6 @@ static sp_val *http_request(void *self, const char *method, const char *path,
 /**
  * @brief The HTTP implementation of the stream entry.
  *
- * @param self      The client.
  * @param method    The method.
  * @param path      The path.
  * @param params    The request dict.
@@ -2316,11 +2320,14 @@ static sp_val *http_request(void *self, const char *method, const char *path,
  * @return 0, or -1 with a pending error.
  */
 
-static int http_stream(void *self, const char *method, const char *path, const sp_val *params,
-		       anthropic_client_event_fn on_event, void *ctx)
+int AnthropicHttpTransport::stream(const char *method,
+				   const char *path,
+				   const sp_val *params,
+				   anthropic_client_event_fn on_event,
+				   void *ctx)
 {
 	struct stream_state state = { .on_event = on_event, .ctx = ctx };
-	HttpResp *resp = exchange(static_cast<AnthropicClient*>(self), method, path, params, &state);
+	HttpResp *resp = exchange(this->client, method, path, params, &state);
 	struct sp_sse_event *event;
 	int rc;
 

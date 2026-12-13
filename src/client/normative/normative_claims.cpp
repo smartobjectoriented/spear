@@ -684,7 +684,7 @@ Vec *NormativeEvidence::cited_units(const char *answer) const
 	for (i = 0; i < resolved->len; i++) {
 		const ProvisionKey *key = static_cast<const ProvisionKey*>(resolved->items[i]);
 		ProvisionRecord *record =
-			this->provisions->get(key ? &key->base : NULL);
+			this->provisions->get(key ? key : NULL);
 
 		if (record)
 			found->push(record);
@@ -1401,7 +1401,7 @@ sp_val *normative_claims_attribution_findings(const char *answer,
 			continue;
 		}
 
-		record = key ? evidence->provisions->get(&key->base) : NULL;
+		record = key ? evidence->provisions->get(key) : NULL;
 
 		if (!record)
 			continue;

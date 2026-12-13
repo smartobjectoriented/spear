@@ -248,7 +248,7 @@ static ProvisionRecord *record(const char *kind, int64_t ordinal, const char *so
 				       const char *text, bool needs_review)
 {
 	ProvisionRecord *r =
-		ProvisionRecord::create(&ProvisionKey::create("8.4", kind, spv_int(ordinal))->base);
+		ProvisionRecord::create(ProvisionKey::create("8.4", kind, spv_int(ordinal)));
 
 	r->source_id = source_id;
 	r->text = text;

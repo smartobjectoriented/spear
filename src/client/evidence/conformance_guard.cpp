@@ -437,7 +437,7 @@ ClauseLedger *ClauseLedger::observe(const sp_val *payload, const char *text)
 
 bool ClauseLedger::covers_provision(ProvisionKey *key) const
 {
-	return this->provisions->has(&key->base);
+	return this->provisions->has(key);
 }
 
 /**

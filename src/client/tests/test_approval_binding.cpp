@@ -111,7 +111,7 @@ static Map *load(sp_val *entries)
 static void test_verify(void)
 {
 	const ProvisionIdentityKey *k =
-		&ProvisionKey::create("8.3", "Rule", spv_int(5))->base;
+		ProvisionKey::create("8.3", "Rule", spv_int(5));
 	ProvisionRecord *r1 = record(k, "s1", "t");
 	ProvisionRecord *r2 = record(k, "s2", "t2");
 	Vec *ledger = Vec::create();
@@ -159,7 +159,7 @@ static void test_verify(void)
 		      APPROVAL_BINDING_HUMAN_APPROVED);
 	SP_EXPECT_STR(Approval::binding_status_of(
 			      ProvisionIdentityKey::to_val(
-				      &ProvisionKey::create("7", "Rule", spv_int(1))->base),
+				      ProvisionKey::create("7", "Rule", spv_int(1))),
 			      approvals, store, NULL),
 		      APPROVAL_BINDING_UNREVIEWED);
 }

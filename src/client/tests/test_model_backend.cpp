@@ -23,17 +23,30 @@ struct script {
 };
 
 /**
+ * @brief The scripted server, as the client's transport.
+ */
+
+class ScriptedOpenaiClientTransport : public OpenaiClientTransport {
+public:
+	struct script *s; /**< The script. */
+
+	sp_val *request(const char *method, const char *path, const sp_val *params) override;
+	int stream(const char *method, const char *path, const sp_val *params,
+		   openai_client_chunk_fn on_chunk, void *ctx, bool *opened) override;
+};
+
+/**
  * @brief Request entry of the scripted server: never used by these tests.
  *
- * @param self    The script.
  * @param method  Ignored.
  * @param path    Ignored.
  * @param params  Ignored.
  * @return A model list.
  */
 
-static sp_val *script_request(void *self, const char *method, const char *path,
-			      const sp_val *params)
+sp_val *ScriptedOpenaiClientTransport::request(const char *method,
+					       const char *path,
+					       const sp_val *params)
 {
 	return sp_json_loads("{\"data\": [{\"id\": \"served-model\"}]}");
 }
@@ -41,7 +54,6 @@ static sp_val *script_request(void *self, const char *method, const char *path,
 /**
  * @brief Stream entry of the scripted server.
  *
- * @param self      The script.
  * @param method    Ignored.
  * @param path      Ignored.
  * @param params    The request, remembered.
@@ -51,10 +63,14 @@ static sp_val *script_request(void *self, const char *method, const char *path,
  * @return 0, or -1 with a pending error.
  */
 
-static int script_stream(void *self, const char *method, const char *path, const sp_val *params,
-			 openai_client_chunk_fn on_chunk, void *ctx, bool *opened)
+int ScriptedOpenaiClientTransport::stream(const char *method,
+					  const char *path,
+					  const sp_val *params,
+					  openai_client_chunk_fn on_chunk,
+					  void *ctx,
+					  bool *opened)
 {
-	struct script *s = static_cast<struct script*>(self);
+	struct script *s = this->s;
 	sp_val *chunk;
 	int rc;
 
@@ -84,7 +100,22 @@ static int script_stream(void *self, const char *method, const char *path, const
 	return 0;
 }
 
-static const struct openai_client_ops script_ops = { script_request, script_stream };
+/**
+ * @brief A transport over a script.
+ *
+ * @param s  The script.
+ * @return The transport.
+ */
+
+static OpenaiClientTransport *openai_transport(struct script *s)
+{
+	ScriptedOpenaiClientTransport *transport = new ScriptedOpenaiClientTransport();
+
+	transport->s = s;
+
+	return transport;
+}
+
 
 /**
  * @brief Sleep that records nothing and returns at once.
@@ -219,7 +250,7 @@ static void test_openai_complete(void)
 	opts.sleep_fn = no_sleep;
 	opts.sleep_ctx = &sleeps;
 	opts.thinking = ThinkingPolicy::create(NULL, NULL);
-	backend = openai_compatible_backend_new(OpenaiClient::new_with_ops(&script_ops, &s, NULL),
+	backend = openai_compatible_backend_new(OpenaiClient::with_transport(openai_transport(&s), NULL),
 						&opts);
 	conversation = Vec::create();
 	conversation->push(ConversationMessage::of("user", NULL, TextBlock::create("hi"), NULL));
@@ -270,7 +301,7 @@ static void test_raw_messages(void)
 	struct model_backend_complete_raw_messages_opts opts =
 		MODEL_BACKEND_COMPLETE_RAW_MESSAGES_OPTS_INIT;
 	struct script s = { 0 };
-	OpenaiClient *client = OpenaiClient::new_with_ops(&script_ops, &s, NULL);
+	OpenaiClient *client = OpenaiClient::with_transport(openai_transport(&s), NULL);
 	RawTurn *turn;
 	int ticks = 0;
 
@@ -313,8 +344,7 @@ static void test_raw_client_error(void)
 	struct script s = { .failures = 5, .status = 400, .body = "bad" };
 	RawTurn *turn;
 
-	turn = model_backend_complete_raw_messages(OpenaiClient::new_with_ops(&script_ops, &s,
-									      NULL),
+	turn = model_backend_complete_raw_messages(OpenaiClient::with_transport(openai_transport(&s), NULL),
 						   "m", spv_list(), NULL, 32, &opts);
 	SP_EXPECT_STR(turn->error, "HTTP 400: bad");
 	SP_EXPECT_INT(s.calls, 1);
@@ -330,17 +360,30 @@ struct anthropic_script {
 };
 
 /**
+ * @brief The scripted server, as the client's transport.
+ */
+
+class ScriptedAnthropicClientTransport : public AnthropicClientTransport {
+public:
+	struct anthropic_script *s; /**< The script. */
+
+	sp_val *request(const char *method, const char *path, const sp_val *params) override;
+	int stream(const char *method, const char *path, const sp_val *params,
+		   anthropic_client_event_fn on_event, void *ctx) override;
+};
+
+/**
  * @brief Request entry: unused.
  *
- * @param self    Ignored.
  * @param method  Ignored.
  * @param path    Ignored.
  * @param params  Ignored.
  * @return An empty dict.
  */
 
-static sp_val *anthropic_request(void *self, const char *method, const char *path,
-				 const sp_val *params)
+sp_val *ScriptedAnthropicClientTransport::request(const char *method,
+						  const char *path,
+						  const sp_val *params)
 {
 	return spv_dict();
 }
@@ -348,7 +391,6 @@ static sp_val *anthropic_request(void *self, const char *method, const char *pat
 /**
  * @brief Stream entry: feeds the scripted events.
  *
- * @param self      The script.
  * @param method    Ignored.
  * @param path      Ignored.
  * @param params    The request, remembered.
@@ -357,10 +399,13 @@ static sp_val *anthropic_request(void *self, const char *method, const char *pat
  * @return 0, or -1 with a pending error.
  */
 
-static int anthropic_stream(void *self, const char *method, const char *path,
-			    const sp_val *params, anthropic_client_event_fn on_event, void *ctx)
+int ScriptedAnthropicClientTransport::stream(const char *method,
+					     const char *path,
+					     const sp_val *params,
+					     anthropic_client_event_fn on_event,
+					     void *ctx)
 {
-	struct anthropic_script *s = static_cast<struct anthropic_script*>(self);
+	struct anthropic_script *s = this->s;
 	sp_val *event;
 
 	s->last_params = spv_deepcopy(params);
@@ -373,7 +418,22 @@ static int anthropic_stream(void *self, const char *method, const char *path,
 	return 0;
 }
 
-static const struct anthropic_client_ops anthropic_ops = { anthropic_request, anthropic_stream };
+/**
+ * @brief A transport over a script.
+ *
+ * @param s  The script.
+ * @return The transport.
+ */
+
+static AnthropicClientTransport *anthropic_transport(struct anthropic_script *s)
+{
+	ScriptedAnthropicClientTransport *transport = new ScriptedAnthropicClientTransport();
+
+	transport->s = s;
+
+	return transport;
+}
+
 
 /**
  * @brief The OpenAI-format history converts, tools are renamed and named back.
@@ -405,7 +465,7 @@ static void test_anthropic_messages(void)
 		"{\"type\":\"content_block_stop\",\"index\":1},"
 		"{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\"},"
 		"\"usage\":{\"output_tokens\":5}}]");
-	backend = AnthropicBackend::create(AnthropicClient::new_with_ops(&anthropic_ops, &s, NULL),
+	backend = AnthropicBackend::create(AnthropicClient::with_transport(anthropic_transport(&s), NULL),
 					NULL);
 	SP_EXPECT(backend != NULL);
 	turn = backend->complete_messages(

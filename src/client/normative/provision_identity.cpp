@@ -553,9 +553,9 @@ TableRowKey *TableRowKey::create(const char *section, const char *table, int64_t
 {
 	TableRowKey *self = SP_NEW(TableRowKey);
 
-	self->base.type = PROVISION_IDENTITY_KEY_TABLE_ROW;
-	self->base.section = sp_or(section, "");
-	self->base.kind = "TableRow";
+	self->type = PROVISION_IDENTITY_KEY_TABLE_ROW;
+	self->section = sp_or(section, "");
+	self->kind = "TableRow";
 	self->table = sp_or(table, "");
 	self->row = row;
 
@@ -591,9 +591,9 @@ UnlabelledBodyKey *UnlabelledBodyKey::create(const char *section, const char *bo
 {
 	UnlabelledBodyKey *self = SP_NEW(UnlabelledBodyKey);
 
-	self->base.type = PROVISION_IDENTITY_KEY_UNLABELLED_BODY;
-	self->base.section = sp_or(section, "");
-	self->base.kind = "UnlabelledBody";
+	self->type = PROVISION_IDENTITY_KEY_UNLABELLED_BODY;
+	self->section = sp_or(section, "");
+	self->kind = "UnlabelledBody";
 	self->body_kind = sp_or(body_kind, "");
 	self->discriminator = sp_or(discriminator, "");
 
@@ -630,9 +630,9 @@ TableCellKey *TableCellKey::create(const char *section, const char *table, int64
 {
 	TableCellKey *self = SP_NEW(TableCellKey);
 
-	self->base.type = PROVISION_IDENTITY_KEY_TABLE_CELL;
-	self->base.section = sp_or(section, "");
-	self->base.kind = "TableCell";
+	self->type = PROVISION_IDENTITY_KEY_TABLE_CELL;
+	self->section = sp_or(section, "");
+	self->kind = "TableCell";
 	self->table = sp_or(table, "");
 	self->row = row;
 	self->column = sp_or(column, "");
@@ -667,9 +667,9 @@ ScopePreambleKey *ScopePreambleKey::create(const char *section, const char *disc
 {
 	ScopePreambleKey *self = SP_NEW(ScopePreambleKey);
 
-	self->base.type = PROVISION_IDENTITY_KEY_SCOPE_PREAMBLE;
-	self->base.section = sp_or(section, "");
-	self->base.kind = "ScopePreamble";
+	self->type = PROVISION_IDENTITY_KEY_SCOPE_PREAMBLE;
+	self->section = sp_or(section, "");
+	self->kind = "ScopePreamble";
 	self->discriminator = sp_or(discriminator, "");
 
 	return self;
@@ -765,9 +765,9 @@ ProvisionKey *ProvisionKey::create(const char *section, const char *kind, sp_val
 {
 	ProvisionKey *self = SP_NEW(ProvisionKey);
 
-	self->base.type = PROVISION_IDENTITY_KEY_PROVISION;
-	self->base.section = sp_or(section, "");
-	self->base.kind = sp_or(kind, "");
+	self->type = PROVISION_IDENTITY_KEY_PROVISION;
+	self->section = sp_or(section, "");
+	self->kind = sp_or(kind, "");
 	self->ordinal = spv_is_none(ordinal) ? NULL : ordinal;
 
 	return self;
@@ -797,9 +797,9 @@ const ProvisionKey *ProvisionKey::of(const ProvisionIdentityKey *key)
 char *ProvisionKey::bare_label() const
 {
 	if (spv_is_none(this->ordinal))
-		return sp_strdup(this->base.section);
+		return sp_strdup(this->section);
 
-	return sp_fmt("%s-%s", this->base.section, ordinal_str(this->ordinal));
+	return sp_fmt("%s-%s", this->section, ordinal_str(this->ordinal));
 }
 
 /**
@@ -1289,7 +1289,7 @@ static Vec *native_row(const sp_val *unit, const char *section,
 		return NULL;
 
 	text = clean(unit_text_of(unit));
-	record = record_from(&TableRowKey::create(section, owner, row_number)->base, common);
+	record = record_from(TableRowKey::create(section, owner, row_number), common);
 	record->text = text;
 	record->modality = modality_of(text);
 	record->structure_origin = PROVISION_IDENTITY_NATIVE;
@@ -1336,7 +1336,7 @@ static ProvisionRecord *legacy_row(const sp_val *unit, const char *text,
 	ProvisionRecord *record;
 	sp_val *item;
 
-	record = record_from(&TableRowKey::create(section, owner, row)->base, common);
+	record = record_from(TableRowKey::create(section, owner, row), common);
 	record->text = clean(text);
 	record->modality = modality_of(text);
 	record->structure_origin = PROVISION_IDENTITY_RECONSTRUCTED;
@@ -1471,7 +1471,7 @@ Vec *provision_identity_records_from_unit(const sp_val *unit, const char *table)
 		}
 
 		key = ProvisionKey::create(label->section, label->kind, spv_int(label->ordinal));
-		id = ProvisionIdentityKey::id(&key->base);
+		id = ProvisionIdentityKey::id(key);
 
 		/* A second occurrence in one unit is a mention, not a second provision. */
 
@@ -1479,11 +1479,11 @@ Vec *provision_identity_records_from_unit(const sp_val *unit, const char *table)
 			continue;
 
 		Set::add(claimed, id);
-		record = record_from(&key->base, common);
+		record = record_from(key, common);
 		record->text = clean(sp_strndup(text + label->start, end - label->start));
 		record->modality = modality_of(record->text);
 		record->declaration_status = status;
-		record->provision_role = normative_force_role_of(key->base.kind);
+		record->provision_role = normative_force_role_of(key->kind);
 		found->push(record);
 	}
 
@@ -1517,9 +1517,9 @@ Vec *provision_identity_records_from_unit(const sp_val *unit, const char *table)
 			ProvisionRecord *record;
 
 			if (sp_streq(kind, PROVISION_IDENTITY_SCOPE_PREAMBLE))
-				key = &ScopePreambleKey::create(section, common->source_id)->base;
+				key = ScopePreambleKey::create(section, common->source_id);
 			else
-				key = &UnlabelledBodyKey::create(section, kind, common->source_id)->base;
+				key = UnlabelledBodyKey::create(section, kind, common->source_id);
 
 			/* The document printed no role here, whatever the words say. */
 
@@ -1708,7 +1708,7 @@ Vec *provision_identity_reconstruct_page_splits(const Vec *records,
 
 		if (body)
 			id = sp_json_dumps(spv_list_of(3, spv_str("unlabelled"),
-						       spv_str(body->base.section),
+						       spv_str(body->section),
 						       spv_str(body->body_kind)));
 		else
 			id = ProvisionIdentityKey::id(record->key);
@@ -2131,9 +2131,9 @@ Strv *ProvisionLedger::kinds_for(const char *section, const sp_val *ordinal) con
 		const struct provision_ledger_citation *citation = static_cast<const struct provision_ledger_citation*>(value);
 		const ProvisionKey *key = ProvisionKey::of(citation->key);
 
-		if (key && sp_streq(key->base.section, section) &&
+		if (key && sp_streq(key->section, section) &&
 		    ordinal_eq(key->ordinal, ordinal))
-			Set::add(kinds, key->base.kind);
+			Set::add(kinds, key->kind);
 	}
 
 	return kinds->sorted();
@@ -2203,7 +2203,7 @@ const ProvisionKey *ProvisionLedger::resolve(const char *reference) const
 
 	if (!sp_empty(kind)) {
 		ProvisionKey *key = ProvisionKey::create(section, kind, ordinal);
-		Vec *found = this->instances_for(&key->base);
+		Vec *found = this->instances_for(key);
 		Vec *declared = Vec::create();
 
 		for (size_t i = 0; i < found->len; i++) {
@@ -2237,7 +2237,7 @@ const ProvisionKey *ProvisionLedger::resolve(const char *reference) const
 		const ProvisionKey *key = ProvisionKey::of(citation->key);
 		bool declared = false;
 
-		if (!key || !sp_streq(key->base.section, section) ||
+		if (!key || !sp_streq(key->section, section) ||
 		    !ordinal_eq(key->ordinal, ordinal))
 			continue;
 

@@ -24,7 +24,7 @@ static ProvisionRecord *rec(const char *section, const char *kind, int64_t ordin
 				    const char *source, const char *text)
 {
 	ProvisionRecord *r =
-		ProvisionRecord::create(&ProvisionKey::create(section, kind, spv_int(ordinal))->base);
+		ProvisionRecord::create(ProvisionKey::create(section, kind, spv_int(ordinal)));
 
 	r->source_id = source;
 	r->text = text;
@@ -43,7 +43,7 @@ static ProvisionRecord *rec(const char *section, const char *kind, int64_t ordin
 static ProvisionRecord *row(int64_t row, const char *text)
 {
 	ProvisionRecord *r =
-		ProvisionRecord::create(&TableRowKey::create("8.5", "Table 8-1", row)->base);
+		ProvisionRecord::create(TableRowKey::create("8.5", "Table 8-1", row));
 
 	r->source_id = "t1";
 	r->text = text;

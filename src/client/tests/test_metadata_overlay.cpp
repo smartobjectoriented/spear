@@ -13,7 +13,7 @@
 static void test_overlay(void)
 {
 	ProvisionKey *key = ProvisionKey::create("5.1", "Rule", spv_int(2));
-	ProvisionRecord *record = ProvisionRecord::create(&key->base);
+	ProvisionRecord *record = ProvisionRecord::create(key);
 	Map *records = Map::create();
 	Map *overlay;
 	char *doc;

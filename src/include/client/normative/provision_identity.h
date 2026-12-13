@@ -262,9 +262,8 @@ public:
  * @brief One row of one table.
  */
 
-class TableRowKey {
+class TableRowKey : public ProvisionIdentityKey {
 public:
-	ProvisionIdentityKey base; /**< kind is "TableRow" */
 	const char *table;                  /**< the table's own identity */
 	int64_t row;
 
@@ -297,9 +296,8 @@ public:
  * onto one identity.
  */
 
-class UnlabelledBodyKey {
+class UnlabelledBodyKey : public ProvisionIdentityKey {
 public:
-	ProvisionIdentityKey base; /**< kind is "UnlabelledBody" */
 	const char *body_kind;              /**< Requirement, Informative, ... */
 	const char *discriminator;          /**< id of the parent unit */
 
@@ -333,9 +331,8 @@ public:
  * where it does not.
  */
 
-class TableCellKey {
+class TableCellKey : public ProvisionIdentityKey {
 public:
-	ProvisionIdentityKey base; /**< kind is "TableCell" */
 	const char *table;
 	int64_t row;
 	const char *column;
@@ -370,9 +367,8 @@ public:
  * normative name and nothing resolves a citation to it.
  */
 
-class ScopePreambleKey {
+class ScopePreambleKey : public ProvisionIdentityKey {
 public:
-	ProvisionIdentityKey base; /**< kind is "ScopePreamble" */
 	const char *discriminator;          /**< id of the parent unit */
 
 	/**
@@ -417,9 +413,8 @@ const char *provision_identity_table_identity(const sp_val *caption);
  * zero, one or several declarations.
  */
 
-class ProvisionKey {
+class ProvisionKey : public ProvisionIdentityKey {
 public:
-	ProvisionIdentityKey base; /**< kind is the printed kind */
 	sp_val *ordinal;                    /**< int, or NULL for a provision without one */
 
 	/**

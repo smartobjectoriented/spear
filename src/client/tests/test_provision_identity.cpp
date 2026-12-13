@@ -98,7 +98,7 @@ static void test_keys(void)
 	SP_EXPECT_STR(provision_identity_table_identity(spv_dict_of(
 			      "text", spv_str("Caption x"), "source_id", spv_str("c1"), NULL)),
 		      "c1:994bc581fa66");
-	SP_EXPECT_STR(ProvisionIdentityKey::str(&ProvisionKey::create("8", "Rule", NULL)->base),
+	SP_EXPECT_STR(ProvisionIdentityKey::str(ProvisionKey::create("8", "Rule", NULL)),
 		      "Rule §8");
 	SP_EXPECT_STR((ProvisionKey::create("8", "Rule", spv_int(3)))->bare_label(), "8-3");
 }
@@ -122,7 +122,7 @@ static void test_ledger(void)
 		      "Recommendation 8.3.1.5-1|Rule 8.3.1.5-1|ScopePreamble §8.3.1.5@abc-01234567");
 
 	key = ledger->resolve("Rule 8.3.1.5-1");
-	SP_EXPECT_STR(ProvisionIdentityKey::str(&key->base), "Rule 8.3.1.5-1");
+	SP_EXPECT_STR(ProvisionIdentityKey::str(key), "Rule 8.3.1.5-1");
 
 	key = ledger->resolve("8.3.1.5-1");
 	SP_EXPECT(!key && sp_err_is(&AmbiguousReference));
@@ -137,8 +137,7 @@ static void test_ledger(void)
 	SP_EXPECT_STR(sp_join("|", ledger->kinds_for("8.3.1.5", spv_int(1))),
 		      "Permission|Recommendation|Rule");
 	SP_EXPECT(ledger->covers_section("8.3"));
-	SP_EXPECT(ledger->has(&ProvisionKey::create("8.3.1.5", "Rule",
-								  spv_int(1))->base));
+	SP_EXPECT(ledger->has(ProvisionKey::create("8.3.1.5", "Rule", spv_int(1))));
 }
 
 /**

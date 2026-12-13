@@ -30,7 +30,7 @@ Correction *Correction::create()
 
 sp_val *Correction::to_dict(const Correction *self)
 {
-	const ProvisionIdentityKey *key = &self->key->base;
+	const ProvisionIdentityKey *key = self->key;
 	sp_val *identity = spv_dict_of("section", spv_str(key->section), "kind",
 				       spv_str(key->kind), "ordinal", self->key->ordinal, NULL);
 
@@ -150,7 +150,7 @@ Map *metadata_overlay_load(const sp_val *document)
 		correction->reviewed_at = text_or_empty(entry, "reviewed_at");
 		correction->provision_text_sha256 = text_or_empty(entry, "provision_text_sha256");
 		correction->reason = text_or_empty(entry, "reason");
-		name = ProvisionIdentityKey::str(&correction->key->base);
+		name = ProvisionIdentityKey::str(correction->key);
 		list = static_cast<Vec*>(found->setdefault(name, Vec::create()));
 		list->push(correction);
 	}

@@ -184,15 +184,14 @@ sp_val *Approval::binding_key_of(const sp_val *entry)
 			return NULL;
 
 		return ProvisionIdentityKey::to_val(
-			&TableRowKey::create(section, spv_to_str(spv_get(identity, "table")), row)->base);
+			TableRowKey::create(section, spv_to_str(spv_get(identity, "table")), row));
 	}
 
 	if (sp_streq(kind, PROVISION_IDENTITY_SCOPE_PREAMBLE) &&
 	    spv_truthy(spv_get(identity, "discriminator")))
 		return ProvisionIdentityKey::to_val(
-			&ScopePreambleKey::create(section,
-						spv_to_str(spv_get(identity, "discriminator")))
-				 ->base);
+			ScopePreambleKey::create(section,
+						 spv_to_str(spv_get(identity, "discriminator"))));
 
 	ordinal = spv_get(identity, "ordinal");
 
@@ -216,7 +215,7 @@ sp_val *Approval::binding_key_of(const sp_val *entry)
 		number = spv_int(value);
 	}
 
-	return ProvisionIdentityKey::to_val(&ProvisionKey::create(section, kind, number)->base);
+	return ProvisionIdentityKey::to_val(ProvisionKey::create(section, kind, number));
 }
 
 /**

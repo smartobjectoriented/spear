@@ -437,8 +437,7 @@ static int toolset(MixedOrchestrator *self, AgentContext *context,
 	if (gateway && Map::get_len(gateway->items))
 		external = gateway->providers;
 
-	selection = deterministic_tool_selector_select(DeterministicToolSelector::create(), phase,
-						       names_of(definitions), coding, external);
+	selection = (DeterministicToolSelector::create())->select(phase, names_of(definitions), coding, external);
 
 	if (!selection)
 		return -1;

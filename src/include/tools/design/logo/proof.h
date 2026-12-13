@@ -10,6 +10,8 @@
 
 #include <common/sp.h>
 
+class IdentityProof;
+
 /**
  * @brief Renders the identity at the sizes it is used at.
  */

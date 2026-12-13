@@ -14,6 +14,8 @@
 
 #include <common/sp.h>
 
+class CheckDocs;
+
 /**
  * @brief Offline documentation preflight.
  */

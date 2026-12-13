@@ -781,7 +781,7 @@ static bool glob_match(const char *pattern, const char *path)
 
 DeterministicContextSelector *DeterministicContextSelector::create()
 {
-	return SP_NEW(DeterministicContextSelector);
+	return new DeterministicContextSelector();
 }
 
 /**
@@ -1035,7 +1035,6 @@ static Vec *fit(const Vec *kept, const Budget *budget,
  * Candidates are rendered in the order given; priority decides only what a
  * tight budget drops, and mandatory items are never dropped.
  *
- * @param self        Selector.
  * @param workspace   Workspace of the session.
  * @param phase       Phase to select for.
  * @param candidates  struct candidate *, in rendering order.
@@ -1045,11 +1044,9 @@ static Vec *fit(const Vec *kept, const Budget *budget,
  * @exception KeyError when the phase is unknown.
  */
 
-ContextSelection *
-deterministic_context_selector_select(DeterministicContextSelector *self,
-				      const WorkspaceContext *workspace, const char *phase,
-				      const Vec *candidates, const char *request,
-				      const Budget *budget)
+ContextSelection *DeterministicContextSelector::select(const WorkspaceContext *workspace,
+						       const char *phase, const Vec *candidates,
+						       const char *request, const Budget *budget)
 {
 	const Set *allowed = static_cast<const Set*>((ContextSelection::policy())->get(phase));
 	ContextSelection *selection;
@@ -1093,42 +1090,4 @@ deterministic_context_selector_select(DeterministicContextSelector *self,
 	}
 
 	return selection;
-}
-
-/**
- * @brief Calls the deterministic selector through the selector interface.
- *
- * @param self        The DeterministicContextSelector.
- * @param workspace   Workspace of the session.
- * @param phase       Phase to select for.
- * @param candidates  struct candidate *.
- * @param request     Text of the request.
- * @param budget      Budget; may be NULL.
- * @return The selection; NULL with a pending error.
- */
-
-static ContextSelection *select_thunk(void *self, const WorkspaceContext *workspace,
-					      const char *phase, const Vec *candidates,
-					      const char *request, const Budget *budget)
-{
-	return deterministic_context_selector_select(static_cast<DeterministicContextSelector*>(self), workspace, phase, candidates, request,
-						     budget);
-}
-
-/**
- * @brief Presents the deterministic selector through the selector interface.
- *
- * @param self  Selector.
- * @return The interface.
- */
-
-struct context_selector *
-deterministic_context_selector_as_selector(DeterministicContextSelector *self)
-{
-	struct context_selector *selector = SP_NEW(struct context_selector);
-
-	selector->select = select_thunk;
-	selector->self = self;
-
-	return selector;
 }

@@ -12,6 +12,8 @@
 
 #include <common/sp.h>
 
+class IndexStatus;
+
 /**
  * @brief Summarises the corpus index of an installation.
  */

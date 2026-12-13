@@ -212,7 +212,7 @@ Per-process limits
 
 .. code-block:: text
 
-   nofile = 4096, core_bytes = 0      (the default struct resource_limits)
+   nofile = 4096, core_bytes = 0      (the default ResourceLimits)
 
 Only two limits are on by default, and the omissions are deliberate:
 

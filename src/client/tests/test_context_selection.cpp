@@ -107,9 +107,7 @@ static void test_select(void)
 	cands->push(d);
 	cands->push(cand("e", SOURCE_TYPE_PROJECT_MEMORY, sp_repeat("E", 90), NULL));
 	cands->push(cand("f", SOURCE_TYPE_SESSION_CONTEXT, sp_repeat("F", 30), NULL));
-	s = deterministic_context_selector_select(DeterministicContextSelector::create(),
-						  workspace(), CONTEXT_SELECTION_IMPLEMENTATION,
-						  cands, "edit src/x.c", &budget);
+	s = (DeterministicContextSelector::create())->select(workspace(), CONTEXT_SELECTION_IMPLEMENTATION, cands, "edit src/x.c", &budget);
 	SP_EXPECT_STR(sp_join("|", s->ids()), "a|d");
 	SP_EXPECT_STR(sp_join("|", s->dropped_for_budget), "f|e");
 

@@ -21,6 +21,7 @@
 
 #include <common/sp.h>
 
+class ModeluseHarness;
 class ToolRegistry;
 
 /**

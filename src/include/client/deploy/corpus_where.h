@@ -9,6 +9,8 @@
 
 #include <common/sp.h>
 
+class CorpusWhere;
+
 /**
  * @brief Names the registered corpus the current directory is in.
  */

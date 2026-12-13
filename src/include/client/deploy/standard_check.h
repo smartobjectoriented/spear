@@ -15,6 +15,8 @@
 
 #include <common/sp.h>
 
+class StandardCheck;
+
 /**
  * @brief Reports which standards the image carries when a container starts.
  */

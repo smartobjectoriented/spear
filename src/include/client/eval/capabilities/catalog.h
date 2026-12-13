@@ -14,6 +14,8 @@
 
 #include <common/sp.h>
 
+class Catalog;
+
 /**
  * @brief JSON schema type of a text parameter.
  */

@@ -1577,9 +1577,9 @@ CompactionService *CompactionService::create(ContextEngine *engine,
 
 static int64_t estimate(CompactionService *self, const char *text)
 {
-	struct token_estimator *estimator = self->engine->estimator;
+	TokenEstimator *estimator = self->engine->estimator;
 
-	return estimator->estimate(estimator->self, text);
+	return estimator->estimate(text);
 }
 
 /**

@@ -361,9 +361,7 @@ sp_val *skill_gate_bench_evaluate(const sp_val *spec, const Vec *library,
 			double started = sp_time_perf_counter();
 			size_t j;
 
-			selection = deterministic_context_selector_select(
-				DeterministicContextSelector::create(), workspace, spv_as_str(phase),
-				candidates, request, NULL);
+			selection = (DeterministicContextSelector::create())->select(workspace, spv_as_str(phase), candidates, request, NULL);
 
 			if (!selection)
 				return NULL;

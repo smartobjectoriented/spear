@@ -9,6 +9,8 @@
 
 #include <common/sp.h>
 
+class CorpusCommand;
+
 /**
  * @brief The corpus registry from a shell: list, add, rm and scan.
  */

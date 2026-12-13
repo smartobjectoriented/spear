@@ -61,7 +61,7 @@ The contract
 .. code-block:: c
 
    /* harness/sandbox/resource_control.h; each field is an int value or NULL */
-   struct cgroup_limits {
+   CgroupLimits {
        sp_val *memory_max_bytes;      /* MemoryMax, at least 1 */
        sp_val *memory_swap_max_bytes; /* MemorySwapMax, at least 0 */
        sp_val *tasks_max;             /* TasksMax, at least 1 */
@@ -72,16 +72,16 @@ Limits built with every field ``NULL`` are *inactive* — no wrapper, no
 systemd.  The production contract is the populated default shown below
 (``resource_control_default_cgroup_limits()``).
 
-``cgroup_limits_new()`` rejects a boolean value explicitly on every field,
+``CgroupLimits::create()`` rejects a boolean value explicitly on every field,
 because ``true`` would otherwise silently become ``1``.
 
 Swap is **not** implied by ``memory_max_bytes``.  Coupling the two is a policy
 decision, so the mechanism keeps both knobs independent and independently
 testable:
 
-.. code-block:: c
+.. code-block:: c++
 
-   cgroup_limits_systemd_properties(cgroup_limits_new(spv_int(1024), NULL, NULL, NULL));
+   CgroupLimits::create(spv_int(1024), NULL, NULL, NULL)->systemd_properties();
    /* ["MemoryMax=1024"]            — no MemorySwapMax */
 
 Only the controllers the active fields need are required:
@@ -170,13 +170,13 @@ The supervisor environment
 
 So exactly one variable is passed, and only to ``systemd-run``:
 
-.. code-block:: c
+.. code-block:: c++
 
-   struct sp_map *env = sp_map_new();
+   Map *env = Map::create();
 
-   sp_map_set(env, "XDG_RUNTIME_DIR", (void *)systemd_scope_runner_runtime_dir(self));
+   env->set("XDG_RUNTIME_DIR", (void *)this->get_runtime_dir());
 
-where ``systemd_scope_runner_runtime_dir()`` is the supervisor's own ``$XDG_RUNTIME_DIR``, or
+where ``SystemdScopeRunner::get_runtime_dir()`` is the supervisor's own ``$XDG_RUNTIME_DIR``, or
 ``/run/user/<uid>`` when it is unset.
 
 Because ``bwrap`` applies ``--clearenv``, this cannot reach the command: the
@@ -210,10 +210,10 @@ Termination
 
 Forced termination targets the unit by its unique generated name:
 
-.. code-block:: c
+.. code-block:: c++
 
-   sp_proc_run(sp_strv_of(self->systemctl_binary, "--user", "kill",
-                          "--kill-whom=all", "--signal=KILL", unit, NULL),
+   sp_proc_run(Strv::of(this->systemctl_binary, "--user", "kill",
+                        "--kill-whom=all", "--signal=KILL", unit, NULL),
                &opts);   /* opts.timeout: 5 s, no shell */
 
 Measured against the alternative:
@@ -373,11 +373,11 @@ container's own limits):
 
 Ownership: the contract belongs to the command runner
 (``harness/sandbox/tool_runtime.cpp``), not to the sandbox.
-``bubblewrap_sandbox_run()`` called without an explicit ``cgroup_limits``
+``BubblewrapSandbox::run()`` called without an explicit ``cgroup_limits``
 applies **none** — it is a mechanism, and keeping it that way is what lets
 preflight and the test suite run without a systemd user bus.  The production
-path is ``spear-rag-chat`` → ``tool_runtime_command_runner_run_sandboxed()`` →
-``bubblewrap_sandbox_run()`` with the runner's limits — for the coding core's ``terminal`` calls
+path is ``spear-rag-chat`` → ``ToolRuntimeCommandRunner::run_sandboxed()`` →
+``BubblewrapSandbox::run()`` with the runner's limits — for the coding core's ``terminal`` calls
 too, which reach it through :term:`SpearHost`.
 
 Observed on the live cgroup of a scoped production command:

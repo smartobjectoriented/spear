@@ -12,6 +12,8 @@
 
 #include <common/sp.h>
 
+class EmbedProbe;
+
 /**
  * @brief Encodes one short text through an embedding worker launcher, end to end.
  */

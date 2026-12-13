@@ -24,6 +24,7 @@
 class Budget;
 class ContextSelection;
 class ContextSelectionDecision;
+class ContextSelector;
 class DeterministicContextSelector;
 class StandardChoice;
 
@@ -358,13 +359,22 @@ public:
  * @brief What any selection strategy provides.
  */
 
-struct context_selector {
-	/** Selects among candidates; request may be "" and budget NULL. */
+class ContextSelector : public Object {
+public:
+	/**
+	 * @brief Selects among candidates.
+	 *
+	 * @param workspace   Workspace of the session.
+	 * @param phase       Phase to select for.
+	 * @param candidates  struct candidate *.
+	 * @param request     Text of the request; may be "".
+	 * @param budget      Budget; may be NULL.
+	 * @return The selection; NULL with a pending error.
+	 */
 
-	ContextSelection *(*select)(void *self, const WorkspaceContext *workspace,
-					    const char *phase, const Vec *candidates,
-					    const char *request, const Budget *budget);
-	void *self;
+	virtual ContextSelection *select(const WorkspaceContext *workspace, const char *phase,
+					 const Vec *candidates, const char *request,
+					 const Budget *budget) = 0;
 };
 
 /**
@@ -390,10 +400,8 @@ public:
  * @brief The selection strategy that applies rules to declared metadata.
  */
 
-class DeterministicContextSelector {
+class DeterministicContextSelector : public ContextSelector {
 public:
-	int reserved; /**< the strategy keeps no state */
-
 	/**
 	 * @brief Creates the deterministic selector.
 	 *
@@ -401,38 +409,24 @@ public:
 	 */
 
 	static DeterministicContextSelector *create();
+
+	/**
+	 * @brief Selects the context one phase is shown.
+	 *
+	 * Candidates are rendered in the order given; priority decides only what a
+	 * tight budget drops, and mandatory items are never dropped.
+	 *
+	 * @param workspace   Workspace of the session.
+	 * @param phase       Phase to select for.
+	 * @param candidates  struct candidate *, in rendering order.
+	 * @param request     Text of the request; NULL reads as "".
+	 * @param budget      Budget for optional items; NULL selects without one.
+	 * @return The selection; NULL with a pending error on failure.
+	 * @exception KeyError when the phase is unknown.
+	 */
+
+	ContextSelection *select(const WorkspaceContext *workspace, const char *phase,
+				 const Vec *candidates, const char *request, const Budget *budget) override;
 };
-
-/**
- * @brief Selects the context one phase is shown.
- *
- * Candidates are rendered in the order given; priority decides only what a
- * tight budget drops, and mandatory items are never dropped.
- *
- * @param self        Selector.
- * @param workspace   Workspace of the session.
- * @param phase       Phase to select for.
- * @param candidates  struct candidate *, in rendering order.
- * @param request     Text of the request; NULL reads as "".
- * @param budget      Budget for optional items; NULL selects without one.
- * @return The selection; NULL with a pending error on failure.
- * @exception KeyError when the phase is unknown.
- */
-
-ContextSelection *
-deterministic_context_selector_select(DeterministicContextSelector *self,
-				      const WorkspaceContext *workspace, const char *phase,
-				      const Vec *candidates, const char *request,
-				      const Budget *budget);
-
-/**
- * @brief Presents the deterministic selector through the selector interface.
- *
- * @param self  Selector.
- * @return The interface.
- */
-
-struct context_selector *
-deterministic_context_selector_as_selector(DeterministicContextSelector *self);
 
 #endif

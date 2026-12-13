@@ -326,7 +326,7 @@ reviewed afterwards from the workspace diff, is confirmed in ``ASK`` and
 granted in ``AUTO``.
 
 ``--no-network`` is the way to an offline session, and it means the whole
-session: ``capability_policy_without_network()`` drops the capability from every
+session: ``CapabilityPolicy::without_network()`` drops the capability from every
 mode, and ``rag_chat`` also withholds ``search_internet`` and ``fetch_url``.
 Those two reach the internet from the chat process, outside the capability
 policy entirely, so a flag that only emptied the execution modes would have
@@ -345,10 +345,10 @@ Declared but not implemented
 but have no implementation.  The sandbox refuses a profile that asks for one
 before anything is executed (``harness/sandbox/sandbox.cpp``):
 
-.. code-block:: c
+.. code-block:: c++
 
    if (unsupported->len) {
-       sp_strv_sort(unsupported);
+       unsupported->sort();
 
        return SP_RAISE_INT(&ValueError, "capability/profile not implemented: %s",
                        sp_join(", ", unsupported));
@@ -361,9 +361,9 @@ sandbox that does not actually grant it.
 Command classification
 ======================
 
-``command_policy_classify()`` maps a command to one of the classes below
-(``command_policy_classify_script()`` judges a coding-core ``terminal`` command, which always
-runs as a bash script, as that script); ``command_policy_authorize()`` then
+``CommandPolicy::classify()`` maps a command to one of the classes below
+(``CommandPolicy::classify_script()`` judges a coding-core ``terminal`` command, which always
+runs as a bash script, as that script); ``CommandPolicy::authorize()`` then
 checks the class and its required capabilities against the mode:
 
 ``READ_ONLY``
@@ -398,7 +398,7 @@ expensive in both directions:
 The workspace boundary
 ======================
 
-``workspace_resolve()`` is the single gate for every filesystem tool path.
+``Workspace::resolve()`` is the single gate for every filesystem tool path.
 
 Roots
 -----
@@ -442,11 +442,11 @@ The command classifier follows the same rule: an argument or redirection target
 under a mount is not an escape, while ``/etc/passwd``, ``/workspace-evil`` and
 anything traversing out of a mount (``/workspace/../etc``) stay dangerous.
 
-.. code-block:: c
+.. code-block:: c++
 
-   candidate = workspace_from_mount_path(self, expanded(value), &from_mount);
-   resolved = sp_path_resolve(anchored(self, candidate), false);
-   containing = workspace_containing_root(self, resolved);   /* NULL if under no root */
+   candidate = this->from_mount_path(expanded(value), &from_mount);
+   resolved = sp_path_resolve(anchored(this, candidate), false);
+   containing = this->containing_root(resolved);   /* NULL if under no root */
 
 *Symlink escape.*
    ``sp_path_resolve()`` follows every existing symlink component, **including
@@ -457,7 +457,7 @@ anything traversing out of a mount (``/workspace/../etc``) stay dangerous.
 Audit
 =====
 
-``audit_logger_record_mutation()`` (``harness/sandbox/tool_runtime.cpp``) appends a metadata-only record for mutating
+``AuditLogger::record_mutation()`` (``harness/sandbox/tool_runtime.cpp``) appends a metadata-only record for mutating
 attempts.  What is deliberately **not** recorded: file contents, command
 output, environment values, bus addresses, cgroup paths, unit names.
 

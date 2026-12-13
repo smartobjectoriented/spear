@@ -73,21 +73,21 @@ Feedback mechanisms
      - Observed input and trigger
      - Effect
    * - ``exploration/exploration_monitor.cpp``
-     - ``exploration_monitor_observe()``: implementation-intent, non-read-only
+     - ``ExplorationMonitor::observe()``: implementation-intent, non-read-only
        live turns; 24 actions since observed mutation or relevant successful
        verification; counts inspections, failures and repeated result hashes.
        Later advisory gaps grow, capped at 256.
      - Advisory only. Reset on mutation or qualifying verification. Novel
        reads do not by themselves reset this counter.
    * - ``exploration/progress_monitor.cpp``
-     - ``observe_core_result()``: hash successful nonempty raw results;
+     - ``progress_monitor_observe_core_result()``: hash successful nonempty raw results;
        repeated, empty or failed results are non-progress signals. Default
        ``SPEAR_STALL_THRESHOLD=8`` (stall at threshold minus one).
      - Coding path emits an objective advisory and trace at the threshold,
        not a new hard stop. The normative path uses its own observation and
        termination integration.
    * - ``exploration/progress_review.cpp``
-     - ``progress_review_observe()``: interval counters for changes, checks,
+     - ``ProgressReview::observe()``: interval counters for changes, checks,
        failures and outside-focus changes; every 32 live coding actions,
        12 for the recognized standalone self-improvement case.
      - Ask which uncertainty is resolved, whether evidence suffices, and
@@ -96,12 +96,12 @@ Feedback mechanisms
      - ``ScopeMonitor`` observes changed paths against the initial task focus.
      - Scope advisory; separate from actual authorization and target policy.
    * - ``learning/causal_review.cpp``
-     - ``causal_review_observe()``: bounded comparisons of command outcomes,
+     - ``CausalReview::observe()``: bounded comparisons of command outcomes,
        mutation generations and ambiguous or masked statuses. Enabled by
        default unless ``SPEAR_CAUSAL_REVIEW=0``.
      - Experimental reasoning guidance, not causal proof or a verdict.
    * - ``learning/trajectory_learning.cpp``
-     - ``EpisodeCollector`` records bounded observations; ``episode_store_recall()``
+     - ``EpisodeCollector`` records bounded observations; ``EpisodeStore::recall()``
        retrieves eligible prior episodes for the same root and request.
      - Historical guidance, not current evidence. Live main coding turns
        with a configured store; excluded in the recognized standalone case.

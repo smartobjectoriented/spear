@@ -1479,9 +1479,7 @@ turn_context_select_turn_context(const struct turn_context_select_turn_context_o
 					 "candidates", spv_int((int64_t)candidates->len), NULL));
 
 		clock = sp_time_perf_counter();
-		selection = deterministic_context_selector_select(turn_context_context_selector(),
-								  workspace, phase, candidates,
-								  opts->user_input, budget);
+		selection = (turn_context_context_selector())->select(workspace, phase, candidates, opts->user_input, budget);
 
 		if (!selection)
 			return NULL;

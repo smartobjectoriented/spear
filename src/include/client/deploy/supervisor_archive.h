@@ -12,6 +12,8 @@
 
 #include <common/sp.h>
 
+class SupervisorArchive;
+
 /**
  * @brief Makes room in the supervisor's state directory for a new plan.
  */

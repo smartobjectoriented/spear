@@ -134,7 +134,7 @@ sp_val *ToolSelection::to_val() const
 
 DeterministicToolSelector *DeterministicToolSelector::create()
 {
-	return SP_NEW(DeterministicToolSelector);
+	return new DeterministicToolSelector();
 }
 
 /**
@@ -208,7 +208,6 @@ static ToolSelection *own(const char *phase, const Strv *names, bool coding)
  * The external providers are kept only for a coding turn in one of
  * ToolSelection::external_phases(), and then EXTERNAL joins the families.
  *
- * @param self        Selector.
  * @param phase       Selection phase.
  * @param view_names  Names of the tools in the view.
  * @param coding      The turn runs on the coding core.
@@ -218,10 +217,8 @@ static ToolSelection *own(const char *phase, const Strv *names, bool coding)
  *            outside the coding family.
  */
 
-ToolSelection *
-deterministic_tool_selector_select(DeterministicToolSelector *self, const char *phase,
-				   const Strv *view_names, bool coding,
-				   const Strv *external)
+ToolSelection *DeterministicToolSelector::select(const char *phase, const Strv *view_names,
+						 bool coding, const Strv *external)
 {
 	ToolSelection *selection = own(phase, view_names ? view_names : Strv::create(),
 					       coding);

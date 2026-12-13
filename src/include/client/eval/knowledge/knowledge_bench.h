@@ -20,6 +20,8 @@
 #include <common/sp.h>
 #include <client/state/workspace_knowledge.h>
 
+class KnowledgeBench;
+
 /**
  * @brief Counts the tokens of a text.
  *

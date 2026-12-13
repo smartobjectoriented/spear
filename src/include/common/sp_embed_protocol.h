@@ -60,6 +60,8 @@
 #include <common/sp_str.h>
 #include <common/sp_val.h>
 
+class EmbedProtocol;
+
 /**
  * @brief Version of the protocol.
  *

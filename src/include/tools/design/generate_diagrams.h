@@ -15,6 +15,8 @@
 
 #include <common/sp.h>
 
+class GenerateDiagrams;
+
 /**
  * @brief Width of a node box.
  */

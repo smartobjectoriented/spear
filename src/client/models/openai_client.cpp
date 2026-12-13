@@ -198,7 +198,7 @@ sp_val *OpenaiClient::chat_completions_create(const sp_val *params)
 {
 	if (spv_truthy(spv_get(params, "stream")))
 		return static_cast<sp_val*>(sp_raise(&ValueError, "stream=True needs "
-				"openai_client_chat_completions_stream()"));
+				"OpenaiClient::chat_completions_stream()"));
 
 	return this->request("POST", "/chat/completions", params);
 }

@@ -16,6 +16,8 @@
 
 #include <common/sp.h>
 
+class RenderIllustration;
+
 /**
  * @brief Width of a box.
  */

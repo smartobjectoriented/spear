@@ -17,6 +17,8 @@
 
 #include <common/sp.h>
 
+class Consolidate;
+
 /**
  * @brief The spear-setup consolidate command: merges users' workspace knowledge into the team's common store.
  */

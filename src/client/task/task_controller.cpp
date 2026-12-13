@@ -1095,8 +1095,7 @@ static int record_toolset(TaskController *self, TaskRequest *request,
 	if (gateway && gateway->items && Map::get_len(gateway->items))
 		external = gateway->providers;
 
-	selection = deterministic_tool_selector_select(DeterministicToolSelector::create(), phase,
-						       names, coding, external);
+	selection = (DeterministicToolSelector::create())->select(phase, names, coding, external);
 	if (!selection)
 		return -1;
 

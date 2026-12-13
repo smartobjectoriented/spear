@@ -24,6 +24,7 @@
 class DeterministicToolSelector;
 class ToolRegistry;
 class ToolSelection;
+class ToolSelector;
 
 /** @brief Family of the coding core's surface. */
 
@@ -171,11 +172,20 @@ public:
  * (NULL for none); it returns the selection, or NULL with a pending error.
  */
 
-struct tool_selector {
-	ToolSelection *(*select)(void *self, const char *phase,
-					 const Strv *view_names, bool coding,
-					 const Strv *external);
-	void *self;
+class ToolSelector : public Object {
+public:
+	/**
+	 * @brief Names the family of a view.
+	 *
+	 * @param phase       Phase of the turn.
+	 * @param view_names  Names of the tools in the view.
+	 * @param coding      Whether the turn runs on the coding core.
+	 * @param external    Provider ids the gateway admits; NULL for none.
+	 * @return The selection; NULL with a pending error.
+	 */
+
+	virtual ToolSelection *select(const char *phase, const Strv *view_names, bool coding,
+				      const Strv *external) = 0;
 };
 
 /**
@@ -187,10 +197,8 @@ struct tool_selector {
  * @brief The deterministic selector; it holds no state.
  */
 
-class DeterministicToolSelector {
+class DeterministicToolSelector : public ToolSelector {
 public:
-	int unused; /**< Keeps the struct non-empty. */
-
 	/**
 	 * @brief Builds a deterministic selector.
 	 *
@@ -198,30 +206,27 @@ public:
 	 */
 
 	static DeterministicToolSelector *create();
+
+	/**
+	 * @brief Names the family a view belongs to.
+	 *
+	 * The MIXED post-check gets no tool. A coding turn is CODING, or GENERAL when
+	 * the request names no subject, and every tool of its view must be on the
+	 * coding core's surface. Any other turn is served by the normative runtime.
+	 * The external providers are kept only for a coding turn in one of
+	 * ToolSelection::external_phases(), and then EXTERNAL joins the families.
+	 *
+	 * @param phase       Selection phase.
+	 * @param view_names  Names of the tools in the view.
+	 * @param coding      The turn runs on the coding core.
+	 * @param external    Provider ids the turn's gateway admits; NULL for none.
+	 * @return The selection; NULL with a pending error.
+	 * @exception tool_selection_ToolContractError when a coding view holds a tool
+	 *            outside the coding family.
+	 */
+
+	ToolSelection *select(const char *phase, const Strv *view_names, bool coding,
+			      const Strv *external) override;
 };
-
-/**
- * @brief Names the family a view belongs to.
- *
- * The MIXED post-check gets no tool. A coding turn is CODING, or GENERAL when
- * the request names no subject, and every tool of its view must be on the
- * coding core's surface. Any other turn is served by the normative runtime.
- * The external providers are kept only for a coding turn in one of
- * ToolSelection::external_phases(), and then EXTERNAL joins the families.
- *
- * @param self        Selector.
- * @param phase       Selection phase.
- * @param view_names  Names of the tools in the view.
- * @param coding      The turn runs on the coding core.
- * @param external    Provider ids the turn's gateway admits; NULL for none.
- * @return The selection; NULL with a pending error.
- * @exception tool_selection_ToolContractError when a coding view holds a tool
- *            outside the coding family.
- */
-
-ToolSelection *
-deterministic_tool_selector_select(DeterministicToolSelector *self, const char *phase,
-				   const Strv *view_names, bool coding,
-				   const Strv *external);
 
 #endif

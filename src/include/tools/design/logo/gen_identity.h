@@ -21,6 +21,8 @@
 
 #include <common/sp.h>
 
+class GenIdentity;
+
 /**
  * @brief Wordmark and monochrome foreground.
  */

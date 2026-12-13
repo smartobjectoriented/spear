@@ -700,7 +700,7 @@ It registers every corpus **relative** to ``SPEAR_CORPUS_ROOT`` (``/corpora``
 in the image), where a workstation registry uses absolute paths under the
 operator's home.  That is what makes one
 image work for someone whose checkouts live elsewhere;
-``resolve_corpus_path()`` leaves absolute paths untouched, so a workstation
+``corpus_registry_resolve_corpus_path()`` leaves absolute paths untouched, so a workstation
 registry works unchanged (:doc:`/using/retrieval`).
 
 A tree the host does not have is not an error.  The entrypoint prints what

@@ -1398,7 +1398,7 @@ sp_val *AnthropicClient::messages_create(const sp_val *params)
 	int64_t max_tokens;
 
 	if (spv_truthy(spv_get(params, "stream")))
-		return static_cast<sp_val*>(sp_raise(&ValueError, "stream=True needs anthropic_client_messages_stream()"));
+		return static_cast<sp_val*>(sp_raise(&ValueError, "stream=True needs AnthropicClient::messages_stream()"));
 
 	max_tokens = spv_get_int(params, "max_tokens", 0);
 

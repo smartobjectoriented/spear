@@ -20,6 +20,7 @@ class ContextRequest;
 class ContextSnapshot;
 class ExcludedContextItem;
 class LayerStatistics;
+class TokenEstimator;
 class TruncationDecision;
 class WorkingState;
 
@@ -94,14 +95,19 @@ bool freshness_parse(const char *value, enum freshness *out);
  * @brief What the engine needs from a token estimator.
  */
 
-struct token_estimator {
+class TokenEstimator : public Object {
+public:
 	bool approximate;        /**< whether the counts are estimates */
 	int64_t chars_per_token; /**< 0 when the estimator declares none; 4 is then assumed */
 
-	/** Tokens of a text; -1 with a pending error on failure. */
+	/**
+	 * @brief Estimates the tokens of a text.
+	 *
+	 * @param content  Text to measure.
+	 * @return The token count; -1 with a pending error on failure.
+	 */
 
-	int64_t (*estimate)(void *self, const char *content);
-	void *self;
+	virtual int64_t estimate(const char *content) const = 0;
 };
 
 /**
@@ -112,11 +118,8 @@ struct token_estimator {
  * where overestimating only costs an earlier summary.
  */
 
-class ApproximateTokenEstimator {
+class ApproximateTokenEstimator : public TokenEstimator {
 public:
-	int64_t chars_per_token;
-	bool approximate;
-
 	/**
 	 * @brief Allocates an approximate estimator with its defaults.
 	 *
@@ -133,18 +136,8 @@ public:
 	 * @exception ContextError when content is NULL.
 	 */
 
-	int64_t estimate(const char *content) const;
+	int64_t estimate(const char *content) const override;
 };
-
-/**
- * @brief Presents an approximate estimator through the estimator interface.
- *
- * @param self  Estimator.
- * @return The interface the engine takes.
- */
-
-struct token_estimator *
-approximate_token_estimator_as_estimator(ApproximateTokenEstimator *self);
 
 /**
  * @brief One piece of context that may be shown to the model.
@@ -318,7 +311,7 @@ public:
 
 class ContextEngine {
 public:
-	struct token_estimator *estimator;
+	TokenEstimator *estimator;
 
 	/**
 	 * @brief Creates an engine.
@@ -327,7 +320,7 @@ public:
 	 * @return The engine.
 	 */
 
-	static ContextEngine *create(struct token_estimator *estimator);
+	static ContextEngine *create(TokenEstimator *estimator);
 
 	/**
 	 * @brief Estimates the input size of a request before eviction or truncation.

@@ -12,6 +12,8 @@
 
 #include <common/sp.h>
 
+class SupervisorWorker;
+
 /**
  * @brief Starts the worker session a supervisor plan names.
  */

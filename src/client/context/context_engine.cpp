@@ -144,7 +144,7 @@ bool freshness_parse(const char *value, enum freshness *out)
 
 ApproximateTokenEstimator *ApproximateTokenEstimator::create()
 {
-	ApproximateTokenEstimator *self = SP_NEW(ApproximateTokenEstimator);
+	ApproximateTokenEstimator *self = new ApproximateTokenEstimator();
 
 	self->chars_per_token = 3;
 	self->approximate = true;
@@ -172,37 +172,11 @@ int64_t ApproximateTokenEstimator::estimate(const char *content) const
 }
 
 /**
- * @brief Calls the approximate estimator through the estimator interface.
- *
- * @param self     The ApproximateTokenEstimator.
- * @param content  Text to measure.
- * @return The token count; -1 with a pending error.
- */
-
-static int64_t approximate_estimate_thunk(void *self, const char *content)
-{
-	return (static_cast<const ApproximateTokenEstimator*>(self))->estimate(content);
-}
-
-/**
  * @brief Presents an approximate estimator through the estimator interface.
  *
  * @param self  Estimator.
  * @return The interface the engine takes.
  */
-
-struct token_estimator *
-approximate_token_estimator_as_estimator(ApproximateTokenEstimator *self)
-{
-	struct token_estimator *estimator = SP_NEW(struct token_estimator);
-
-	estimator->approximate = self->approximate;
-	estimator->chars_per_token = self->chars_per_token;
-	estimator->estimate = approximate_estimate_thunk;
-	estimator->self = self;
-
-	return estimator;
-}
 
 /**
  * @brief Allocates an item with the default field values.
@@ -398,13 +372,11 @@ bool ContextSnapshot::within_budget() const
  * @return The engine.
  */
 
-ContextEngine *ContextEngine::create(struct token_estimator *estimator)
+ContextEngine *ContextEngine::create(TokenEstimator *estimator)
 {
 	ContextEngine *self = SP_NEW(ContextEngine);
 
-	self->estimator = estimator ? estimator
-				    : approximate_token_estimator_as_estimator(
-					      ApproximateTokenEstimator::create());
+	self->estimator = estimator ? estimator : ApproximateTokenEstimator::create();
 
 	return self;
 }
@@ -600,7 +572,7 @@ ContextSnapshot *ContextEngine::compose(const ContextRequest *request)
 			target = 1;
 
 		truncated = truncate_content(this, item->content, target);
-		estimate = this->estimator->estimate(this->estimator->self, truncated);
+		estimate = this->estimator->estimate(truncated);
 		if (estimate < 0)
 			return NULL;
 
@@ -691,7 +663,7 @@ static Vec *normalize(ContextEngine *self, const Vec *items)
 
 		if (!copy->token_estimate) {
 			int64_t estimate =
-				self->estimator->estimate(self->estimator->self, item->content);
+				self->estimator->estimate(item->content);
 
 			if (estimate < 0)
 				return NULL;

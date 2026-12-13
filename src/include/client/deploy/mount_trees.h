@@ -14,6 +14,8 @@
 
 #include <common/sp.h>
 
+class MountTrees;
+
 /**
  * @brief Lists the host trees a workstation container binds at their own paths.
  */

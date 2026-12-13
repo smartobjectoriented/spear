@@ -198,7 +198,7 @@ The operator surface
    * - ``/finetune inspect <job-id>`` · ``logs`` · ``stop``
      - Durable job records, bounded log tail, cancellation.
 
-The SSH launcher (``struct ssh_training_launcher``,
+The SSH launcher (``SshTrainingLauncher``,
 ``training/training_launcher.cpp``) runs the job on the training host.  ``training_handoff``
 owns the awkward part: the card that trains is the card that serves, so
 starting a run takes the inference service down and giving the card back brings

@@ -6,7 +6,7 @@ Tool execution harness
 
 ``client/harness/`` holds the tool execution harness.  Six of its modules are
 the security and command-execution substrate: ``tool_primitives.cpp`` (modes,
-capabilities, ``struct tool_result``), ``safeguards/command_policy.cpp``, and
+capabilities, ``ToolResult``), ``safeguards/command_policy.cpp``, and
 ``sandbox/workspace.cpp``, ``sandbox/sandbox.cpp``, ``sandbox/resource_control.cpp``
 and ``sandbox/tool_runtime.cpp`` (the command runner and the audit logger).  The others sit above it: the control
 plane in front of the coding core (``control_plane.cpp``, ``safeguards/target_policy.cpp``,
@@ -65,7 +65,7 @@ coding model is offered.
 Execution is intentionally still performed by ``agent/dispatch.cpp`` and its
 Hermes-compatible handlers. That path produces ``ToolRecord`` with the exact
 arguments, command, observed effects and result text consumed by evidence,
-training and replay. Moving execution itself behind ``tool_router_execute()``
+training and replay. Moving execution itself behind ``ToolRouter::execute()``
 requires a separate result-contract migration; it is not implied by the
 registry and authorization change.
 
@@ -105,8 +105,8 @@ The optional host execution port
 ================================
 
 ``dispatch_execute()`` accepts one further, prepared capability: a host that
-sets ``execute_tool`` (the optional member of ``struct host`` in
-``agent/host.h``) owns the whole call -- authorization, execution and the
+overrides ``execute_tool_hook()`` (``has_execute_tool()`` in
+``agent/host.h`` says so) owns the whole call -- authorization, execution and the
 ``ToolRecord`` it returns -- and the dispatcher delegates to it instead of
 the authorize-then-handler path, then applies the error cap and
 ``after_tool`` exactly once as before. ``SpearHost`` carries the port as an
@@ -168,7 +168,7 @@ Decision layer — *what may run at all*
    * - ``CapabilityPolicy``
      - Immutable per-mode capability set.  ``for_mode()`` is the only way to
        ask what a mode grants.
-   * - ``command_policy_classify()``
+   * - ``CommandPolicy::classify()``
      - Classifies a command into a ``CommandAssessment``:
        ``READ_ONLY``, ``WORKSPACE_MUTATING``, ``SHELL_COMPLEX`` or
        ``DANGEROUS``.  The read-only programs are an allowlist, which a
@@ -177,7 +177,7 @@ Decision layer — *what may run at all*
        only under ``$TMPDIR``, such as a build-system query or an emulator
        that runs a test program.  They then run in ``SAFE`` like ``grep``, so
        the model can observe a result instead of deducing it.
-   * - ``command_policy_authorize()`` → ``AuthorizationResult``
+   * - ``CommandPolicy::authorize()`` → ``AuthorizationResult``
      - The outcome: the granted capabilities, or a terminal ``denied`` /
        ``cancelled`` result; in ``ASK`` the confirmation is asked here.
    * - ``ExecutionProfile``
@@ -212,7 +212,7 @@ Execution layer — *how it is confined*
 --------------------------------------
 
 ``BubblewrapSandbox``
-   ``build_argv()`` composes the structured bwrap argv; ``run()`` executes the
+   ``bubblewrap_sandbox_build_argv()`` composes the structured bwrap argv; ``run()`` executes the
    closed-network path; ``_run_with_slirp()`` executes the network path.
 
 ``ResourceLimits`` / ``CgroupLimits``
@@ -239,13 +239,13 @@ Life of a tool call
    writes, searches outside the project), then the execution modes the tool's
    spec declares (``execution_modes``).
 #. The router invokes the registered handler and observer hooks.
-#. ``command_policy_classify()`` classifies the command.
+#. ``CommandPolicy::classify()`` classifies the command.
 #. The classification is intersected with the capabilities the current mode
    grants.  Anything not granted ends here.
 #. In ``ASK`` mode a confirmation is requested for mutating or network work.
-#. ``tool_runtime_command_runner_ensure_sandbox()`` preflights Bubblewrap — once, cached —
+#. ``ToolRuntimeCommandRunner::ensure_sandbox()`` preflights Bubblewrap — once, cached —
    and for network work also preflights the full slirp path.
-#. ``bubblewrap_sandbox_run()`` checks, **before spawning anything**:
+#. ``BubblewrapSandbox::run()`` checks, **before spawning anything**:
    the bwrap binary, ``prlimit`` if resource limits are active, the cgroup
    mechanism if cgroup limits are active, and for network work the slirp
    helper plus its pinned-namespace support.

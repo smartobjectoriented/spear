@@ -29,6 +29,8 @@
 
 #include <common/sp.h>
 
+class EmbedServer;
+
 /** @brief Name of the executable whose entry point is EmbedServer::main(). */
 
 #define WORKER_PROGRAM "spear-embed-server"

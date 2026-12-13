@@ -344,7 +344,7 @@ void Map::set(const char *key, void *value)
 	size_t slot;
 
 	if (!key)
-		sp_panic("sp_map_set: NULL key");
+		sp_panic("Map::set: NULL key");
 
 	hash = hash_key(key);
 	at = find_entry(this, key, hash);

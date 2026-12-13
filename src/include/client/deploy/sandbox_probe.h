@@ -13,6 +13,8 @@
 
 #include <common/sp.h>
 
+class SandboxProbe;
+
 /**
  * @brief Tells the container's entrypoint whether the harness's own sandbox can run.
  */

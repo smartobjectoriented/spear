@@ -19,6 +19,8 @@
 
 #include <common/sp.h>
 
+class EmbedWorker;
+
 /** @brief Name of the executable whose entry point is EmbedWorker::main(). */
 
 #define EMBED_WORKER_PROGRAM "spear-corpus embed-worker"

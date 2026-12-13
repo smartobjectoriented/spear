@@ -87,17 +87,13 @@ static void test_selection(void)
 	DeterministicToolSelector *selector = DeterministicToolSelector::create();
 	ToolSelection *selection;
 
-	selection = deterministic_tool_selector_select(selector, "GENERAL",
-						       Strv::of("read_file", NULL), true,
-						       Strv::of("jira", NULL));
+	selection = selector->select("GENERAL", Strv::of("read_file", NULL), true, Strv::of("jira", NULL));
 	SP_EXPECT_STR(sp_json_dumps(selection->to_val()),
 		      "{\"phase\": \"GENERAL\", \"family\": \"GENERAL\", \"tools\": [\"read_file\"], "
 		      "\"reason\": \"a request that names no subject, served by the coding core's "
 		      "surface\", \"families\": [\"GENERAL\", \"EXTERNAL\"], "
 		      "\"external_providers\": [\"jira\"]}");
-	SP_EXPECT(!deterministic_tool_selector_select(selector, "IMPLEMENTATION",
-						      Strv::of("bash", "zz", "read_file", NULL),
-						      true, NULL));
+	SP_EXPECT(!selector->select("IMPLEMENTATION", Strv::of("bash", "zz", "read_file", NULL), true, NULL));
 	SP_EXPECT_STR(sp_err_msg(), "IMPLEMENTATION: tools outside the coding family: bash, zz");
 	sp_err_clear();
 	SP_EXPECT_STR(ToolSelection::phase_of("MIXED", NULL), "MIXED_QUESTION");

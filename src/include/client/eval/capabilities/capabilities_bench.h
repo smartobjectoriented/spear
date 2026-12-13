@@ -17,6 +17,7 @@
 
 #include <common/sp.h>
 
+class CapabilitiesBench;
 class ProviderConfig;
 
 /**

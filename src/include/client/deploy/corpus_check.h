@@ -14,6 +14,8 @@
 
 #include <common/sp.h>
 
+class CorpusCheck;
+
 /**
  * @brief The spear-setup corpus-check command: which corpora resolved when a container starts.
  */

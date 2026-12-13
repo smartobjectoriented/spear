@@ -10,15 +10,22 @@
 #include <common/sp.h>
 
 /**
- * @brief Entry point of spear-corpus where.
- *
- * Prints the corpus name, or an empty line when the directory is in none.
- *
- * @param argc  Argument count.
- * @param argv  Argument vector; no argument is read.
- * @return 0, or 1 when the registry cannot be read.
+ * @brief Names the registered corpus the current directory is in.
  */
 
-int corpus_where_main(int argc, char **argv);
+class CorpusWhere {
+public:
+	/**
+	 * @brief Entry point of spear-corpus where.
+	 *
+	 * Prints the corpus name, or an empty line when the directory is in none.
+	 *
+	 * @param argc  Argument count.
+	 * @param argv  Argument vector; no argument is read.
+	 * @return 0, or 1 when the registry cannot be read.
+	 */
+
+	static int main(int argc, char **argv);
+};
 
 #endif

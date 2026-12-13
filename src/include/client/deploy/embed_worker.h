@@ -19,23 +19,30 @@
 
 #include <common/sp.h>
 
-/** @brief Name of the executable whose entry point is embed_worker_main(). */
+/** @brief Name of the executable whose entry point is EmbedWorker::main(). */
 
 #define EMBED_WORKER_PROGRAM "spear-corpus embed-worker"
 
 /**
- * @brief Entry point of EMBED_WORKER_PROGRAM.
- *
- * Embeds on this machine whatever the offload settings say: SPEAR_EMBED_REMOTE
- * is emptied first, so a stray configuration cannot ship the batch on again,
- * and SPEAR_EMBED_DEVICE defaults to "cuda".
- *
- * @param argc  Argument count.
- * @param argv  Argument vector; no argument is read.
- * @return 0 on success, 2 when the model resolves to the store's default
- *         embedder, 1 on any other failure.
+ * @brief The local embedding worker: texts on standard input, vectors on standard output.
  */
 
-int embed_worker_main(int argc, char **argv);
+class EmbedWorker {
+public:
+	/**
+	 * @brief Entry point of EMBED_WORKER_PROGRAM.
+	 *
+	 * Embeds on this machine whatever the offload settings say: SPEAR_EMBED_REMOTE
+	 * is emptied first, so a stray configuration cannot ship the batch on again,
+	 * and SPEAR_EMBED_DEVICE defaults to "cuda".
+	 *
+	 * @param argc  Argument count.
+	 * @param argv  Argument vector; no argument is read.
+	 * @return 0 on success, 2 when the model resolves to the store's default
+	 *         embedder, 1 on any other failure.
+	 */
+
+	static int main(int argc, char **argv);
+};
 
 #endif

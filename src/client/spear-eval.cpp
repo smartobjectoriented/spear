@@ -26,8 +26,8 @@
 static const struct sp_command commands[] = {
 	{ "run", run_eval_main, "retrieval-only evaluation, without calling the model" },
 	{ "runner", runner_main, "real local-model trials and their manifest" },
-	{ "capabilities", capabilities_bench_main, "benchmark external capability exposure" },
-	{ "knowledge", knowledge_bench_main, "benchmark workspace knowledge exposure" },
+	{ "capabilities", CapabilitiesBench::main, "benchmark external capability exposure" },
+	{ "knowledge", KnowledgeBench::main, "benchmark workspace knowledge exposure" },
 	{ "skill-gate", skill_gate_bench_main, "labelled benchmark of the skill gate" },
 	{ "embedders", bench_embedders_main, "embedder bake-off on the retrieval question set" },
 	{ "abstention-assemble", assemble_main, "assemble the trainer records" },

@@ -16,16 +16,23 @@
 #include <common/sp.h>
 
 /**
- * @brief Entry point of spear-standard check.
- *
- * Never fails the start: a store that cannot be read is reported as
- * unavailable.
- *
- * @param argc  Argument count.
- * @param argv  Argument vector; no argument is read.
- * @return 0.
+ * @brief Reports which standards the image carries when a container starts.
  */
 
-int standard_check_main(int argc, char **argv);
+class StandardCheck {
+public:
+	/**
+	 * @brief Entry point of spear-standard check.
+	 *
+	 * Never fails the start: a store that cannot be read is reported as
+	 * unavailable.
+	 *
+	 * @param argc  Argument count.
+	 * @param argv  Argument vector; no argument is read.
+	 * @return 0.
+	 */
+
+	static int main(int argc, char **argv);
+};
 
 #endif

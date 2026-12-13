@@ -40,7 +40,7 @@ static char *tail(const char *text, int64_t keep)
  * @return 0 when vectors came back, 1 otherwise, 2 on a usage error.
  */
 
-int embed_probe_main(int argc, char **argv)
+int EmbedProbe::main(int argc, char **argv)
 {
 	struct sp_proc_opts opts = { .timeout = 900, .capture_output = true,
 				     .raise_timeout = true };

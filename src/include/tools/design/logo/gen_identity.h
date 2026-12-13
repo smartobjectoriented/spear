@@ -69,19 +69,75 @@
 	"  <path fill=\"" GEN_IDENTITY_ACCENT "\" d=\"M20 44 H44 L32 60 Z\"/>"
 
 /**
- * @brief The mark with the line of text cut out of the specification.
- *
- * From 64 px up the specification carries its line: the sidebar shows the
- * mark at 64 px, the landing lockup at about 90. The line is cut out rather
- * than painted white -- a white notch is only invisible until the background
- * stops being white -- and it is the only difference: below 64 px it falls
- * off the pixel grid and smears, so the favicon and the horizontal lockup go
- * without it.
- *
- * @return The SVG fragment.
+ * @brief The SPEAR identity, emitted from one description.
  */
 
-const char *gen_identity_mark_lined(void);
+class GenIdentity {
+public:
+	/**
+	 * @brief The mark with the line of text cut out of the specification.
+	 *
+	 * From 64 px up the specification carries its line: the sidebar shows the
+	 * mark at 64 px, the landing lockup at about 90. The line is cut out rather
+	 * than painted white -- a white notch is only invisible until the background
+	 * stops being white -- and it is the only difference: below 64 px it falls
+	 * off the pixel grid and smears, so the favicon and the horizontal lockup go
+	 * without it.
+	 *
+	 * @return The SVG fragment.
+	 */
+
+	static const char *mark_lined(void);
+
+	/**
+	 * @brief One monoline capital of the wordmark, drawn on a 70-unit cap height
+	 *        with its baseline at y=80, from its own x origin.
+	 *
+	 * @param ch       'S', 'P', 'E', 'A' or 'R'.
+	 * @param advance  Receives the letter's advance width.
+	 * @return The path data; NULL with a pending KeyError for another letter.
+	 * @exception KeyError for a letter that is not drawn.
+	 */
+
+	static const char *letter(char ch, double *advance);
+
+	/**
+	 * @brief SPEAR, as paths.
+	 *
+	 * @param fill     Stroke colour.
+	 * @param x        Horizontal offset of the group.
+	 * @param y        Vertical offset of the group.
+	 * @param scale    Scale of the group.
+	 * @param advance  Receives the scaled width of the word.
+	 * @return The SVG fragment.
+	 */
+
+	static char *wordmark(const char *fill, double x, double y, double scale, double *advance);
+
+	/**
+	 * @brief A complete SVG document.
+	 *
+	 * @param view_w  Width of the view box and of the image.
+	 * @param view_h  Height of the view box and of the image.
+	 * @param body    The drawing.
+	 * @param label   Its aria-label.
+	 * @param title   Its title element.
+	 * @return The document, ending with a newline.
+	 */
+
+	static char *svg(double view_w, double view_h, const char *body, const char *label,
+			 const char *title);
+
+	/**
+	 * @brief Program entry: writes the four canonical SVGs.
+	 *
+	 * @param argc  Argument count (arguments are ignored).
+	 * @param argv  Arguments.
+	 * @return 0, or 1 when a file cannot be written.
+	 */
+
+	static int main(int argc, char **argv);
+};
 
 /**
  * @brief Top of what the mark occupies inside its 64 box.
@@ -126,46 +182,6 @@ const char *gen_identity_mark_lined(void);
 #define GEN_IDENTITY_TRACK 13
 
 /**
- * @brief One monoline capital of the wordmark, drawn on a 70-unit cap height
- *        with its baseline at y=80, from its own x origin.
- *
- * @param ch       'S', 'P', 'E', 'A' or 'R'.
- * @param advance  Receives the letter's advance width.
- * @return The path data; NULL with a pending KeyError for another letter.
- * @exception KeyError for a letter that is not drawn.
- */
-
-const char *gen_identity_letter(char ch, double *advance);
-
-/**
- * @brief SPEAR, as paths.
- *
- * @param fill     Stroke colour.
- * @param x        Horizontal offset of the group.
- * @param y        Vertical offset of the group.
- * @param scale    Scale of the group.
- * @param advance  Receives the scaled width of the word.
- * @return The SVG fragment.
- */
-
-char *gen_identity_wordmark(const char *fill, double x, double y, double scale,
-			    double *advance);
-
-/**
- * @brief A complete SVG document.
- *
- * @param view_w  Width of the view box and of the image.
- * @param view_h  Height of the view box and of the image.
- * @param body    The drawing.
- * @param label   Its aria-label.
- * @param title   Its title element.
- * @return The document, ending with a newline.
- */
-
-char *gen_identity_svg(double view_w, double view_h, const char *body, const char *label,
-		       const char *title);
-
-/**
  * @brief The short name.
  */
 
@@ -183,15 +199,5 @@ char *gen_identity_svg(double view_w, double view_h, const char *body, const cha
  */
 
 #define GEN_IDENTITY_SUB "Specification-driven Platform for Embedded Agentic Reasoning"
-
-/**
- * @brief Program entry: writes the four canonical SVGs.
- *
- * @param argc  Argument count (arguments are ignored).
- * @param argv  Arguments.
- * @return 0, or 1 when a file cannot be written.
- */
-
-int gen_identity_main(int argc, char **argv);
 
 #endif

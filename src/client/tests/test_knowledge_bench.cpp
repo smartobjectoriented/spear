@@ -19,7 +19,7 @@
 static void test_records(void)
 {
 	KnowledgeStore *store = KnowledgeStore::create(":memory:", NULL, false, NULL, NULL);
-	Vec *listed = knowledge_bench_records(store, "bench", 12);
+	Vec *listed = KnowledgeBench::records(store, "bench", 12);
 	const Record *last = static_cast<const Record*>(listed->items[11]);
 
 	SP_EXPECT_INT((int64_t)listed->len, 12);
@@ -37,7 +37,7 @@ static void test_records(void)
 static void test_counter(void)
 {
 	void *ctx;
-	knowledge_bench_count_fn count = knowledge_bench_counter(NULL, &ctx);
+	knowledge_bench_count_fn count = KnowledgeBench::counter(NULL, &ctx);
 
 	SP_EXPECT_INT(count(ctx, "abcdefghi"), workspace_knowledge_estimate("abcdefghi"));
 }
@@ -51,7 +51,7 @@ static char *temporary;
 
 static void test_latency(void)
 {
-	SP_EXPECT_INT(knowledge_bench_latency_bench(), 0);
+	SP_EXPECT_INT(KnowledgeBench::latency_bench(), 0);
 	SP_EXPECT_INT((int64_t)sp_fs_listdir(temporary)->len, 0);
 }
 

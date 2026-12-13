@@ -15,7 +15,7 @@
  * @return The HTML template.
  */
 
-const char *proof_html(void)
+const char *IdentityProof::html(void)
 {
 	return "<!doctype html><meta charset=\"utf-8\"><style>\n"
 	       " body{margin:0;font:13px/1.4 \"Liberation Sans\",Arial,sans-serif;color:#12263A;\n"
@@ -68,7 +68,7 @@ const char *proof_html(void)
  * @return 0, or 1 when the page cannot be written or the browser fails.
  */
 
-int proof_main(int argc, char **argv)
+int IdentityProof::main(int argc, char **argv)
 {
 	const char *here = sp_path_join(sp_app_root(), "doc", "design", "logo", NULL);
 	const char *img = sp_path_join(sp_app_root(), "doc", "source", "img", NULL);
@@ -76,7 +76,7 @@ int proof_main(int argc, char **argv)
 	struct sp_proc_opts opts = { .capture_output = true, .check = true };
 	Strv *argv_chrome;
 
-	if (sp_fs_write_text(p, sp_replace(proof_html(), "{i}", sp_path_as_uri(img))))
+	if (sp_fs_write_text(p, sp_replace(IdentityProof::html(), "{i}", sp_path_as_uri(img))))
 		goto fail;
 
 	argv_chrome = Strv::of("google-chrome", "--headless", "--disable-gpu", "--no-sandbox",

@@ -21,7 +21,7 @@
  * @return 0 when the command ran, 1 when it did not or the probe failed.
  */
 
-int sandbox_probe_main(int argc, char **argv)
+int SandboxProbe::main(int argc, char **argv)
 {
 	struct sp_err_state *saved;
 	Workspace *workspace;

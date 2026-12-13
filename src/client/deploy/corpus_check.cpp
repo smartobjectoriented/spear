@@ -197,7 +197,7 @@ static int report_index(const sp_val *projects)
  *         cannot be read.
  */
 
-int corpus_check_main(int argc, char **argv)
+int CorpusCheck::main(int argc, char **argv)
 {
 	sp_val *projects;
 

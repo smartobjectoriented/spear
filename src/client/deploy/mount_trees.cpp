@@ -73,7 +73,7 @@ static bool nested(const char *path, const Strv *trees)
  * @return 0; 1 when the registry cannot be read; 2 on a usage error.
  */
 
-int mount_trees_main(int argc, char **argv)
+int MountTrees::main(int argc, char **argv)
 {
 	Strv *names, *trees, *minimal = Strv::create();
 	Set *seen = Set::create();

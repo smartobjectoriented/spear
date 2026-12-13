@@ -36,7 +36,7 @@ static int by_name(const void *a, const void *b, void *ctx)
  *         cannot be read.
  */
 
-int index_status_main(int argc, char **argv)
+int IndexStatus::main(int argc, char **argv)
 {
 	const char *path = argc > 1 ? argv[1] : VectorStore::dir_in(sp_app_dir());
 	VectorCollection *collection;

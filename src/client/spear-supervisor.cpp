@@ -10,8 +10,8 @@
 
 static const struct sp_command commands[] = {
 	{ "local", local_supervisor_main, "the local supervisor over a bridged session" },
-	{ "worker", supervisor_worker_main, "start a supervisor plan's worker session and wait for it" },
-	{ "archive", supervisor_archive_main, "make room in the supervisor's state for a new plan" },
+	{ "worker", SupervisorWorker::main, "start a supervisor plan's worker session and wait for it" },
+	{ "archive", SupervisorArchive::main, "make room in the supervisor's state for a new plan" },
 	{ NULL },
 };
 

@@ -15,19 +15,26 @@
 #include <common/sp.h>
 
 /**
- * @brief Entry point of spear-corpus mount.
- *
- *     spear-corpus mount CWD
- *
- * Prints one directory per line, in code-point order: the real paths of the
- * corpora, of the repository and of CWD that exist, a tree lying inside
- * another being left out since binding it twice buys nothing.
- *
- * @param argc  Argument count.
- * @param argv  Argument vector.
- * @return 0; 1 when the registry cannot be read; 2 on a usage error.
+ * @brief Lists the host trees a workstation container binds at their own paths.
  */
 
-int mount_trees_main(int argc, char **argv);
+class MountTrees {
+public:
+	/**
+	 * @brief Entry point of spear-corpus mount.
+	 *
+	 *     spear-corpus mount CWD
+	 *
+	 * Prints one directory per line, in code-point order: the real paths of the
+	 * corpora, of the repository and of CWD that exist, a tree lying inside
+	 * another being left out since binding it twice buys nothing.
+	 *
+	 * @param argc  Argument count.
+	 * @param argv  Argument vector.
+	 * @return 0; 1 when the registry cannot be read; 2 on a usage error.
+	 */
+
+	static int main(int argc, char **argv);
+};
 
 #endif

@@ -34,11 +34,11 @@ static void test_wrap(void)
 {
 	Strv *lines;
 
-	lines = generate_diagrams_wrap("Model tool schema + arguments with-hyphenated-long-word", 12);
+	lines = GenerateDiagrams::wrap("Model tool schema + arguments with-hyphenated-long-word", 12);
 	SP_EXPECT_INT(lines->len, 4);
 	SP_EXPECT_STR(Strv::at(lines, 1), "schema +");
 	SP_EXPECT_STR(Strv::at(lines, 3), "with-hyphenated-long-word");
-	lines = render_illustration_wrap("", 10);
+	lines = RenderIllustration::wrap("", 10);
 	SP_EXPECT_INT(lines->len, 1);
 	SP_EXPECT_STR(Strv::at(lines, 0), "");
 }
@@ -49,7 +49,7 @@ static void test_wrap(void)
 
 static void test_txt(void)
 {
-	SP_EXPECT_STR(generate_diagrams_txt("34", "38.5", "a<b & 'c\"", 26, "#16395C", "700",
+	SP_EXPECT_STR(GenerateDiagrams::txt("34", "38.5", "a<b & 'c\"", 26, "#16395C", "700",
 					    "start"),
 		      "<text x=\"34\" y=\"38.5\" font-family=\"Arial, DejaVu Sans, sans-serif\" "
 		      "font-size=\"26\" font-weight=\"700\" fill=\"#16395C\" text-anchor=\"start\">"
@@ -63,7 +63,7 @@ static void test_txt(void)
 static void test_layout(void)
 {
 	sp_val *nodes = sp_json_loads("[[\"a\", 0, 0], [\"b\", 2, 1]]");
-	struct generate_diagrams_layout layout = generate_diagrams_layout(nodes);
+	struct generate_diagrams_layout layout = GenerateDiagrams::layout(nodes);
 	struct generate_diagrams_box *a = static_cast<struct generate_diagrams_box*>(layout.boxes->get("a"));
 	struct generate_diagrams_box *b = static_cast<struct generate_diagrams_box*>(layout.boxes->get("b"));
 	struct generate_diagrams_box p = { 41.0, 114 }, q = { 339.0, 286 };
@@ -73,11 +73,11 @@ static void test_layout(void)
 	SP_EXPECT_INT(layout.bottom, 402);
 	SP_EXPECT(a->x == 85.0 && a->y == 114);
 	SP_EXPECT(b->x == 681.0 && b->y == 286);
-	SP_EXPECT_INT(generate_diagrams_endpoints(&p, &q, e), 0);
+	SP_EXPECT_INT(GenerateDiagrams::endpoints(&p, &q, e), 0);
 	SP_EXPECT_STR(sp_float_repr(e[0]), "268.48837209302326");
 	SP_EXPECT_STR(sp_float_repr(e[2]), "365.51162790697674");
 	SP_EXPECT(e[1] == 230.0 && e[3] == 286.0);
-	SP_EXPECT_INT(generate_diagrams_endpoints(&p, &p, e), -1);
+	SP_EXPECT_INT(GenerateDiagrams::endpoints(&p, &p, e), -1);
 	SP_EXPECT(sp_err_is(&ValueError));
 	sp_err_clear();
 }
@@ -88,19 +88,19 @@ static void test_layout(void)
 
 static void test_validate(void)
 {
-	SP_EXPECT_INT(generate_diagrams_validate(small_spec()), 0);
-	SP_EXPECT_INT(generate_diagrams_validate(sp_json_loads(
+	SP_EXPECT_INT(GenerateDiagrams::validate(small_spec()), 0);
+	SP_EXPECT_INT(GenerateDiagrams::validate(sp_json_loads(
 		"[\"X\", \"t\", \"s\", [[\"a\", 0, 0, \"A\", \"b\", \"data\"], "
 		"[\"a\", 1, 0, \"B\", \"c\", \"data\"]], [], \"n\"]")), -1);
 	SP_EXPECT_STR(sp_err_msg(), "X: duplicate node or position");
 	sp_err_clear();
-	SP_EXPECT_INT(generate_diagrams_validate(sp_json_loads(
+	SP_EXPECT_INT(GenerateDiagrams::validate(sp_json_loads(
 		"[\"X\", \"t\", \"s\", [[\"a\", 0, 0, \"A\", \"b\", \"data\"], "
 		"[\"b\", 2, 0, \"B\", \"c\", \"data\"], [\"c\", 1, 0, \"C\", \"c\", \"data\"]], "
 		"[[\"a\", \"b\"]], \"n\"]")), -1);
 	SP_EXPECT_STR(sp_err_msg(), "X: edge a->b crosses c");
 	sp_err_clear();
-	SP_EXPECT(!generate_diagrams_render_svg(sp_json_loads(
+	SP_EXPECT(!GenerateDiagrams::render_svg(sp_json_loads(
 		"[\"Y\", \"t\", \"s\", [[\"k\", 0, 0, "
 		"\"A very long title that wraps over three lines surely yes\", \"b\", \"data\"]], "
 		"[], \"n\"]")));
@@ -115,9 +115,9 @@ static void test_validate(void)
 
 static void test_render(void)
 {
-	SP_EXPECT_STR(sp_md5_hex(generate_diagrams_render_svg(small_spec())),
+	SP_EXPECT_STR(sp_md5_hex(GenerateDiagrams::render_svg(small_spec())),
 		      "9ec6c23f125f5419259444bce0a211d0");
-	SP_EXPECT_STR(sp_md5_hex(generate_diagrams_drawio(spv_list_of(1, small_spec()))),
+	SP_EXPECT_STR(sp_md5_hex(GenerateDiagrams::drawio(spv_list_of(1, small_spec()))),
 		      "b4f26350bcd114457e3e2a4adf46f1a0");
 }
 
@@ -130,7 +130,7 @@ static void test_illustration(void)
 	Strv *parts;
 	char *text;
 
-	parts = render_illustration_box("k", 40, 150, "Title", "Body", "actor", true);
+	parts = RenderIllustration::box("k", 40, 150, "Title", "Body", "actor", true);
 	SP_EXPECT_INT(parts->len, 4);
 	SP_EXPECT_STR(Strv::at(parts, 0),
 		      "<rect x=\"40\" y=\"150\" width=\"250\" height=\"96\" rx=\"9\" fill=\"#F2F4F6\" "
@@ -139,15 +139,15 @@ static void test_illustration(void)
 		      "<text x=\"54\" y=\"195\" font-family=\"DejaVu Sans, Arial, sans-serif\" "
 		      "font-size=\"13\" font-weight=\"400\" fill=\"#24364A\" text-anchor=\"start\">"
 		      "Body</text>");
-	parts = render_illustration_group("L", 26, 100, 100, 200, Strv::of("one", "two", NULL));
+	parts = RenderIllustration::group("L", 26, 100, 100, 200, Strv::of("one", "two", NULL));
 	SP_EXPECT(sp_contains(Strv::at(parts, 3), "y=\"268\""));
-	SP_EXPECT(!render_illustration_box("k", 0, 0, "t", "b", "nope", false));
+	SP_EXPECT(!RenderIllustration::box("k", 0, 0, "t", "b", "nope", false));
 	SP_EXPECT(sp_err_is(&KeyError));
 	sp_err_clear();
 	text = sp_fs_read_text("../../../doc/design/illustration_spec.json");
 	SP_EXPECT(text != NULL);
 	if (text)
-		SP_EXPECT_STR(render_illustration_render(sp_json_loads(text)),
+		SP_EXPECT_STR(RenderIllustration::render(sp_json_loads(text)),
 			      sp_fs_read_text("../../../doc/source/img/SPEAR-Architecture-Illustration-01.svg"));
 	sp_err_clear();
 }

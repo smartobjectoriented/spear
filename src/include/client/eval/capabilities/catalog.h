@@ -36,24 +36,31 @@ struct catalog_case {
 };
 
 /**
- * @brief Gives the fifty tool declarations, the ten every case is answered from first.
- *
- * Built and checked on first use: fifty tools, fifty distinct names, and
- * every case's target among the first ten.
- *
- * @return The shared list of dicts {"name", "description", "inputSchema"},
- *         the schema being an object schema with "properties" and
- *         "required"; not to be modified.
+ * @brief A synthetic catalog of external capabilities, and labelled discovery cases.
  */
 
-const sp_val *catalog_tools(void);
+class Catalog {
+public:
+	/**
+	 * @brief Gives the fifty tool declarations, the ten every case is answered from first.
+	 *
+	 * Built and checked on first use: fifty tools, fifty distinct names, and
+	 * every case's target among the first ten.
+	 *
+	 * @return The shared list of dicts {"name", "description", "inputSchema"},
+	 *         the schema being an object schema with "properties" and
+	 *         "required"; not to be modified.
+	 */
 
-/**
- * @brief Gives the labelled discovery cases.
- *
- * @return The shared table (struct catalog_case *); not to be modified.
- */
+	static const sp_val *tools(void);
 
-const Vec *catalog_cases(void);
+	/**
+	 * @brief Gives the labelled discovery cases.
+	 *
+	 * @return The shared table (struct catalog_case *); not to be modified.
+	 */
+
+	static const Vec *cases(void);
+};
 
 #endif

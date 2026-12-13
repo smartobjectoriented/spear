@@ -11,21 +11,28 @@
 #include <common/sp.h>
 
 /**
- * @brief The proof page, every "{i}" standing for the image directory's URI.
- *
- * @return The HTML template.
+ * @brief Renders the identity at the sizes it is used at.
  */
 
-const char *proof_html(void);
+class IdentityProof {
+public:
+	/**
+	 * @brief The proof page, every "{i}" standing for the image directory's URI.
+	 *
+	 * @return The HTML template.
+	 */
 
-/**
- * @brief Program entry: writes the page, screenshots it, removes the page.
- *
- * @param argc  Argument count (arguments are ignored).
- * @param argv  Arguments.
- * @return 0, or 1 when the page cannot be written or the browser fails.
- */
+	static const char *html(void);
 
-int proof_main(int argc, char **argv);
+	/**
+	 * @brief Program entry: writes the page, screenshots it, removes the page.
+	 *
+	 * @param argc  Argument count (arguments are ignored).
+	 * @param argv  Arguments.
+	 * @return 0, or 1 when the page cannot be written or the browser fails.
+	 */
+
+	static int main(int argc, char **argv);
+};
 
 #endif

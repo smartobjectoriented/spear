@@ -34,7 +34,7 @@
  * @return SPEAR_EVAL_STANDARD as first read, "EXAMPLE-STD-1.0" when unset or empty.
  */
 
-const char *modeluse_harness_sid(void)
+const char *ModeluseHarness::sid(void)
 {
 	static const char *sid;
 
@@ -50,7 +50,7 @@ const char *modeluse_harness_sid(void)
  * @return SPEAR_EVAL_REVISION as first read, "2024" when unset or empty.
  */
 
-const char *modeluse_harness_rev(void)
+const char *ModeluseHarness::rev(void)
 {
 	static const char *rev;
 
@@ -69,7 +69,7 @@ const char *modeluse_harness_rev(void)
  *         max_tokens 900.
  */
 
-sp_val *modeluse_harness_inference(void)
+sp_val *ModeluseHarness::inference(void)
 {
 	return spv_dict_of("temperature", spv_float(0.0), "top_p", spv_float(1.0), "top_k",
 			   spv_int(1), "seed", spv_int(20260901), "max_tokens", spv_int(900), NULL);
@@ -78,14 +78,14 @@ sp_val *modeluse_harness_inference(void)
 /**
  * @brief Builds a registry holding the normative tools and reads the binding.
  *
- * @param binding  Receives the binding of modeluse_harness_sid() and
- *                 modeluse_harness_rev() in the session's standard store, as
+ * @param binding  Receives the binding of ModeluseHarness::sid() and
+ *                 ModeluseHarness::rev() in the session's standard store, as
  *                 a dict.
  * @return The registry; NULL with a pending error when the store has no
  *         such binding or a tool cannot be registered.
  */
 
-ToolRegistry *modeluse_harness_build_registry(sp_val **binding)
+ToolRegistry *ModeluseHarness::build_registry(sp_val **binding)
 {
 	StandardStore *store = chat_settings_standard_store();
 	ToolRegistry *registry = ToolRegistry::create();
@@ -97,7 +97,7 @@ ToolRegistry *modeluse_harness_build_registry(sp_val **binding)
 	if ((StandardToolService::create(store, NULL))->register_(registry) < 0)
 		return NULL;
 
-	bound = store->binding(modeluse_harness_sid(), modeluse_harness_rev(),
+	bound = store->binding(ModeluseHarness::sid(), ModeluseHarness::rev(),
 				       NULL);
 
 	if (!bound)
@@ -130,7 +130,7 @@ static int compare_specs(const void *a, const void *b, void *ctx)
  *         "parameters"}}, sorted by name, limited to the standard tools.
  */
 
-sp_val *modeluse_harness_tool_specs(ToolRegistry *registry)
+sp_val *ModeluseHarness::tool_specs(ToolRegistry *registry)
 {
 	Vec *specs = registry->list_specs(NULL);
 	const Set *names = standard_tools_standard_tool_names();
@@ -236,7 +236,7 @@ static const char *repair_ask(void *ctx, const char *text)
 		NULL);
 	sp_val *reply, *message;
 
-	spv_update(payload, modeluse_harness_inference());
+	spv_update(payload, ModeluseHarness::inference());
 	reply = post(payload, 600);
 
 	if (!reply)
@@ -379,7 +379,7 @@ static void append_new(sp_val *list, sp_val *value)
  * @exception KeyError when the record or the trace lacks one of those keys.
  */
 
-int modeluse_harness_record_sources(sp_val *trace, const sp_val *record)
+int ModeluseHarness::record_sources(sp_val *trace, const sp_val *record)
 {
 	sp_val *metadata = spv_get(record, "metadata"), *returned, *ids, *value, *payload;
 	sp_val *harvested = spv_list();
@@ -543,7 +543,7 @@ static sp_val *run_call(struct turn *turn, const char *name, sp_val *arguments,
 
 	spv_append(spv_get(turn->trace, "calls"), record);
 
-	if (modeluse_harness_record_sources(turn->trace, record) < 0)
+	if (ModeluseHarness::record_sources(turn->trace, record) < 0)
 		return NULL;
 
 	return record;
@@ -643,7 +643,7 @@ static int run_rounds(struct turn *turn, const sp_val *specs, int64_t max_rounds
 		spv_set_int(turn->trace, "rounds", rounds);
 		payload = spv_dict_of("model", spv_str(MODELUSE_HARNESS_MODEL), "messages",
 				      turn->messages, "tools", specs, NULL);
-		spv_update(payload, modeluse_harness_inference());
+		spv_update(payload, ModeluseHarness::inference());
 		reply = post(payload, 600);
 
 		if (!reply)
@@ -717,7 +717,7 @@ static int run_rounds(struct turn *turn, const sp_val *specs, int64_t max_rounds
  *
  * @param question    The question.
  * @param registry    Registry holding the normative tools.
- * @param binding     Binding dict, as modeluse_harness_build_registry() gives.
+ * @param binding     Binding dict, as ModeluseHarness::build_registry() gives.
  * @param system      System prompt; NULL for none.
  * @param max_rounds  Rounds allowed; MODELUSE_HARNESS_MAX_ROUNDS by default.
  * @return The trace dict: "question", "calls", "answer", "rounds", "error"
@@ -728,11 +728,11 @@ static int run_rounds(struct turn *turn, const sp_val *specs, int64_t max_rounds
  * @exception KeyError when the server's answer lacks an expected member.
  */
 
-sp_val *modeluse_harness_run_case(const char *question, ToolRegistry *registry,
+sp_val *ModeluseHarness::run_case(const char *question, ToolRegistry *registry,
 				  sp_val *binding, const char *system, int64_t max_rounds)
 {
 	struct turn turn = { .registry = registry, .messages = spv_list() };
-	sp_val *specs = modeluse_harness_tool_specs(registry);
+	sp_val *specs = ModeluseHarness::tool_specs(registry);
 	double started;
 	char *answer;
 

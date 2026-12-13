@@ -40,7 +40,7 @@ static const struct {
  * @return The SVG fragment.
  */
 
-const char *gen_identity_mark_lined(void)
+const char *GenIdentity::mark_lined(void)
 {
 	static char *lined;
 
@@ -67,7 +67,7 @@ const char *gen_identity_mark_lined(void)
  * @exception KeyError for a letter that is not drawn.
  */
 
-const char *gen_identity_letter(char ch, double *advance)
+const char *GenIdentity::letter(char ch, double *advance)
 {
 	size_t i;
 
@@ -93,7 +93,7 @@ const char *gen_identity_letter(char ch, double *advance)
  * @return The SVG fragment.
  */
 
-char *gen_identity_wordmark(const char *fill, double x, double y, double scale,
+char *GenIdentity::wordmark(const char *fill, double x, double y, double scale,
 			    double *advance)
 {
 	Strv *parts = Strv::create();
@@ -102,7 +102,7 @@ char *gen_identity_wordmark(const char *fill, double x, double y, double scale,
 
 	for (p = word; *p; p++) {
 		double adv = 0.0;
-		const char *d = gen_identity_letter(*p, &adv);
+		const char *d = GenIdentity::letter(*p, &adv);
 
 		parts->push(sp_fmt("<path d=\"%s\" transform=\"translate(%g 0)\"/>", d,
 					   cursor));
@@ -130,7 +130,7 @@ char *gen_identity_wordmark(const char *fill, double x, double y, double scale,
  * @return The document, ending with a newline.
  */
 
-char *gen_identity_svg(double view_w, double view_h, const char *body, const char *label,
+char *GenIdentity::svg(double view_w, double view_h, const char *body, const char *label,
 		       const char *title)
 {
 	return sp_fmt("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 %g %g\"\n"
@@ -195,7 +195,7 @@ static int lockup(const char *out, Strv *written, const char *name,
 	char *word;
 	size_t i;
 
-	word = gen_identity_wordmark(GEN_IDENTITY_INK, word_x, word_y, word_scale, &w);
+	word = GenIdentity::wordmark(GEN_IDENTITY_INK, word_x, word_y, word_scale, &w);
 	mark->addf("  <g transform=\"translate(%g %g) scale(%g)\">\n", pad, mark_y,
 		    mark_scale);
 
@@ -210,7 +210,7 @@ static int lockup(const char *out, Strv *written, const char *name,
 	/* The width rounds half to even, as the reference arithmetic does. */
 
 	return write_svg(out, written, name,
-		     gen_identity_svg(nearbyint(word_x + w + pad), height,
+		     GenIdentity::svg(nearbyint(word_x + w + pad), height,
 				      sp_cat(mark->str(), "\n", word, NULL),
 				      sp_contains(name, "horizontal") ? GEN_IDENTITY_NAME :
 									GEN_IDENTITY_FULL,
@@ -225,7 +225,7 @@ static int lockup(const char *out, Strv *written, const char *name,
  * @return 0, or 1 when a file cannot be written.
  */
 
-int gen_identity_main(int argc, char **argv)
+int GenIdentity::main(int argc, char **argv)
 {
 	const char *out = sp_path_join(sp_app_root(), "doc", "source", "img", NULL);
 	Strv *written = Strv::create();
@@ -234,14 +234,14 @@ int gen_identity_main(int argc, char **argv)
 	/* The mark alone: the sidebar (html_logo), and anywhere it stands at 64 px. */
 
 	if (write_svg(out, written, "spear-mark.svg",
-		  gen_identity_svg(64, 64, gen_identity_mark_lined(), GEN_IDENTITY_NAME " mark",
+		  GenIdentity::svg(64, 64, GenIdentity::mark_lined(), GEN_IDENTITY_NAME " mark",
 				   GEN_IDENTITY_FULL)))
 		goto fail;
 
 	/* The favicon, at 16 px, where the line would only muddy the bar. */
 
 	if (write_svg(out, written, "spear-favicon.svg",
-		  gen_identity_svg(64, 64, GEN_IDENTITY_MARK, GEN_IDENTITY_NAME " mark",
+		  GenIdentity::svg(64, 64, GEN_IDENTITY_MARK, GEN_IDENTITY_NAME " mark",
 				   GEN_IDENTITY_FULL)))
 		goto fail;
 
@@ -257,7 +257,7 @@ int gen_identity_main(int argc, char **argv)
 	 * was the last thing here that needed a font to be installed.
 	 */
 
-	if (lockup(out, written, "spear-logo.svg", gen_identity_mark_lined(), 1.45, 0.72, 104, 26,
+	if (lockup(out, written, "spear-logo.svg", GenIdentity::mark_lined(), 1.45, 0.72, 104, 26,
 		   8))
 		goto fail;
 

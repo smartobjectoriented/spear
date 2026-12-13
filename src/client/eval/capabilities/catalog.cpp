@@ -212,8 +212,8 @@ static bool among_first(const char *name, size_t count)
 {
 	size_t i;
 
-	for (i = 0; i < count && i < spv_len(tools); i++) {
-		if (sp_streq(spv_get_str(spv_at(tools, (int64_t)i), "name"), name))
+	for (i = 0; i < count && i < spv_len(::tools); i++) {
+		if (sp_streq(spv_get_str(spv_at(::tools, (int64_t)i), "name"), name))
 			return true;
 	}
 
@@ -235,7 +235,7 @@ static void build(void)
 	sp_val *item;
 	size_t i;
 
-	tools = spv_list();
+	::tools = spv_list();
 
 	for (i = 0; i < SP_ARRAY_LEN(declarations); i++) {
 		const struct declaration *d = &declarations[i];
@@ -249,29 +249,29 @@ static void build(void)
 		while (n_required < SP_ARRAY_LEN(d->required) && d->required[n_required])
 			n_required++;
 
-		spv_append(tools, tool(d->name, d->description, d->properties, n_properties,
+		spv_append(::tools, tool(d->name, d->description, d->properties, n_properties,
 				       d->required, n_required));
 	}
 
 	for (i = 0; i < SP_ARRAY_LEN(generated); i++)
-		spv_append(tools, tool(sp_fmt("%s_%s", generated[i].area, generated[i].verb),
+		spv_append(::tools, tool(sp_fmt("%s_%s", generated[i].area, generated[i].verb),
 				       generated[i].text, &subject, 1, subject_required, 1));
 
 	case_table = Vec::create();
 
-	for (i = 0; i < SP_ARRAY_LEN(cases); i++)
-		case_table->push((void *)&cases[i]);
+	for (i = 0; i < SP_ARRAY_LEN(::cases); i++)
+		case_table->push((void *)&::cases[i]);
 
-	SPV_LIST_FOREACH(tools, item)
+	SPV_LIST_FOREACH(::tools, item)
 		Set::add(names, spv_get_str(item, "name"));
 
-	if (spv_len(tools) != 50 || Set::len(names) != 50)
-		sp_panic("catalog: fifty tools with distinct names are expected");
+	if (spv_len(::tools) != 50 || Set::len(names) != 50)
+		sp_panic("catalog: fifty ::tools with distinct names are expected");
 
-	for (i = 0; i < SP_ARRAY_LEN(cases); i++) {
-		if (!among_first(cases[i].target, 10))
-			sp_panic("catalog: case target %s is not among the first ten tools",
-				 cases[i].target);
+	for (i = 0; i < SP_ARRAY_LEN(::cases); i++) {
+		if (!among_first(::cases[i].target, 10))
+			sp_panic("catalog: case target %s is not among the first ten ::tools",
+				 ::cases[i].target);
 	}
 }
 
@@ -286,11 +286,11 @@ static void build(void)
  *         "required"; not to be modified.
  */
 
-const sp_val *catalog_tools(void)
+const sp_val *Catalog::tools(void)
 {
 	pthread_once(&once, build);
 
-	return tools;
+	return ::tools;
 }
 
 /**
@@ -299,7 +299,7 @@ const sp_val *catalog_tools(void)
  * @return The shared table (struct catalog_case *); not to be modified.
  */
 
-const Vec *catalog_cases(void)
+const Vec *Catalog::cases(void)
 {
 	pthread_once(&once, build);
 

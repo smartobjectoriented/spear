@@ -14,8 +14,8 @@ static const struct sp_command commands[] = {
 	{ "machine-config", machine_config_main, "write client/local.conf from what the machine has" },
 	{ "backend-select", backend_select_main, "pick the chat backend at start-up" },
 	{ "bake-state", bake_state_main, "write a user's state into an image" },
-	{ "consolidate", consolidate_main, "merge users' workspace knowledge into the common store" },
-	{ "sandbox-probe", sandbox_probe_main, "whether the harness's sandbox runs here" },
+	{ "consolidate", Consolidate::main, "merge users' workspace knowledge into the common store" },
+	{ "sandbox-probe", SandboxProbe::main, "whether the harness's sandbox runs here" },
 	{ NULL },
 };
 

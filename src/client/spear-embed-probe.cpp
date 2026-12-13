@@ -14,5 +14,5 @@
 
 int main(int argc, char **argv)
 {
-	return sp_app_run(argc, argv, embed_probe_main);
+	return sp_app_run(argc, argv, EmbedProbe::main);
 }

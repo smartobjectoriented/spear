@@ -49,13 +49,13 @@ static char *inum(int64_t value)
  * @exception KeyError for a kind the palette lacks.
  */
 
-const struct render_illustration_colours *render_illustration_palette(const char *kind)
+const struct render_illustration_colours *RenderIllustration::palette(const char *kind)
 {
 	size_t i;
 
-	for (i = 0; i < SP_ARRAY_LEN(palette); i++) {
-		if (sp_streq(palette[i].kind, kind))
-			return &palette[i];
+	for (i = 0; i < SP_ARRAY_LEN(::palette); i++) {
+		if (sp_streq(::palette[i].kind, kind))
+			return &::palette[i];
 	}
 
 	return static_cast<const struct render_illustration_colours*>(sp_raise(&KeyError, "%s", sp_repr(kind)));
@@ -69,7 +69,7 @@ const struct render_illustration_colours *render_illustration_palette(const char
  * @return The lines; one empty line for an empty text.
  */
 
-Strv *render_illustration_wrap(const char *s, int64_t width)
+Strv *RenderIllustration::wrap(const char *s, int64_t width)
 {
 	struct sp_text_wrap_opts opts = SP_TEXT_WRAP_DEFAULTS;
 	Strv *lines;
@@ -98,7 +98,7 @@ Strv *render_illustration_wrap(const char *s, int64_t width)
  * @return The element.
  */
 
-char *render_illustration_txt(const char *x, const char *y, const char *value, int64_t size,
+char *RenderIllustration::txt(const char *x, const char *y, const char *value, int64_t size,
 			      const char *fill, const char *weight, const char *anchor)
 {
 	return sp_fmt("<text x=\"%s\" y=\"%s\" font-family=\"DejaVu Sans, Arial, sans-serif\" "
@@ -122,10 +122,10 @@ char *render_illustration_txt(const char *x, const char *y, const char *value, i
  * @exception KeyError for a kind the palette lacks.
  */
 
-Strv *render_illustration_box(const char *key, int64_t x, int64_t y, const char *title,
+Strv *RenderIllustration::box(const char *key, int64_t x, int64_t y, const char *title,
 					const char *body, const char *kind, bool dashed)
 {
-	const struct render_illustration_colours *colours = render_illustration_palette(kind);
+	const struct render_illustration_colours *colours = RenderIllustration::palette(kind);
 	Strv *parts, *lines;
 	int64_t yy;
 	size_t i;
@@ -142,19 +142,19 @@ Strv *render_illustration_box(const char *key, int64_t x, int64_t y, const char 
 				   "fill=\"%s\"/>", (long long)(x + 1), (long long)(y + 8), H - 16,
 				   colours->stroke));
 	yy = y + 24;
-	lines = render_illustration_wrap(title, 26);
+	lines = RenderIllustration::wrap(title, 26);
 
 	for (i = 0; i < lines->len && i < 2; i++) {
-		parts->push(render_illustration_txt(inum(x + 14), inum(yy), lines->items[i],
+		parts->push(RenderIllustration::txt(inum(x + 14), inum(yy), lines->items[i],
 							    16, colours->ink, "700", "start"));
 		yy += 19;
 	}
 
 	yy += 2;
-	lines = render_illustration_wrap(body, 30);
+	lines = RenderIllustration::wrap(body, 30);
 
 	for (i = 0; i < lines->len && i < 3; i++) {
-		parts->push(render_illustration_txt(inum(x + 14), inum(yy), lines->items[i],
+		parts->push(RenderIllustration::txt(inum(x + 14), inum(yy), lines->items[i],
 							    13, "#24364A", "400", "start"));
 		yy += 17;
 	}
@@ -175,7 +175,7 @@ Strv *render_illustration_box(const char *key, int64_t x, int64_t y, const char 
  * @return The elements.
  */
 
-Strv *render_illustration_group(const char *label, int64_t x, int64_t y, int64_t w,
+Strv *RenderIllustration::group(const char *label, int64_t x, int64_t y, int64_t w,
 					  int64_t h, const Strv *lines)
 {
 	Strv *parts = Strv::create();
@@ -185,11 +185,11 @@ Strv *render_illustration_group(const char *label, int64_t x, int64_t y, int64_t
 				   "rx=\"14\" fill=\"none\" stroke=\"#B7C3CF\" stroke-width=\"2\" "
 				   "stroke-dasharray=\"10 6\"/>", (long long)x, (long long)y,
 				   (long long)w, (long long)h));
-	parts->push(render_illustration_txt(inum(x + 16), inum(y + 30), label, 18,
+	parts->push(RenderIllustration::txt(inum(x + 16), inum(y + 30), label, 18,
 						    "#16395C", "700", "start"));
 
 	for (i = 0; i < lines->len; i++)
-		parts->push(render_illustration_txt(inum(x + 16),
+		parts->push(RenderIllustration::txt(inum(x + 16),
 							    inum(y + h - 14 - (int64_t)i * 18),
 							    lines->items[i], 13, "#536579", "400",
 							    "start"));
@@ -283,7 +283,7 @@ static int edge(Strv *parts, const Map *boxes, const char *a, const char *b,
 				   "marker-end=\"url(#arrow)\"/>", x1, y1, x2, y2));
 
 	if (!sp_empty(label))
-		parts->push(render_illustration_txt(sp_float_repr((x1 + x2) / 2 + 6),
+		parts->push(RenderIllustration::txt(sp_float_repr((x1 + x2) / 2 + 6),
 							    sp_float_repr((y1 + y2) / 2 - 6),
 							    label, 12, "#536579", "400", "start"));
 
@@ -318,7 +318,7 @@ static int draw_boxes(Strv *parts, Map *boxes, const sp_val *list,
 		bool dash = dashed < 0 ? spv_is_none(spv_at(item, 1)) : dashed > 0;
 		Strv *bp;
 
-		bp = render_illustration_box(key, x, y, spv_as_str(spv_at(item, 2)),
+		bp = RenderIllustration::box(key, x, y, spv_as_str(spv_at(item, 2)),
 					     spv_as_str(spv_at(item, 3)),
 					     spv_as_str(spv_at(item, 4)), dash);
 		if (!bp)
@@ -341,7 +341,7 @@ static int draw_boxes(Strv *parts, Map *boxes, const sp_val *list,
  *            unknown box.
  */
 
-char *render_illustration_render(const sp_val *spec)
+char *RenderIllustration::render(const sp_val *spec)
 {
 	Map *boxes = Map::create();
 	Strv *parts = Strv::create(), *foot;
@@ -378,14 +378,14 @@ char *render_illustration_render(const sp_val *spec)
 				   (long long)width, (long long)height));
 	parts->push(sp_fmt("<rect x=\"0\" y=\"0\" width=\"%lld\" height=\"6\" rx=\"3\" "
 				   "fill=\"#254C70\"/>", (long long)width));
-	parts->push(render_illustration_txt(inum(M), "46", spv_get_str(spec, "title"), 26,
+	parts->push(RenderIllustration::txt(inum(M), "46", spv_get_str(spec, "title"), 26,
 						    "#16395C", "700", "start"));
-	parts->push(render_illustration_txt(inum(M), "72", spv_get_str(spec, "subtitle"),
+	parts->push(RenderIllustration::txt(inum(M), "72", spv_get_str(spec, "subtitle"),
 						    15, "#536579", "400", "start"));
 
 	/* Container group. */
 
-	parts->extend(render_illustration_group(
+	parts->extend(RenderIllustration::group(
 		spv_get_str(cont, "label"), M - 14, 100, cont_w + 28, cont_h,
 		Strv::of("spear -> container shell -> spear-chat inside the container",
 			   "General Implementation Path: classification -> coding core -> SpearHost",
@@ -395,7 +395,7 @@ char *render_illustration_render(const sp_val *spec)
 
 	/* Server group. */
 
-	parts->extend(render_illustration_group(
+	parts->extend(RenderIllustration::group(
 		spv_get_str(srv, "label"), srv_x - 14, 100, srv_w + 28, srv_h,
 		Strv::of("llama-server on :8010; embedding over SSH", NULL)));
 	if (draw_boxes(parts, boxes, spv_get(srv, "boxes"), srv_x, 150, 1, 0))
@@ -422,10 +422,10 @@ char *render_illustration_render(const sp_val *spec)
 	/* Footnote. */
 
 	yy = height - 120;
-	foot = render_illustration_wrap(spv_get_str(spec, "note"), 150);
+	foot = RenderIllustration::wrap(spv_get_str(spec, "note"), 150);
 
 	for (i = 0; i < foot->len; i++) {
-		parts->push(render_illustration_txt(inum(M), inum(yy), foot->items[i], 14,
+		parts->push(RenderIllustration::txt(inum(M), inum(yy), foot->items[i], 14,
 							    "#536579", "400", "start"));
 		yy += 19;
 	}
@@ -444,7 +444,7 @@ char *render_illustration_render(const sp_val *spec)
  *         be read, 2 on a command-line mistake.
  */
 
-int render_illustration_main(int argc, char **argv)
+int RenderIllustration::main(int argc, char **argv)
 {
 	Args *ap = Args::create(NULL);
 	const char *root = sp_path_join(sp_app_root(), "doc", "design", NULL);
@@ -465,7 +465,7 @@ int render_illustration_main(int argc, char **argv)
 	if (!spec)
 		goto fail;
 
-	svg = render_illustration_render(spec);
+	svg = RenderIllustration::render(spec);
 	if (!svg)
 		goto fail;
 

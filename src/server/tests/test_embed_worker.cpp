@@ -159,12 +159,12 @@ static void test_worker(void)
 	float *v;
 
 	env->set("SPEAR_GPU_UUID", (void *)(" GPU-1 "));
-	SP_EXPECT_STR(worker_pin_gpu(env), "GPU-1");
+	SP_EXPECT_STR(EmbedServer::pin_gpu(env), "GPU-1");
 	SP_EXPECT_STR(env->get("CUDA_VISIBLE_DEVICES"), "GPU-1");
-	SP_EXPECT(worker_pin_gpu(env) == NULL);
-	SP_EXPECT_STR(worker_select_device(env, spv_bool(false)), "cpu");
+	SP_EXPECT(EmbedServer::pin_gpu(env) == NULL);
+	SP_EXPECT_STR(EmbedServer::select_device(env, spv_bool(false)), "cpu");
 	env->set("SPEAR_EMBED_DEVICE", (void *)(" cuda "));
-	SP_EXPECT_STR(worker_select_device(env, NULL), "cuda");
+	SP_EXPECT_STR(EmbedServer::select_device(env, NULL), "cuda");
 
 	SP_EXPECT(Httpd::start(server) == 0);
 	sp_env_set(WORKER_URL_ENV, sp_fmt("http://127.0.0.1:%d", server->get_port()));
@@ -174,7 +174,7 @@ static void test_worker(void)
 	in = fopen(sp_path_join(dir, "in", NULL), "rb");
 	out = fopen(outp, "wb");
 	err = fopen(errp, "wb");
-	SP_EXPECT_INT(worker_run(in, out, err, "cpu"), EMBED_PROTOCOL_EXIT_OK);
+	SP_EXPECT_INT(EmbedServer::run(in, out, err, "cpu"), EMBED_PROTOCOL_EXIT_OK);
 	fclose(in);
 	fclose(out);
 	fclose(err);
@@ -186,7 +186,7 @@ static void test_worker(void)
 	sp_fs_write_text(sp_path_join(dir, "in", NULL), sp_replace(req, "\"m\"", "\"other\""));
 	in = fopen(sp_path_join(dir, "in", NULL), "rb");
 	out = fopen(outp, "wb");
-	SP_EXPECT_INT(worker_run(in, out, stderr, "cpu"), EMBED_PROTOCOL_EXIT_ENCODING);
+	SP_EXPECT_INT(EmbedServer::run(in, out, stderr, "cpu"), EMBED_PROTOCOL_EXIT_ENCODING);
 	fclose(in);
 	fclose(out);
 	raw = sp_fs_read_bytes(outp);
@@ -195,7 +195,7 @@ static void test_worker(void)
 	sp_fs_write_text(sp_path_join(dir, "in", NULL), "{}");
 	in = fopen(sp_path_join(dir, "in", NULL), "rb");
 	out = fopen(outp, "wb");
-	SP_EXPECT_INT(worker_run(in, out, stderr, "cpu"), EMBED_PROTOCOL_EXIT_PROTOCOL);
+	SP_EXPECT_INT(EmbedServer::run(in, out, stderr, "cpu"), EMBED_PROTOCOL_EXIT_PROTOCOL);
 	fclose(in);
 	fclose(out);
 	Httpd::close(server);

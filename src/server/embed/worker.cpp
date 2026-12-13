@@ -45,7 +45,7 @@ static const char *env_lookup(const Map *env, const char *name)
  *         alone or SPEAR_GPU_UUID is empty.
  */
 
-const char *worker_pin_gpu(Map *env)
+const char *EmbedServer::pin_gpu(Map *env)
 {
 	const char *uuid;
 
@@ -98,7 +98,7 @@ static bool host_has_card(void)
  * @return SPEAR_EMBED_DEVICE stripped when not empty, else "cuda" or "cpu".
  */
 
-const char *worker_select_device(const Map *env, const sp_val *cuda_available)
+const char *EmbedServer::select_device(const Map *env, const sp_val *cuda_available)
 {
 	const char *forced = sp_strip(sp_or(env_lookup(env, "SPEAR_EMBED_DEVICE"), ""));
 	bool cuda;
@@ -118,7 +118,7 @@ const char *worker_select_device(const Map *env, const sp_val *cuda_available)
  * @return SPEAR_EMBED_URL stripped; NULL when it is unset or empty.
  */
 
-const char *worker_endpoint_url(const Map *env)
+const char *EmbedServer::endpoint_url(const Map *env)
 {
 	const char *url = sp_strip(sp_or(env_lookup(env, WORKER_URL_ENV), ""));
 
@@ -184,7 +184,7 @@ static int64_t endpoint_window(const char *url)
  *            cannot be reached, or it does not serve the model.
  */
 
-struct worker_encoder *worker_load(const char *model_name, const char *device,
+struct worker_encoder *EmbedServer::load(const char *model_name, const char *device,
 				   bool trust_remote_code)
 {
 	char *key = sp_cat(model_name, "\n", device, NULL);
@@ -200,7 +200,7 @@ struct worker_encoder *worker_load(const char *model_name, const char *device,
 	if (!sp_env_setdefault("HF_HUB_DISABLE_XET", "1"))
 		sp_err_clear();
 
-	url = worker_endpoint_url(NULL);
+	url = EmbedServer::endpoint_url(NULL);
 	if (!url)
 		return static_cast<struct worker_encoder*>(sp_raise(&EncodingError,
 				"the embedding stack is not installed on this host: %s is not set",
@@ -256,7 +256,7 @@ struct worker_encoder *worker_load(const char *model_name, const char *device,
  *         none and no cap was given.
  */
 
-sp_val *worker_apply_sequence_cap(struct worker_encoder *encoder, const sp_val *max_seq_length)
+sp_val *EmbedServer::apply_sequence_cap(struct worker_encoder *encoder, const sp_val *max_seq_length)
 {
 	int64_t cap, own;
 
@@ -387,7 +387,7 @@ static int embed_batch(const struct worker_encoder *enc, sp_val *input, float **
  *            texts.
  */
 
-float *worker_encode(const sp_val *request, const char *device, size_t *count, size_t *dim)
+float *EmbedServer::encode(const sp_val *request, const char *device, size_t *count, size_t *dim)
 {
 	struct worker_encoder *enc;
 	const char *prefix = spv_str_or(spv_get(request, "prefix"), "");
@@ -398,14 +398,14 @@ float *worker_encode(const sp_val *request, const char *device, size_t *count, s
 	float **rows, *data;
 
 	if (!device)
-		device = worker_select_device(NULL, NULL);
+		device = EmbedServer::select_device(NULL, NULL);
 
-	enc = worker_load(spv_str_or(spv_get(request, "model"), ""), device,
+	enc = EmbedServer::load(spv_str_or(spv_get(request, "model"), ""), device,
 			  spv_truthy(spv_get(request, "trust_remote_code")));
 	if (!enc)
 		return NULL;
 
-	worker_apply_sequence_cap(enc, spv_get(request, "max_seq_length"));
+	EmbedServer::apply_sequence_cap(enc, spv_get(request, "max_seq_length"));
 	rows = static_cast<float**>(sp_alloc(n * sizeof(*rows) + 1));
 	*dim = 0;
 	for (i = 0; i < n; i += (size_t)batch) {
@@ -471,7 +471,7 @@ static void put(FILE *out, struct sp_bytes data)
  * @return EMBED_PROTOCOL_EXIT_OK, EMBED_PROTOCOL_EXIT_PROTOCOL or EMBED_PROTOCOL_EXIT_ENCODING.
  */
 
-int worker_run(FILE *in, FILE *out, FILE *err, const char *device)
+int EmbedServer::run(FILE *in, FILE *out, FILE *err, const char *device)
 {
 	Buf *raw = Buf::create();
 	char chunk[65536];
@@ -491,7 +491,7 @@ int worker_run(FILE *in, FILE *out, FILE *err, const char *device)
 		return EMBED_PROTOCOL_EXIT_PROTOCOL;
 	}
 
-	vectors = worker_encode(request, device, &count, &dim);
+	vectors = EmbedServer::encode(request, device, &count, &dim);
 	if (!vectors) {
 		const char *msg = sp_err_is(&EncodingError)
 					  ? sp_err_msg()
@@ -529,13 +529,13 @@ int worker_run(FILE *in, FILE *out, FILE *err, const char *device)
  *
  * @param argc  Argument count.
  * @param argv  Argument vector; no argument is read.
- * @return The exit status worker_run() gives.
+ * @return The exit status EmbedServer::run() gives.
  */
 
-int worker_main(int argc, char **argv)
+int EmbedServer::main(int argc, char **argv)
 {
-	worker_pin_gpu(NULL);
+	EmbedServer::pin_gpu(NULL);
 
-	return worker_run(stdin, stdout, stderr, NULL);
+	return EmbedServer::run(stdin, stdout, stderr, NULL);
 }
 

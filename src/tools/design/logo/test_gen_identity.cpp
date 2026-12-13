@@ -17,14 +17,14 @@
 static void test_wordmark(void)
 {
 	double w = 0;
-	char *frag = gen_identity_wordmark("#000", 10.5, 3, 0.5, &w);
+	char *frag = GenIdentity::wordmark("#000", 10.5, 3, 0.5, &w);
 
 	SP_EXPECT(w == 140.0);
 	SP_EXPECT(sp_startswith(frag, "  <g transform=\"translate(10.5 3) scale(0.5)\"\n"
 				      "     fill=\"none\" stroke=\"#000\" stroke-width=\"11\"\n"));
 	SP_EXPECT(sp_contains(frag, "H5.5 M24 42 L41 80\" transform=\"translate(234 0)\"/>\n  </g>"));
 	SP_EXPECT(sp_contains(frag, "transform=\"translate(61 0)\""));
-	SP_EXPECT(!gen_identity_letter('Z', &w));
+	SP_EXPECT(!GenIdentity::letter('Z', &w));
 	SP_EXPECT(sp_err_is(&KeyError));
 	sp_err_clear();
 }
@@ -35,7 +35,7 @@ static void test_wordmark(void)
 
 static void test_svg(void)
 {
-	SP_EXPECT_STR(gen_identity_svg(64, 64.5, "B", "lab", "tit"),
+	SP_EXPECT_STR(GenIdentity::svg(64, 64.5, "B", "lab", "tit"),
 		      "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64.5\"\n"
 		      "     width=\"64\" height=\"64.5\" role=\"img\" aria-label=\"lab\">\n"
 		      "  <title>tit</title>\nB\n</svg>\n");
@@ -47,13 +47,13 @@ static void test_svg(void)
 
 static void test_marks(void)
 {
-	SP_EXPECT_STR(sp_md5_hex(gen_identity_svg(64, 64, gen_identity_mark_lined(),
+	SP_EXPECT_STR(sp_md5_hex(GenIdentity::svg(64, 64, GenIdentity::mark_lined(),
 						  GEN_IDENTITY_NAME " mark", GEN_IDENTITY_FULL)),
 		      "4653b2585aa30accdf94ab6a298d16cf");
-	SP_EXPECT_STR(sp_md5_hex(gen_identity_svg(64, 64, GEN_IDENTITY_MARK,
+	SP_EXPECT_STR(sp_md5_hex(GenIdentity::svg(64, 64, GEN_IDENTITY_MARK,
 						  GEN_IDENTITY_NAME " mark", GEN_IDENTITY_FULL)),
 		      "01832f2eaf746fe5947ba08fba6a22f2");
-	SP_EXPECT_STR(sp_md5_hex(sp_replace(proof_html(), "{i}", "file:///X")),
+	SP_EXPECT_STR(sp_md5_hex(sp_replace(IdentityProof::html(), "{i}", "file:///X")),
 		      "7775250497f278d91c25420d92d83220");
 }
 

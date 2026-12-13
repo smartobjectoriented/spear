@@ -13,19 +13,26 @@
 #include <common/sp.h>
 
 /**
- * @brief Entry point of spear-corpus status.
- *
- *     spear-corpus status [STORE]
- *
- * STORE defaults to the vector-store directory of the application. The store is only
- * read; benchmark collections (bench_*) are left out.
- *
- * @param argc  Argument count.
- * @param argv  Argument vector.
- * @return 0 once the summary is printed, 1 when there is no store or it
- *         cannot be read.
+ * @brief Summarises the corpus index of an installation.
  */
 
-int index_status_main(int argc, char **argv);
+class IndexStatus {
+public:
+	/**
+	 * @brief Entry point of spear-corpus status.
+	 *
+	 *     spear-corpus status [STORE]
+	 *
+	 * STORE defaults to the vector-store directory of the application. The store is only
+	 * read; benchmark collections (bench_*) are left out.
+	 *
+	 * @param argc  Argument count.
+	 * @param argv  Argument vector.
+	 * @return 0 once the summary is printed, 1 when there is no store or it
+	 *         cannot be read.
+	 */
+
+	static int main(int argc, char **argv);
+};
 
 #endif

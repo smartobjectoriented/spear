@@ -14,5 +14,5 @@
 
 int main(int argc, char **argv)
 {
-	return sp_app_run(argc, argv, worker_main);
+	return sp_app_run(argc, argv, EmbedServer::main);
 }

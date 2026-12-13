@@ -14,15 +14,22 @@
 #include <common/sp.h>
 
 /**
- * @brief Entry point of spear-setup sandbox-probe.
- *
- * Runs /bin/true in the sandbox, on a temporary workspace removed afterwards.
- *
- * @param argc  Argument count.
- * @param argv  Argument vector; no argument is read.
- * @return 0 when the command ran, 1 when it did not or the probe failed.
+ * @brief Tells the container's entrypoint whether the harness's own sandbox can run.
  */
 
-int sandbox_probe_main(int argc, char **argv);
+class SandboxProbe {
+public:
+	/**
+	 * @brief Entry point of spear-setup sandbox-probe.
+	 *
+	 * Runs /bin/true in the sandbox, on a temporary workspace removed afterwards.
+	 *
+	 * @param argc  Argument count.
+	 * @param argv  Argument vector; no argument is read.
+	 * @return 0 when the command ran, 1 when it did not or the probe failed.
+	 */
+
+	static int main(int argc, char **argv);
+};
 
 #endif

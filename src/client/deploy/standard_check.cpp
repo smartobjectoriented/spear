@@ -37,7 +37,7 @@ static const char *take_error_name(void)
  * @return 0.
  */
 
-int standard_check_main(int argc, char **argv)
+int StandardCheck::main(int argc, char **argv)
 {
 	StandardOperator *operator_ = chat_settings_standard_operator();
 	StandardStoreRevision *only, *entry;

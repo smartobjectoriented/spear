@@ -32,7 +32,7 @@
  * @exception ValueError when the target has an empty name.
  */
 
-char *check_docs_target_path(const char *root, const char *page, const char *target,
+char *CheckDocs::target_path(const char *root, const char *page, const char *target,
 			     const char *suffix)
 {
 	char *p;
@@ -257,7 +257,7 @@ static bool has_sources(const char *package)
  *         when spear-tools generate-diagrams --check fails.
  */
 
-int check_docs_main(int argc, char **argv)
+int CheckDocs::main(int argc, char **argv)
 {
 	const char *root = sp_path_join(sp_app_root(), "doc", "source", NULL);
 	const char *repo = sp_app_root();
@@ -330,7 +330,7 @@ int check_docs_main(int argc, char **argv)
 				errors->push(sp_fmt("%s: unresolved label %s", name, target));
 
 			if (sp_streq(typ, "doc")) {
-				p = check_docs_target_path(root, page, target, ".rst");
+				p = CheckDocs::target_path(root, page, target, ".rst");
 				if (!p)
 					goto fail;
 
@@ -343,7 +343,7 @@ int check_docs_main(int argc, char **argv)
 		found = Re::findall(image_re, text);
 
 		for (j = 0; j < found->len; j++) {
-			char *p = check_docs_target_path(root, page, found->items[j], NULL);
+			char *p = CheckDocs::target_path(root, page, found->items[j], NULL);
 			char *fname = sp_path_name(p);
 
 			if (!sp_fs_is_file(p)) {
@@ -389,7 +389,7 @@ int check_docs_main(int argc, char **argv)
 					if (sp_contains(target, "://"))
 						continue;
 
-					p = check_docs_target_path(root, page, target, ".rst");
+					p = CheckDocs::target_path(root, page, target, ".rst");
 					if (!p)
 						goto fail;
 

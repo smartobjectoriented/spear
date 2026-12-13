@@ -18,14 +18,21 @@
 #include <common/sp.h>
 
 /**
- * @brief Entry point of spear-setup consolidate.
- *
- * @param argc  Argument count.
- * @param argv  Argument vector.
- * @return 0; 1 when a record conflicts or a store cannot be read or written;
- *         2 on a usage error.
+ * @brief The spear-setup consolidate command: merges users' workspace knowledge into the team's common store.
  */
 
-int consolidate_main(int argc, char **argv);
+class Consolidate {
+public:
+	/**
+	 * @brief Entry point of spear-setup consolidate.
+	 *
+	 * @param argc  Argument count.
+	 * @param argv  Argument vector.
+	 * @return 0; 1 when a record conflicts or a store cannot be read or written;
+	 *         2 on a usage error.
+	 */
+
+	static int main(int argc, char **argv);
+};
 
 #endif

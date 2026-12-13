@@ -65,11 +65,11 @@ static void build_tables(void)
 	fact_table = Vec::create();
 	case_table = Vec::create();
 
-	for (i = 0; i < SP_ARRAY_LEN(facts); i++)
-		fact_table->push((void *)&facts[i]);
+	for (i = 0; i < SP_ARRAY_LEN(::facts); i++)
+		fact_table->push((void *)&::facts[i]);
 
-	for (i = 0; i < SP_ARRAY_LEN(cases); i++)
-		case_table->push((void *)&cases[i]);
+	for (i = 0; i < SP_ARRAY_LEN(::cases); i++)
+		case_table->push((void *)&::cases[i]);
 }
 
 /**
@@ -186,7 +186,7 @@ static char *base_url(const char *url)
  * @return The directory, two levels below the application directory.
  */
 
-const char *knowledge_bench_here(void)
+const char *KnowledgeBench::here(void)
 {
 	static const char *here;
 
@@ -202,7 +202,7 @@ const char *knowledge_bench_here(void)
  * @return The shared table (struct knowledge_bench_fact *); not to be modified.
  */
 
-const Vec *knowledge_bench_facts(void)
+const Vec *KnowledgeBench::facts(void)
 {
 	pthread_once(&once, build_tables);
 
@@ -215,7 +215,7 @@ const Vec *knowledge_bench_facts(void)
  * @return The shared table (struct knowledge_bench_case *); not to be modified.
  */
 
-const Vec *knowledge_bench_cases(void)
+const Vec *KnowledgeBench::cases(void)
 {
 	pthread_once(&once, build_tables);
 
@@ -236,7 +236,7 @@ const Vec *knowledge_bench_cases(void)
  * @exception KnowledgeError when the store refuses a record.
  */
 
-Vec *knowledge_bench_records(KnowledgeStore *store, const char *workspace,
+Vec *KnowledgeBench::records(KnowledgeStore *store, const char *workspace,
 				       int64_t size)
 {
 	Vec *found = Vec::create();
@@ -247,10 +247,10 @@ Vec *knowledge_bench_records(KnowledgeStore *store, const char *workspace,
 		const char *subject, *statement;
 		enum kind kind;
 
-		if (index < (int64_t)SP_ARRAY_LEN(facts)) {
-			kind = facts[index].kind;
-			subject = facts[index].subject;
-			statement = facts[index].statement;
+		if (index < (int64_t)SP_ARRAY_LEN(::facts)) {
+			kind = ::facts[index].kind;
+			subject = ::facts[index].subject;
+			statement = ::facts[index].statement;
 		} else {
 			kind = KIND_PROJECT_FACT;
 			subject = sp_fmt("module m%03lld", (long long)index);
@@ -323,7 +323,7 @@ static int64_t endpoint_tokens(void *ctx, const char *text)
  *         request raises, and KeyError when the answer holds no "tokens".
  */
 
-knowledge_bench_count_fn knowledge_bench_counter(const char *url, void **ctx)
+knowledge_bench_count_fn KnowledgeBench::counter(const char *url, void **ctx)
 {
 	if (sp_empty(url)) {
 		*ctx = NULL;
@@ -339,15 +339,15 @@ knowledge_bench_count_fn knowledge_bench_counter(const char *url, void **ctx)
 /**
  * @brief Prints what each store size costs in full, selected, and with one record shown.
  *
- * @param url  As knowledge_bench_counter().
+ * @param url  As KnowledgeBench::counter().
  * @return 0; -1 with a pending error on failure.
  */
 
-int knowledge_bench_tokens_bench(const char *url)
+int KnowledgeBench::tokens_bench(const char *url)
 {
 	static const int64_t sizes[] = { 5, 10, 25, 50, 100 };
 	void *ctx;
-	knowledge_bench_count_fn count = knowledge_bench_counter(url, &ctx);
+	knowledge_bench_count_fn count = KnowledgeBench::counter(url, &ctx);
 	size_t s, i;
 
 	printf("tokens (%s):\n", sp_empty(url) ? "estimate, chars/3" : "model tokenizer");
@@ -365,7 +365,7 @@ int knowledge_bench_tokens_bench(const char *url)
 		if (!store)
 			return -1;
 
-		listed = knowledge_bench_records(store, "bench", sizes[s]);
+		listed = KnowledgeBench::records(store, "bench", sizes[s]);
 
 		if (!listed)
 			return -1;
@@ -428,7 +428,7 @@ int knowledge_bench_tokens_bench(const char *url)
  *         pending error when the request fails or its answer is malformed.
  */
 
-char *knowledge_bench_ask(const char *url, const char *name, const char *system,
+char *KnowledgeBench::ask(const char *url, const char *name, const char *system,
 			  const char *question)
 {
 	char *base = base_url(url);
@@ -478,7 +478,7 @@ char *knowledge_bench_ask(const char *url, const char *name, const char *system,
  * @return 0; -1 with a pending error on failure.
  */
 
-int knowledge_bench_discovery_bench(const char *url, const char *name, int64_t chars)
+int KnowledgeBench::discovery_bench(const char *url, const char *name, int64_t chars)
 {
 	static const int64_t sizes[] = { 10, 25, 50, 100 };
 	size_t s, i, j;
@@ -498,7 +498,7 @@ int knowledge_bench_discovery_bench(const char *url, const char *name, int64_t c
 		if (!store)
 			return -1;
 
-		listed = knowledge_bench_records(store, "bench", sizes[s]);
+		listed = KnowledgeBench::records(store, "bench", sizes[s]);
 
 		if (!listed)
 			return -1;
@@ -511,17 +511,17 @@ int knowledge_bench_discovery_bench(const char *url, const char *name, int64_t c
 		text = sp_cat(WORKSPACE_KNOWLEDGE_HEADER, "Records, by id:\n",
 			      workspace_knowledge_index(listed, chars), NULL);
 
-		for (i = 0; i < SP_ARRAY_LEN(cases); i++) {
-			const Record *target = static_cast<const Record*>(listed->items[cases[i].target]);
+		for (i = 0; i < SP_ARRAY_LEN(::cases); i++) {
+			const Record *target = static_cast<const Record*>(listed->items[::cases[i].target]);
 			Strv *found;
 			const char *chosen, *picked;
 			char *answer;
 
-			answer = knowledge_bench_ask(
+			answer = KnowledgeBench::ask(
 				url, name,
 				sp_cat("You are a coding agent working in a software project.", text,
 				       NULL),
-				sp_cat(cases[i].question,
+				sp_cat(::cases[i].question,
 				       "\n\nWhich record id would you read in full to answer this? "
 				       "Reply with the id only.",
 				       NULL));
@@ -550,12 +550,12 @@ int knowledge_bench_discovery_bench(const char *url, const char *name, int64_t c
 			}
 
 			mistakes->push(sp_fmt("%s: chose %s, expected %s",
-						      sp_repr(sp_cpslice(cases[i].question, 0, 55)),
+						      sp_repr(sp_cpslice(::cases[i].question, 0, 55)),
 						      sp_repr(picked), sp_repr(target->subject)));
 		}
 
 		printf("  %3lld records: %lld/%zu correct\n", (long long)sizes[s], (long long)right,
-		       SP_ARRAY_LEN(cases));
+		       SP_ARRAY_LEN(::cases));
 
 		for (i = 0; i < mistakes->len; i++)
 			printf("      %s\n", mistakes->items[i]);
@@ -600,7 +600,7 @@ static int latency_round(Map *rows)
 	if (!store)
 		return -1;
 
-	listed = knowledge_bench_records(store, "bench", 100);
+	listed = KnowledgeBench::records(store, "bench", 100);
 
 	if (!listed)
 		return -1;
@@ -685,7 +685,7 @@ static int latency_round(Map *rows)
  * @return 0; -1 with a pending error on failure.
  */
 
-int knowledge_bench_latency_bench(void)
+int KnowledgeBench::latency_bench(void)
 {
 	static const char *const keys[] = { "open", "query", "stale check", "render", "detail",
 					    "write" };
@@ -724,7 +724,7 @@ int knowledge_bench_latency_bench(void)
  * @return 0 on success, 2 on a usage error, 1 when the bench fails.
  */
 
-int knowledge_bench_main(int argc, char **argv)
+int KnowledgeBench::main(int argc, char **argv)
 {
 	Args *parser = Args::create(SP_TEMP(struct sp_args_parser_opt, {
 		.description = "Benchmarks for workspace knowledge exposure." }));
@@ -748,13 +748,13 @@ int knowledge_bench_main(int argc, char **argv)
 	what = Args::get_str(args, "what");
 
 	if (sp_streq(what, "tokens"))
-		status = knowledge_bench_tokens_bench(Args::get_str(args, "tokenize"));
+		status = KnowledgeBench::tokens_bench(Args::get_str(args, "tokenize"));
 	else if (sp_streq(what, "discovery"))
-		status = knowledge_bench_discovery_bench(
+		status = KnowledgeBench::discovery_bench(
 			Args::get_str(args, "model"), Args::get_str(args, "model_name"),
 			Args::get_int(args, "chars", WORKSPACE_KNOWLEDGE_SUMMARY_CHARS));
 	else
-		status = knowledge_bench_latency_bench();
+		status = KnowledgeBench::latency_bench();
 
 	fflush(stdout);
 

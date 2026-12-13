@@ -9,7 +9,7 @@
 /** @brief The subcommands, in the order the help lists them. */
 
 static const struct sp_command commands[] = {
-	{ "check", standard_check_main, "which standards the image carries, at container start" },
+	{ "check", StandardCheck::main, "which standards the image carries, at container start" },
 	{ "review", StandardReview::main, "human review of a standard's extraction" },
 	{ "structure-review", StandardStructureReview::main, "human review of derived table geometry" },
 	{ NULL },

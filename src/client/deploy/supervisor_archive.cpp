@@ -66,7 +66,7 @@ static sp_val *read_state(const char *conf)
  *         error.
  */
 
-int supervisor_archive_main(int argc, char **argv)
+int SupervisorArchive::main(int argc, char **argv)
 {
 	static const char *const moved[] = { "state.json", "journal.jsonl" };
 	const char *controller, *wanted;

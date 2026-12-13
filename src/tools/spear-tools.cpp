@@ -17,12 +17,12 @@
 /** @brief The subcommands, in the order the help lists them. */
 
 static const struct sp_command commands[] = {
-	{ "check-docs", check_docs_main, "offline documentation preflight" },
-	{ "generate-diagrams", generate_diagrams_main, "render the architecture diagrams" },
-	{ "gen-identity", gen_identity_main, "emit the SPEAR identity" },
+	{ "check-docs", CheckDocs::main, "offline documentation preflight" },
+	{ "generate-diagrams", GenerateDiagrams::main, "render the architecture diagrams" },
+	{ "gen-identity", GenIdentity::main, "emit the SPEAR identity" },
 	{ "gen-registry", gen_registry_main, "derive docker/projects.docker.json" },
-	{ "logo-proof", proof_main, "proof page of the identity" },
-	{ "render-illustration", render_illustration_main, "render the architecture illustration" },
+	{ "logo-proof", IdentityProof::main, "proof page of the identity" },
+	{ "render-illustration", RenderIllustration::main, "render the architecture illustration" },
 	{ "stage-content", stage_content_main, "stage the rules, skills and benches of an image" },
 	{ "stage-corpora", stage_corpora_main, "copy the selected corpus trees into an image" },
 	{ "stage-index", stage_index_main, "export the selected index collections" },

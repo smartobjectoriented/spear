@@ -66,13 +66,13 @@ static char *num(double value, bool is_float)
  * @exception KeyError for a kind the palette lacks.
  */
 
-const struct generate_diagrams_colours *generate_diagrams_palette(const char *kind)
+const struct generate_diagrams_colours *GenerateDiagrams::palette(const char *kind)
 {
 	size_t i;
 
-	for (i = 0; i < SP_ARRAY_LEN(palette); i++) {
-		if (sp_streq(palette[i].kind, kind))
-			return &palette[i];
+	for (i = 0; i < SP_ARRAY_LEN(::palette); i++) {
+		if (sp_streq(::palette[i].kind, kind))
+			return &::palette[i];
 	}
 
 	return static_cast<const struct generate_diagrams_colours*>(sp_raise(&KeyError, "%s", sp_repr(kind)));
@@ -84,7 +84,7 @@ const struct generate_diagrams_colours *generate_diagrams_palette(const char *ki
  * @return A list of [kind, label] pairs, in legend order.
  */
 
-const sp_val *generate_diagrams_legend(void)
+const sp_val *GenerateDiagrams::legend(void)
 {
 	static sp_val *list;
 	size_t i;
@@ -94,8 +94,8 @@ const sp_val *generate_diagrams_legend(void)
 
 	list = spv_list();
 
-	for (i = 0; i < SP_ARRAY_LEN(legend); i++)
-		spv_append(list, spv_list_of(2, spv_str(legend[i][0]), spv_str(legend[i][1])));
+	for (i = 0; i < SP_ARRAY_LEN(::legend); i++)
+		spv_append(list, spv_list_of(2, spv_str(::legend[i][0]), spv_str(::legend[i][1])));
 
 	return list;
 }
@@ -106,7 +106,7 @@ const sp_val *generate_diagrams_legend(void)
  * @return The names.
  */
 
-const Strv *generate_diagrams_order(void)
+const Strv *GenerateDiagrams::order(void)
 {
 	static Strv *names;
 	size_t i;
@@ -116,8 +116,8 @@ const Strv *generate_diagrams_order(void)
 
 	names = Strv::create();
 
-	for (i = 0; i < SP_ARRAY_LEN(order); i++)
-		names->push(order[i]);
+	for (i = 0; i < SP_ARRAY_LEN(::order); i++)
+		names->push(::order[i]);
 
 	return names;
 }
@@ -130,7 +130,7 @@ const Strv *generate_diagrams_order(void)
  * @return The lines; one empty line for an empty text.
  */
 
-Strv *generate_diagrams_wrap(const char *s, int64_t width)
+Strv *GenerateDiagrams::wrap(const char *s, int64_t width)
 {
 	struct sp_text_wrap_opts opts = SP_TEXT_WRAP_DEFAULTS;
 	Strv *lines;
@@ -159,7 +159,7 @@ Strv *generate_diagrams_wrap(const char *s, int64_t width)
  * @return The element.
  */
 
-char *generate_diagrams_txt(const char *x, const char *y, const char *value, int64_t size,
+char *GenerateDiagrams::txt(const char *x, const char *y, const char *value, int64_t size,
 			    const char *fill, const char *weight, const char *anchor)
 {
 	return sp_fmt("<text x=\"%s\" y=\"%s\" font-family=\"Arial, DejaVu Sans, sans-serif\" "
@@ -175,7 +175,7 @@ char *generate_diagrams_txt(const char *x, const char *y, const char *value, int
  * @return The layout.
  */
 
-struct generate_diagrams_layout generate_diagrams_layout(const sp_val *nodes)
+struct generate_diagrams_layout GenerateDiagrams::layout(const sp_val *nodes)
 {
 	struct generate_diagrams_layout result;
 	int64_t cols = INT64_MIN, rows = INT64_MIN, span;
@@ -219,7 +219,7 @@ struct generate_diagrams_layout generate_diagrams_layout(const sp_val *nodes)
  * @exception ValueError "self edge" when both boxes are at the same place.
  */
 
-int generate_diagrams_endpoints(const struct generate_diagrams_box *a,
+int GenerateDiagrams::endpoints(const struct generate_diagrams_box *a,
 				const struct generate_diagrams_box *b, double out[4])
 {
 	double ax = a->x + W / 2.0, ay = (double)a->y + H / 2.0;
@@ -250,7 +250,7 @@ int generate_diagrams_endpoints(const struct generate_diagrams_box *a,
  *            edge endpoint", "<name>: edge a->b crosses c".
  */
 
-int generate_diagrams_validate(const sp_val *spec)
+int GenerateDiagrams::validate(const sp_val *spec)
 {
 	const char *name = spv_as_str(spv_at(spec, 0));
 	const sp_val *nodes = spv_at(spec, 3), *edges = spv_at(spec, 4);
@@ -267,7 +267,7 @@ int generate_diagrams_validate(const sp_val *spec)
 	if (Set::len(keys) != spv_len(nodes) || Set::len(positions) != spv_len(nodes))
 		return SP_RAISE_INT(&ValueError, "%s: duplicate node or position", name);
 
-	layout = generate_diagrams_layout(nodes);
+	layout = GenerateDiagrams::layout(nodes);
 
 	SPV_LIST_FOREACH(edges, edge) {
 		const char *a = spv_as_str(spv_at(edge, 0)), *b = spv_as_str(spv_at(edge, 1));
@@ -278,7 +278,7 @@ int generate_diagrams_validate(const sp_val *spec)
 		if (!layout.boxes->has(a) || !layout.boxes->has(b))
 			return SP_RAISE_INT(&ValueError, "%s: unknown edge endpoint", name);
 
-		if (generate_diagrams_endpoints(static_cast<const struct generate_diagrams_box*>(layout.boxes->get(a)),
+		if (GenerateDiagrams::endpoints(static_cast<const struct generate_diagrams_box*>(layout.boxes->get(a)),
 						static_cast<const struct generate_diagrams_box*>(layout.boxes->get(b)), p))
 			return -1;
 
@@ -354,12 +354,12 @@ static double legend_width(const char *label, bool *is_float)
  *            cannot hold its title and body.
  */
 
-char *generate_diagrams_render_svg(const sp_val *spec)
+char *GenerateDiagrams::render_svg(const sp_val *spec)
 {
 	const char *name = spv_as_str(spv_at(spec, 0)), *title = spv_as_str(spv_at(spec, 1));
 	const char *sub = spv_as_str(spv_at(spec, 2)), *note = spv_as_str(spv_at(spec, 5));
 	const sp_val *nodes = spv_at(spec, 3), *edges = spv_at(spec, 4);
-	struct generate_diagrams_layout layout = generate_diagrams_layout(nodes);
+	struct generate_diagrams_layout layout = GenerateDiagrams::layout(nodes);
 	int64_t width = layout.width, bottom = layout.bottom, height;
 	Strv *parts = Strv::create(), *foot;
 	double lx = M;
@@ -367,7 +367,7 @@ char *generate_diagrams_render_svg(const sp_val *spec)
 	sp_val *edge, *n, *entry;
 	size_t i;
 
-	foot = generate_diagrams_wrap(note, width > 1100 ? 128 : 106);
+	foot = GenerateDiagrams::wrap(note, width > 1100 ? 128 : 106);
 	height = bottom + 72 + (int64_t)foot->len * 19;
 	parts->push(sp_fmt("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%lld\" "
 				   "height=\"%lld\" viewBox=\"0 0 %lld %lld\" role=\"img\">",
@@ -382,13 +382,13 @@ char *generate_diagrams_render_svg(const sp_val *spec)
 				   (long long)width, (long long)height));
 	parts->push(sp_fmt("<rect x=\"0\" y=\"0\" width=\"%lld\" height=\"6\" rx=\"3\" "
 				   "fill=\"#254C70\"/>", (long long)width));
-	parts->push(generate_diagrams_txt("34", "38", title, 26, "#16395C", "700", "start"));
-	parts->push(generate_diagrams_txt("34", "64", sub, 15, "#536579", "400", "start"));
+	parts->push(GenerateDiagrams::txt("34", "38", title, 26, "#16395C", "700", "start"));
+	parts->push(GenerateDiagrams::txt("34", "64", sub, 15, "#536579", "400", "start"));
 
 	SPV_LIST_FOREACH(edges, edge) {
 		double p[4];
 
-		if (generate_diagrams_endpoints(static_cast<const struct generate_diagrams_box*>(layout.boxes->get(spv_as_str(spv_at(edge, 0)))),
+		if (GenerateDiagrams::endpoints(static_cast<const struct generate_diagrams_box*>(layout.boxes->get(spv_as_str(spv_at(edge, 0)))),
 						static_cast<const struct generate_diagrams_box*>(layout.boxes->get(spv_as_str(spv_at(edge, 1)))),
 						p))
 			return NULL;
@@ -406,7 +406,7 @@ char *generate_diagrams_render_svg(const sp_val *spec)
 		double x = box->x;
 		int64_t y = box->y, yy;
 
-		colours = generate_diagrams_palette(spv_as_str(spv_at(n, 5)));
+		colours = GenerateDiagrams::palette(spv_as_str(spv_at(n, 5)));
 		if (!colours)
 			return NULL;
 
@@ -417,8 +417,8 @@ char *generate_diagrams_render_svg(const sp_val *spec)
 		parts->push(sp_fmt("<rect x=\"%s\" y=\"%lld\" width=\"4\" height=\"%d\" "
 					   "rx=\"2\" fill=\"%s\"/>", num(x + 1, true),
 					   (long long)(y + 9), H - 18, colours->stroke));
-		titles = generate_diagrams_wrap(spv_as_str(spv_at(n, 3)), 27);
-		lines = generate_diagrams_wrap(spv_as_str(spv_at(n, 4)), 31);
+		titles = GenerateDiagrams::wrap(spv_as_str(spv_at(n, 3)), 27);
+		lines = GenerateDiagrams::wrap(spv_as_str(spv_at(n, 4)), 31);
 
 		if (titles->len > 2 || lines->len > 4 ||
 		    (int64_t)(titles->len * 20 + lines->len * 18) > H - 10)
@@ -428,7 +428,7 @@ char *generate_diagrams_render_svg(const sp_val *spec)
 		yy = y + 22;
 
 		for (i = 0; i < titles->len; i++) {
-			parts->push(generate_diagrams_txt(num(x + 13, true),
+			parts->push(GenerateDiagrams::txt(num(x + 13, true),
 								  num((double)yy, false),
 								  titles->items[i], 16, colours->ink,
 								  "700", "start"));
@@ -438,7 +438,7 @@ char *generate_diagrams_render_svg(const sp_val *spec)
 		yy += 3;
 
 		for (i = 0; i < lines->len; i++) {
-			parts->push(generate_diagrams_txt(num(x + 13, true),
+			parts->push(GenerateDiagrams::txt(num(x + 13, true),
 								  num((double)yy, false),
 								  lines->items[i], 14, "#24364A", "400",
 								  "start"));
@@ -446,17 +446,17 @@ char *generate_diagrams_render_svg(const sp_val *spec)
 		}
 	}
 
-	SPV_LIST_FOREACH(generate_diagrams_legend(), entry) {
+	SPV_LIST_FOREACH(GenerateDiagrams::legend(), entry) {
 		const struct generate_diagrams_colours *colours;
 		const char *label = spv_as_str(spv_at(entry, 1));
 		bool w_float;
 		double w;
 
-		colours = generate_diagrams_palette(spv_as_str(spv_at(entry, 0)));
+		colours = GenerateDiagrams::palette(spv_as_str(spv_at(entry, 0)));
 		parts->push(sp_fmt("<rect x=\"%s\" y=\"%lld\" width=\"13\" height=\"13\" "
 					   "rx=\"3\" fill=\"%s\" stroke=\"%s\"/>", num(lx, lx_float),
 					   (long long)(bottom + 22), colours->bg, colours->stroke));
-		parts->push(generate_diagrams_txt(num(lx + 19, lx_float),
+		parts->push(GenerateDiagrams::txt(num(lx + 19, lx_float),
 							  num((double)(bottom + 33), false), label,
 							  12, "#536579", "400", "start"));
 		w = legend_width(label, &w_float);
@@ -469,7 +469,7 @@ char *generate_diagrams_render_svg(const sp_val *spec)
 				   (long long)(bottom + 47), (long long)(bottom + 47)));
 
 	for (i = 0; i < foot->len; i++)
-		parts->push(generate_diagrams_txt("34", num((double)(bottom + 66 + (int64_t)i * 19),
+		parts->push(GenerateDiagrams::txt("34", num((double)(bottom + 66 + (int64_t)i * 19),
 								    false),
 							  foot->items[i], 14, "#536579", "400",
 							  "start"));
@@ -525,7 +525,7 @@ static xmlNodePtr sub_element(xmlNodePtr parent, const char *tag, const sp_val *
  * @return The new element (an xmlNodePtr).
  */
 
-void *generate_diagrams_cell(void *root, const char *id, const sp_val *attrs)
+void *GenerateDiagrams::cell(void *root, const char *id, const sp_val *attrs)
 {
 	xmlNodePtr c = sub_element(static_cast<xmlNodePtr>(root), "mxCell", spv_dict_of("id", spv_str(id), NULL));
 
@@ -542,7 +542,7 @@ void *generate_diagrams_cell(void *root, const char *id, const sp_val *attrs)
  *               as="geometry" is added after them.
  */
 
-void generate_diagrams_geo(void *c, const sp_val *attrs)
+void GenerateDiagrams::geo(void *c, const sp_val *attrs)
 {
 	xmlNodePtr g = sub_element(static_cast<xmlNodePtr>(c), "mxGeometry", attrs);
 
@@ -657,7 +657,7 @@ static void put(sp_val *attrs, const char *key, const char *value)
  * @return The XML text, indented by two spaces and ending with a newline.
  */
 
-char *generate_diagrams_drawio(const sp_val *specs)
+char *GenerateDiagrams::drawio(const sp_val *specs)
 {
 	xmlNodePtr mx = xmlNewNode(NULL, BAD_CAST "mxfile");
 	Buf *buf = Buf::create();
@@ -670,7 +670,7 @@ char *generate_diagrams_drawio(const sp_val *specs)
 		const char *name = spv_as_str(spv_at(spec, 0)), *title = spv_as_str(spv_at(spec, 1));
 		const char *sub = spv_as_str(spv_at(spec, 2)), *note = spv_as_str(spv_at(spec, 5));
 		const sp_val *nodes = spv_at(spec, 3), *edges = spv_at(spec, 4);
-		struct generate_diagrams_layout layout = generate_diagrams_layout(nodes);
+		struct generate_diagrams_layout layout = GenerateDiagrams::layout(nodes);
 		int64_t width = layout.width, bottom = layout.bottom;
 		struct { const char *key, *value; int64_t y, h, size; } texts[3] = {
 			{ "title", title, 12, 34, 26 },
@@ -694,8 +694,8 @@ char *generate_diagrams_drawio(const sp_val *specs)
 		put(attrs, "pageScale", "1");
 		g = sub_element(d, "mxGraphModel", attrs);
 		root = sub_element(g, "root", NULL);
-		generate_diagrams_cell(root, "0", NULL);
-		generate_diagrams_cell(root, "1", spv_dict_of("parent", spv_str("0"), NULL));
+		GenerateDiagrams::cell(root, "0", NULL);
+		GenerateDiagrams::cell(root, "1", spv_dict_of("parent", spv_str("0"), NULL));
 
 		for (i = 0; i < SP_ARRAY_LEN(texts); i++) {
 			attrs = spv_dict();
@@ -706,13 +706,13 @@ char *generate_diagrams_drawio(const sp_val *specs)
 			    sp_fmt("text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;"
 				   "fontSize=%lld;fontColor=#16395C;%s", (long long)texts[i].size,
 				   sp_streq(texts[i].key, "title") ? "fontStyle=1;" : ""));
-			c = static_cast<xmlNodePtr>(generate_diagrams_cell(root, texts[i].key, attrs));
+			c = static_cast<xmlNodePtr>(GenerateDiagrams::cell(root, texts[i].key, attrs));
 			attrs = spv_dict();
 			put(attrs, "x", num(M, false));
 			put(attrs, "y", num((double)texts[i].y, false));
 			put(attrs, "width", num((double)(width - 2 * M), false));
 			put(attrs, "height", num((double)texts[i].h, false));
-			generate_diagrams_geo(c, attrs);
+			GenerateDiagrams::geo(c, attrs);
 		}
 
 		SPV_LIST_FOREACH(nodes, n) {
@@ -720,7 +720,7 @@ char *generate_diagrams_drawio(const sp_val *specs)
 			const struct generate_diagrams_colours *colours;
 			const struct generate_diagrams_box *box;
 
-			colours = generate_diagrams_palette(spv_as_str(spv_at(n, 5)));
+			colours = GenerateDiagrams::palette(spv_as_str(spv_at(n, 5)));
 			attrs = spv_dict();
 			put(attrs, "value", sp_cat("<b>", sp_html_escape(spv_as_str(spv_at(n, 3)), true),
 						   "</b><br>",
@@ -731,38 +731,38 @@ char *generate_diagrams_drawio(const sp_val *specs)
 			    sp_fmt("rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;"
 				   "spacing=10;fontSize=15;fillColor=%s;strokeColor=%s;fontColor=%s;",
 				   colours->bg, colours->stroke, colours->ink));
-			c = static_cast<xmlNodePtr>(generate_diagrams_cell(root, key, attrs));
+			c = static_cast<xmlNodePtr>(GenerateDiagrams::cell(root, key, attrs));
 			box = static_cast<const struct generate_diagrams_box*>(layout.boxes->get(key));
 			attrs = spv_dict();
 			put(attrs, "x", num(box->x, true));
 			put(attrs, "y", num((double)box->y, false));
 			put(attrs, "width", num(W, false));
 			put(attrs, "height", num(H, false));
-			generate_diagrams_geo(c, attrs);
+			GenerateDiagrams::geo(c, attrs);
 		}
 
 		i = 0;
 
-		SPV_LIST_FOREACH(generate_diagrams_legend(), entry) {
+		SPV_LIST_FOREACH(GenerateDiagrams::legend(), entry) {
 			const char *label = spv_as_str(spv_at(entry, 1));
 			const struct generate_diagrams_colours *colours;
 			bool w_float;
 			double w;
 
-			colours = generate_diagrams_palette(spv_as_str(spv_at(entry, 0)));
+			colours = GenerateDiagrams::palette(spv_as_str(spv_at(entry, 0)));
 			attrs = spv_dict();
 			put(attrs, "value", "");
 			put(attrs, "vertex", "1");
 			put(attrs, "parent", "1");
 			put(attrs, "style", sp_fmt("rounded=1;fillColor=%s;strokeColor=%s;",
 						   colours->bg, colours->stroke));
-			c = static_cast<xmlNodePtr>(generate_diagrams_cell(root, sp_fmt("legend%zu", i), attrs));
+			c = static_cast<xmlNodePtr>(GenerateDiagrams::cell(root, sp_fmt("legend%zu", i), attrs));
 			attrs = spv_dict();
 			put(attrs, "x", num(lx, lx_float));
 			put(attrs, "y", num((double)(bottom + 22), false));
 			put(attrs, "width", "13");
 			put(attrs, "height", "13");
-			generate_diagrams_geo(c, attrs);
+			GenerateDiagrams::geo(c, attrs);
 			w = legend_width(label, &w_float);
 			attrs = spv_dict();
 			put(attrs, "value", sp_html_escape(label, true));
@@ -770,13 +770,13 @@ char *generate_diagrams_drawio(const sp_val *specs)
 			put(attrs, "parent", "1");
 			put(attrs, "style", "text;html=1;align=left;verticalAlign=middle;fontSize=12;"
 					    "fontColor=#536579;");
-			c = static_cast<xmlNodePtr>(generate_diagrams_cell(root, sp_fmt("legendtext%zu", i), attrs));
+			c = static_cast<xmlNodePtr>(GenerateDiagrams::cell(root, sp_fmt("legendtext%zu", i), attrs));
 			attrs = spv_dict();
 			put(attrs, "x", num(lx + 19, lx_float));
 			put(attrs, "y", num((double)(bottom + 17), false));
 			put(attrs, "width", num(w - 19, w_float));
 			put(attrs, "height", "23");
-			generate_diagrams_geo(c, attrs);
+			GenerateDiagrams::geo(c, attrs);
 			lx += w;
 			lx_float = lx_float || w_float;
 			i++;
@@ -792,8 +792,8 @@ char *generate_diagrams_drawio(const sp_val *specs)
 			put(attrs, "target", spv_as_str(spv_at(edge, 1)));
 			put(attrs, "style", "endArrow=block;endFill=1;strokeColor=#64788D;"
 					    "strokeWidth=2;html=1;");
-			c = static_cast<xmlNodePtr>(generate_diagrams_cell(root, sp_fmt("edge%zu", i), attrs));
-			generate_diagrams_geo(c, spv_dict_of("relative", spv_str("1"), NULL));
+			c = static_cast<xmlNodePtr>(GenerateDiagrams::cell(root, sp_fmt("edge%zu", i), attrs));
+			GenerateDiagrams::geo(c, spv_dict_of("relative", spv_str("1"), NULL));
 			i++;
 		}
 	}
@@ -841,12 +841,12 @@ static int parse_check(const char *content)
  *         a command-line mistake.
  */
 
-int generate_diagrams_main(int argc, char **argv)
+int GenerateDiagrams::main(int argc, char **argv)
 {
 	Args *ap = Args::create(NULL);
 	const char *root = sp_path_join(sp_app_root(), "doc", "design", NULL);
 	const char *out = sp_path_join(sp_app_root(), "doc", "source", "img", NULL);
-	const Strv *names = generate_diagrams_order();
+	const Strv *names = GenerateDiagrams::order();
 	sp_val *args, *specs, *by_name, *spec, *ordered;
 	Strv *paths = Strv::create(), *contents = Strv::create();
 	Set *wanted = Set::from_strv(names), *have = Set::create();
@@ -886,12 +886,12 @@ int generate_diagrams_main(int argc, char **argv)
 		spv_append(ordered, spv_get(by_name, names->items[i]));
 
 	SPV_LIST_FOREACH(ordered, spec) {
-		if (generate_diagrams_validate(spec))
+		if (GenerateDiagrams::validate(spec))
 			goto fail;
 	}
 
 	SPV_LIST_FOREACH(ordered, spec) {
-		char *svg = generate_diagrams_render_svg(spec);
+		char *svg = GenerateDiagrams::render_svg(spec);
 
 		if (!svg)
 			goto fail;
@@ -902,7 +902,7 @@ int generate_diagrams_main(int argc, char **argv)
 	}
 
 	paths->push(sp_path_join(out, "spear.drawio", NULL));
-	contents->push(generate_diagrams_drawio(ordered));
+	contents->push(GenerateDiagrams::drawio(ordered));
 
 	/*
 	 * The hand-laid-out overview is the approved vector source; the grid

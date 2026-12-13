@@ -15,14 +15,21 @@
 #include <common/sp.h>
 
 /**
- * @brief Entry point of spear-corpus check.
- *
- * @param argc  Argument count.
- * @param argv  Argument vector; no argument is read.
- * @return 0 once the report is printed, 1 when the registry or the index
- *         cannot be read.
+ * @brief The spear-setup corpus-check command: which corpora resolved when a container starts.
  */
 
-int corpus_check_main(int argc, char **argv);
+class CorpusCheck {
+public:
+	/**
+	 * @brief Entry point of spear-corpus check.
+	 *
+	 * @param argc  Argument count.
+	 * @param argv  Argument vector; no argument is read.
+	 * @return 0 once the report is printed, 1 when the registry or the index
+	 *         cannot be read.
+	 */
+
+	static int main(int argc, char **argv);
+};
 
 #endif

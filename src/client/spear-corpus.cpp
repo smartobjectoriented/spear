@@ -16,15 +16,15 @@
 /** @brief The subcommands, in the order the help lists them. */
 
 static const struct sp_command commands[] = {
-	{ "check", corpus_check_main, "which corpora resolved and which are indexed, at container start" },
-	{ "command", corpus_command_main, "the corpus registry: list, add, rm, scan" },
-	{ "where", corpus_where_main, "the registered corpus the current directory is in" },
+	{ "check", CorpusCheck::main, "which corpora resolved and which are indexed, at container start" },
+	{ "command", CorpusCommand::main, "the corpus registry: list, add, rm, scan" },
+	{ "where", CorpusWhere::main, "the registered corpus the current directory is in" },
 	{ "index", index_corpus_main, "index a build-system checkout into the vector store" },
 	{ "index-dir", index_dir_main, "index any directory (ad-hoc mode)" },
-	{ "status", index_status_main, "the active embedder and every collection of the index" },
-	{ "mount", mount_trees_main, "the host trees a workstation container binds" },
+	{ "status", IndexStatus::main, "the active embedder and every collection of the index" },
+	{ "mount", MountTrees::main, "the host trees a workstation container binds" },
 	{ "mcp", corpus_mcp_main, "the corpus index as an MCP server on stdio" },
-	{ "embed-worker", embed_worker_main, "embedding worker: texts on stdin, vectors on stdout" },
+	{ "embed-worker", EmbedWorker::main, "embedding worker: texts on stdin, vectors on stdout" },
 	{ "archive-worker", archive_worker_main, "history-index operations, in a process of their own" },
 	{ NULL },
 };

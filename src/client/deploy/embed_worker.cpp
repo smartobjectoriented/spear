@@ -23,7 +23,7 @@
  *         embedder, 1 on any other failure.
  */
 
-int embed_worker_main(int argc, char **argv)
+int EmbedWorker::main(int argc, char **argv)
 {
 	struct sp_bytes *raw;
 	sp_val *req, *batch;

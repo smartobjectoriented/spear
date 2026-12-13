@@ -149,7 +149,7 @@ static char *base_url(const char *url)
  * @return The directory, two levels below the application directory.
  */
 
-const char *capabilities_bench_here(void)
+const char *CapabilitiesBench::here(void)
 {
 	static const char *here;
 
@@ -166,7 +166,7 @@ const char *capabilities_bench_here(void)
  *         catalog tool declared read-only.
  */
 
-const ProviderConfig *capabilities_bench_provider(void)
+const ProviderConfig *CapabilitiesBench::provider(void)
 {
 	static ProviderConfig *provider;
 	const sp_val *tool;
@@ -178,7 +178,7 @@ const ProviderConfig *capabilities_bench_provider(void)
 	provider->command = Strv::of("none", NULL);
 	provider->read = Set::create();
 
-	SPV_LIST_FOREACH(catalog_tools(), tool)
+	SPV_LIST_FOREACH(Catalog::tools(), tool)
 		Set::add(provider->read, spv_get_str(tool, "name"));
 
 	return provider;
@@ -193,9 +193,9 @@ const ProviderConfig *capabilities_bench_provider(void)
  * @exception CapabilityError when a declaration's schema is not an object schema.
  */
 
-Vec *capabilities_bench_family(int64_t size)
+Vec *CapabilitiesBench::family(int64_t size)
 {
-	const sp_val *tools = catalog_tools();
+	const sp_val *tools = Catalog::tools();
 	Vec *items = Vec::create();
 	int64_t i;
 
@@ -203,7 +203,7 @@ Vec *capabilities_bench_family(int64_t size)
 		sp_val *tool = spv_at(tools, i);
 		CapabilitiesCapability *item;
 
-		item = capabilities_capability(capabilities_bench_provider(),
+		item = capabilities_capability(CapabilitiesBench::provider(),
 					       spv_get_str(tool, "name"),
 					       spv_get_str(tool, "description"),
 					       spv_get(tool, "inputSchema"), "catalog");
@@ -269,7 +269,7 @@ static int64_t endpoint_tokens(void *ctx, const char *text)
  *         request raises, and KeyError when the answer holds no "tokens".
  */
 
-capabilities_bench_count_fn capabilities_bench_counter(const char *url, void **ctx)
+capabilities_bench_count_fn CapabilitiesBench::counter(const char *url, void **ctx)
 {
 	if (sp_empty(url)) {
 		*ctx = NULL;
@@ -285,14 +285,14 @@ capabilities_bench_count_fn capabilities_bench_counter(const char *url, void **c
 /**
  * @brief Prints the token cost of each family size under both exposures.
  *
- * @param url  As capabilities_bench_counter().
+ * @param url  As CapabilitiesBench::counter().
  * @return 0; -1 with a pending error on failure.
  */
 
-int capabilities_bench_tokens_bench(const char *url)
+int CapabilitiesBench::tokens_bench(const char *url)
 {
 	void *ctx;
-	capabilities_bench_count_fn count = capabilities_bench_counter(url, &ctx);
+	capabilities_bench_count_fn count = CapabilitiesBench::counter(url, &ctx);
 	size_t i;
 
 	printf("tokens (%s):\n", sp_empty(url) ? "estimate, chars/3" : "model tokenizer");
@@ -300,7 +300,7 @@ int capabilities_bench_tokens_bench(const char *url)
 
 	for (i = 0; i < CAPABILITIES_BENCH_SIZES_LEN; i++) {
 		int64_t size = capabilities_bench_sizes[i];
-		Vec *items = capabilities_bench_family(size);
+		Vec *items = CapabilitiesBench::family(size);
 		int64_t full, index, one;
 
 		if (!items)
@@ -345,7 +345,7 @@ int capabilities_bench_tokens_bench(const char *url)
  *         pending error when the request fails or its answer is malformed.
  */
 
-char *capabilities_bench_ask(const char *url, const char *name, const char *system,
+char *CapabilitiesBench::ask(const char *url, const char *name, const char *system,
 			     const char *question)
 {
 	char *base = base_url(url);
@@ -388,16 +388,16 @@ char *capabilities_bench_ask(const char *url, const char *name, const char *syst
  * @return 0; -1 with a pending error on failure.
  */
 
-int capabilities_bench_discovery_bench(const char *url, const char *name)
+int CapabilitiesBench::discovery_bench(const char *url, const char *name)
 {
 	static const int64_t sizes[] = { 10, 25, 50 };
-	const Vec *cases = catalog_cases();
+	const Vec *cases = Catalog::cases();
 	size_t s, i;
 
 	printf("discovery (which capability would be described first):\n");
 
 	for (s = 0; s < SP_ARRAY_LEN(sizes); s++) {
-		Vec *items = capabilities_bench_family(sizes[s]);
+		Vec *items = CapabilitiesBench::family(sizes[s]);
 		Strv *mistakes = Strv::create();
 		char *system;
 		int64_t right = 0;
@@ -414,7 +414,7 @@ int capabilities_bench_discovery_bench(const char *url, const char *name)
 			const char *chosen;
 			char *answer;
 
-			answer = capabilities_bench_ask(
+			answer = CapabilitiesBench::ask(
 				url, name, system,
 				sp_cat(item->question,
 				       "\n\nWhich capability would you describe first to do "
@@ -478,7 +478,7 @@ static CapabilityProvider *provider_for(void *ctx, const ProviderConfig *config,
  * @return 0; -1 with a pending error on failure.
  */
 
-int capabilities_bench_latency_bench(void)
+int CapabilitiesBench::latency_bench(void)
 {
 	static const char *const keys[] = { "connect+list", "cached list", "describe",
 					    "invoke" };
@@ -564,7 +564,7 @@ int capabilities_bench_latency_bench(void)
  * @return 0 on success, 2 on a usage error, 1 when the bench fails.
  */
 
-int capabilities_bench_main(int argc, char **argv)
+int CapabilitiesBench::main(int argc, char **argv)
 {
 	Args *parser = Args::create(SP_TEMP(struct sp_args_parser_opt, {
 		.description = "Benchmarks for external capability exposure." }));
@@ -585,12 +585,12 @@ int capabilities_bench_main(int argc, char **argv)
 	what = Args::get_str(args, "what");
 
 	if (sp_streq(what, "tokens"))
-		status = capabilities_bench_tokens_bench(Args::get_str(args, "tokenize"));
+		status = CapabilitiesBench::tokens_bench(Args::get_str(args, "tokenize"));
 	else if (sp_streq(what, "discovery"))
-		status = capabilities_bench_discovery_bench(Args::get_str(args, "model"),
+		status = CapabilitiesBench::discovery_bench(Args::get_str(args, "model"),
 							    Args::get_str(args, "model_name"));
 	else
-		status = capabilities_bench_latency_bench();
+		status = CapabilitiesBench::latency_bench();
 
 	fflush(stdout);
 

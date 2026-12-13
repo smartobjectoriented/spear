@@ -20,7 +20,7 @@
  *         command ended the program with.
  */
 
-int corpus_command_main(int argc, char **argv)
+int CorpusCommand::main(int argc, char **argv)
 {
 	Strv *words = Strv::from_argv(argc - 1, argv + 1);
 	sp_val *status;

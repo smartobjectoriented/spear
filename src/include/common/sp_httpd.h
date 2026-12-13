@@ -19,8 +19,6 @@
 #include <common/sp_core.h>
 #include <common/sp_str.h>
 
-typedef struct ssl_ctx_st SSL_CTX;
-
 class Httpd;
 class HttpdReq;
 class HttpdResp;
@@ -51,6 +49,8 @@ typedef void (*sp_httpd_handler_fn)(void *ctx, HttpdReq *req,
 
 typedef void (*sp_httpd_error_fn)(void *ctx, const char *method, int status,
 				  const char *message);
+
+typedef struct ssl_ctx_st SSL_CTX;
 
 struct sp_httpd_conn;
 

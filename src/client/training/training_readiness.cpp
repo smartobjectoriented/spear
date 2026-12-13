@@ -365,13 +365,12 @@ sp_val *TrainingReadinessPolicy::to_val() const
  * @return The new evaluator.
  */
 
-struct training_readiness_evaluator *
-training_readiness_evaluator_new(TrainingStore *store,
-				 TrainingReadinessPolicy *policy,
-				 TrainingDataGovernancePolicy *governance,
-				 SplitConfiguration *split)
+TrainingReadinessEvaluator *TrainingReadinessEvaluator::create(TrainingStore *store,
+									TrainingReadinessPolicy *policy,
+									TrainingDataGovernancePolicy *governance,
+									SplitConfiguration *split)
 {
-	struct training_readiness_evaluator *self = SP_NEW(struct training_readiness_evaluator);
+	TrainingReadinessEvaluator *self = SP_NEW(TrainingReadinessEvaluator);
 
 	self->store = store;
 	self->policy = policy ? policy : TrainingReadinessPolicy::create();
@@ -637,7 +636,7 @@ static bool contaminated(const Strv *labels)
  * @return The verdict.
  */
 
-static TrainingStageReadiness *sft_stage(struct training_readiness_evaluator *self,
+static TrainingStageReadiness *sft_stage(TrainingReadinessEvaluator *self,
 						  const Vec *samples,
 						  const Vec *all_samples,
 						  int64_t episode_count, int64_t project_count,
@@ -770,7 +769,7 @@ static TrainingStageReadiness *sft_stage(struct training_readiness_evaluator *se
  * @return The verdict.
  */
 
-static TrainingStageReadiness *unpaired_stage(struct training_readiness_evaluator *self,
+static TrainingStageReadiness *unpaired_stage(TrainingReadinessEvaluator *self,
 						       const Vec *samples,
 						       const Vec *all_samples,
 						       const sp_val *report)
@@ -855,7 +854,7 @@ static TrainingStageReadiness *unpaired_stage(struct training_readiness_evaluato
  * @return The verdict.
  */
 
-static TrainingStageReadiness *paired_stage(struct training_readiness_evaluator *self,
+static TrainingStageReadiness *paired_stage(TrainingReadinessEvaluator *self,
 						     const Vec *samples,
 						     const sp_val *report)
 {
@@ -917,7 +916,7 @@ static TrainingStageReadiness *paired_stage(struct training_readiness_evaluator 
  */
 
 static enum training_strategy_recommendation
-recommend(struct training_readiness_evaluator *self, const TrainingStageReadiness *sft,
+recommend(TrainingReadinessEvaluator *self, const TrainingStageReadiness *sft,
 	  const TrainingStageReadiness *unpaired,
 	  const TrainingStageReadiness *paired)
 {
@@ -957,7 +956,6 @@ recommend(struct training_readiness_evaluator *self, const TrainingStageReadines
  * The dataset builders run over the whole store and their output is filtered
  * afterwards: split assignment must not depend on what governance allows.
  *
- * @param self              Evaluator.
  * @param token_validation  Result of an exact tokenizer check, a dict; NULL
  *                          when lengths were only estimated.
  * @return The report; NULL with a pending error on failure.
@@ -966,9 +964,7 @@ recommend(struct training_readiness_evaluator *self, const TrainingStageReadines
  * @exception PreferenceDatasetError when the preference builder fails.
  */
 
-TrainingReadinessReport *
-training_readiness_evaluator_evaluate(struct training_readiness_evaluator *self,
-				      const sp_val *token_validation)
+TrainingReadinessReport *TrainingReadinessEvaluator::evaluate(const sp_val *token_validation)
 {
 	TrainingReadinessReport *report;
 	SftExportConfiguration *sft_configuration;
@@ -1010,7 +1006,7 @@ training_readiness_evaluator_evaluate(struct training_readiness_evaluator *self,
 	size_t i;
 	size_t j;
 
-	entries = self->store->iterate_metadata(NULL);
+	entries = this->store->iterate_metadata(NULL);
 
 	if (!entries)
 		return NULL;
@@ -1024,13 +1020,13 @@ training_readiness_evaluator_evaluate(struct training_readiness_evaluator *self,
 		if (!spv_has(metadata, "episode_id"))
 			return static_cast<TrainingReadinessReport*>(sp_raise(&KeyError, "'episode_id'"));
 
-		episode = self->store->load_episode(
+		episode = this->store->load_episode(
 						      spv_to_str(spv_get(metadata, "episode_id")));
 
 		if (!episode)
 			return NULL;
 
-		decision = training_data_governance_policy_assess(self->governance, episode);
+		decision = training_data_governance_policy_assess(this->governance, episode);
 
 		if (!decision)
 			return NULL;
@@ -1062,8 +1058,8 @@ training_readiness_evaluator_evaluate(struct training_readiness_evaluator *self,
 	}
 
 	sft_configuration = SftExportConfiguration::create();
-	sft_configuration->split = self->split;
-	sft_builder = SftDatasetBuilder::create(self->store, sft_configuration, NULL, NULL);
+	sft_configuration->split = this->split;
+	sft_builder = SftDatasetBuilder::create(this->store, sft_configuration, NULL, NULL);
 
 	if (!sft_builder)
 		return NULL;
@@ -1074,8 +1070,8 @@ training_readiness_evaluator_evaluate(struct training_readiness_evaluator *self,
 		return NULL;
 
 	pref_configuration = PreferenceConfiguration::create();
-	pref_configuration->split = self->split;
-	pref_builder = PreferenceDatasetBuilder::create(self->store, pref_configuration, NULL, NULL);
+	pref_configuration->split = this->split;
+	pref_builder = PreferenceDatasetBuilder::create(this->store, pref_configuration, NULL, NULL);
 
 	if (!pref_builder)
 		return NULL;
@@ -1134,10 +1130,10 @@ training_readiness_evaluator_evaluate(struct training_readiness_evaluator *self,
 	}
 
 	preference_report = filtered_preference_report(pref_build, allowed_ids);
-	sft = sft_stage(self, sft_samples, all_sft, episode_count,
+	sft = sft_stage(this, sft_samples, all_sft, episode_count,
 			(int64_t)spv_len(projects), duplicate_count);
-	unpaired = unpaired_stage(self, unpaired_samples, all_unpaired, preference_report);
-	paired = paired_stage(self, paired_samples, preference_report);
+	unpaired = unpaired_stage(this, unpaired_samples, all_unpaired, preference_report);
+	paired = paired_stage(this, paired_samples, preference_report);
 
 	if (spv_truthy(token_validation))
 		validation = spv_copy(token_validation);
@@ -1174,14 +1170,14 @@ training_readiness_evaluator_evaluate(struct training_readiness_evaluator *self,
 				   "preference", preference_report, NULL);
 
 	report = TrainingReadinessReport::create();
-	report->policy_version = self->policy->policy_version;
+	report->policy_version = this->policy->policy_version;
 	report->sft = sft;
 	report->unpaired_preference = unpaired;
 	report->paired_preference = paired;
 	report->recommendation =
-		training_strategy_recommendation_str(recommend(self, sft, unpaired, paired));
+		training_strategy_recommendation_str(recommend(this, sft, unpaired, paired));
 	report->governance =
-		spv_dict_of("policy", self->governance->to_val(),
+		spv_dict_of("policy", this->governance->to_val(),
 			    "origin_distribution", sorted_dict(origins),
 			    "exclusions", sorted_dict(exclusions), NULL);
 	report->distribution = distribution;

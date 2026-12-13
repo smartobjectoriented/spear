@@ -108,8 +108,6 @@
 
 #include <common/sp.h>
 
-typedef struct sqlite3 sqlite3;
-
 class VectorCollection;
 class VectorStore;
 class VectorStoreVectors;
@@ -125,6 +123,8 @@ class VectorStoreVectors;
  */
 
 typedef float *(*vector_store_embed_fn)(void *ctx, const Strv *texts, size_t *dim);
+
+typedef struct sqlite3 sqlite3;
 
 /** @brief Base of the errors the store raises itself. */
 

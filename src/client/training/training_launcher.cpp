@@ -758,91 +758,6 @@ training_launcher_command_runner_run(TrainingLauncherCommandRunner *self,
 }
 
 /**
- * @brief Interface adapter for SshTrainingLauncher::preflight().
- *
- * @param self         SSH launcher.
- * @param job          Job being launched.
- * @param bundle       Local bundle directory.
- * @param config_name  Training configuration file name.
- * @return As SshTrainingLauncher::preflight().
- */
-
-static PreflightResult *view_preflight(void *self, const TrainingJob *job,
-					       const char *bundle, const char *config_name)
-{
-	return (static_cast<SshTrainingLauncher*>(self))->preflight(job, bundle, config_name);
-}
-
-/**
- * @brief Interface adapter for SshTrainingLauncher::start().
- *
- * @param self         SSH launcher.
- * @param job          Job being launched.
- * @param bundle       Local bundle directory.
- * @param config_name  Training configuration file name.
- * @return As SshTrainingLauncher::start().
- */
-
-static StartResult *view_start(void *self, const TrainingJob *job,
-				       const char *bundle, const char *config_name)
-{
-	return (static_cast<SshTrainingLauncher*>(self))->start(job, bundle, config_name);
-}
-
-/**
- * @brief Interface adapter for SshTrainingLauncher::status().
- *
- * @param self  SSH launcher.
- * @param job   Job to look up.
- * @return As SshTrainingLauncher::status().
- */
-
-static StatusResult *view_status(void *self, const TrainingJob *job)
-{
-	return (static_cast<SshTrainingLauncher*>(self))->status(job);
-}
-
-/**
- * @brief Interface adapter for SshTrainingLauncher::stop().
- *
- * @param self  SSH launcher.
- * @param job   Job to stop.
- * @return As SshTrainingLauncher::stop().
- */
-
-static StatusResult *view_stop(void *self, const TrainingJob *job)
-{
-	return (static_cast<SshTrainingLauncher*>(self))->stop(job);
-}
-
-/**
- * @brief Interface adapter for SshTrainingLauncher::logs().
- *
- * @param self   SSH launcher.
- * @param job    Job whose log is wanted.
- * @param lines  Number of lines.
- * @return As SshTrainingLauncher::logs().
- */
-
-static char *view_logs(void *self, const TrainingJob *job, int64_t lines)
-{
-	return (static_cast<SshTrainingLauncher*>(self))->logs(job, lines);
-}
-
-/**
- * @brief Interface adapter for SshTrainingLauncher::inspect().
- *
- * @param self  SSH launcher.
- * @param job   Job to inspect.
- * @return As SshTrainingLauncher::inspect().
- */
-
-static sp_val *view_inspect(void *self, const TrainingJob *job)
-{
-	return (static_cast<SshTrainingLauncher*>(self))->inspect(job);
-}
-
-/**
  * @brief Builds an SSH launcher over a validated configuration.
  *
  * @param configuration  Where and how to train.
@@ -856,26 +771,15 @@ ssh_training_launcher_new(TrainingExecutionConfiguration *configuration,
 			  TrainingLauncherCommandRunner *runner)
 {
 	SshTrainingLauncher *self;
-	TrainingLauncher *view;
 
 	if (configuration->validate() < 0)
 		return NULL;
 
-	self = SP_NEW(SshTrainingLauncher);
+	self = new SshTrainingLauncher();
 	self->launcher_type = "ssh";
 	self->configuration = configuration;
 	self->runner = runner ? runner : TrainingLauncherCommandRunner::create();
 
-	view = SP_NEW(TrainingLauncher);
-	view->launcher_type = "ssh";
-	view->self = self;
-	view->preflight = view_preflight;
-	view->start = view_start;
-	view->status = view_status;
-	view->stop = view_stop;
-	view->logs = view_logs;
-	view->inspect = view_inspect;
-	self->view = view;
 
 	return self;
 }
@@ -888,7 +792,7 @@ ssh_training_launcher_new(TrainingExecutionConfiguration *configuration,
 
 TrainingLauncher *SshTrainingLauncher::as_launcher()
 {
-	return this->view;
+	return this;
 }
 
 /**
@@ -902,10 +806,7 @@ TrainingLauncher *SshTrainingLauncher::as_launcher()
 SshTrainingLauncher *
 ssh_training_launcher_from_launcher(const TrainingLauncher *launcher)
 {
-	if (!launcher || launcher->preflight != view_preflight)
-		return NULL;
-
-	return static_cast<SshTrainingLauncher*>(launcher->self);
+	return dynamic_cast<SshTrainingLauncher *>(const_cast<TrainingLauncher *>(launcher));
 }
 
 /**

@@ -241,7 +241,7 @@ static HandoffResult *make_result(bool ok, bool was_running, bool stopped_by_job
  */
 
 TrainingResourceHandoff *
-training_resource_handoff_new(struct inference_service_controller *controller,
+training_resource_handoff_new(InferenceServiceController *controller,
 			      TrainingResourceLease *lease)
 {
 	TrainingResourceHandoff *self = SP_NEW(TrainingResourceHandoff);
@@ -269,15 +269,15 @@ training_resource_handoff_new(struct inference_service_controller *controller,
 HandoffResult *TrainingResourceHandoff::acquire(const char *job_id, const char *gpu_uuid)
 {
 	InferenceServiceResult *result =
-		inference_service_controller_status(this->controller);
+		this->controller->status();
 	InferenceServiceResult *stopped;
 	enum gpu_workload_owner owner = GPU_WORKLOAD_OWNER_BUSY_BY_MANAGED_INFERENCE;
 
 	if (!result)
 		return NULL;
 
-	if (this->controller->owner)
-		owner = *this->controller->owner;
+	if (this->controller->workload_owner())
+		owner = *this->controller->workload_owner();
 
 	/*
 	 * Two refusals before anything is touched: a workload that is not ours
@@ -303,7 +303,7 @@ HandoffResult *TrainingResourceHandoff::acquire(const char *job_id, const char *
 	if (sp_streq(result->status, "STOPPED"))
 		return make_result(true, false, false, false, "inference was already stopped");
 
-	stopped = inference_service_controller_stop(this->controller);
+	stopped = this->controller->stop();
 
 	if (stopped && !sp_streq(stopped->status, "STOPPED"))
 		sp_raise(&InferenceServiceError, "inference did not stop");
@@ -370,7 +370,7 @@ sp_val *TrainingResourceHandoff::restore(const char *job_id, const sp_val *hando
 	 */
 
 	spv_set_bool(updated, "restart_attempted", true);
-	result = inference_service_controller_start(this->controller);
+	result = this->controller->start();
 
 	if (result) {
 		spv_set_str(updated, "restart_result",

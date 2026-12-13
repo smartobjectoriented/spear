@@ -12,7 +12,10 @@
 
 #include <common/sp.h>
 
+class FakeInferenceServiceController;
+class InferenceServiceController;
 class InferenceServiceResult;
+class SshInferenceServiceController;
 class TrainingExecutionConfiguration;
 class TrainingLauncherCommandRunner;
 
@@ -102,183 +105,162 @@ public:
  * result, or NULL with a pending error.
  */
 
-struct inference_service_controller {
-	void *self; /**< The object behind; first argument of every entry. */
+class InferenceServiceController : public Object {
+public:
 
-	/** Who holds the GPU, when the controller knows; NULL when it does not say. */
 
-	const enum gpu_workload_owner *owner;
 
-	InferenceServiceResult *(*status)(void *self);
-	InferenceServiceResult *(*stop)(void *self);
-	InferenceServiceResult *(*start)(void *self);
-	InferenceServiceResult *(*wait_stopped)(void *self);
-	InferenceServiceResult *(*wait_ready)(void *self);
+	/**
+	 * @brief Reports the state of the service.
+	 *
+	 * @return The result; NULL with a pending error.
+	 * @exception Whatever the controller raises.
+	 */
+
+	virtual InferenceServiceResult *status() = 0;
+
+	/**
+	 * @brief Stops the service and waits for it to be gone.
+	 *
+	 * @return The state after the stop; NULL with a pending error.
+	 * @exception InferenceServiceError when the stop is refused or fails.
+	 */
+
+	virtual InferenceServiceResult *stop() = 0;
+
+	/**
+	 * @brief Starts the service and waits for it to be ready.
+	 *
+	 * @return The state after the start; NULL with a pending error.
+	 * @exception InferenceServiceError when the start fails.
+	 */
+
+	virtual InferenceServiceResult *start() = 0;
+
+	/**
+	 * @brief Waits until the service is stopped, within the controller's bound.
+	 *
+	 * @return The last state seen; NULL with a pending error.
+	 * @exception Whatever the controller raises.
+	 */
+
+	virtual InferenceServiceResult *wait_stopped() = 0;
+
+	/**
+	 * @brief Waits until the service answers its health check, within the
+	 *        controller's bound.
+	 *
+	 * @return The last state seen; NULL with a pending error.
+	 * @exception Whatever the controller raises.
+	 */
+
+	virtual InferenceServiceResult *wait_ready() = 0;
+
+	/**
+	 * @brief Who holds the GPU, for a controller that knows it.
+	 *
+	 * @return The owner; NULL when the controller cannot tell, the default.
+	 */
+
+	virtual const enum gpu_workload_owner *workload_owner() const;
 };
-
-/**
- * @brief Reports the state of the service.
- *
- * @param self  The controller.
- * @return The result; NULL with a pending error.
- * @exception Whatever the controller raises.
- */
-
-InferenceServiceResult *
-inference_service_controller_status(struct inference_service_controller *self);
-
-/**
- * @brief Stops the service and waits for it to be gone.
- *
- * @param self  The controller.
- * @return The state after the stop; NULL with a pending error.
- * @exception InferenceServiceError when the stop is refused or fails.
- */
-
-InferenceServiceResult *
-inference_service_controller_stop(struct inference_service_controller *self);
-
-/**
- * @brief Starts the service and waits for it to be ready.
- *
- * @param self  The controller.
- * @return The state after the start; NULL with a pending error.
- * @exception InferenceServiceError when the start fails.
- */
-
-InferenceServiceResult *
-inference_service_controller_start(struct inference_service_controller *self);
-
-/**
- * @brief Waits until the service is stopped, within the controller's bound.
- *
- * @param self  The controller.
- * @return The last state seen; NULL with a pending error.
- * @exception Whatever the controller raises.
- */
-
-InferenceServiceResult *
-inference_service_controller_wait_stopped(struct inference_service_controller *self);
-
-/**
- * @brief Waits until the service answers its health check, within the
- *        controller's bound.
- *
- * @param self  The controller.
- * @return The last state seen; NULL with a pending error.
- * @exception Whatever the controller raises.
- */
-
-InferenceServiceResult *
-inference_service_controller_wait_ready(struct inference_service_controller *self);
 
 /**
  * @brief Fixed-command controller over SSH; never takes a PID or a shell
  *        from the command line.
  */
 
-struct ssh_inference_service_controller {
+class SshInferenceServiceController : public InferenceServiceController {
+public:
 	const TrainingExecutionConfiguration *configuration;
 	TrainingLauncherCommandRunner *runner;
+
+	/**
+	 * @brief Builds the SSH controller of the configured service.
+	 *
+	 * Only a wrapper the harness itself declared may be controlled, and the GPU
+	 * UUID is what proves a running process is that service and not a lookalike
+	 * on another card: both must be configured.
+	 *
+	 * @param configuration  The validated-on-entry execution configuration.
+	 * @param runner         Runs the ssh commands; NULL for the real runner.
+	 * @return The controller; NULL with a pending error.
+	 * @exception TrainingLauncherError when the configuration is invalid.
+	 * @exception InferenceServiceError when no manual wrapper or no GPU UUID is
+	 *            configured.
+	 */
+
+	static SshInferenceServiceController *create(const TrainingExecutionConfiguration *configuration,
+							       TrainingLauncherCommandRunner *runner);
+
+	/**
+	 * @brief Finds the service and proves it is ours before reporting it as running.
+	 *
+	 * The process is matched on binary, model and port, then its GPU is compared
+	 * with the configured one: a match on the wrong GPU is "UNKNOWN", never our
+	 * service.
+	 *
+	 * @return The result; "UNKNOWN" with detail "remote status failed" when the
+	 *         remote script fails. NULL with a pending error.
+	 * @exception InferenceServiceError when a configured value is unsafe to pass.
+	 * @exception TimeoutError, OSError when ssh cannot be run or does not return.
+	 */
+
+	InferenceServiceResult *status() override;
+
+	/**
+	 * @brief Stops the verified service: TERM to its whole process group, then wait.
+	 *
+	 * A service already stopped is returned as it is. Nothing is signalled
+	 * unless status positively identified the process as ours.
+	 *
+	 * @return The state once stopped, or what it still is; NULL with a pending error.
+	 * @exception InferenceServiceError when the identity is not verified, the
+	 *            process group is invalid, or the remote stop fails.
+	 * @exception TimeoutError, OSError when ssh cannot be run or does not return.
+	 */
+
+	InferenceServiceResult *stop() override;
+
+	/**
+	 * @brief Starts the wrapper detached in its own session and waits for readiness.
+	 *
+	 * @return The state once ready, or what it still is; NULL with a pending error.
+	 * @exception InferenceServiceError when the wrapper cannot be started.
+	 * @exception TimeoutError, OSError when ssh cannot be run or does not return.
+	 */
+
+	InferenceServiceResult *start() override;
+
+	/**
+	 * @brief Polls once a second until the service is gone, for at most the
+	 *        configured stop timeout, then reports whatever it still is.
+	 *
+	 * @return The last status; NULL with a pending error.
+	 * @exception The ones of SshInferenceServiceController::status().
+	 */
+
+	InferenceServiceResult *wait_stopped() override;
+
+	/**
+	 * @brief Polls once a second, up to 30 times, until the service is running
+	 *        and its health check answers, then reports whatever it is.
+	 *
+	 * @return The last status; NULL with a pending error.
+	 * @exception The ones of SshInferenceServiceController::status().
+	 */
+
+	InferenceServiceResult *wait_ready() override;
+
+	/**
+	 * @brief The controller as the generic handle.
+	 *
+	 * @param self  The controller.
+	 * @return A handle without an owner whose entries call the functions above.
+	 */
+
+	static InferenceServiceController *as_controller(SshInferenceServiceController *self);
 };
-
-/**
- * @brief Builds the SSH controller of the configured service.
- *
- * Only a wrapper the harness itself declared may be controlled, and the GPU
- * UUID is what proves a running process is that service and not a lookalike
- * on another card: both must be configured.
- *
- * @param configuration  The validated-on-entry execution configuration.
- * @param runner         Runs the ssh commands; NULL for the real runner.
- * @return The controller; NULL with a pending error.
- * @exception TrainingLauncherError when the configuration is invalid.
- * @exception InferenceServiceError when no manual wrapper or no GPU UUID is
- *            configured.
- */
-
-struct ssh_inference_service_controller *
-ssh_inference_service_controller_new(const TrainingExecutionConfiguration *configuration,
-				     TrainingLauncherCommandRunner *runner);
-
-/**
- * @brief Finds the service and proves it is ours before reporting it as running.
- *
- * The process is matched on binary, model and port, then its GPU is compared
- * with the configured one: a match on the wrong GPU is "UNKNOWN", never our
- * service.
- *
- * @param self  The controller.
- * @return The result; "UNKNOWN" with detail "remote status failed" when the
- *         remote script fails. NULL with a pending error.
- * @exception InferenceServiceError when a configured value is unsafe to pass.
- * @exception TimeoutError, OSError when ssh cannot be run or does not return.
- */
-
-InferenceServiceResult *
-ssh_inference_service_controller_status(struct ssh_inference_service_controller *self);
-
-/**
- * @brief Stops the verified service: TERM to its whole process group, then wait.
- *
- * A service already stopped is returned as it is. Nothing is signalled
- * unless status positively identified the process as ours.
- *
- * @param self  The controller.
- * @return The state once stopped, or what it still is; NULL with a pending error.
- * @exception InferenceServiceError when the identity is not verified, the
- *            process group is invalid, or the remote stop fails.
- * @exception TimeoutError, OSError when ssh cannot be run or does not return.
- */
-
-InferenceServiceResult *
-ssh_inference_service_controller_stop(struct ssh_inference_service_controller *self);
-
-/**
- * @brief Starts the wrapper detached in its own session and waits for readiness.
- *
- * @param self  The controller.
- * @return The state once ready, or what it still is; NULL with a pending error.
- * @exception InferenceServiceError when the wrapper cannot be started.
- * @exception TimeoutError, OSError when ssh cannot be run or does not return.
- */
-
-InferenceServiceResult *
-ssh_inference_service_controller_start(struct ssh_inference_service_controller *self);
-
-/**
- * @brief Polls once a second until the service is gone, for at most the
- *        configured stop timeout, then reports whatever it still is.
- *
- * @param self  The controller.
- * @return The last status; NULL with a pending error.
- * @exception The ones of ssh_inference_service_controller_status().
- */
-
-InferenceServiceResult *
-ssh_inference_service_controller_wait_stopped(struct ssh_inference_service_controller *self);
-
-/**
- * @brief Polls once a second, up to 30 times, until the service is running
- *        and its health check answers, then reports whatever it is.
- *
- * @param self  The controller.
- * @return The last status; NULL with a pending error.
- * @exception The ones of ssh_inference_service_controller_status().
- */
-
-InferenceServiceResult *
-ssh_inference_service_controller_wait_ready(struct ssh_inference_service_controller *self);
-
-/**
- * @brief The controller as the generic handle.
- *
- * @param self  The controller.
- * @return A handle without an owner whose entries call the functions above.
- */
-
-struct inference_service_controller *
-ssh_inference_service_controller_as_controller(struct ssh_inference_service_controller *self);
 
 /**
  * @brief Settings of the test double; start from
@@ -303,7 +285,8 @@ struct fake_inference_service_controller_opts {
  * @brief Deterministic test double; it never executes a remote process.
  */
 
-struct fake_inference_service_controller {
+class FakeInferenceServiceController : public InferenceServiceController {
+public:
 	bool running;
 	enum gpu_workload_owner owner;
 	bool stop_ok;
@@ -311,78 +294,68 @@ struct fake_inference_service_controller {
 	bool release_ok;
 	int64_t stop_calls;
 	int64_t start_calls;
+
+	/**
+	 * @brief Builds the double.
+	 *
+	 * @param opts  Settings; NULL for FAKE_INFERENCE_SERVICE_CONTROLLER_OPTS_INIT.
+	 * @return The double.
+	 */
+
+	static FakeInferenceServiceController *create(const struct fake_inference_service_controller_opts *opts);
+
+	/**
+	 * @brief RUNNING and READY with process group "1" while running, else STOPPED.
+	 *
+	 * @return The result, identity always verified.
+	 */
+
+	InferenceServiceResult *status() override;
+
+	/**
+	 * @brief Counts the call and stops, unless told to fail or not to release.
+	 *
+	 * @return The status afterwards; NULL with a pending error.
+	 * @exception InferenceServiceError when stop_ok is false.
+	 */
+
+	InferenceServiceResult *stop() override;
+
+	/**
+	 * @brief Counts the call and starts, unless told to fail.
+	 *
+	 * @return The status afterwards; NULL with a pending error.
+	 * @exception InferenceServiceError when start_ok is false.
+	 */
+
+	InferenceServiceResult *start() override;
+
+	/**
+	 * @brief The current status, at once.
+	 *
+	 * @return The result.
+	 */
+
+	InferenceServiceResult *wait_stopped() override;
+
+	/**
+	 * @brief The current status, at once.
+	 *
+	 * @return The result.
+	 */
+
+	InferenceServiceResult *wait_ready() override;
+
+	/**
+	 * @brief The double as the generic handle.
+	 *
+	 * @param self  The double.
+	 * @return A handle whose owner points at the double's owner field.
+	 */
+
+	static InferenceServiceController *as_controller(FakeInferenceServiceController *self);
+
+	const enum gpu_workload_owner *workload_owner() const override;
 };
-
-/**
- * @brief Builds the double.
- *
- * @param opts  Settings; NULL for FAKE_INFERENCE_SERVICE_CONTROLLER_OPTS_INIT.
- * @return The double.
- */
-
-struct fake_inference_service_controller *
-fake_inference_service_controller_new(const struct fake_inference_service_controller_opts *opts);
-
-/**
- * @brief RUNNING and READY with process group "1" while running, else STOPPED.
- *
- * @param self  The double.
- * @return The result, identity always verified.
- */
-
-InferenceServiceResult *
-fake_inference_service_controller_status(struct fake_inference_service_controller *self);
-
-/**
- * @brief Counts the call and stops, unless told to fail or not to release.
- *
- * @param self  The double.
- * @return The status afterwards; NULL with a pending error.
- * @exception InferenceServiceError when stop_ok is false.
- */
-
-InferenceServiceResult *
-fake_inference_service_controller_stop(struct fake_inference_service_controller *self);
-
-/**
- * @brief Counts the call and starts, unless told to fail.
- *
- * @param self  The double.
- * @return The status afterwards; NULL with a pending error.
- * @exception InferenceServiceError when start_ok is false.
- */
-
-InferenceServiceResult *
-fake_inference_service_controller_start(struct fake_inference_service_controller *self);
-
-/**
- * @brief The current status, at once.
- *
- * @param self  The double.
- * @return The result.
- */
-
-InferenceServiceResult *
-fake_inference_service_controller_wait_stopped(struct fake_inference_service_controller *self);
-
-/**
- * @brief The current status, at once.
- *
- * @param self  The double.
- * @return The result.
- */
-
-InferenceServiceResult *
-fake_inference_service_controller_wait_ready(struct fake_inference_service_controller *self);
-
-/**
- * @brief The double as the generic handle.
- *
- * @param self  The double.
- * @return A handle whose owner points at the double's owner field.
- */
-
-struct inference_service_controller *
-fake_inference_service_controller_as_controller(struct fake_inference_service_controller *self);
 
 #endif

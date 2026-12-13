@@ -105,15 +105,15 @@ static void test_fake_controller(void)
 {
 	struct fake_inference_service_controller_opts opts =
 		FAKE_INFERENCE_SERVICE_CONTROLLER_OPTS_INIT;
-	struct fake_inference_service_controller *fake;
+	FakeInferenceServiceController *fake;
 
 	opts.release_ok = false;
-	fake = fake_inference_service_controller_new(&opts);
-	SP_EXPECT_STR(fake_inference_service_controller_stop(fake)->status, "RUNNING");
+	fake = FakeInferenceServiceController::create(&opts);
+	SP_EXPECT_STR(fake->stop()->status, "RUNNING");
 	SP_EXPECT_INT(fake->stop_calls, 1);
 	opts.start_ok = false;
-	fake = fake_inference_service_controller_new(&opts);
-	SP_EXPECT(!fake_inference_service_controller_start(fake));
+	fake = FakeInferenceServiceController::create(&opts);
+	SP_EXPECT(!fake->start());
 	SP_EXPECT_STR(sp_err_msg(), "fake start failed");
 	sp_err_clear();
 }

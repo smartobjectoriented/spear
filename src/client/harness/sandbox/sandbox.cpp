@@ -1394,7 +1394,7 @@ static struct sp_proc_result *wait_closed(const BubblewrapSandbox *self,
  * @brief Executes an argv in Bubblewrap and contains ordinary execution errors.
  *
  * The cgroup limits default to no contract: the sandbox is a mechanism, and
- * the production contract belongs to struct tool_runtime_command_runner. An
+ * the production contract belongs to ToolRuntimeCommandRunner. An
  * active contract that cannot be honoured fails before anything is spawned.
  * On timeout or cancellation the scope, then the process, are stopped with
  * bounded waits only.

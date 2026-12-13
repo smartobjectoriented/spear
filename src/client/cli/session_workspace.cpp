@@ -67,7 +67,7 @@ static struct {
 	CapabilityPolicy *capability_policy;
 	bool bypass_permissions;
 	CommandPolicy *command_policy;
-	struct tool_runtime_command_runner *command_runner;
+	ToolRuntimeCommandRunner *command_runner;
 } st;
 
 /**
@@ -154,7 +154,7 @@ static int init_body(void)
 	runner.timeout_seconds = 45;
 	runner.max_output_chars = 10000;
 	runner.sandbox = BubblewrapSandbox::create(NULL);
-	st.command_runner = tool_runtime_command_runner_new(&runner);
+	st.command_runner = ToolRuntimeCommandRunner::create(&runner);
 
 	return 0;
 }
@@ -2576,7 +2576,7 @@ session_workspace_run_cmd_result(const char *cmd,
 
 	/* Every authorised command crosses the same execution boundary. */
 
-	availability = tool_runtime_command_runner_ensure_sandbox(st.command_runner, st.workspace,
+	availability = st.command_runner->ensure_sandbox(st.workspace,
 								  profile);
 
 	if (!availability)
@@ -2632,7 +2632,7 @@ session_workspace_run_cmd_result(const char *cmd,
 								    : opts->output_chars;
 		}
 
-		result = tool_runtime_command_runner_run_sandboxed(st.command_runner, st.workspace,
+		result = st.command_runner->run_sandboxed(st.workspace,
 								   argv, profile, availability,
 								   opts->cancellation);
 
@@ -3231,7 +3231,7 @@ CommandPolicy *session_workspace_command_policy(void)
  * @return The runner.
  */
 
-struct tool_runtime_command_runner *session_workspace_command_runner(void)
+ToolRuntimeCommandRunner *session_workspace_command_runner(void)
 {
 	ensure_init();
 
@@ -3244,7 +3244,7 @@ struct tool_runtime_command_runner *session_workspace_command_runner(void)
  * @param runner  New runner; may be NULL.
  */
 
-void session_workspace_set_command_runner(struct tool_runtime_command_runner *runner)
+void session_workspace_set_command_runner(ToolRuntimeCommandRunner *runner)
 {
 	ensure_init();
 	st.command_runner = runner;

@@ -2,7 +2,7 @@
 /*
  * The command runner and the audit log of SPEAR tool execution.
  *
- * struct tool_runtime_command_runner is the execution boundary that ties a
+ * ToolRuntimeCommandRunner is the execution boundary that ties a
  * workspace, the sandbox and the resource limits together; struct
  * audit_logger records every mutating tool attempt. Policy, workspace,
  * sandbox and resource control live in their own modules.
@@ -21,6 +21,7 @@
 class AuditLogger;
 class CancellationToken;
 class ToolResult;
+class ToolRuntimeCommandRunner;
 
 /**
  * @brief Execution boundary: every command goes through the sandbox, as an
@@ -31,7 +32,8 @@ class ToolResult;
  * sandbox and one workspace.
  */
 
-struct tool_runtime_command_runner {
+class ToolRuntimeCommandRunner {
+public:
 	int64_t timeout_seconds;                              /**< Default 45. */
 	int64_t max_output_chars;                             /**< Default 10000. */
 	BubblewrapSandbox *sandbox;                   /**< NULL: nothing can run. */
@@ -40,10 +42,57 @@ struct tool_runtime_command_runner {
 	ToolResult *network_preflight;                /**< Cached result, or NULL. */
 	BubblewrapSandbox *network_preflight_sandbox; /**< Sandbox it was run with. */
 	const char *network_preflight_workspace;              /**< Canonical root it was run in. */
+
+	/**
+	 * @brief Creates a command runner.
+	 *
+	 * @param opts  Overrides; NULL for the defaults.
+	 * @return The runner.
+	 */
+
+	static ToolRuntimeCommandRunner *create(const struct tool_runtime_command_runner_opts *opts);
+
+	/**
+	 * @brief Tells whether the sandbox can run a command under this profile.
+	 *
+	 * Without network the sandbox's own preflight is used, once. With network
+	 * the complete network path is exercised once per sandbox and workspace and
+	 * the result, success or failure, is retained.
+	 *
+	 * @param workspace  Workspace the command will run in.
+	 * @param profile    Execution contract; NULL for none.
+	 * @return An "ok" result when the command may run, a "failed" one otherwise;
+	 *         NULL with a pending error on failure.
+	 * @exception OSError when the workspace root no longer resolves.
+	 */
+
+	ToolResult *ensure_sandbox(const Workspace *workspace, const ExecutionProfile *profile);
+
+	/**
+	 * @brief Executes a pre-classified argv through the configured sandbox.
+	 *
+	 * A profile with network selects the slirp4netns backend; the runner's
+	 * resource and cgroup limits apply in both cases.
+	 *
+	 * @param workspace     Workspace the command runs in.
+	 * @param argv          Command, already classified and authorized.
+	 * @param profile       Execution contract; NULL for the legacy read/write
+	 *                      bind without network.
+	 * @param availability  Result of a previous ensure_sandbox for the same
+	 *                      profile, to avoid a second check; NULL to check here.
+	 * @param cancellation  Token polled before and during the run; NULL for none.
+	 * @return The command's result, the failed availability, or a "cancelled"
+	 *         result; NULL with a pending error on failure.
+	 * @exception OSError when the workspace root no longer resolves.
+	 */
+
+	ToolResult *run_sandboxed(const Workspace *workspace, const Strv *argv,
+				  const ExecutionProfile *profile, ToolResult *availability,
+				  CancellationToken *cancellation);
 };
 
 /**
- * @brief Optional arguments of tool_runtime_command_runner_new().
+ * @brief Optional arguments of ToolRuntimeCommandRunner::create().
  *
  * A NULL or zero member keeps its default; set the field of the returned
  * runner to force a literal zero or to run without a contract.
@@ -56,63 +105,6 @@ struct tool_runtime_command_runner_opts {
 	const ResourceLimits *resource_limits; /**< Default: the module's default limits. */
 	const CgroupLimits *cgroup_limits;     /**< Default: the production contract. */
 };
-
-/**
- * @brief Creates a command runner.
- *
- * @param opts  Overrides; NULL for the defaults.
- * @return The runner.
- */
-
-struct tool_runtime_command_runner *
-tool_runtime_command_runner_new(const struct tool_runtime_command_runner_opts *opts);
-
-/**
- * @brief Tells whether the sandbox can run a command under this profile.
- *
- * Without network the sandbox's own preflight is used, once. With network
- * the complete network path is exercised once per sandbox and workspace and
- * the result, success or failure, is retained.
- *
- * @param self       The runner.
- * @param workspace  Workspace the command will run in.
- * @param profile    Execution contract; NULL for none.
- * @return An "ok" result when the command may run, a "failed" one otherwise;
- *         NULL with a pending error on failure.
- * @exception OSError when the workspace root no longer resolves.
- */
-
-ToolResult *
-tool_runtime_command_runner_ensure_sandbox(struct tool_runtime_command_runner *self,
-					   const Workspace *workspace,
-					   const ExecutionProfile *profile);
-
-/**
- * @brief Executes a pre-classified argv through the configured sandbox.
- *
- * A profile with network selects the slirp4netns backend; the runner's
- * resource and cgroup limits apply in both cases.
- *
- * @param self          The runner.
- * @param workspace     Workspace the command runs in.
- * @param argv          Command, already classified and authorized.
- * @param profile       Execution contract; NULL for the legacy read/write
- *                      bind without network.
- * @param availability  Result of a previous ensure_sandbox for the same
- *                      profile, to avoid a second check; NULL to check here.
- * @param cancellation  Token polled before and during the run; NULL for none.
- * @return The command's result, the failed availability, or a "cancelled"
- *         result; NULL with a pending error on failure.
- * @exception OSError when the workspace root no longer resolves.
- */
-
-ToolResult *
-tool_runtime_command_runner_run_sandboxed(struct tool_runtime_command_runner *self,
-					  const Workspace *workspace,
-					  const Strv *argv,
-					  const ExecutionProfile *profile,
-					  ToolResult *availability,
-					  CancellationToken *cancellation);
 
 /**
  * @brief Append-only, metadata-only audit records for mutating tool attempts.

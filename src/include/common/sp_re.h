@@ -40,10 +40,6 @@
 #include <common/sp_str.h>
 #include <common/sp_val.h>
 
-/* The compiled pattern of PCRE2, at the 8-bit code unit width sp_re.cpp builds with. */
-
-typedef struct pcre2_real_code_8 pcre2_code_8;
-
 class Match;
 class Re;
 
@@ -57,6 +53,10 @@ class Re;
  */
 
 typedef char *(*sp_re_repl_fn)(const Match *m, void *ctx);
+
+/* The compiled pattern of PCRE2, at the 8-bit code unit width sp_re.cpp builds with. */
+
+typedef struct pcre2_real_code_8 pcre2_code_8;
 
 #define SP_RE_I 2   /**< Case-insensitive matching (re.I, re.IGNORECASE). */
 #define SP_RE_M 8   /**< ^ and $ match at every line (re.M, re.MULTILINE). */

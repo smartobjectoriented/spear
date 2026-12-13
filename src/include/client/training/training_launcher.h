@@ -172,18 +172,70 @@ public:
  * config_name the file to run inside its configs directory.
  */
 
-class TrainingLauncher {
+class TrainingLauncher : public Object {
 public:
 	const char *launcher_type;   /**< "ssh" for a real launch; NULL reads as "ssh". */
-	void *self;
-	PreflightResult *(*preflight)(void *self, const TrainingJob *job,
-					      const char *bundle, const char *config_name);
-	StartResult *(*start)(void *self, const TrainingJob *job,
-				      const char *bundle, const char *config_name);
-	StatusResult *(*status)(void *self, const TrainingJob *job);
-	StatusResult *(*stop)(void *self, const TrainingJob *job);
-	char *(*logs)(void *self, const TrainingJob *job, int64_t lines);
-	sp_val *(*inspect)(void *self, const TrainingJob *job);
+
+	/**
+	 * @brief Checks that a job can run on the launcher's host.
+	 *
+	 * @param job          The job.
+	 * @param bundle       Path of its bundle.
+	 * @param config_name  Name of its training configuration in the bundle.
+	 * @return The verdict; NULL with a pending error.
+	 */
+
+	virtual PreflightResult *preflight(const TrainingJob *job, const char *bundle,
+					   const char *config_name) = 0;
+
+	/**
+	 * @brief Starts a job.
+	 *
+	 * @param job          The job.
+	 * @param bundle       Path of its bundle.
+	 * @param config_name  Name of its training configuration in the bundle.
+	 * @return What was started; NULL with a pending error.
+	 */
+
+	virtual StartResult *start(const TrainingJob *job, const char *bundle,
+				   const char *config_name) = 0;
+
+	/**
+	 * @brief Reads the remote state of a job.
+	 *
+	 * @param job  The job.
+	 * @return The state; NULL with a pending error.
+	 */
+
+	virtual StatusResult *status(const TrainingJob *job) = 0;
+
+	/**
+	 * @brief Stops a job.
+	 *
+	 * @param job  The job.
+	 * @return The state after the stop; NULL with a pending error.
+	 */
+
+	virtual StatusResult *stop(const TrainingJob *job) = 0;
+
+	/**
+	 * @brief Reads the tail of a job's training log.
+	 *
+	 * @param job    The job.
+	 * @param lines  Lines wanted.
+	 * @return The text; NULL with a pending error.
+	 */
+
+	virtual char *logs(const TrainingJob *job, int64_t lines) = 0;
+
+	/**
+	 * @brief Describes what the launcher knows of a job.
+	 *
+	 * @param job  The job.
+	 * @return A dict; NULL with a pending error.
+	 */
+
+	virtual sp_val *inspect(const TrainingJob *job) = 0;
 
 	/**
 	 * @brief Refuses anything but an immutable commit hash as source model revision.
@@ -256,12 +308,10 @@ training_launcher_command_runner_run(TrainingLauncherCommandRunner *self,
  * remote shell code.
  */
 
-class SshTrainingLauncher {
+class SshTrainingLauncher : public TrainingLauncher {
 public:
-	const char *launcher_type;          /**< Always "ssh". */
 	TrainingExecutionConfiguration *configuration;
 	TrainingLauncherCommandRunner *runner;
-	TrainingLauncher *view;     /**< Interface bound to this launcher. */
 
 	/**
 	 * @brief Gives the launcher interface bound to an SSH launcher.
@@ -310,7 +360,7 @@ public:
 	 */
 
 	PreflightResult *preflight(const TrainingJob *job, const char *bundle,
-					   const char *config_name);
+					   const char *config_name) override;
 
 	/**
 	 * @brief Starts the detached training process on the host.
@@ -326,7 +376,7 @@ public:
 	 */
 
 	StartResult *start(const TrainingJob *job, const char *bundle,
-				   const char *config_name);
+				   const char *config_name) override;
 
 	/**
 	 * @brief Asks the host what became of a job's process.
@@ -339,7 +389,7 @@ public:
 	 * @exception TimeoutExpired when the host does not answer in time.
 	 */
 
-	StatusResult *status(const TrainingJob *job);
+	StatusResult *status(const TrainingJob *job) override;
 
 	/**
 	 * @brief Signals the recorded process group, and only after proving it is the job's.
@@ -356,7 +406,7 @@ public:
 	 * @exception TimeoutExpired when the host does not answer in time.
 	 */
 
-	StatusResult *stop(const TrainingJob *job);
+	StatusResult *stop(const TrainingJob *job) override;
 
 	/**
 	 * @brief Fetches the tail of a job's training log.
@@ -371,7 +421,7 @@ public:
 	 * @exception TimeoutExpired when the host does not answer in time.
 	 */
 
-	char *logs(const TrainingJob *job, int64_t lines);
+	char *logs(const TrainingJob *job, int64_t lines) override;
 
 	/**
 	 * @brief Gives a job's remote status and directory as one dict.
@@ -381,7 +431,7 @@ public:
 	 * @exception TrainingLauncherError as SshTrainingLauncher::status().
 	 */
 
-	sp_val *inspect(const TrainingJob *job);
+	sp_val *inspect(const TrainingJob *job) override;
 };
 
 /**

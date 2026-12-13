@@ -177,7 +177,7 @@ static const char *launcher_type(const TrainingLauncher *launcher)
 static int get_handoff(TrainingController *self, TrainingResourceHandoff **handoff)
 {
 	TrainingLauncher *launcher;
-	struct ssh_inference_service_controller *service;
+	SshInferenceServiceController *service;
 	TrainingResourceLease *lease;
 
 	*handoff = self->resource_handoff;
@@ -201,7 +201,7 @@ static int get_handoff(TrainingController *self, TrainingResourceHandoff **hando
 	if (!sp_streq(launcher_type(launcher), "ssh"))
 		return 0;
 
-	service = ssh_inference_service_controller_new(self->execution, NULL);
+	service = SshInferenceServiceController::create(self->execution, NULL);
 
 	if (!service)
 		return -1;
@@ -213,7 +213,7 @@ static int get_handoff(TrainingController *self, TrainingResourceHandoff **hando
 		return -1;
 
 	self->resource_handoff = training_resource_handoff_new(
-		ssh_inference_service_controller_as_controller(service), lease);
+		SshInferenceServiceController::as_controller(service), lease);
 	*handoff = self->resource_handoff;
 
 	return 0;
@@ -309,11 +309,10 @@ sp_val *TrainingController::readiness()
 {
 	TrainingReadinessReport *report;
 
-	report = training_readiness_evaluator_evaluate(
-		training_readiness_evaluator_new(this->training_store,
+	report = (TrainingReadinessEvaluator::create(this->training_store,
 						 this->bundle_configuration->readiness,
 						 this->bundle_configuration->governance,
-						 this->bundle_configuration->split),
+						 this->bundle_configuration->split))->evaluate(
 		NULL);
 
 	return report ? report->to_val() : NULL;
@@ -379,7 +378,7 @@ training_controller_doctor(TrainingController *self, bool remote,
 			   RemoteReadinessReport **remote_report)
 {
 	TrainingExecutionConfiguration *configuration;
-	struct ssh_inference_service_controller *controller;
+	SshInferenceServiceController *controller;
 	InferenceServiceResult *service = NULL;
 	RemoteReadinessReport *report;
 	LocalDoctorReport *local;
@@ -468,10 +467,10 @@ training_controller_doctor(TrainingController *self, bool remote,
 	if (sp_streq(spv_get_str(ssh, "status"), "ok") &&
 	    !sp_streq(configuration->inference_service_type, "disabled")) {
 		kind = configuration->inference_service_type;
-		controller = ssh_inference_service_controller_new(configuration, NULL);
+		controller = SshInferenceServiceController::create(configuration, NULL);
 
 		if (controller)
-			service = ssh_inference_service_controller_status(controller);
+			service = controller->status();
 
 		checks = spv_copy(report->checks);
 
@@ -1439,7 +1438,7 @@ TrainingControlResult *TrainingController::start(const char *method, bool force)
 	 * bundle's own hardware table, which is why it runs before starting.
 	 */
 
-	preflight = launcher->preflight(launcher->self, job, path, sp_path_name(config_path));
+	preflight = launcher->preflight(job, path, sp_path_name(config_path));
 
 	if (preflight) {
 		failure = preflight->summary;
@@ -1479,7 +1478,7 @@ TrainingControlResult *TrainingController::start(const char *method, bool force)
 	 * outcome here: the job failed and the GPU has to go back.
 	 */
 
-	started = launcher->start(launcher->self, job, path, sp_path_name(config_path));
+	started = launcher->start(job, path, sp_path_name(config_path));
 
 	if (!started) {
 		if (!sp_err_is(&Exception))
@@ -1615,7 +1614,7 @@ TrainingJob *TrainingController::refresh(TrainingJob *job)
 	if (!launcher)
 		return NULL;
 
-	result = launcher->status(launcher->self, job);
+	result = launcher->status(job);
 
 	if (!result)
 		return NULL;
@@ -1839,7 +1838,7 @@ TrainingJob *TrainingController::stop(const char *job_id)
 	if (!launcher)
 		return NULL;
 
-	result = launcher->stop(launcher->self, job);
+	result = launcher->stop(job);
 
 	if (!result)
 		return NULL;
@@ -1898,7 +1897,7 @@ char *TrainingController::logs(const char *job_id, int64_t lines)
 	if (!launcher)
 		return NULL;
 
-	raw = launcher->logs(launcher->self, job, lines);
+	raw = launcher->logs(job, lines);
 
 	if (!raw)
 		return NULL;

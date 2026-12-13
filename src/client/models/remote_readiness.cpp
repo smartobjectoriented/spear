@@ -83,12 +83,12 @@ const char *ssh_diagnosis_str(enum ssh_diagnosis diagnosis)
  * @return The environment.
  */
 
-struct remote_training_environment *
-remote_training_environment_new(const char *host, const char *remote_root,
-				const char *interpreter_executable,
-				const char *axolotl_executable)
+RemoteTrainingEnvironment *RemoteTrainingEnvironment::create(const char *host,
+								      const char *remote_root,
+								      const char *interpreter_executable,
+								      const char *axolotl_executable)
 {
-	struct remote_training_environment *self = SP_NEW(struct remote_training_environment);
+	RemoteTrainingEnvironment *self = SP_NEW(RemoteTrainingEnvironment);
 
 	self->host = host;
 	self->remote_root = remote_root;
@@ -106,12 +106,10 @@ remote_training_environment_new(const char *host, const char *remote_root,
  * @return The environment, all eight fields copied.
  */
 
-struct remote_training_environment *
-remote_training_environment_from_configuration(
-	const TrainingExecutionConfiguration *value)
+RemoteTrainingEnvironment *RemoteTrainingEnvironment::from_configuration(const TrainingExecutionConfiguration *value)
 {
-	struct remote_training_environment *self =
-		remote_training_environment_new(value->host, value->remote_root,
+	RemoteTrainingEnvironment *self =
+		RemoteTrainingEnvironment::create(value->host, value->remote_root,
 						value->interpreter_executable,
 						value->axolotl_executable);
 
@@ -409,7 +407,7 @@ ssh_remote_probe_new(const TrainingExecutionConfiguration *configuration,
 
 	self = SP_NEW(SshRemoteProbe);
 	self->configuration = configuration;
-	self->environment = remote_training_environment_from_configuration(configuration);
+	self->environment = RemoteTrainingEnvironment::from_configuration(configuration);
 	self->runner = runner ? runner : TrainingLauncherCommandRunner::create();
 
 	/*

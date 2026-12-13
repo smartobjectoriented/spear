@@ -9,10 +9,9 @@
 #include <common/sp.h>
 
 class HandoffResult;
+class InferenceServiceController;
 class TrainingResourceHandoff;
 class TrainingResourceLease;
-
-struct inference_service_controller;
 
 SP_EXC_DECLARE(TrainingResourceError);
 
@@ -99,7 +98,7 @@ public:
 
 class TrainingResourceHandoff {
 public:
-	struct inference_service_controller *controller;
+	InferenceServiceController *controller;
 	TrainingResourceLease *lease;   /**< May be NULL: no lease is kept. */
 
 	/**
@@ -142,7 +141,7 @@ public:
  */
 
 TrainingResourceHandoff *
-training_resource_handoff_new(struct inference_service_controller *controller,
+training_resource_handoff_new(InferenceServiceController *controller,
 			      TrainingResourceLease *lease);
 
 #endif

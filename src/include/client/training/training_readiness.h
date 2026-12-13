@@ -11,6 +11,7 @@
 class SplitConfiguration;
 class TrainingDataGovernancePolicy;
 class TrainingEpisode;
+class TrainingReadinessEvaluator;
 class TrainingReadinessIndex;
 class TrainingReadinessPolicy;
 class TrainingReadinessReport;
@@ -211,47 +212,44 @@ public:
  * @brief Judges each training stage on the data a store actually holds.
  */
 
-struct training_readiness_evaluator {
+class TrainingReadinessEvaluator {
+public:
 	TrainingStore *store;
 	TrainingReadinessPolicy *policy;
 	TrainingDataGovernancePolicy *governance;
 	SplitConfiguration *split;
+
+	/**
+	 * @brief Binds an evaluator to a store and to its policies.
+	 *
+	 * @param store       Store to read.
+	 * @param policy      Thresholds; NULL for the defaults.
+	 * @param governance  Governance policy; NULL for the production one.
+	 * @param split       Split percentages; NULL for the defaults.
+	 * @return The new evaluator.
+	 */
+
+	static TrainingReadinessEvaluator *create(TrainingStore *store,
+							   TrainingReadinessPolicy *policy,
+							   TrainingDataGovernancePolicy *governance,
+							   SplitConfiguration *split);
+
+	/**
+	 * @brief Builds the readiness report of the store.
+	 *
+	 * The dataset builders run over the whole store and their output is filtered
+	 * afterwards: split assignment must not depend on what governance allows.
+	 *
+	 * @param token_validation  Result of an exact tokenizer check, a dict; NULL
+	 *                          when lengths were only estimated.
+	 * @return The report; NULL with a pending error on failure.
+	 * @exception TrainingStoreError when an indexed episode cannot be loaded.
+	 * @exception SFTDatasetError when the SFT builder fails.
+	 * @exception PreferenceDatasetError when the preference builder fails.
+	 */
+
+	TrainingReadinessReport *evaluate(const sp_val *token_validation);
 };
-
-/**
- * @brief Binds an evaluator to a store and to its policies.
- *
- * @param store       Store to read.
- * @param policy      Thresholds; NULL for the defaults.
- * @param governance  Governance policy; NULL for the production one.
- * @param split       Split percentages; NULL for the defaults.
- * @return The new evaluator.
- */
-
-struct training_readiness_evaluator *
-training_readiness_evaluator_new(TrainingStore *store,
-				 TrainingReadinessPolicy *policy,
-				 TrainingDataGovernancePolicy *governance,
-				 SplitConfiguration *split);
-
-/**
- * @brief Builds the readiness report of the store.
- *
- * The dataset builders run over the whole store and their output is filtered
- * afterwards: split assignment must not depend on what governance allows.
- *
- * @param self              Evaluator.
- * @param token_validation  Result of an exact tokenizer check, a dict; NULL
- *                          when lengths were only estimated.
- * @return The report; NULL with a pending error on failure.
- * @exception TrainingStoreError when an indexed episode cannot be loaded.
- * @exception SFTDatasetError when the SFT builder fails.
- * @exception PreferenceDatasetError when the preference builder fails.
- */
-
-TrainingReadinessReport *
-training_readiness_evaluator_evaluate(struct training_readiness_evaluator *self,
-				      const sp_val *token_validation);
 
 /**
  * @brief Cheap, rebuildable counters updated as episodes are sealed; never dataset truth.

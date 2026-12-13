@@ -14,7 +14,7 @@
 class AgentContext;
 class CancellationToken;
 class CheckRun;
-struct tool_runtime_command_runner;
+class ToolRuntimeCommandRunner;
 
 /**
  * @brief Gives the directory that holds the acceptance benches.
@@ -93,7 +93,7 @@ bool project_checks_infer_test_command(void);
  * @return The runner; NULL with a pending error.
  */
 
-struct tool_runtime_command_runner *project_checks_project_verify_runner(void);
+ToolRuntimeCommandRunner *project_checks_project_verify_runner(void);
 
 /**
  * @brief Tells whether the operator accepted running verifications on the host.

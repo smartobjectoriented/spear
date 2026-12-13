@@ -14,6 +14,7 @@
 
 class LocalDoctorReport;
 class RemoteReadinessReport;
+class RemoteTrainingEnvironment;
 class SshRemoteProbe;
 class TrainingExecutionConfiguration;
 class TrainingLauncherCommandRunner;
@@ -75,7 +76,8 @@ const char *ssh_diagnosis_str(enum ssh_diagnosis diagnosis);
  * @brief Operator-managed environment contract; no shell fragments.
  */
 
-struct remote_training_environment {
+class RemoteTrainingEnvironment {
+public:
 	const char *host;
 	const char *remote_root;
 	const char *interpreter_executable; /**< The interpreter the training tools run under. */
@@ -84,33 +86,30 @@ struct remote_training_environment {
 	const char *hf_cache_root;          /**< NULL when not configured. */
 	const char *cuda_visibility_policy; /**< "operator_default" unless configured. */
 	const char *cuda_visible_devices;   /**< NULL when not configured. */
+
+	/**
+	 * @brief Builds an environment with the optional fields at their defaults.
+	 *
+	 * @param host                    SSH host alias.
+	 * @param remote_root             Training root on the host.
+	 * @param interpreter_executable  Interpreter of the training tools.
+	 * @param axolotl_executable      The axolotl program.
+	 * @return The environment.
+	 */
+
+	static RemoteTrainingEnvironment *create(const char *host, const char *remote_root,
+							  const char *interpreter_executable,
+							  const char *axolotl_executable);
+
+	/**
+	 * @brief Takes the environment out of an execution configuration.
+	 *
+	 * @param value  The execution configuration.
+	 * @return The environment, all eight fields copied.
+	 */
+
+	static RemoteTrainingEnvironment *from_configuration(const TrainingExecutionConfiguration *value);
 };
-
-/**
- * @brief Builds an environment with the optional fields at their defaults.
- *
- * @param host                    SSH host alias.
- * @param remote_root             Training root on the host.
- * @param interpreter_executable  Interpreter of the training tools.
- * @param axolotl_executable      The axolotl program.
- * @return The environment.
- */
-
-struct remote_training_environment *
-remote_training_environment_new(const char *host, const char *remote_root,
-				const char *interpreter_executable,
-				const char *axolotl_executable);
-
-/**
- * @brief Takes the environment out of an execution configuration.
- *
- * @param value  The execution configuration.
- * @return The environment, all eight fields copied.
- */
-
-struct remote_training_environment *
-remote_training_environment_from_configuration(
-	const TrainingExecutionConfiguration *value);
 
 /**
  * @brief The cached verdict of one probe of the training host.
@@ -202,7 +201,7 @@ public:
 class SshRemoteProbe {
 public:
 	const TrainingExecutionConfiguration *configuration;
-	struct remote_training_environment *environment;
+	RemoteTrainingEnvironment *environment;
 	TrainingLauncherCommandRunner *runner;
 	int64_t timeout; /**< Seconds, clamped to [2, 30]. */
 

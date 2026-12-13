@@ -346,14 +346,10 @@ class ModelBackend : public Object {
 public:
 	const char *kind; /**< Names the struct behind self, e.g. "openai_compatible_backend". */
 
-
 	/**
 	 * Completes one call on OpenAI-format messages; NULL when the backend
 	 * has no such entry. See ModelBackend::get_complete_messages().
 	 */
-
-
-
 
 	/**
 	 * @brief Completes one turn of a canonical conversation.

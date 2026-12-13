@@ -19,6 +19,8 @@
 #include <string.h>
 #include <sys/types.h>
 
+class Object;
+
 /**
  * @brief Number of elements of an array (not of a pointer).
  */

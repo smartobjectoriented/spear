@@ -27,7 +27,7 @@
 static const char *bench_dir;
 static bool verify_timeout_ready;
 static int64_t verify_timeout;
-static struct tool_runtime_command_runner *verify_runner;
+static ToolRuntimeCommandRunner *verify_runner;
 
 /**
  * @brief Reads an environment switch: on for 1, true, yes or on, in any case.
@@ -232,13 +232,13 @@ bool project_checks_infer_test_command(void)
  * @return The runner; NULL with a pending error.
  */
 
-struct tool_runtime_command_runner *project_checks_project_verify_runner(void)
+ToolRuntimeCommandRunner *project_checks_project_verify_runner(void)
 {
 	if (!verify_runner) {
 		struct bubblewrap_sandbox_opts sandbox_opts = { 0 };
 		struct tool_runtime_command_runner_opts runner_opts = { 0 };
 		int64_t timeout = project_checks_project_verify_timeout();
-		struct tool_runtime_command_runner *runner;
+		ToolRuntimeCommandRunner *runner;
 
 		SP_PROPAGATE(NULL);
 
@@ -246,7 +246,7 @@ struct tool_runtime_command_runner *project_checks_project_verify_runner(void)
 		runner_opts.sandbox = BubblewrapSandbox::create(&sandbox_opts);
 		runner_opts.sandbox->timeout_seconds = timeout;
 		runner_opts.timeout_seconds = timeout;
-		runner = tool_runtime_command_runner_new(&runner_opts);
+		runner = ToolRuntimeCommandRunner::create(&runner_opts);
 		runner->timeout_seconds = timeout;
 		verify_runner = runner;
 	}
@@ -286,7 +286,7 @@ bool project_checks_project_verify_on_host(void)
 
 const char *project_checks_verify_project_command(const char *command, const char **detail)
 {
-	struct tool_runtime_command_runner *runner;
+	ToolRuntimeCommandRunner *runner;
 	ExecutionProfile *profile;
 	ToolResult *availability;
 	ToolResult *result;
@@ -334,7 +334,7 @@ const char *project_checks_verify_project_command(const char *command, const cha
 	if (!runner)
 		return NULL;
 
-	availability = tool_runtime_command_runner_ensure_sandbox(runner, workspace, profile);
+	availability = runner->ensure_sandbox(workspace, profile);
 
 	if (!availability)
 		return NULL;
@@ -348,8 +348,7 @@ const char *project_checks_verify_project_command(const char *command, const cha
 		return "not_run";
 	}
 
-	result = tool_runtime_command_runner_run_sandboxed(
-		runner, workspace, tool_primitives_shell_argv(command, true), profile,
+	result = runner->run_sandboxed(workspace, tool_primitives_shell_argv(command, true), profile,
 		availability, NULL);
 
 	if (!result)
@@ -391,7 +390,7 @@ CheckRun *project_checks_run_task_contract_check(const char *command,
 							 CancellationToken *cancellation)
 {
 	Workspace *workspace = session_workspace_workspace();
-	struct tool_runtime_command_runner *runner;
+	ToolRuntimeCommandRunner *runner;
 	ExecutionProfile *profile;
 	ToolResult *availability;
 	ToolResult *result;
@@ -414,7 +413,7 @@ CheckRun *project_checks_run_task_contract_check(const char *command,
 	if (!runner)
 		return NULL;
 
-	availability = tool_runtime_command_runner_ensure_sandbox(runner, workspace, profile);
+	availability = runner->ensure_sandbox(workspace, profile);
 
 	if (!availability)
 		return NULL;
@@ -422,8 +421,7 @@ CheckRun *project_checks_run_task_contract_check(const char *command,
 	if (!availability->ok())
 		return CheckRun::create(CHECK_RUN_STATUS_BLOCKED, NULL, "sandbox unavailable");
 
-	result = tool_runtime_command_runner_run_sandboxed(
-		runner, workspace, tool_primitives_shell_argv(command, true), profile,
+	result = runner->run_sandboxed(workspace, tool_primitives_shell_argv(command, true), profile,
 		availability, cancellation);
 
 	if (!result)
@@ -510,7 +508,7 @@ static const char *run_normative_check_on_host(const char *command, sp_val **exi
 const char *project_checks_run_normative_check(const char *command, sp_val **exit_code,
 					       const char **output)
 {
-	struct tool_runtime_command_runner *runner;
+	ToolRuntimeCommandRunner *runner;
 	ExecutionProfile *profile;
 	ToolResult *availability;
 	ToolResult *result;
@@ -541,7 +539,7 @@ const char *project_checks_run_normative_check(const char *command, sp_val **exi
 	if (!runner)
 		return NULL;
 
-	availability = tool_runtime_command_runner_ensure_sandbox(runner, workspace, profile);
+	availability = runner->ensure_sandbox(workspace, profile);
 
 	if (!availability)
 		return NULL;
@@ -552,8 +550,7 @@ const char *project_checks_run_normative_check(const char *command, sp_val **exi
 		return "NOT_RUN";
 	}
 
-	result = tool_runtime_command_runner_run_sandboxed(
-		runner, workspace, tool_primitives_shell_argv(command, true), profile,
+	result = runner->run_sandboxed(workspace, tool_primitives_shell_argv(command, true), profile,
 		availability, NULL);
 
 	if (!result)
@@ -646,7 +643,7 @@ static int record_bench_evidence(AgentContext *agent_context, bool executed, boo
 sp_val *project_checks_run_project_bench(AgentContext *agent_context)
 {
 	Workspace *session = session_workspace_workspace();
-	struct tool_runtime_command_runner *runner;
+	ToolRuntimeCommandRunner *runner;
 	struct trace_fields fields = { 0 };
 	ExecutionProfile *profile;
 	ToolResult *availability;
@@ -719,7 +716,7 @@ sp_val *project_checks_run_project_bench(AgentContext *agent_context)
 	if (!profile)
 		return NULL;
 
-	availability = tool_runtime_command_runner_ensure_sandbox(runner, workspace, profile);
+	availability = runner->ensure_sandbox(workspace, profile);
 
 	if (!availability)
 		return NULL;
@@ -740,8 +737,7 @@ sp_val *project_checks_run_project_bench(AgentContext *agent_context)
 		return NULL;
 	}
 
-	result = tool_runtime_command_runner_run_sandboxed(
-		runner, workspace, tool_primitives_shell_argv(cmd, true), profile, availability,
+	result = runner->run_sandboxed(workspace, tool_primitives_shell_argv(cmd, true), profile, availability,
 		NULL);
 
 	if (!result)

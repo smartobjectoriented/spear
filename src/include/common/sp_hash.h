@@ -15,12 +15,12 @@
 #include <common/sp_core.h>
 #include <common/sp_str.h>
 
-typedef struct evp_md_ctx_st EVP_MD_CTX;
-typedef struct evp_mac_ctx_st EVP_MAC_CTX;
-
 class Hash;
 class Hmac;
 class Random;
+
+typedef struct evp_md_ctx_st EVP_MD_CTX;
+typedef struct evp_mac_ctx_st EVP_MAC_CTX;
 
 /** Digest algorithms. */
 

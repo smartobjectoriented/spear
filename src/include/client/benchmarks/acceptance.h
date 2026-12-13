@@ -22,7 +22,7 @@
 
 #include <common/sp.h>
 
-struct tool_runtime_command_runner;
+class ToolRuntimeCommandRunner;
 
 /**
  * @brief Directory, inside the duplicated workspace, where the oracle lands.
@@ -69,7 +69,7 @@ struct tool_runtime_command_runner;
  */
 
 bool acceptance_run_acceptance_tests(const char *root, const sp_val *tests, int64_t timeout,
-				     struct tool_runtime_command_runner *runner,
+				     ToolRuntimeCommandRunner *runner,
 				     sp_val **reports);
 
 #endif

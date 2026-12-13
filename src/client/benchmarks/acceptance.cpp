@@ -31,22 +31,22 @@ static Map *runners;
  * @return The runner.
  */
 
-static struct tool_runtime_command_runner *runner_for(int64_t timeout)
+static ToolRuntimeCommandRunner *runner_for(int64_t timeout)
 {
 	char *key = sp_int_str(timeout);
-	struct tool_runtime_command_runner *runner;
+	ToolRuntimeCommandRunner *runner;
 
 	if (!runners)
 		runners = Map::create();
 
-	runner = static_cast<struct tool_runtime_command_runner*>(runners->get(key));
+	runner = static_cast<ToolRuntimeCommandRunner*>(runners->get(key));
 
 	if (!runner) {
 		BubblewrapSandbox *sandbox;
 
 		sandbox = BubblewrapSandbox::create(
 			SP_TEMP(struct bubblewrap_sandbox_opts, { .timeout_seconds = timeout }));
-		runner = tool_runtime_command_runner_new(SP_TEMP(struct tool_runtime_command_runner_opts, {
+		runner = ToolRuntimeCommandRunner::create(SP_TEMP(struct tool_runtime_command_runner_opts, {
 			.timeout_seconds = timeout, .sandbox = sandbox }));
 		runners->set(key, runner);
 	}
@@ -138,7 +138,7 @@ static const char *first_text(const char *a, const char *b, const char *c)
  */
 
 static bool run_in(const char *directory, const char *root, const sp_val *tests,
-		   int64_t timeout, struct tool_runtime_command_runner *runner, sp_val **reports)
+		   int64_t timeout, ToolRuntimeCommandRunner *runner, sp_val **reports)
 {
 	static const char *const ignored[] = { ".git", ".build", "*.o" };
 	Strv *ignore = Strv::create();
@@ -179,7 +179,7 @@ static bool run_in(const char *directory, const char *root, const sp_val *tests,
 	workspace = Workspace::from_path(copy, false, NULL);
 
 	if (workspace)
-		result = tool_runtime_command_runner_run_sandboxed(runner, workspace, argv, profile,
+		result = runner->run_sandboxed(workspace, argv, profile,
 								   NULL, NULL);
 
 	if (!result) {
@@ -278,7 +278,7 @@ static bool run_in(const char *directory, const char *root, const sp_val *tests,
  */
 
 bool acceptance_run_acceptance_tests(const char *root, const sp_val *tests, int64_t timeout,
-				     struct tool_runtime_command_runner *runner,
+				     ToolRuntimeCommandRunner *runner,
 				     sp_val **reports)
 {
 	struct sp_err_state *pending;

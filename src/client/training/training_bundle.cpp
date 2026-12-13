@@ -1884,7 +1884,7 @@ static struct bundle_plan *plan_bundle(TrainingBundleBuilder *self)
 {
 	TrainingBundleConfiguration *configuration = self->configuration;
 	struct bundle_plan *plan = SP_NEW(struct bundle_plan);
-	struct training_readiness_evaluator *evaluator;
+	TrainingReadinessEvaluator *evaluator;
 	TrainingStageReadiness *stage;
 	FrozenDatasetSnapshot *snapshot;
 	struct bundle_inputs *inputs;
@@ -1961,10 +1961,10 @@ static struct bundle_plan *plan_bundle(TrainingBundleBuilder *self)
 		plan->sft_records = records;
 	}
 
-	evaluator = training_readiness_evaluator_new(self->store, configuration->readiness,
+	evaluator = TrainingReadinessEvaluator::create(self->store, configuration->readiness,
 						     configuration->governance,
 						     configuration->split);
-	plan->readiness = training_readiness_evaluator_evaluate(evaluator, plan->token_validation);
+	plan->readiness = evaluator->evaluate(plan->token_validation);
 
 	if (!plan->readiness)
 		return NULL;

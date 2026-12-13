@@ -22,7 +22,7 @@ class MutationOutcome;
 class ToolExecutionContext;
 class ToolResult;
 class ToolResultEnvelope;
-struct tool_runtime_command_runner;
+class ToolRuntimeCommandRunner;
 class Workspace;
 
 /**
@@ -605,7 +605,7 @@ CommandPolicy *session_workspace_command_policy(void);
  * @return The runner.
  */
 
-struct tool_runtime_command_runner *session_workspace_command_runner(void);
+ToolRuntimeCommandRunner *session_workspace_command_runner(void);
 
 /**
  * @brief Replaces the command runner of the session.
@@ -613,7 +613,7 @@ struct tool_runtime_command_runner *session_workspace_command_runner(void);
  * @param runner  New runner; may be NULL.
  */
 
-void session_workspace_set_command_runner(struct tool_runtime_command_runner *runner);
+void session_workspace_set_command_runner(ToolRuntimeCommandRunner *runner);
 
 /**
  * @brief Tells whether every stage of a pipeline is a known read-only command.

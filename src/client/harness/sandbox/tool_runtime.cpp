@@ -2,7 +2,7 @@
 /*
  * The command runner and the audit log of SPEAR tool execution.
  *
- * struct tool_runtime_command_runner is the execution boundary that ties a
+ * ToolRuntimeCommandRunner is the execution boundary that ties a
  * workspace, the sandbox and the resource limits together; struct
  * audit_logger records every mutating tool attempt. Policy, workspace,
  * sandbox and resource control live in their own modules.
@@ -24,10 +24,9 @@
  * @return The runner.
  */
 
-struct tool_runtime_command_runner *
-tool_runtime_command_runner_new(const struct tool_runtime_command_runner_opts *opts)
+ToolRuntimeCommandRunner *ToolRuntimeCommandRunner::create(const struct tool_runtime_command_runner_opts *opts)
 {
-	struct tool_runtime_command_runner *self = SP_NEW(struct tool_runtime_command_runner);
+	ToolRuntimeCommandRunner *self = SP_NEW(ToolRuntimeCommandRunner);
 	static const struct tool_runtime_command_runner_opts defaults = {};
 
 	if (!opts)
@@ -57,7 +56,6 @@ tool_runtime_command_runner_new(const struct tool_runtime_command_runner_opts *o
  * the complete network path is exercised once per sandbox and workspace and
  * the result, success or failure, is retained.
  *
- * @param self       The runner.
  * @param workspace  Workspace the command will run in.
  * @param profile    Execution contract; NULL for none.
  * @return An "ok" result when the command may run, a "failed" one otherwise;
@@ -65,18 +63,16 @@ tool_runtime_command_runner_new(const struct tool_runtime_command_runner_opts *o
  * @exception OSError when the workspace root no longer resolves.
  */
 
-ToolResult *
-tool_runtime_command_runner_ensure_sandbox(struct tool_runtime_command_runner *self,
-					   const Workspace *workspace,
-					   const ExecutionProfile *profile)
+ToolResult *ToolRuntimeCommandRunner::ensure_sandbox(const Workspace *workspace,
+						     const ExecutionProfile *profile)
 {
 	char *canonical_workspace;
 
-	if (!self->sandbox)
+	if (!this->sandbox)
 		return ToolResult::create("failed", "bubblewrap sandbox unavailable");
 
 	if (profile && profile->network) {
-		if (self->sandbox->network_containment_failed)
+		if (this->sandbox->network_containment_failed)
 			return ToolResult::create("failed", "slirp4netns network backend "
 							 "unavailable: containment failure");
 
@@ -85,22 +81,22 @@ tool_runtime_command_runner_ensure_sandbox(struct tool_runtime_command_runner *s
 		if (!canonical_workspace)
 			return NULL;
 
-		if (self->network_preflight_sandbox != self->sandbox ||
-		    !self->network_preflight_workspace ||
-		    !sp_streq(self->network_preflight_workspace, canonical_workspace)) {
-			self->network_preflight = NULL;
-			self->network_preflight_sandbox = self->sandbox;
-			self->network_preflight_workspace = canonical_workspace;
+		if (this->network_preflight_sandbox != this->sandbox ||
+		    !this->network_preflight_workspace ||
+		    !sp_streq(this->network_preflight_workspace, canonical_workspace)) {
+			this->network_preflight = NULL;
+			this->network_preflight_sandbox = this->sandbox;
+			this->network_preflight_workspace = canonical_workspace;
 		}
 
-		if (!self->network_preflight)
-			self->network_preflight =
-				self->sandbox->preflight_network(workspace);
+		if (!this->network_preflight)
+			this->network_preflight =
+				this->sandbox->preflight_network(workspace);
 
-		return self->network_preflight;
+		return this->network_preflight;
 	}
 
-	return self->sandbox->ensure_available(workspace);
+	return this->sandbox->ensure_available(workspace);
 }
 
 /**
@@ -109,7 +105,6 @@ tool_runtime_command_runner_ensure_sandbox(struct tool_runtime_command_runner *s
  * A profile with network selects the slirp4netns backend; the runner's
  * resource and cgroup limits apply in both cases.
  *
- * @param self          The runner.
  * @param workspace     Workspace the command runs in.
  * @param argv          Command, already classified and authorized.
  * @param profile       Execution contract; NULL for the legacy read/write
@@ -122,13 +117,10 @@ tool_runtime_command_runner_ensure_sandbox(struct tool_runtime_command_runner *s
  * @exception OSError when the workspace root no longer resolves.
  */
 
-ToolResult *
-tool_runtime_command_runner_run_sandboxed(struct tool_runtime_command_runner *self,
-					  const Workspace *workspace,
-					  const Strv *argv,
-					  const ExecutionProfile *profile,
-					  ToolResult *availability,
-					  CancellationToken *cancellation)
+ToolResult *ToolRuntimeCommandRunner::run_sandboxed(const Workspace *workspace, const Strv *argv,
+						    const ExecutionProfile *profile,
+						    ToolResult *availability,
+						    CancellationToken *cancellation)
 {
 	struct bubblewrap_sandbox_run_opts opts = { 0 };
 	enum network_backend backend = NETWORK_BACKEND_CLOSED;
@@ -137,7 +129,7 @@ tool_runtime_command_runner_run_sandboxed(struct tool_runtime_command_runner *se
 		return ToolResult::create("cancelled", "command cancelled before execution");
 
 	if (!availability)
-		availability = tool_runtime_command_runner_ensure_sandbox(self, workspace, profile);
+		availability = this->ensure_sandbox(workspace, profile);
 
 	if (!availability)
 		return NULL;
@@ -145,17 +137,17 @@ tool_runtime_command_runner_run_sandboxed(struct tool_runtime_command_runner *se
 	if (!availability->ok())
 		return availability;
 
-	if (!self->sandbox)
+	if (!this->sandbox)
 		return static_cast<ToolResult*>(sp_raise(&AssertionError, "%s", ""));
 
 	if (profile && profile->network)
 		backend = NETWORK_BACKEND_SLIRP4NETNS;
 
-	opts.resource_limits = self->resource_limits;
-	opts.cgroup_limits = self->cgroup_limits;
+	opts.resource_limits = this->resource_limits;
+	opts.cgroup_limits = this->cgroup_limits;
 	opts.cancellation = cancellation;
 
-	return self->sandbox->run(workspace, argv, profile, backend, &opts);
+	return this->sandbox->run(workspace, argv, profile, backend, &opts);
 }
 
 /**

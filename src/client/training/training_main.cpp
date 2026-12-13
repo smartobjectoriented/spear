@@ -171,8 +171,7 @@ static int run_readiness(const sp_val *args)
 	if (!policy)
 		return -1;
 
-	report = training_readiness_evaluator_evaluate(
-		training_readiness_evaluator_new(store, NULL, policy, split), NULL);
+	report = (TrainingReadinessEvaluator::create(store, NULL, policy, split))->evaluate(NULL);
 
 	if (!report)
 		return -1;

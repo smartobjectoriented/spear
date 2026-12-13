@@ -16,7 +16,7 @@
         <mxCell id="a" value="&lt;b&gt;Proposed call&lt;/b&gt;&lt;br&gt;Model tool schema + arguments" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#F0EAF8;strokeColor=#8063AA;fontColor=#4D346D;">
           <mxGeometry x="34.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="b" value="&lt;b&gt;Tool exposure / router&lt;/b&gt;&lt;br&gt;Default/coding specs; shared gate; prepared host execution port (not active)" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
+        <mxCell id="b" value="&lt;b&gt;Tool exposure / router&lt;/b&gt;&lt;br&gt;Default/coding specs; shared gate; command handlers prepared" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
           <mxGeometry x="332.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="c" value="&lt;b&gt;SpearHost&lt;/b&gt;&lt;br&gt;Resolve paths; target and command policy" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
@@ -753,7 +753,7 @@
         <mxCell id="a" value="&lt;b&gt;Default execution&lt;/b&gt;&lt;br&gt;Coding core or normative runtime" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
           <mxGeometry x="34.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="b" value="&lt;b&gt;Control plane&lt;/b&gt;&lt;br&gt;SpearHost; ToolRouter; ToolRecord bridge (transition); dispatch active" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
+        <mxCell id="b" value="&lt;b&gt;Control plane&lt;/b&gt;&lt;br&gt;SpearHost; ToolRouter; ToolRecord bridge (transition); dispatch active; command handlers prepared" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
           <mxGeometry x="332.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="c" value="&lt;b&gt;Hard boundaries&lt;/b&gt;&lt;br&gt;Capabilities; credentials; target policy" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#FFF1DF;strokeColor=#B57B35;fontColor=#70420F;">

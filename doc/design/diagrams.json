@@ -731,7 +731,7 @@
         1,
         0,
         "Control plane",
-        "SpearHost; ToolRouter; ToolRecord bridge (transition); dispatch active",
+        "SpearHost; ToolRouter; ToolRecord bridge (transition); dispatch active; command handlers prepared",
         "control"
       ],
       [
@@ -873,7 +873,7 @@
         1,
         0,
         "Tool exposure / router",
-        "Default/coding specs; shared gate; prepared host execution port (not active)",
+        "Default/coding specs; shared gate; command handlers prepared",
         "control"
       ],
       [

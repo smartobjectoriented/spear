@@ -2258,12 +2258,13 @@ char *workspace_knowledge_full(const Record *record)
 char *workspace_knowledge_summary(const Record *record, int64_t chars, bool kind)
 {
 	const char *statement = record->statement;
+	const char *kind_name = kind_str(record->kind);
 
 	if ((int64_t)sp_cplen(statement) > chars)
 		statement = sp_cat(sp_cpslice(statement, 0, chars - 1), "\xe2\x80\xa6", NULL);
 
 	return sp_fmt("- %s%s %s: %s", record->record_id,
-		      kind ? sp_fmt(" [%s]", kind_str(record->kind)) : "", record->subject,
+		      kind && kind_name ? sp_fmt(" [%s]", kind_name) : "", record->subject,
 		      statement);
 }
 

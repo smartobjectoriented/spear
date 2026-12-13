@@ -322,7 +322,7 @@ else
        grep -q "$EMBED_WORKER" "$LAUNCH" 2>/dev/null; then
         keep "launcher $LAUNCH"
     elif writing; then
-        sed "s|@LLAMA_BIN_REL@|$LLAMA_BIN_REL|; s|@WORKER@|$EMBED_WORKER|" > "$LAUNCH" <<'LAUNCHER'
+        sed "s|@LLAMA_BIN_REL@|$LLAMA_BIN_REL|; s|@WORKER@|$EMBED_WORKER|; s|@REPO@|$REPO|" > "$LAUNCH" <<'LAUNCHER'
 #!/bin/bash
 # The embedding worker, as this machine runs it.
 #
@@ -351,7 +351,7 @@ fi
 if [ -z "${SPEAR_EMBED_URL:-}" ]; then
     SPEAR_EMBED_URL="$(SPEAR_EMBED_LLAMA_BIN="$RT/../llama.cpp/@LLAMA_BIN_REL@" \
         SPEAR_EMBED_MODELS_DIR="$RT/../models/embed" SPEAR_EMBED_RUN_DIR="$RT/run" \
-        "${SPEAR_CHECKOUT:-$HOME/spear}/server/scripts/serve-embed.sh" --detach)"
+        "${SPEAR_CHECKOUT:-@REPO@}/server/scripts/serve-embed.sh" --detach)"
     export SPEAR_EMBED_URL
 fi
 exec "$RT/bin/@WORKER@"

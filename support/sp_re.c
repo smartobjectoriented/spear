@@ -899,7 +899,7 @@ static bool xl_class(struct xl *x)
 
 static bool xl_repeat(struct xl *x)
 {
-	size_t here = x->i, i = here + 1, lo_start, lo_len, hi_start = 0, hi_len = 0;
+	size_t here = x->i, i = here + 1, lo_start = 0, lo_len = 0, hi_start = 0, hi_len = 0;
 	const char *src = x->src;
 	uint64_t lo, hi;
 	bool comma = false;

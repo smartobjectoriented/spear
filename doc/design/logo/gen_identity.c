@@ -69,7 +69,7 @@ char *gen_identity_wordmark(const char *fill, double x, double y, double scale,
 	double cursor = 0.0;
 
 	for (p = word; *p; p++) {
-		double adv;
+		double adv = 0.0;
 		const char *d = gen_identity_letter(*p, &adv);
 
 		sp_strv_push(parts, sp_fmt("<path d=\"%s\" transform=\"translate(%g 0)\"/>", d,

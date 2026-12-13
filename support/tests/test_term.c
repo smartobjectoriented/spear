@@ -786,6 +786,7 @@ static void test_editor(void)
 	struct winsize ws = { .ws_row = 24, .ws_col = 100 };
 	struct timespec nap = { 0, 20 * 1000 * 1000 };
 	int master, fds[2], status = 0, rounds;
+	const char *eof;
 	pid_t pid;
 
 	if (pipe(fds) != 0)
@@ -842,11 +843,23 @@ static void test_editor(void)
 	child_type(master, "\r");
 	SP_EXPECT_STR(child_wait(master, fds[0], NULL), "VALUE \"/session\"");
 
+	screen = sp_buf_new();
 	child_type(master, "abandoned\003");
 	SP_EXPECT_STR(child_wait(master, fds[0], NULL), "INTERRUPTED");
 
-	child_type(master, "\004");
-	SP_EXPECT_STR(child_wait(master, fds[0], NULL), "EOFError 5 Analyze trajectory now");
+	/*
+	 * Typed before the editor is reading again, ^D would meet the cooked
+	 * terminal between two prompts: wait for the next prompt first.
+	 */
+
+	SP_EXPECT(child_wait(master, fds[0], "\033[1m> \033[0m") != NULL);
+
+	for (rounds = 0, eof = NULL; rounds < 5 && !eof; rounds++) {
+		child_type(master, "\004");
+		eof = child_wait(master, fds[0], NULL);
+	}
+
+	SP_EXPECT_STR(eof, "EOFError 5 Analyze trajectory now");
 
 	for (rounds = 0; rounds < 100 && waitpid(pid, &status, WNOHANG) == 0; rounds++)
 		nanosleep(&nap, NULL);

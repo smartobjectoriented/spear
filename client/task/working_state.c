@@ -111,6 +111,9 @@ bool state_source_parse(const char *text, enum state_source *out)
 
 const char *state_event_type_str(enum state_event_type type)
 {
+	if ((size_t)type >= SP_ARRAY_LEN(state_event_type_names))
+		return "unknown";
+
 	return state_event_type_names[type];
 }
 

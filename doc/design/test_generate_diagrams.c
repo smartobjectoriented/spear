@@ -147,8 +147,8 @@ static void test_illustration(void)
 	text = sp_fs_read_text("illustration_spec.json");
 	SP_EXPECT(text != NULL);
 	if (text)
-		SP_EXPECT_STR(sp_md5_hex(render_illustration_render(sp_json_loads(text))),
-			      "f52003143c3a37c214187046516af69a");
+		SP_EXPECT_STR(render_illustration_render(sp_json_loads(text)),
+			      sp_fs_read_text("../source/img/SPEAR-Architecture-Illustration-01.svg"));
 	sp_err_clear();
 }
 

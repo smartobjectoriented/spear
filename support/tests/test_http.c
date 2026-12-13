@@ -9,6 +9,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "sp_fs.h"
 #include "sp_http.h"
 #include "sp_httpd.h"
 #include "sp_net.h"
@@ -671,7 +672,7 @@ static void test_tls(void)
 	sp_err_clear();
 
 	sp_httpd_close(server);
-	system(sp_fmt("rm -rf %s", dir));
+	sp_fs_rmtree(dir, true);
 }
 
 /**

@@ -224,6 +224,8 @@ struct standard_operator_bound_name {
 struct standard_commands_action {
 	const char *name;      /**< Word typed after `/standard`. */
 	const char *arguments; /**< Argument synopsis; "" when it takes none. */
+	const char *summary;   /**< One line for the list of actions. */
+	const char *help;      /**< What /standard help <name> prints after the synopsis. */
 };
 
 /**
@@ -264,6 +266,16 @@ char *standard_commands_standard_usage(void);
  */
 
 Strv *standard_commands_standard_help_lines(void);
+
+/**
+ * @brief Gives the help of `/standard`, or of one of its actions.
+ *
+ * @param name  The action; NULL for the list of every action.
+ * @return The text; NULL with a pending error when no action has that name.
+ * @exception StandardCommandError when no action has that name.
+ */
+
+char *standard_commands_standard_help(const char *name);
 
 /**
  * @brief Says how a document is searched right now, and who decided it.

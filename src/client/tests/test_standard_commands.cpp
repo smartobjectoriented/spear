@@ -72,7 +72,8 @@ static void test_usage(void)
 	SP_EXPECT_INT(lines->len, 17);
 	SP_EXPECT_STR(lines->items[0], "  /standard list");
 	SP_EXPECT_STR(lines->items[1], "  /standard ingest <pdf> --id <id> --revision <revision> "
-		      "[--retain-pdf] [--origin LICENSED_STANDARD|PUBLIC] [--allow-offload]");
+		      "[--retain-pdf] [--origin LICENSED_STANDARD|PUBLIC] [--offload [<host>]] "
+		      "[--local] [--embed-model <model>] [--embed-revision <revision>]");
 	SP_EXPECT_STR(lines->items[2], "  /standard use <id> <revision>");
 }
 
@@ -102,7 +103,7 @@ static void test_complete(void)
 		      "[\"--completion\", \"hybrid\", \"lexical\", \"vector\"]");
 	SP_EXPECT_STR(js(standard_commands_complete_standard(
 			      Strv::of("rebuild", "A", "B", NULL), "", store)),
-		      "[\"--allow-offload\"]");
+		      "[\"--embed-model\", \"--embed-revision\", \"--local\", \"--offload\"]");
 	SP_EXPECT_STR(js(standard_commands_complete_standard(Strv::of("list", NULL), "",
 							     store)), "[]");
 }
@@ -115,7 +116,12 @@ static void test_commands(void)
 {
 	StandardOperator *op = StandardOperator::create(empty_store());
 
-	SP_EXPECT_STR(run("/standard", op), sp_fmt("ERR %s", standard_commands_standard_usage()));
+	SP_EXPECT_STR(run("/standard", op), standard_commands_standard_help(NULL));
+	SP_EXPECT_STR(run("/standard help", op), standard_commands_standard_help(NULL));
+	SP_EXPECT(sp_startswith(run("/standard rebuild --help", op),
+				     "/standard rebuild [<id> <revision>] [--offload [<host>]]"));
+	SP_EXPECT_STR(run("/standard help rebuild", op), run("/standard rebuild -h", op));
+	SP_EXPECT(sp_startswith(run("/standard help nope", op), "ERR no /standard action nope"));
 	SP_EXPECT_STR(run("/standard \"x", op),
 		      "ERR invalid /standard syntax: No closing quotation");
 	SP_EXPECT_STR(run("/other", op), "ERR not a /standard command");

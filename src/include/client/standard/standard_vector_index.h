@@ -33,6 +33,9 @@ class StandardVectorIndexManifest;
 
 #define STANDARD_VECTOR_INDEX_LICENSED_ORIGIN "LICENSED_STANDARD"
 
+/** The embedding model of a standard when nothing names one. */
+#define STANDARD_VECTOR_INDEX_DEFAULT_MODEL "BAAI/bge-m3"
+
 /** Per revision: every time a licensed corpus's text was sent to another machine. */
 
 #define STANDARD_VECTOR_INDEX_DISCLOSURE_FILE "offload-disclosure.json"
@@ -324,18 +327,51 @@ int standard_vector_index_record_offload_disclosure(StandardStore *store,
 						    int64_t unit_count, const char *model_id,
 						    const char *at);
 
+/** The choices a command makes about the embedder; NULL or empty leaves one open. */
+struct standard_vector_index_embedder_opts {
+	const char *model_id;       /**< The model; the default is BAAI/bge-m3. */
+	const char *model_revision; /**< Its revision; the default is the cached one. */
+	const char *target;         /**< The GPU host; "" embeds here, NULL leaves it open. */
+	bool allow_offload;         /**< A licensed corpus may go to the GPU host. */
+};
+
+/**
+ * @brief The revision of a model the local model cache holds.
+ *
+ * @param model_id  Model name.
+ * @return The commit refs/main names; NULL with a pending error when the
+ *         model is not cached.
+ * @exception ValueError when the cache has no revision for the model.
+ */
+
+char *standard_vector_index_cached_revision(const char *model_id);
+
 /**
  * @brief The embedder for a standard of this origin.
  *
- * Read from SPEAR_STANDARD_EMBED_MODEL, SPEAR_STANDARD_EMBED_REVISION and
- * SPEAR_STANDARD_EMBED_REMOTE. No model configured is not an error: vector
- * search is optional, and retrieval falls back to lexical. NULL is therefore
- * a valid answer: test sp_err() after the call.
+ * Each choice the options leave open falls back to the environment
+ * (SPEAR_STANDARD_EMBED_MODEL, _REVISION and _REMOTE), then to a default:
+ * BAAI/bge-m3, at the revision the local model cache holds, on this machine.
+ *
+ * @param source_origin  Classification of the corpus; NULL for a licensed standard.
+ * @param opts           The command's choices; NULL for none.
+ * @return The embedder; NULL with a pending error.
+ * @exception ValueError when no revision pins the model, or the model is unusable.
+ * @exception RuntimeError when the model is absent or the GPU host disagrees.
+ */
+
+StandardEmbedder *standard_vector_index_embedder(
+	const char *source_origin, const struct standard_vector_index_embedder_opts *opts);
+
+/**
+ * @brief The embedder for a standard of this origin, as configured.
+ *
+ * standard_vector_index_embedder() with no choice but the offload consent.
  *
  * @param source_origin  Classification of the corpus; NULL for a licensed standard.
  * @param allow_offload  The operator allows this licensed corpus to be
  *                       embedded on the GPU host, for this one command.
- * @return The embedder, or NULL when none is configured.
+ * @return The embedder; NULL with a pending error.
  * @exception ValueError when no revision pins the model, or the model is unusable.
  * @exception RuntimeError when the model is absent or the GPU host disagrees.
  */
@@ -346,10 +382,9 @@ StandardEmbedder *standard_vector_index_configured_embedder(
 /**
  * @brief The configured embedder, strictly local whatever the origin.
  *
- * For callers that must not offload under any circumstance. NULL is a valid
- * answer: test sp_err() after the call.
+ * For callers that must not offload under any circumstance.
  *
- * @return The embedder, or NULL when none is configured.
+ * @return The embedder; NULL with a pending error.
  * @exception ValueError when no revision pins the model, or the model is unusable.
  * @exception RuntimeError when the model is not present locally.
  */

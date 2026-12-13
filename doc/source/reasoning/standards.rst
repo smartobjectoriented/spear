@@ -87,7 +87,11 @@ Ingesting a document
    /standard ingest <pdf> --id <id> --revision <revision>
                           [--retain-pdf]
                           [--origin LICENSED_STANDARD|PUBLIC]
-                          [--allow-offload]
+                          [--offload [<host>]] [--local]
+                          [--embed-model <model>] [--embed-revision <revision>]
+
+``/standard help`` lists the actions, and ``/standard help ingest`` (or
+``/standard ingest --help``) describes one with every option and an example.
 
 The input is a PDF. ``--id`` and ``--revision`` are how the document is named
 afterwards, and they are what ``/standard use`` takes.
@@ -104,13 +108,21 @@ afterwards, and they are what ``/standard use`` takes.
    * - ``--retain-pdf``
      - keep the original file beside the extracted corpus. Without it the
        store holds the extraction only.
-   * - ``--allow-offload``
-     - embed this licensed corpus on the configured GPU host anyway, for this
-       one command.
+   * - ``--offload [<host>]``
+     - build the vector index on the GPU host: the one the corpora embed on
+       (``client/active-embed-remote.conf``) unless ``<host>`` names another.
+       For a licensed document it is also the consent to send its text there,
+       recorded beside the index.
+   * - ``--local``
+     - build the vector index on this machine instead.
+   * - ``--embed-model``, ``--embed-revision``
+     - the embedding model, ``BAAI/bge-m3`` by default, and its revision, by
+       default the one the local model cache holds.  The GPU host must resolve
+       the model to the same revision.
 
 ``--origin`` is not bookkeeping. A licensed corpus is **not** sent to a shared
-embedding host: that is refused, and ``--allow-offload`` is the operator
-saying otherwise once. It is a flag rather than a stored property on purpose —
+embedding host unless the command says ``--offload``: the operator saying so
+once. It is a flag rather than a stored property on purpose —
 relabelling the corpus ``PUBLIC`` would buy the same offload *and* tell
 training governance the text is exportable, which is a much larger claim. It
 is also what decides whether the document may travel in a container image
@@ -126,8 +138,8 @@ What ingestion produces
      corpus/                the canonical units
      source/                the original PDF, with --retain-pdf
      indexes/lexical/       always built
-     indexes/vector/        when an embedding model is configured: the
-                            vectors as a float32 matrix (vectors.npy)
+     indexes/vector/        with --offload or --local: the vectors as a
+                            float32 matrix (vectors.npy)
      indexes/embedding-cache/
                             the vectors of the last rebuild, one matrix per
                             embedding configuration: what a rebuild reuses
@@ -144,15 +156,12 @@ for a document of 300 000 units the difference is five minutes against under
 a second. Any write moves a stamp, so a changed file is always checked again;
 ``/standard verify`` checks everything regardless.
 
-The vector index is optional: with no embedding model configured, retrieval
-falls back to lexical and says so rather than failing. Where one is
-configured, its revision must be pinned — an unpinned model makes the index
-fingerprint depend on whatever the cache happened to hold.
-
-A corpus is never embedded on the local CPU. A ``PUBLIC`` document is embedded
-on the host ``SPEAR_STANDARD_EMBED_REMOTE`` names; a licensed one only with
-``--allow-offload``. Otherwise the vector index is skipped, as if no model were
-configured, unless ``SPEAR_STANDARD_EMBED_DEVICE`` names a local accelerator.
+The vector index is optional: without one, retrieval falls back to lexical
+and says so rather than failing.  It is built only where the command says,
+``--offload`` or ``--local``, because embedding a whole document saturates the
+machine that does it; otherwise the report says it was not built and why.
+The model's revision is recorded in the index, so its fingerprint never
+depends on what a cache happens to hold later.
 
 How a document is searched
 ==========================
@@ -242,8 +251,8 @@ A public standard
 
 ``--origin PUBLIC`` is the whole difference, and it buys two things:
 
-* the corpus may be embedded on a configured GPU host without
-  ``--allow-offload``, because there is nothing to keep off it;
+* sending its text to the GPU host with ``--offload`` discloses nothing, so
+  no disclosure is recorded;
 * the document may travel in a ``--profile public`` container image
   (:ref:`image-profiles`).
 
@@ -363,8 +372,11 @@ The rest of the operator commands
      - bind nothing, companions included
    * - ``/standard verify [<id> <revision>]``
      - check the corpus and every index in full, then the contents table
-   * - ``/standard rebuild [<id> <revision>] [--allow-offload]``
-     - rebuild the indexes without re-extracting
+   * - ``/standard rebuild [<id> <revision>] [--offload [<host>]] [--local] …``
+     - rebuild the indexes without re-extracting; the embedding options are
+       those of ``ingest``
+   * - ``/standard help [<action>]``
+     - the actions, or one of them in full
    * - ``/standard retrieval [<id> <revision>] [<mode>] [--completion <n>]``
      - show or set how a document is searched
    * - ``/standard candidates [<id> <revision>]``

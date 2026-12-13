@@ -593,50 +593,77 @@ int standard_vector_index_record_offload_disclosure(StandardStore *store,
 }
 
 /**
+ * @brief The revision of a model the local model cache holds.
+ *
+ * @param model_id  Model name.
+ * @return The commit refs/main names; NULL with a pending error when the
+ *         model is not cached.
+ * @exception ValueError when the cache has no revision for the model.
+ */
+
+char *standard_vector_index_cached_revision(const char *model_id)
+{
+	char *ref = sp_path_join(embedding_hub_cache_dir(NULL),
+				 sp_cat("models--", sp_replace(model_id, "/", "--"), NULL),
+				 "refs", "main", NULL);
+	char *text = sp_fs_exists(ref) ? sp_fs_read_text(ref) : NULL;
+
+	if (!text || sp_empty(sp_strip(text))) {
+		sp_err_clear();
+
+		return static_cast<char*>(sp_raise(&ValueError,
+				"no revision of %s in the local model cache: name one with "
+				"--embed-revision", model_id));
+	}
+
+	return sp_strip(text);
+}
+
+/**
  * @brief The embedder for a standard of this origin.
  *
- * Read from SPEAR_STANDARD_EMBED_MODEL, SPEAR_STANDARD_EMBED_REVISION and
- * SPEAR_STANDARD_EMBED_REMOTE. No model configured is not an error: vector
- * search is optional, and retrieval falls back to lexical. NULL is therefore
- * a valid answer: test sp_err() after the call.
+ * Each choice the options leave open falls back to the environment
+ * (SPEAR_STANDARD_EMBED_MODEL, _REVISION and _REMOTE), then to a default:
+ * BAAI/bge-m3, at the revision the local model cache holds, on this machine.
+ * The revision is recorded in the index either way, and an offloaded
+ * embedder checks that the GPU host resolves the model to the same one.
  *
  * @param source_origin  Classification of the corpus; NULL for a licensed standard.
- * @param allow_offload  The operator allows this licensed corpus to be
- *                       embedded on the GPU host, for this one command.
- * @return The embedder, or NULL when none is configured.
+ * @param opts           The command's choices; NULL for none.
+ * @return The embedder; NULL with a pending error.
  * @exception ValueError when no revision pins the model, or the model is unusable.
  * @exception RuntimeError when the model is absent or the GPU host disagrees.
  */
 
-StandardEmbedder *standard_vector_index_configured_embedder(
-	const char *source_origin, bool allow_offload)
+StandardEmbedder *standard_vector_index_embedder(
+	const char *source_origin, const struct standard_vector_index_embedder_opts *opts)
 {
-	const char *model_id, *revision;
-	char *target;
+	struct standard_vector_index_embedder_opts none = { 0 };
+	const char *model_id, *revision, *target;
+
+	if (!opts)
+		opts = &none;
 
 	if (!source_origin)
 		source_origin = STANDARD_VECTOR_INDEX_LICENSED_ORIGIN;
 
-	model_id = sp_env_get("SPEAR_STANDARD_EMBED_MODEL", NULL);
-
+	model_id = sp_or(opts->model_id, sp_env_get("SPEAR_STANDARD_EMBED_MODEL", NULL));
 	if (sp_empty(model_id))
-		return NULL;
+		model_id = STANDARD_VECTOR_INDEX_DEFAULT_MODEL;
 
-	/*
-	 * An unpinned revision is an error: the index fingerprint would
-	 * otherwise depend on whatever the cache happened to hold.
-	 */
+	revision = sp_or(opts->model_revision, sp_env_get("SPEAR_STANDARD_EMBED_REVISION", NULL));
+	if (sp_empty(revision)) {
+		revision = standard_vector_index_cached_revision(model_id);
+		if (!revision)
+			return NULL;
+	}
 
-	revision = sp_env_get("SPEAR_STANDARD_EMBED_REVISION", NULL);
+	/* An empty target is a choice too: this machine, whatever the environment. */
 
-	if (sp_empty(revision))
-		return static_cast<StandardEmbedder*>(sp_raise(&ValueError,
-				"SPEAR_STANDARD_EMBED_REVISION must pin the local model revision"));
-
-	target = sp_strip(sp_env_get("SPEAR_STANDARD_EMBED_REMOTE", ""));
+	target = sp_strip(opts->target ? opts->target : sp_env_get("SPEAR_STANDARD_EMBED_REMOTE", ""));
 
 	if (!sp_empty(target) &&
-	    (!sp_streq(source_origin, STANDARD_VECTOR_INDEX_LICENSED_ORIGIN) || allow_offload)) {
+	    (!sp_streq(source_origin, STANDARD_VECTOR_INDEX_LICENSED_ORIGIN) || opts->allow_offload)) {
 		OffloadedStandardEmbedder *offloaded =
 			OffloadedStandardEmbedder::create(model_id, revision, target);
 
@@ -650,12 +677,34 @@ StandardEmbedder *standard_vector_index_configured_embedder(
 }
 
 /**
+ * @brief The embedder for a standard of this origin, as configured.
+ *
+ * standard_vector_index_embedder() with no choice but the offload consent.
+ *
+ * @param source_origin  Classification of the corpus; NULL for a licensed standard.
+ * @param allow_offload  The operator allows this licensed corpus to be
+ *                       embedded on the GPU host, for this one command.
+ * @return The embedder; NULL with a pending error.
+ * @exception ValueError when no revision pins the model, or the model is unusable.
+ * @exception RuntimeError when the model is absent or the GPU host disagrees.
+ */
+
+StandardEmbedder *standard_vector_index_configured_embedder(
+	const char *source_origin, bool allow_offload)
+{
+	struct standard_vector_index_embedder_opts opts = { 0 };
+
+	opts.allow_offload = allow_offload;
+
+	return standard_vector_index_embedder(source_origin, &opts);
+}
+
+/**
  * @brief The configured embedder, strictly local whatever the origin.
  *
- * For callers that must not offload under any circumstance. NULL is a valid
- * answer: test sp_err() after the call.
+ * For callers that must not offload under any circumstance.
  *
- * @return The embedder, or NULL when none is configured.
+ * @return The embedder; NULL with a pending error.
  * @exception ValueError when no revision pins the model, or the model is unusable.
  * @exception RuntimeError when the model is not present locally.
  */

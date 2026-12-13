@@ -31,6 +31,23 @@ public:
 	 */
 
 	static int main(int argc, char **argv);
+
+	/**
+	 * @brief Entry point of spear-corpus reindex.
+	 *
+	 *     spear-corpus reindex [NAME]...
+	 *
+	 * Rebuilds the index of each named corpus, every registered one when
+	 * none is named, as /reindex does in a session on that corpus: same
+	 * indexer, root, exclusions and collection. A corpus that fails is
+	 * reported and the others still run.
+	 *
+	 * @param argc  Argument count.
+	 * @param argv  Argument vector: the corpus names.
+	 * @return 0 when every index was rebuilt; 1 otherwise.
+	 */
+
+	static int reindex(int argc, char **argv);
 };
 
 #endif

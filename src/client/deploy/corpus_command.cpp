@@ -6,6 +6,9 @@
 #include <client/deploy/corpus_command.h>
 
 #include <client/cli/corpus_registry.h>
+#include <client/cli/corpus_search.h>
+#include <client/cli/session_workspace.h>
+#include <common/sp_proc.h>
 
 /**
  * @brief Entry point of spear-corpus list, add, rm and scan.
@@ -48,3 +51,68 @@ int CorpusCommand::main(int argc, char **argv)
 	return 1;
 }
 
+
+/**
+ * @brief Entry point of spear-corpus reindex.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector: the corpus names.
+ * @return 0 when every index was rebuilt; 1 otherwise.
+ */
+
+int CorpusCommand::reindex(int argc, char **argv)
+{
+	Strv *names, *failed = Strv::create();
+	sp_val *projects, *spec;
+	struct sp_proc_result *result;
+	size_t i;
+
+	projects = session_workspace_init() < 0 ? NULL : corpus_registry_load_projects();
+	if (!projects) {
+		fprintf(stderr, "%s\n", sp_err_format());
+
+		return 1;
+	}
+
+	names = argc > 1 ? Strv::from_argv(argc - 1, argv + 1) : spv_keys(projects);
+	names->sort();
+
+	for (i = 0; i < names->len; i++) {
+		const char *name = names->items[i];
+		Strv *command;
+
+		printf("== [%zu/%zu] %s\n", i + 1, names->len, name);
+		fflush(stdout);
+
+		if (!spv_has(projects, name)) {
+			fprintf(stderr, "no registered corpus %s\n", name);
+			failed->push(name);
+			continue;
+		}
+
+		/* Bound as a session on it is, so the command is /reindex's own. */
+
+		spec = spv_dict_of("name", spv_str(name), NULL);
+		spv_update(spec, spv_get(projects, name));
+		command = session_workspace_set_project(spec) < 0 ? NULL :
+			  corpus_search_reindex_command();
+		result = command ? sp_proc_run(command, NULL) : NULL;
+
+		if (!result || result->returncode != 0) {
+			if (sp_err()) {
+				fprintf(stderr, "%s\n", sp_err_format());
+				sp_err_clear();
+			}
+
+			failed->push(name);
+		}
+	}
+
+	if (failed->len) {
+		fprintf(stderr, "failed: %s\n", sp_join(", ", failed));
+
+		return 1;
+	}
+
+	return 0;
+}

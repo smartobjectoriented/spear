@@ -22,6 +22,7 @@ static const struct sp_command commands[] = {
 	{ "rm", CorpusCommand::main, "unregister a corpus", true },
 	{ "scan", CorpusCommand::main, "register the build-system checkouts found under a directory", true },
 	{ "where", CorpusWhere::main, "the registered corpus the current directory is in" },
+	{ "reindex", CorpusCommand::reindex, "rebuild registered corpora's indexes, as /reindex does" },
 	{ "index", index_corpus_main, "index a build-system checkout into the vector store" },
 	{ "index-dir", index_dir_main, "index any directory (ad-hoc mode)" },
 	{ "status", IndexStatus::main, "the active embedder and every collection of the index" },

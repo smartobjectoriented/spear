@@ -109,7 +109,7 @@ A program groups the commands of one use: ``spear-corpus index-dir``,
    * - ``spear-rag-chat``
      - The chat (started by ``client/spear-chat.sh``).
    * - ``spear-corpus``
-     - ``check``, ``list``, ``add``, ``rm``, ``scan``, ``where``, ``index``, ``index-dir``,
+     - ``check``, ``list``, ``add``, ``rm``, ``scan``, ``reindex``, ``where``, ``index``, ``index-dir``,
        ``status``, ``mount``, ``mcp``, ``embed-worker``, ``archive-worker``.
    * - ``spear-bridge``
      - ``serve`` (the MCP bridge), ``stats``, ``watch``.

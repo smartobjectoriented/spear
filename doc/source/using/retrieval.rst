@@ -82,8 +82,9 @@ It replaces the ChromaDB store of the Python implementation, and differs from
 it on purpose:
 
 * **Its own format.**  A ChromaDB index is not read.  A tree indexed before
-  the port must be indexed again (``/reindex``, ``spear-corpus index`` or
-  ``spear-corpus index-dir``).  A directory still named ``chromadb/`` is used only
+  the port must be indexed again (``/reindex`` in a session, or
+  ``spear-corpus reindex [NAME]...`` for registered corpora, all of them when
+  none is named).  A directory still named ``chromadb/`` is used only
   when it already holds a native store (``vector-store.sqlite3``); otherwise
   the store is ``vector-store/``, and ``spear-chat`` indexes the corpus on the
   first launch that finds none.

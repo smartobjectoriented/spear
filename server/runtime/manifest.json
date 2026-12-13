@@ -84,9 +84,10 @@
     "endpoint": {
       "host": "127.0.0.1",
       "port": 8011,
-      "ctx_size": 8192,
-      "batch_size": 8192,
-      "reason": "One llama-server in router mode serves every model below under its registry name, loading each on first use. The batch holds a whole text: an embedding is computed in one pass, so a text longer than the batch is refused rather than cut."
+      "ctx_size": 32768,
+      "batch_size": 16384,
+      "parallel": 8,
+      "reason": "One llama-server in router mode serves every model below under its registry name, loading each on first use. The batch holds a whole text: an embedding is computed in one pass, so a text longer than the batch is refused rather than cut. Eight slots share the context, so the worker's concurrent batches (SPEAR_EMBED_CONCURRENCY, 4 by default) are computed together instead of one after the other."
     },
     "models": [
       {

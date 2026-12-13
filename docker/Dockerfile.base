@@ -15,12 +15,14 @@ ARG RUNTIME_IMAGE=scratch
 FROM ${RUNTIME_IMAGE}
 
 ARG APP=/opt/spear/client
-RUN test -x "$APP/bin/python"
+# The parent must be the harness runtime: its llama-server serves the index's
+# embedder.
+RUN test -x /opt/spear/llama/llama-server
 
-# The prebuilt index, cut to the commons corpora. ChromaDB opens its sqlite
-# read-write even to query, so it must be writable by whichever uid runs.
+# The prebuilt index, cut to the commons corpora. The store opens its sqlite
+# files read-write even to query, so it must be writable by whichever uid runs.
 
-COPY --chmod=0777 --from=index . $APP/chromadb/
+COPY --chmod=0777 --from=index . $APP/vector-store/
 
 # The common content, merged over the harness's empty directories.
 
@@ -43,7 +45,7 @@ COPY --from=repo corpora/ /corpora/spear/corpora/
 COPY --from=baked --chmod=0777 . /corpora/
 
 # The common knowledge seed and the standards store (which documents travel is
-# decided per document -- see scripts/docker/stage-standards.py).
+# decided per document -- see spear-stage-standards).
 
 COPY --from=common . /opt/spear/common/
 COPY --from=standards --chmod=0777 . /opt/spear/common/standards/

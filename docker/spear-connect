@@ -46,7 +46,7 @@
 # watch follows a session ChatGPT drives: its console, the messages sent to
 # it and its state, read through the bridge's read-only tools. Without an id
 # it follows the newest running session and waits when there is none. It
-# runs the checkout's own client/bridge/bridge_watch.py, and Ctrl-C ends only it.
+# runs the checkout's own spear-bridge-watch, and Ctrl-C ends only it.
 #
 # The tunnel is the one created on platform.openai.com: its id and a runtime
 # API key with Tunnels Use, asked once (setup, or the first start) and kept in
@@ -64,7 +64,7 @@ CONF="$STATE/connect"
 LOGS="$CONF/logs"
 RUN="${SPEAR_CONNECT_RUN:-/tmp/spear-connect}"
 PORT="${SPEAR_BRIDGE_PORT:-8765}"
-PY="${SPEAR_PYTHON:-/opt/spear/client/bin/python}"
+SRC_BIN="${SPEAR_SOURCE_BIN:-$SRC/build/bin}"
 TUNNEL_CLIENT="${TUNNEL_CLIENT:-tunnel-client}"
 URL="http://127.0.0.1:$PORT/mcp"
 
@@ -92,7 +92,7 @@ alive() {
     echo "$pid"
 }
 
-bridge_pid() { alive bridge "chatgpt_bridge.py"; }
+bridge_pid() { alive bridge "spear-chatgpt-bridge"; }
 
 # ── permission mode ───────────────────────────────────────────────────
 
@@ -291,7 +291,7 @@ rpc() {
 }
 
 tool_count() {
-    rpc tools/list | "$PY" -c 'import json, sys; print(len(json.load(sys.stdin)["result"]["tools"]))' 2>/dev/null
+    rpc tools/list | jq -e '.result.tools | length' 2>/dev/null
 }
 
 bridge_ready() { rpc server/discover | grep -q '"supportedVersions"'; }
@@ -357,8 +357,7 @@ tunnel_upstream() {
 tunnel_ready() {
     if [ "$LOCAL_PROXY" = 1 ]; then
         local mcp
-        mcp="$("$PY" -c 'import json, sys; print(json.load(open(sys.argv[1]))["mcp_url"])' \
-               "$RUN/proxy.json" 2>/dev/null)" || return 1
+        mcp="$(jq -er '.mcp_url' "$RUN/proxy.json" 2>/dev/null)" || return 1
         rpc_through "$mcp"
     else
         local health state
@@ -398,7 +397,7 @@ wait_for() {
 # ── checks ────────────────────────────────────────────────────────────
 
 check_source() {
-    [ -f "$SRC/client/bridge/chatgpt_bridge.py" ] \
+    [ -f "$SRC/client/bridge/chatgpt_bridge.h" ] \
         || die "no SPEAR checkout with the bridge at $SRC: run spear from a host with the checkout (SPEAR_SOURCE)"
     git -C "$SRC" rev-parse --git-dir >/dev/null 2>&1 \
         || die "$SRC is not a git checkout: the bind of the host checkout is missing"
@@ -591,8 +590,9 @@ start_bridge() {
     [ "$launch_root" = "$source_root" ] || args+=("--root=$source_root")
 
     SPEAR_SOURCE="$SRC" SPEAR_SUPERVISOR_LAUNCHER="$SRC/docker/spear-supervisor" \
+        SPEAR_APP_DIR="$app" SPEAR_BIN_DIR="$app/bin" \
         setsid flock -n -E 75 "$CONF/bridge.lock" \
-        "$PY" "$app/bridge/chatgpt_bridge.py" --host 127.0.0.1 --port "$PORT" \
+        "$app/bin/spear-chatgpt-bridge" --host 127.0.0.1 --port "$PORT" \
         --state-dir "$STATE" --launcher "$source_launcher" \
         "${args[@]}" >> "$LOGS/bridge.log" 2>&1 < /dev/null &
     echo $! > "$RUN/bridge.pid"
@@ -768,7 +768,7 @@ stop_all() {
         rm -f "$RUN/supervise.pid"
     fi
     stop_one tunnel "$CONF/tunnel-client.yaml"
-    stop_one bridge "chatgpt_bridge.py"
+    stop_one bridge "spear-chatgpt-bridge"
     rm -f "$RUN/mode" "$RUN/thinking" "$RUN/tunnel-health.url" "$RUN/proxy.json"
 }
 
@@ -798,59 +798,40 @@ thinking_status() {
 
 # Read-only diagnostic: the window the model server actually serves, next to
 # the model's trained length, which is a training limit and not what the
-# server has allocated. SPEAR (client/cli/model_io.py) is the only reader of
+# server has allocated. SPEAR (client/cli/model_io.c) is the only reader of
 # these values for real work; this line is visibility only, never a setting:
 # it sets nothing, starts nothing, and cannot make status fail.
 
 context_status() {
-    local api root props models served trained py out
+    local api root props models served trained out
 
     api="${SPEAR_API_BASE:-http://127.0.0.1:8080/v1}"
     api="${api%/}"
     root="${api%/v1}"
-
-    py="$PY"
-    command -v "$py" >/dev/null 2>&1 || py="python3"
-    command -v "$py" >/dev/null 2>&1 || py=""
 
     # Short timeouts, two requests at most: the diagnostic stays out of the
     # way of a status the operator is waiting on.
     props="$(curl -fsS --max-time 3 "$root/props" 2>/dev/null || true)"
     models="$(curl -fsS --max-time 3 "$api/models" 2>/dev/null || true)"
 
-    if [ -z "$py" ]; then
-        echo "  inference context ${RED}unavailable${OFF}  ${DIM}no python to read the answers${OFF}"
+    if ! command -v jq >/dev/null 2>&1; then
+        echo "  inference context ${RED}unavailable${OFF}  ${DIM}no jq to read the answers${OFF}"
         return 0
     fi
 
-    served="$(printf '%s' "$props" | "$py" -c '
-import json, sys
-try:
-    v = (json.load(sys.stdin).get("default_generation_settings") or {}).get("n_ctx")
-except Exception:
-    v = None
-if isinstance(v, int):
-    print(v)
-' 2>/dev/null || true)"
+    # Only a whole number counts: a missing, null or malformed field is no
+    # served window.
+    served="$(printf '%s' "$props" | jq -r '
+        (.default_generation_settings // {}).n_ctx
+        | select(type == "number" and . == floor)' 2>/dev/null || true)"
 
     # n_ctx_train is the model's trained length: a ceiling the weights carry,
     # not the window the server serves. Never read as served context.
-    trained="$(printf '%s' "$models" | "$py" -c '
-import json, sys
-try:
-    data = json.load(sys.stdin).get("data") or ()
-except Exception:
-    data = ()
-for item in data:
-    if not isinstance(item, dict):
-        continue
-    v = item.get("n_ctx_train")
-    if not isinstance(v, int):
-        v = (item.get("meta") or {}).get("n_ctx_train")
-    if isinstance(v, int):
-        print(v)
-        break
-' 2>/dev/null || true)"
+    trained="$(printf '%s' "$models" | jq -r '
+        def whole: select(type == "number" and . == floor);
+        [(.data // [])[] | objects
+         | (.n_ctx_train | whole) // ((.meta // {}).n_ctx_train | whole)]
+        | first // empty' 2>/dev/null || true)"
 
     if [ -n "$served" ]; then
         out="  inference context ${GREEN}${served}${OFF} tokens served"
@@ -965,7 +946,9 @@ case "${1:-}" in
     start|status|stop|restart|logs|setup) ACTION="$1"; shift ;;
     watch)
         shift
-        exec "$PY" "$SRC/client/bridge/bridge_watch.py" --state-dir "$STATE" --url "$URL" "$@"
+        watch_bin=/opt/spear/bin
+        [ -x "$SRC_BIN/spear-bridge-watch" ] && watch_bin="$SRC_BIN"
+        exec "$watch_bin/spear-bridge-watch" --state-dir "$STATE" --url "$URL" "$@"
         ;;
     -h|--help) sed -n '2,48p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     supervise)

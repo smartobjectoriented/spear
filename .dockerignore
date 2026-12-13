@@ -1,0 +1,14 @@
+# The repository context of the image builds (scripts/docker/build*.sh): the
+# CMake sources, the launchers and the repository's corpora. What only one
+# machine has, or what is rebuilt anyway, stays out of the transfer.
+.git/
+archive/
+build/
+build-*/
+llama.cpp*/
+client/chromadb*/
+**/*.log
+models/
+client/audit/
+client/standards/
+client/history*.json*

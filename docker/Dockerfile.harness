@@ -1,35 +1,99 @@
 # SPEAR harness — the application only, no content. Public and shippable.
 #
-# Four targets. `runtime` is the first link of the FROM chain: the venv and
-# the embedder, the expensive layers every image above reuses. Dockerfile.base
-# builds a company's commons on it and Dockerfile.project one project's delta
-# on that. `code` is the harness code alone, laid last on each of them by
+# Four targets. `runtime` is the first link of the FROM chain: the system
+# libraries, llama-server and the embedding models, the expensive layers every
+# image above reuses. Dockerfile.base builds a company's commons on it and
+# Dockerfile.project one project's delta on that. `code` is the harness alone
+# -- its programs and the data files they read -- laid last on each of them by
 # Dockerfile.code; `harness` is the runtime with the code, and carries nothing
 # a deployment could not publish: no index, no corpus, no standards, no rules
 # or skills content. `tools` holds the programs SPEAR runs beside it but does
 # not build, laid under the code the same way.
 #
-# Default build context is client/ (the harness); `repo` is a named context for
-# the two files that live outside it. See scripts/docker/build.sh.
+# Default build context is client/ (the harness's data files); `repo` is a
+# named context for the sources the programs are compiled from and the files
+# that live outside client/. See scripts/docker/build.sh.
+
+# The harness's programs, compiled from the repository. Only bin/ leaves this
+# stage: the compilers and the -dev packages stay behind.
+
+FROM ubuntu:24.04 AS build
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential cmake pkg-config ca-certificates \
+        libcurl4-openssl-dev libpcre2-dev libsqlite3-dev libxml2-dev \
+        libssl-dev libedit-dev libgc-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=repo CMakeLists.txt /src/
+COPY --from=repo cmake/ /src/cmake/
+COPY --from=repo support/ /src/support/
+COPY --from=repo server/ /src/server/
+COPY --from=repo scripts/docker/ /src/scripts/docker/
+COPY --from=repo doc/design/ /src/doc/design/
+COPY --from=repo client/ /src/client/
+RUN cmake -S /src -B /build -DCMAKE_BUILD_TYPE=Release \
+        -DSPEAR_BUILD_TESTS=OFF -DSPEAR_WERROR=OFF \
+    && cmake --build /build -j"$(nproc)" \
+    && mkdir -p /out/opt/spear \
+    && cp -a /build/bin /out/opt/spear/bin
+
+# llama-server, which serves the embeddings, from the llama.cpp revision the
+# runtime manifest pins. CPU only and for any CPU of the architecture: the
+# index ships prebuilt, so the only embedding a container does is one query
+# at a time, on whatever machine runs it.
+
+FROM ubuntu:24.04 AS llama-build
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential cmake git ca-certificates jq \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=repo server/runtime/manifest.json /src/server/runtime/manifest.json
+COPY --from=repo server/scripts/build-llama.sh /src/server/scripts/build-llama.sh
+RUN SPEAR_LLAMA_NATIVE=0 /src/server/scripts/build-llama.sh /llama.cpp --cpu \
+    && install -D -m 0755 /llama.cpp/build/bin/llama-server /out/opt/spear/llama/llama-server
+
+# The embedding models as GGUF files, fetched at build time so a fresh
+# container neither downloads them on first run nor fails offline: the
+# embedder of the shipped index (bge-m3) and the vector store's own default
+# model, which the skill library and the conversation archive use.
+
+FROM ubuntu:24.04 AS embed-fetch
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates wget jq \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=repo server/runtime/manifest.json /src/server/runtime/manifest.json
+COPY --from=repo server/scripts/fetch-model.sh server/scripts/fetch-embed-models.sh /src/server/scripts/
+RUN /src/server/scripts/fetch-embed-models.sh /out/opt/spear/models \
+    && chmod -R a+rX /out/opt/spear/models
 
 FROM ubuntu:24.04 AS runtime
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# bubblewrap is not optional: the harness runs every command in it, and
-# slirp4netns is its network when a command is granted one. The build
-# tools are there because a sandboxed command is often `make`. The second block
-# is bitbake's host prerequisites; without a generated en_US.UTF-8 bitbake
-# refuses to start.
+# The shared libraries the harness's programs link, and the programs they
+# run: bubblewrap is not optional, the harness runs every command in it, and
+# slirp4netns is its network when a command is granted one; pdftotext reads
+# PDF documents, jq the scripts' JSON. The build tools are there because a
+# sandboxed command is often `make`. The second block is bitbake's host
+# prerequisites (python3 and its modules among them: they are the user's
+# builds', not SPEAR's); without a generated en_US.UTF-8 bitbake refuses to
+# start.
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        python3 python3-venv python3-dev \
-        bubblewrap slirp4netns ca-certificates curl git openssh-client \
+        libcurl4t64 libpcre2-8-0 libsqlite3-0 libxml2 libssl3t64 libedit2 libgc1 libgomp1 \
+        bubblewrap slirp4netns poppler-utils jq ca-certificates curl git openssh-client \
         build-essential cmake ninja-build pkg-config \
         ripgrep less file \
         locales \
         gawk diffstat chrpath socat zstd lz4 texinfo \
-        python3-pexpect python3-git python3-jinja2 \
+        python3 python3-pexpect python3-git python3-jinja2 \
         bison flex bc cpio unzip rsync device-tree-compiler u-boot-tools \
     && sed -i "s/^# *en_US.UTF-8/en_US.UTF-8/" /etc/locale.gen \
     && locale-gen en_US.UTF-8 \
@@ -38,50 +102,34 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ARG APP=/opt/spear/client
 WORKDIR $APP
 
-# Dependencies first; they change far less often than the harness code. CPU
-# torch before sentence-transformers, so pip never pulls the CUDA build.
+# llama-server and the models first; they change far less often than the
+# harness code.
 
-COPY deploy/requirements.txt deploy/requirements.txt
-RUN python3 -m venv "$APP" \
-    && "$APP/bin/pip" install --no-cache-dir --upgrade pip \
-    && "$APP/bin/pip" install --no-cache-dir \
-        --index-url https://download.pytorch.org/whl/cpu torch \
-    && "$APP/bin/pip" install --no-cache-dir -r deploy/requirements.txt
-
-# The embedder (bge-m3) and Chroma's default MiniLM, baked at build time so a
-# fresh container neither downloads them on first run nor fails offline.
-#
-# bge-m3 publishes its weights as pytorch_model.bin. Left to itself,
-# transformers also fetches the safetensors conversion of them, which is the
-# same 2.3 GB a second time and is never loaded.
-
-ENV HF_HOME=/opt/spear/hf
-ENV HF_HUB_DISABLE_XET=1
-ENV DISABLE_SAFETENSORS_CONVERSION=1
-RUN "$APP/bin/python" -c "\
-from sentence_transformers import SentenceTransformer; \
-SentenceTransformer('BAAI/bge-m3')" \
-    && find /opt/spear/hf -name '*.onnx' -delete
-
-RUN HOME=/opt/spear/chroma-home "$APP/bin/python" -c "\
-from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2; \
-ONNXMiniLM_L6_V2()(['warm'])" \
-    && chmod -R a+rX /opt/spear/chroma-home
+COPY --from=llama-build /out/ /
+COPY --from=embed-fetch /out/ /
+ENV SPEAR_EMBED_LLAMA_BIN=/opt/spear/llama/llama-server
+ENV SPEAR_EMBED_MODELS_DIR=/opt/spear/models
 
 # Empty content, corpus and state directories, and an empty registry, so the
 # harness finds a directory rather than nothing. A base image fills them.
 
-RUN mkdir -p "$APP/rules.d" "$APP/skills" "$APP/benches" "$APP/chromadb" \
+RUN mkdir -p "$APP/rules.d" "$APP/skills" "$APP/benches" "$APP/vector-store" \
         /corpora /opt/spear/common/standards /opt/spear/state \
     && printf '{}\n' > "$APP/projects.json" \
-    && chmod -R 0777 /corpora /opt/spear/common /opt/spear/state "$APP/chromadb"
+    && chmod -R 0777 /corpora /opt/spear/common /opt/spear/state "$APP/vector-store"
 
+# Where the programs are and the tree whose data files they read: the image's
+# layout, not the build stage's.
+
+ENV SPEAR_ROOT=/opt/spear
+ENV SPEAR_APP_DIR=$APP
+ENV SPEAR_BIN_DIR=/opt/spear/bin
 ENV SPEAR_COMMON_STATE_DIR=/opt/spear/common
 ENV SPEAR_STANDARDS_ROOT=/opt/spear/common/standards
 ENV SPEAR_STATE_DIR=/opt/spear/state
-ENV SPEAR_SHIPPED_DB_PATH=$APP/chromadb
+ENV SPEAR_SHIPPED_DB_PATH=$APP/vector-store
 ENV SPEAR_CORPUS_ROOT=/corpora
-ENV PATH=$APP/bin:$PATH
+ENV PATH=/opt/spear/bin:$PATH
 WORKDIR /corpora
 ENTRYPOINT ["/opt/spear/entrypoint.sh"]
 
@@ -124,6 +172,7 @@ COPY --from=tunnel-fetch /out/ /
 FROM scratch AS code
 ARG APP=/opt/spear/client
 
+COPY --from=build /out/ /
 COPY *.md $APP/
 COPY agent/ $APP/agent/
 COPY cli/ $APP/cli/
@@ -146,6 +195,11 @@ COPY training/ $APP/training/
 COPY eval/ $APP/eval/
 COPY deploy/ $APP/deploy/
 
+# The embedding endpoint's launcher and the manifest naming its models.
+
+COPY --chmod=0755 --from=repo server/scripts/serve-embed.sh /opt/spear/server/scripts/serve-embed.sh
+COPY --from=repo server/runtime/manifest.json /opt/spear/server/runtime/manifest.json
+
 # The launcher a recipient copies out to run the image, and the entrypoint.
 # Both live in the repo, not in client/, so they come from the `repo` context.
 
@@ -153,13 +207,14 @@ COPY --chmod=0755 --from=repo scripts/docker/spear /opt/spear/spear
 # A base recipient can initialise a new project without the source checkout.
 # Keep the kit's relative layout identical to the maintainer's scripts.
 COPY --chmod=0755 --from=repo scripts/spear-init scripts/spearversion.sh /opt/spear/bootstrap/scripts/
-COPY --from=repo scripts/common/image-project-config.sh /opt/spear/bootstrap/scripts/common/
+COPY --from=repo scripts/common/image-project-config.sh scripts/common/spear-bin.sh /opt/spear/bootstrap/scripts/common/
 COPY --chmod=0755 --from=repo scripts/docker/spear /opt/spear/bootstrap/scripts/docker/spear
 COPY --from=repo scripts/docker/project-env.sh /opt/spear/bootstrap/scripts/docker/project-env.sh
-COPY --from=repo client/cli/network_watch.py /opt/spear/bootstrap/client/cli/network_watch.py
+COPY --from=build /out/opt/spear/bin/spear-network-watch /opt/spear/bootstrap/bin/spear-network-watch
 COPY --from=repo docker/bootstrap-kit /opt/spear/bootstrap/.bootstrap-kit
 COPY --chmod=0755 --from=repo docker/entrypoint.sh /opt/spear/entrypoint.sh
 COPY --from=repo docker/project-content.sh /opt/spear/project-content.sh
+COPY --from=repo docker/embed-endpoint.sh /opt/spear/embed-endpoint.sh
 COPY --chmod=0755 --from=repo docker/spear-mcp /usr/local/bin/spear-mcp
 COPY --chmod=0755 --from=repo docker/spear-claude-export /usr/local/bin/spear-claude-export
 
@@ -171,6 +226,7 @@ COPY --chmod=0755 --from=repo docker/spear-shell docker/spear-chat docker/spear-
     docker/spear-bake-state docker/spear-claude-context docker/spear-knowledge \
     docker/spear-claude-setup docker/spear-chat-source docker/spear-connect \
     docker/spear-supervisor /usr/local/bin/
+COPY --chmod=0755 --from=repo docker/spear-claude-context /opt/spear/libexec/spear-claude-context
 COPY --from=repo docker/claude-managed-settings.json /etc/claude-code/managed-settings.json
 COPY --chmod=0755 --from=repo docker/claude-launcher /usr/local/bin/claude
 

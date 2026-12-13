@@ -58,30 +58,31 @@ single process exhausting its descriptor table.  Both are needed.
 The contract
 ============
 
-.. code-block:: python
+.. code-block:: c
 
-   @dataclass(frozen=True)
-   class CgroupLimits:
-       memory_max_bytes: int | None = None        # None or >= 1
-       memory_swap_max_bytes: int | None = None   # None or >= 0
-       tasks_max: int | None = None               # None or >= 1
-       cpu_quota_percent: int | None = None       # None or >= 1
+   /* harness/sandbox/resource_control.h; each field is an int value or NULL */
+   struct cgroup_limits {
+       sp_val *memory_max_bytes;      /* MemoryMax, at least 1 */
+       sp_val *memory_swap_max_bytes; /* MemorySwapMax, at least 0 */
+       sp_val *tasks_max;             /* TasksMax, at least 1 */
+       sp_val *cpu_quota_percent;     /* CPUQuota in percent of one CPU, at least 1 */
+   };
 
-A bare ``CgroupLimits()`` is *inactive* — every field ``None``, no wrapper, no
-systemd.  The production contract is the populated
-``DEFAULT_CGROUP_LIMITS`` shown below.
+Limits built with every field ``NULL`` are *inactive* — no wrapper, no
+systemd.  The production contract is the populated default shown below
+(``resource_control_default_cgroup_limits()``).
 
-``bool`` is rejected explicitly on every field: ``type(value) is not int``
-catches it, because ``True`` would otherwise silently become ``1``.
+``cgroup_limits_new()`` rejects a boolean value explicitly on every field,
+because ``true`` would otherwise silently become ``1``.
 
 Swap is **not** implied by ``memory_max_bytes``.  Coupling the two is a policy
 decision, so the mechanism keeps both knobs independent and independently
 testable:
 
-.. code-block:: python
+.. code-block:: c
 
-   CgroupLimits(memory_max_bytes=1024).systemd_properties()
-   # ['MemoryMax=1024']            — no MemorySwapMax
+   cgroup_limits_systemd_properties(cgroup_limits_new(spv_int(1024), NULL, NULL, NULL));
+   /* ["MemoryMax=1024"]            — no MemorySwapMax */
 
 Only the controllers the active fields need are required:
 ``memory_*`` → ``memory``, ``tasks_max`` → ``pids``,
@@ -110,10 +111,10 @@ Why ``--scope`` and not a service
 
 .. code-block:: text
 
-   Popen pid   = 1527306
+   spawned pid = 1527306
    inner pid   = 1527306        identical
 
-So the ``Popen`` handle still refers to ``bwrap``; ``--die-with-parent`` still
+So the process handle still refers to ``bwrap``; ``--die-with-parent`` still
 anchors to the supervisor; inherited descriptors keep their numbers (fd 4
 stays fd 4); and the exit code propagates untouched (``exit 7`` → ``rc=7``).
 Nothing in the existing process model had to change.
@@ -129,11 +130,14 @@ residual ``spear-tool-*`` units.  No ``reset-failed`` sweep is needed.
 Availability and the user bus
 =============================
 
-.. code-block:: python
+.. code-block:: c
 
-   class CgroupAvailability(StrEnum):
-       UNKNOWN, AVAILABLE, SYSTEMD_RUN_ABSENT, DELEGATED, SYSTEMCTL_ABSENT,
-       USER_BUS_UNAVAILABLE, CONTROLLERS_UNAVAILABLE, REFUSED
+   enum cgroup_availability {
+       CGROUP_AVAILABILITY_UNKNOWN, CGROUP_AVAILABILITY_AVAILABLE,
+       CGROUP_AVAILABILITY_SYSTEMD_RUN_ABSENT, CGROUP_AVAILABILITY_DELEGATED,
+       CGROUP_AVAILABILITY_SYSTEMCTL_ABSENT, CGROUP_AVAILABILITY_USER_BUS_UNAVAILABLE,
+       CGROUP_AVAILABILITY_CONTROLLERS_UNAVAILABLE, CGROUP_AVAILABILITY_REFUSED,
+   };
 
 Detection reads no secret: it checks that ``systemd-run`` and ``systemctl``
 exist and are executable, that ``$XDG_RUNTIME_DIR`` is a directory, that
@@ -146,7 +150,7 @@ Delegation to a container runtime
 Inside a container there is no systemd to make a scope with, but the cgroup
 belongs to the container runtime.  ``scripts/docker/spear-docker.sh`` starts
 the container with ``--pids-limit`` and ``--cpus`` mirroring
-``DEFAULT_CGROUP_LIMITS``, and sets ``SPEAR_RESOURCE_CONTROL=delegated`` on the
+the default limits, and sets ``SPEAR_RESOURCE_CONTROL=delegated`` on the
 same command line.  ``--memory`` is larger than the per-command bound, because
 the container holds the harness and the vector index it maps as well as the
 command: 8 GiB unless ``SPEAR_CONTAINER_MEMORY`` says otherwise.  With that variable, availability is ``DELEGATED`` and the
@@ -166,17 +170,18 @@ The supervisor environment
 
 So exactly one variable is passed, and only to ``systemd-run``:
 
-.. code-block:: python
+.. code-block:: c
 
-   def supervisor_env(self):
-       return {"XDG_RUNTIME_DIR": str(self.runtime_dir())}
+   struct sp_map *env = sp_map_new();
 
-where ``runtime_dir()`` is the supervisor's own ``$XDG_RUNTIME_DIR``, or
+   sp_map_set(env, "XDG_RUNTIME_DIR", (void *)systemd_scope_runner_runtime_dir(self));
+
+where ``systemd_scope_runner_runtime_dir()`` is the supervisor's own ``$XDG_RUNTIME_DIR``, or
 ``/run/user/<uid>`` when it is unset.
 
-Because ``bwrap`` applies ``--clearenv``, this cannot reach the command.  The
-tests assert both halves: the scoped ``Popen`` receives that environment, the
-unscoped one receives ``{}``, and ``--clearenv`` is present either way.
+Because ``bwrap`` applies ``--clearenv``, this cannot reach the command: the
+scoped spawn receives that environment, the unscoped one an empty one, and
+``--clearenv`` is present either way.
 
 .. note::
 
@@ -205,11 +210,11 @@ Termination
 
 Forced termination targets the unit by its unique generated name:
 
-.. code-block:: python
+.. code-block:: c
 
-   subprocess.run([systemctl, "--user", "kill", "--kill-whom=all",
-                   "--signal=KILL", unit],
-                  timeout=5, shell=False)
+   sp_proc_run(sp_strv_of(self->systemctl_binary, "--user", "kill",
+                          "--kill-whom=all", "--signal=KILL", unit, NULL),
+               &opts);   /* opts.timeout: 5 s, no shell */
 
 Measured against the alternative:
 
@@ -355,25 +360,24 @@ single-threaded Python workload is untouched at every quota.
 Production defaults
 ===================
 
-These are **active**.  ``CommandRunner`` carries them, so every command
-``rag_chat`` runs is scoped (or, in a delegated container, bounded by the
+These are **active**.  The command runner carries them, so every command
+``spear-rag-chat`` runs is scoped (or, in a delegated container, bounded by the
 container's own limits):
 
-.. code-block:: python
+.. code-block:: text
 
-   DEFAULT_CGROUP_LIMITS = CgroupLimits(
-       memory_max_bytes      = 6_442_450_944,   # 6 GiB — 2x the 2.9 GiB kernel build
-       memory_swap_max_bytes = 0,               # measured swap delta: 0 kB
-       tasks_max             = 256,             # 5.4x the observed peak of 47
-       cpu_quota_percent     = 800,             # no throttling except a massive build
-   )
+   memory_max_bytes      = 6442450944   6 GiB: 2x the 2.9 GiB kernel build
+   memory_swap_max_bytes = 0            measured swap delta: 0 kB
+   tasks_max             = 256          5.4x the observed peak of 47
+   cpu_quota_percent     = 800          no throttling except a massive build
 
-Ownership: the contract belongs to ``CommandRunner``, not to the sandbox.
-``BubblewrapSandbox.run()`` called without an explicit ``cgroup_limits``
+Ownership: the contract belongs to the command runner
+(``harness/sandbox/tool_runtime.c``), not to the sandbox.
+``bubblewrap_sandbox_run()`` called without an explicit ``cgroup_limits``
 applies **none** — it is a mechanism, and keeping it that way is what lets
 preflight and the test suite run without a systemd user bus.  The production
-path is ``rag_chat`` → ``CommandRunner.run_sandboxed()`` → ``sandbox.run(…,
-cgroup_limits=self.cgroup_limits)`` — for the coding core's ``terminal`` calls
+path is ``spear-rag-chat`` → ``tool_runtime_command_runner_run_sandboxed()`` →
+``bubblewrap_sandbox_run()`` with the runner's limits — for the coding core's ``terminal`` calls
 too, which reach it through :term:`SpearHost`.
 
 Observed on the live cgroup of a scoped production command:
@@ -387,7 +391,7 @@ Observed on the live cgroup of a scoped production command:
 
 .. note::
 
-   The values converge a few tens of milliseconds after ``Popen`` returns:
+   The values converge a few tens of milliseconds after the spawn returns:
    ``systemd-run`` is exec'd immediately, the scope is created over D-Bus, and
    the cgroup files exist with their default (``max``) values in between.  Any
    instrumentation that reads them once, early, will see ``max`` and conclude
@@ -457,8 +461,8 @@ change is SPEAR running on a many-core host.
 Current defaults and historical measurements
 ============================================
 
-The current DEFAULT_CGROUP_LIMITS in client/harness/sandbox/resource_control.py
-specifies 6 GiB memory, zero swap, 256 tasks and 800 percent CPU quota.
+The current defaults in ``client/harness/sandbox/resource_control.c``
+(``resource_control_default_cgroup_limits()``) specify 6 GiB memory, zero swap, 256 tasks and 800 percent CPU quota.
 Earlier measurements on this page at other limits describe their recorded
 configuration, not a new measurement of the current checkout. Model response,
 round and tool budgets are separate from kernel resource limits.

@@ -9,18 +9,19 @@
 #
 #     <root>/llama.cpp     the pinned revision, built
 #     <root>/models/gguf   the served weights
-#     <root>/embed         an isolated virtualenv and its launcher
+#     <root>/embed         the embedding worker, built, and its launcher
+#     <root>/models/embed  the embedding models
 #     <root>/config        server.conf and gpu.conf
 #     <root>/log           empty, for whatever supervises the server
 #
 # It does NOT reconstruct migration rollback trees, historical logs or any
 # host secret. Those are sediment, not runtime: see "excluded" in the
-# manifest. Nothing here touches Chroma, a training tree, or any path the
-# manifest does not name.
+# manifest. Nothing here touches a vector index, a training tree, or any path
+# the manifest does not name.
 #
 # Every version this installs comes from server/runtime/manifest.json -- an
 # immutable llama.cpp commit, exact model shards with their publisher's
-# hashes, a tested constraints file. No "latest", no branch name: a moving
+# hashes, embedding models at exact revisions. No "latest", no branch name: a moving
 # ref would mean the binary serving today differs from the one measured, with
 # nothing recording that it changed.
 #
@@ -84,7 +85,7 @@ done
 
 [ -n "$ROOT" ] || { echo "bootstrap-runtime.sh: --root is required (or SPEAR_RUNTIME_ROOT)." >&2; exit 78; }
 [ -r "$MANIFEST" ] || { echo "bootstrap-runtime.sh: no readable manifest: $MANIFEST" >&2; exit 78; }
-command -v python3 >/dev/null || { echo "bootstrap-runtime.sh: python3 is required to read the manifest." >&2; exit 78; }
+command -v jq >/dev/null || { echo "bootstrap-runtime.sh: jq is required to read the manifest." >&2; exit 78; }
 
 # Expand ~ and make absolute without requiring the directory to exist yet.
 case "$ROOT" in "~") ROOT="$HOME" ;; "~/"*) ROOT="$HOME/${ROOT#\~/}" ;; esac
@@ -93,13 +94,15 @@ case "$ROOT" in /*) ;; *) ROOT="$PWD/$ROOT" ;; esac
 # ── manifest access ──────────────────────────────────────────────────
 # One reader. Every value below comes from the manifest through it, so a
 # profile change is a manifest edit and never a script edit.
-m() { python3 -c '
-import json, sys
-d = json.load(open(sys.argv[1]))
-for k in sys.argv[2].split("."):
-    d = d[int(k)] if isinstance(d, list) else d[k]
-print(d if not isinstance(d, (list, dict)) else "\n".join(map(str, d)))
-' "$MANIFEST" "$1"; }
+#
+# A dotted key; a numeric component indexes a list. A list prints one element
+# per line. A key the manifest lacks is an error, never an empty value.
+
+m() { jq -r --arg k "$1" '
+    getpath($k | split(".") | map(tonumber? // .)) as $v
+    | if $v == null then error("the manifest has no \($k)")
+      elif ($v | type) == "array" then $v | map(tostring) | join("\n")
+      else $v | tostring end' "$MANIFEST"; }
 
 MANIFEST_VERSION=$(m spear_runtime_manifest)
 [ "$MANIFEST_VERSION" = "1" ] || {
@@ -120,13 +123,15 @@ MODEL_FIRST=$(m model.first_shard)
 EMBED_PROTOCOL=$(m embedding.protocol_version)
 EMBED_MODEL=$(m embedding.probe.model)
 EMBED_DIM=$(m embedding.probe.dimension)
-TORCH_INDEX=$(m embedding.torch_index)
-TORCH_PIN=$(m embedding.torch_pin)
+EMBED_WORKER=$(m embedding.worker)
+EMBED_HEADER="$REPO/$(m embedding.protocol_header)"
 
 LLAMA_SRC="$ROOT/llama.cpp"
 LLAMA_BIN="$LLAMA_SRC/$LLAMA_BIN_REL"
 MODELS="$ROOT/models/gguf"
-VENV="$ROOT/embed/venv"
+EMBED_BUILD="$ROOT/$(m embedding.build)"
+EMBED_BIN="$ROOT/$(m embedding.bin)"
+EMBED_MODELS="$ROOT/$(m embedding.models_directory)"
 CONF="$ROOT/config/server.conf"
 GPU_CONF="$ROOT/config/gpu.conf"
 
@@ -206,12 +211,8 @@ else
 fi
 
 # ── model ────────────────────────────────────────────────────────────
-shard_names() { m model.shards | grep -v '^$' >/dev/null 2>&1 || true
-    python3 -c '
-import json, sys
-for s in json.load(open(sys.argv[1]))["model"]["shards"]:
-    print(s["name"], s["size"], s["sha256"])
-' "$MANIFEST"; }
+shard_names() {
+    jq -r '.model.shards[] | "\(.name) \(.size) \(.sha256)"' "$MANIFEST"; }
 
 bold "model"
 if [ "$SKIP_MODEL" = 1 ]; then
@@ -266,14 +267,20 @@ fi
 
 # ── embedding runtime ────────────────────────────────────────────────
 embed_state() {
-    [ -x "$VENV/bin/python" ] || { echo absent; return; }
-    "$VENV/bin/python" - "$REPO" "$EMBED_PROTOCOL" <<'PY' >/dev/null 2>&1 || { echo broken; return; }
-import sys
-sys.path.insert(0, sys.argv[1] + "/server/embed")
-import torch, sentence_transformers, transformers, numpy   # noqa: F401
-import protocol
-assert protocol.PROTOCOL_VERSION == int(sys.argv[2])
-PY
+    [ -x "$EMBED_BIN/$EMBED_WORKER" ] || { echo absent; return; }
+    [ -x "$EMBED_BIN/spear-embed-probe" ] || { echo broken; return; }
+
+    # The worker speaks the protocol of the checkout it was built from: the
+    # header's version must be the manifest's.
+
+    grep -Eq "^#define PROTOCOL_PROTOCOL_VERSION $EMBED_PROTOCOL\$" "$EMBED_HEADER" 2>/dev/null ||
+        { echo broken; return; }
+
+    local name file size
+    while read -r name file size; do
+        [ "$(stat -c %s "$EMBED_MODELS/$file" 2>/dev/null)" = "$size" ] || { echo models-missing; return; }
+    done < <(jq -r '.embedding as $e | $e.models[] | select(.name as $n | $e.default_models | index($n))
+                    | "\(.name) \(.file) \(.size)"' "$MANIFEST")
     echo ready
 }
 
@@ -284,33 +291,37 @@ else
     info "protocol v$EMBED_PROTOCOL, probe $EMBED_MODEL -> $EMBED_DIM dimensions"
     state=$(embed_state)
     case "$MODE:$state" in
-        *:ready)       keep "venv satisfies the manifest: $VENV" ;;
-        verify:absent) bad "no venv at $VENV" ;;
-        verify:broken) bad "venv cannot import the stack or speaks another protocol" ;;
-        dryrun:absent) plan "create $VENV and install $TORCH_PIN plus requirements" ;;
-        dryrun:*)      plan "$state -> rebuild $VENV" ;;
+        *:ready)       keep "worker and models satisfy the manifest: $EMBED_BIN" ;;
+        verify:absent) bad "no $EMBED_WORKER in $EMBED_BIN" ;;
+        verify:broken) bad "worker incomplete or built for another protocol: $EMBED_BIN" ;;
+        verify:models-missing) bad "embedding models missing or wrong size in $EMBED_MODELS" ;;
+        dryrun:absent) plan "build $EMBED_WORKER from $REPO into $EMBED_BIN and fetch the embedding models" ;;
+        dryrun:*)      plan "$state -> rebuild $EMBED_BIN and fetch into $EMBED_MODELS" ;;
         install:*)
-            [ -x "$VENV/bin/python" ] || python3 -m venv "$VENV"
-            "$VENV/bin/pip" install -q --upgrade pip
-            # torch first, from its own index: the CUDA build is not on PyPI
-            # and a plain -c resolve against PyPI alone cannot find it.
-            "$VENV/bin/pip" install -q --index-url "$TORCH_INDEX" \
-                --extra-index-url https://pypi.org/simple "$TORCH_PIN"
-            "$VENV/bin/pip" install -q \
-                -r "$REPO/server/embed/requirements.txt" \
-                -c "$REPO/server/embed/constraints-reds-tested.txt"
-            [ "$(embed_state)" = ready ] || { echo "  venv still does not satisfy the manifest" >&2; exit 1; }
-            ok "built $VENV"
+            # The worker and its probe come from this checkout, built apart
+            # from any build of the developer's own.
+
+            cmake -S "$REPO" -B "$EMBED_BUILD" -DCMAKE_BUILD_TYPE=Release \
+                -DSPEAR_BUILD_TESTS=OFF -DSPEAR_WERROR=OFF >/dev/null
+            cmake --build "$EMBED_BUILD" -j"$(nproc)" --target "$EMBED_WORKER" spear-embed-probe >/dev/null
+            install -D -m 0755 "$EMBED_BUILD/bin/$EMBED_WORKER" "$EMBED_BIN/$EMBED_WORKER"
+            install -D -m 0755 "$EMBED_BUILD/bin/spear-embed-probe" "$EMBED_BIN/spear-embed-probe"
+            "$REPO/server/scripts/fetch-embed-models.sh" --manifest "$MANIFEST" "$EMBED_MODELS" >/dev/null
+            [ "$(embed_state)" = ready ] || { echo "  embedding runtime still does not satisfy the manifest" >&2; exit 1; }
+            ok "built $EMBED_BIN, models in $EMBED_MODELS"
             ;;
     esac
 
     # The launcher pins the card on the machine that owns it, so the client's
     # command names this wrapper and nothing about the GPU reaches the client.
+    # One written for another worker is replaced.
+
     LAUNCH="$ROOT/$(m embedding.launcher)"
-    if [ -x "$LAUNCH" ] && grep -q 'SPEAR_GPU_UUID' "$LAUNCH" 2>/dev/null; then
+    if [ -x "$LAUNCH" ] && grep -q 'SPEAR_GPU_UUID' "$LAUNCH" 2>/dev/null &&
+       grep -q "$EMBED_WORKER" "$LAUNCH" 2>/dev/null; then
         keep "launcher $LAUNCH"
     elif writing; then
-        cat > "$LAUNCH" <<'LAUNCHER'
+        sed "s|@LLAMA_BIN_REL@|$LLAMA_BIN_REL|; s|@WORKER@|$EMBED_WORKER|" > "$LAUNCH" <<'LAUNCHER'
 #!/bin/bash
 # The embedding worker, as this machine runs it.
 #
@@ -321,18 +332,28 @@ else
 # beside the machine it describes.
 #
 # A UUID and not an index: an index changes across reboots and with
-# enumeration order, and nvidia-smi and torch disagree about it on some hosts.
+# enumeration order, and nvidia-smi and CUDA disagree about it on some hosts.
+#
+# The worker relays to this host's embedding endpoint: SPEAR_EMBED_URL when
+# set, else the runtime's llama-server, started here on the pinned card with
+# the runtime's models.
 #
 # Generated by scripts/bootstrap-runtime.sh. Edit freely -- the bootstrap
 # leaves an existing launcher alone.
+
 set -e
 RT="$(cd "$(dirname "$0")" && pwd)"
-[ -r "$RT/gpu.conf" ] && export SPEAR_GPU_UUID="$(sed -n '1p' "$RT/gpu.conf")"
-export SPEAR_EMBED_DEVICE="${SPEAR_EMBED_DEVICE:-cuda}"
-# The weights stay in the runtime, not in ~/.cache/huggingface: on a shared
-# account that cache is other people's, and filling it is invisible to them.
-export HF_HOME="${HF_HOME:-$RT/hf}"
-exec "$RT/venv/bin/python" "${SPEAR_CHECKOUT:-$HOME/spear}/server/embed/worker.py"
+if [ -r "$RT/gpu.conf" ]; then
+    export SPEAR_GPU_UUID="$(sed -n '1p' "$RT/gpu.conf")"
+    export CUDA_VISIBLE_DEVICES="$SPEAR_GPU_UUID"
+fi
+if [ -z "${SPEAR_EMBED_URL:-}" ]; then
+    SPEAR_EMBED_URL="$(SPEAR_EMBED_LLAMA_BIN="$RT/../llama.cpp/@LLAMA_BIN_REL@" \
+        SPEAR_EMBED_MODELS_DIR="$RT/../models/embed" SPEAR_EMBED_RUN_DIR="$RT/run" \
+        "${SPEAR_CHECKOUT:-$HOME/spear}/server/scripts/serve-embed.sh" --detach)"
+    export SPEAR_EMBED_URL
+fi
+exec "$RT/bin/@WORKER@"
 LAUNCHER
         chmod +x "$LAUNCH"
         ok "wrote $LAUNCH"
@@ -345,34 +366,9 @@ LAUNCHER
     # text, and the dimension the profile says the answer must have. Opt-in,
     # because it loads the model -- which on a cold cache is a download.
     #
-    # Importing the stack proves the venv; only this proves the worker.
+    # The state check proves the files; only this proves the worker.
     if [ "$PROBE" = 1 ] && [ "$MODE" = verify ] && [ -x "$LAUNCH" ]; then
-        # The probe goes to a file rather than a here-document inside a
-        # command substitution: the body of such a here-document falls
-        # outside the substitution, and bash warns and reads nothing.
-        PROBE_PY=$(mktemp); SCRATCH+=("$PROBE_PY")
-        cat > "$PROBE_PY" <<'PROBE_SOURCE'
-import subprocess, sys
-sys.path.insert(0, sys.argv[1] + "/server/embed")
-import protocol
-
-request = protocol.encode_request(
-    model=sys.argv[2], texts=["a short probe"], prefix="",
-    max_seq_length=1024, normalize=True, batch_size=1,
-    trust_remote_code=False)
-done = subprocess.run([sys.argv[3]], input=request, capture_output=True, timeout=900)
-if done.returncode != 0:
-    print(f"worker exit {done.returncode}: "
-          f"{done.stderr.decode('utf-8', 'replace').strip()[-200:]}")
-    raise SystemExit(1)
-header, body = protocol.decode_response(done.stdout)
-if header.get("status") == "error":
-    print(f"worker error: {header.get('message', '')[:200]}")
-    raise SystemExit(1)
-vectors = protocol.unpack_vectors(header, body)
-print(f"dim {header['dim']} count {len(vectors)}")
-PROBE_SOURCE
-        probe_out=$("$VENV/bin/python" "$PROBE_PY" "$REPO" "$EMBED_MODEL" "$LAUNCH" 2>&1 | tail -1)
+        probe_out=$("$EMBED_BIN/spear-embed-probe" "$EMBED_MODEL" "$LAUNCH" 2>&1 | tail -1)
         case "$probe_out" in
             "dim $EMBED_DIM count 1")
                 ok "worker probe: $EMBED_MODEL -> $EMBED_DIM dimensions" ;;
@@ -398,11 +394,7 @@ elif writing; then
         echo "SPEAR_SERVER_LLAMA_BIN=$LLAMA_BIN"
         echo "SPEAR_SERVER_MODEL=$MODELS/$MODEL_FIRST"
         echo
-        python3 -c '
-import json, sys
-for k, v in json.load(open(sys.argv[1]))["server_defaults"].items():
-    print(f"{k}={v}")
-' "$MANIFEST"
+        jq -r '.server_defaults | to_entries[] | "\(.key)=\(.value)"' "$MANIFEST"
     } > "$CONF"
     ok "wrote $CONF"
 elif [ "$MODE" = dryrun ]; then plan "write $CONF from the manifest defaults"
@@ -427,6 +419,73 @@ else
 fi
 
 # ── serving semantics ────────────────────────────────────────────────
+# Compare a launcher command line, one argument per line, with the profile: a
+# fixed flag missing or different is a problem; a default the deployment
+# changed is only said. An option followed by a non-option takes it as its
+# value; one followed by another option or by nothing is a switch.
+
+check_serving() {
+    local -a argv
+    local -A pairs=()
+    local i=0 n a flag name value got want key fails=0
+
+    mapfile -t argv < <(printf '%s\n' "$1" | grep -v '^$')
+    n=${#argv[@]}
+    while [ "$i" -lt "$n" ]; do
+        a=${argv[i]}
+        if [[ $a == --* ]]; then
+            if [ $((i + 1)) -lt "$n" ] && [[ ${argv[i + 1]} != --* ]]; then
+                pairs[$a]=${argv[i + 1]}; i=$((i + 2))
+            else
+                pairs[$a]=$'\001'; i=$((i + 1))
+            fi
+        else
+            i=$((i + 1))
+        fi
+    done
+
+    # How the report names a value: None when absent, True for a switch,
+    # the value (quoted with $2) otherwise.
+
+    shown() {
+        if [ -z "${pairs[$1]+set}" ]; then echo None
+        elif [ "${pairs[$1]}" = $'\001' ]; then echo True
+        else echo "${2:-}${pairs[$1]}${2:-}"
+        fi
+    }
+
+    while IFS= read -r flag; do
+        name=${flag%% *}
+        value=
+        [[ $flag == *" "* ]] && value=${flag#* }
+        if { [ -z "$value" ] && [ "${pairs[$name]-}" = $'\001' ]; } ||
+           { [ -n "$value" ] && [ "$(shown "$name")" = "$value" ]; }; then
+            printf '  \033[32mok\033[0m      launcher emits %s\n' "$flag"
+        else
+            printf "  \033[31mMISSING\033[0m launcher emits %s=%s, profile says '%s'\n" \
+                "$name" "$(shown "$name" "'")" "$flag"
+            fails=$((fails + 1))
+        fi
+    done < <(jq -r '.server_fixed_flags.flags[]' "$MANIFEST")
+
+    for key in SPEAR_SERVER_CTX:--ctx-size SPEAR_SERVER_PARALLEL:--parallel \
+               SPEAR_SERVER_NGL:--n-gpu-layers SPEAR_SERVER_PORT:--port \
+               SPEAR_SERVER_HOST:--host SPEAR_SERVER_THREADS:--threads; do
+        flag=${key#*:}
+        want=$(jq -r --arg k "${key%%:*}" '.server_defaults[$k] // empty | tostring' "$MANIFEST")
+        [ -n "$want" ] || continue
+        got=$(shown "$flag")
+        if [ "$got" = "$want" ]; then
+            printf '  \033[32mok\033[0m      %s %s\n' "$flag" "$want"
+        else
+            # A deployment may legitimately differ from the profile default.
+
+            printf "  ..      %s %s -- profile default is %s (this deployment's choice)\n" "$flag" "$got" "$want"
+        fi
+    done
+    [ "$fails" -eq 0 ]
+}
+
 # Not a reimplementation of the launcher: run the real serve.sh against a stub
 # binary that prints its own argv, so precedence, the MoE guess and the fixed
 # flags are exercised rather than assumed.
@@ -460,47 +519,7 @@ if [ "$MODE" = verify ] && [ -f "$CONF" ]; then
         SPEAR_SERVER_MODEL="$stub_model" \
             bash "$REPO/server/inference/serve.sh" 2>&1 >/dev/null | sed 's/^/          /' | head -5
     else
-        printf '%s\n' "$argv" | python3 -c '
-import json, sys
-argv = [l for l in sys.stdin.read().splitlines() if l]
-manifest = json.load(open(sys.argv[1]))
-
-pairs, i = {}, 0
-while i < len(argv):
-    a = argv[i]
-    if a.startswith("--"):
-        if i + 1 < len(argv) and not argv[i + 1].startswith("--"):
-            pairs[a] = argv[i + 1]; i += 2
-        else:
-            pairs[a] = True; i += 1
-    else:
-        i += 1
-
-problems = 0
-for flag in manifest["server_fixed_flags"]["flags"]:
-    name, _, value = flag.partition(" ")
-    got = pairs.get(name)
-    if (got is True and not value) or (value and str(got) == value):
-        print(f"  \033[32mok\033[0m      launcher emits {flag}")
-    else:
-        print(f"  \033[31mMISSING\033[0m launcher emits {name}={got!r}, profile says {flag!r}")
-        problems += 1
-
-FLAG = {"SPEAR_SERVER_CTX": "--ctx-size", "SPEAR_SERVER_PARALLEL": "--parallel",
-        "SPEAR_SERVER_NGL": "--n-gpu-layers", "SPEAR_SERVER_PORT": "--port",
-        "SPEAR_SERVER_HOST": "--host", "SPEAR_SERVER_THREADS": "--threads"}
-for key, flag in FLAG.items():
-    want = manifest["server_defaults"].get(key)
-    if want is None:
-        continue
-    got = pairs.get(flag)
-    if str(got) == str(want):
-        print(f"  \033[32mok\033[0m      {flag} {want}")
-    else:
-        # A deployment may legitimately differ from the profile default.
-        print(f"  ..      {flag} {got} -- profile default is {want} (this deployment\x27s choice)")
-sys.exit(1 if problems else 0)
-' "$MANIFEST" || problems=$((problems + 1))
+        check_serving "$argv" || problems=$((problems + 1))
     fi
 fi
 

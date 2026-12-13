@@ -22,6 +22,16 @@ export SPEAR_SKILLS_DIR=/path/to/spear-private/skills
 export SPEAR_BENCH_DIR=/path/to/spear-private/benches
 [ -r /path/to/spear-private/engagement.env ] && . /path/to/spear-private/engagement.env
 
+# The harness's programs, when they are not this checkout's build/bin.
+#export SPEAR_BIN_DIR=/path/to/spear/build/bin
+
+# The embeddings endpoint (an OpenAI-compatible /v1/embeddings server). Unset,
+# spear-chat.sh starts llama-server on loopback with the GGUF models of
+# SPEAR_EMBED_MODELS_DIR (client/deploy/install.sh fetches them).
+#export SPEAR_EMBED_URL=http://127.0.0.1:8011
+#export SPEAR_EMBED_LLAMA_BIN=/path/to/llama.cpp/build/bin/llama-server
+#export SPEAR_EMBED_MODELS_DIR=$HOME/.cache/spear/models
+
 # Document embedding for normative standards, on the GPU host. The revision is
 # what both ends' Hub caches resolve `main` to; a licensed standard never
 # leaves this machine unless an ingest/rebuild passes --allow-offload.

@@ -44,7 +44,7 @@ Neither low action count nor exit zero establishes task success.
   sessions; inspection remains available.
 
 Storage errors are nonfatal and reported. SQLite is independent of the
-history Chroma index. Current limitations: lexical rather than semantic
+history vector index. Current limitations: lexical rather than semantic
 matching, no general command synthesis or replay, no causal proof from
 episode comparisons, no learning from legacy/noncoding tool paths, no
 automatic fine-tuning, and no tamper-proof attestation of the local database.

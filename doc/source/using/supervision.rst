@@ -29,7 +29,7 @@ process, with its sandbox, command policy and permission mode intact.
 The session bridge
 ==================
 
-``spear-bridge`` (``client/bridge/chatgpt_bridge.py``) is an MCP server on the
+``spear-bridge`` (``client/bridge/chatgpt_bridge.c``) is an MCP server on the
 loopback.  It launches the operator-configured session command (source-backed in the current container deployment) — the launcher an operator
 types, with its stdin and stdout on pipes — so the backend selection, the
 bubblewrap sandbox and the command policy all run exactly as they do at a
@@ -126,8 +126,8 @@ Turn-finished events
 --------------------
 
 The source bridge also implements the MCP Events extension in
-``bridge/bridge_events.py``, ``bridge/bridge_subscriptions.py`` and
-``bridge/bridge_webhooks.py``. A supervised session belongs to an operator-
+``bridge/bridge_events.c``, ``bridge/bridge_subscriptions.c`` and
+``bridge/bridge_webhooks.c``. A supervised session belongs to an operator-
 authorized group. An eligible subscription is bound to the authenticated
 principal, group and optional session, has a finite lifetime, and uses a
 verified HTTPS callback. Signed webhook delivery is bounded and does not
@@ -149,16 +149,17 @@ Source snapshots versus the installed image
 -------------------------------------------
 
 ``spear-chat-source`` (``docker/spear-chat-source``) is what makes a session
-run the code of a checkout as it is now, on the image's interpreter, packages
-and content.  It is the code side of the image/content split:
+run the code of a checkout as it is now, on the image's libraries and
+content.  It is the code side of the image/content split:
 
-* the **code** (the ``agent``, ``cli``, ``context``, ``harness``, ``runtime``…
-  packages) is *copied* from the checkout (``SPEAR_SOURCE``,
-  ``/opt/llm/spear`` by default) into one snapshot directory per state of the
-  code, named by the hash of what it holds and renamed into place whole, so
+* the **code** — the programs of the checkout's build (``build/bin``, or
+  ``SPEAR_SOURCE_BIN``) and the data files beside the sources of the
+  ``agent``, ``cli``, ``context``, ``harness``, ``runtime``… directories — is
+  *copied* from the checkout (``SPEAR_SOURCE``, ``/opt/llm/spear`` by
+  default) into one snapshot directory per state of the code, named by the hash of what it holds and renamed into place whole, so
   sessions started together share it and none sees one half written.  A change
-  SPEAR makes to its own harness is in the next session, and never under the
-  one that made it.  The code is copied, not linked: a link would lead the
+  SPEAR makes to its own harness is in the next session once the checkout is
+  rebuilt (``cmake --build build``), and never under the one that made it.  The code is copied, not linked: a link would lead the
   harness back into the checkout, whose registry names this machine's trees
   rather than the image's.
 * the **content** — the registry, the index, the rules, the skills — is the
@@ -171,7 +172,7 @@ and content.  It is the code side of the image/content split:
 The local supervisor
 ====================
 
-``client/supervisor/local_supervisor.py`` is an operator-controlled process that
+``client/supervisor/local_supervisor.c`` is an operator-controlled process that
 drives a finite, operator-authored plan of work items over one session the
 bridge serves.  It is independent of the ChatGPT tunnel: it talks only to the
 authenticated local bridge (``spear-connect``'s endpoint on the loopback),

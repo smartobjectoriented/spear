@@ -1,7 +1,7 @@
 # The local supervisor (SUP-01 MVP, hardened by SUP-01R, with the
 # SUP-02 local model reviewer)
 
-`client/supervisor/local_supervisor.py` is an operator-controlled process that
+`client/supervisor/local_supervisor.c` (built as `spear-local-supervisor`) is an operator-controlled process that
 drives a finite, operator-authored plan of work items over one SPEAR
 session the bridge drives. It is independent of the ChatGPT tunnel: it
 talks only to the authenticated local bridge (`spear-connect`'s endpoint
@@ -19,7 +19,7 @@ predicates and the operator's own.
 ## Running it
 
 ```
-/opt/spear/client/bin/python client/supervisor/local_supervisor.py plan.json \
+spear-local-supervisor plan.json \
     [--state-dir DIR] [--url URL] [--interval S] \
     --step | --run | --status | --journal | --review accept|refuse | --stop
 ```
@@ -278,7 +278,7 @@ finished (the turn ended, `review`), worker exited or interrupted
 ## Tests
 
 ```
-cd client && /opt/spear/client/bin/python -m unittest tests.test_local_supervisor
+ctest --test-dir build --output-on-failure -R client_test_local_supervisor
 ```
 
 All tests run against a fake transport and test-private temporary

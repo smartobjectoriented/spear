@@ -137,13 +137,15 @@ Resume compares the persisted binding with current canonical state:
 Local vector retrieval and fusion
 ---------------------------------
 
-The standards adapter reuses SPEAR's supported SentenceTransformer model
-catalog and asymmetric query/document prefixes, but not ordinary RAG's Chroma
-collections or optional SSH offload. Operators set
+The standards adapter reuses SPEAR's embedding model registry and its
+asymmetric query/document prefixes, but not ordinary RAG's vector-store
+collections or its SSH offload. Operators set
 ``SPEAR_STANDARD_EMBED_MODEL`` and
-``SPEAR_STANDARD_EMBED_REVISION``. The model must already be a local path or in
-the local cache; loading uses ``local_files_only`` and offline mode. Normative
-text and queries never reach a remote embedding provider.
+``SPEAR_STANDARD_EMBED_REVISION``; ``store-default`` is refused, because the
+index must name its model outright. The model must already be a local path or
+in the local model cache, and the vectors are computed by the embedding
+endpoint (``SPEAR_EMBED_URL``), which must therefore be a local one: normative
+text and queries must never reach a remote embedding provider.
 
 Retrieval text is deterministic ``section + heading path + canonical text``;
 it excludes source IDs, hashes, timestamps, and paths. Vectors are L2-normalized
@@ -269,7 +271,7 @@ An automated extraction review is evidence, not approval. The operator walks the
 private review file row by row and records a human verdict beside the automated
 one::
 
-  python -m standard_review --standard EXAMPLE-STD-1.0 --revision 2024
+  spear-standard-review --standard EXAMPLE-STD-1.0 --revision 2024
 
 Keys are ``p`` PASS, ``w`` ACCEPTABLE_WARNING, ``f`` FAIL, ``n``
 NEEDS_FOLLOWUP, ``s`` skip, ``u`` clear a verdict, ``b`` back, ``q`` save and

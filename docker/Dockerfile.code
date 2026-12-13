@@ -7,14 +7,14 @@
 #
 # The tools come first, so that they stay one unchanged layer under every new
 # code. A finished image can be the content too, when its content image is not
-# at hand: the code it carries is removed first, so a module deleted since is
-# not left behind for an import to find.
+# at hand: the code it carries is removed first, so a program or a data file
+# deleted since is not left behind to be found.
 
 # Valid lint default; the build always supplies a runtime/content parent.
 ARG CONTENT_IMAGE=scratch
 FROM ${CONTENT_IMAGE}
 COPY --from=tools / /
-RUN cd /opt/spear/client && rm -rf agent cli context evidence harness models \
+RUN rm -rf /opt/spear/bin && cd /opt/spear/client && rm -rf agent cli context evidence harness models \
         normative retrieval runtime standard training eval deploy \
         bridge supervisor task exploration learning completion state
 COPY --from=code / /

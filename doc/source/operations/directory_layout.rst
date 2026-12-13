@@ -29,8 +29,8 @@ Top level
    * - Path
      - Content
    * - ``client/``
-     - The application **and** its Python virtualenv.  ``bin/python`` here is
-       the interpreter every command in this documentation uses.
+     - The application: the C sources of every functional block, the
+       launchers and the data files the programs read at run time.
    * - ``server/``
      - The SPEAR Server: inference and embedding services (see `The server component`_).
    * - ``scripts/``
@@ -43,6 +43,18 @@ Top level
      - The container image: ``Dockerfile``, the entrypoint and the
        relative-path corpus registry.  It sits at the root rather than under
        ``client/`` because it draws on both (:doc:`/start/container`).
+   * - ``support/``
+     - The support library every program links (``sp_*.c``, ``sp_*.h``):
+       strings, values, JSON, processes, HTTP, regular expressions.
+   * - ``build/``
+     - The CMake build tree (``make``); the programs land in ``build/bin``
+       as ``spear-<name>``.  Not tracked.
+   * - ``CMakeLists.txt``, ``Makefile``, ``cmake/``
+     - The build: ``make`` is a thin front end to CMake
+       (:ref:`installation`).
+   * - ``archive/``
+     - The former Python implementation, kept for reference only; nothing
+       runs from it but the documentation generator.
    * - ``models/``
      - Model weights, when a model is served locally.  Not tracked.
    * - ``llama.cpp-next/``
@@ -61,19 +73,13 @@ Top level
    * - ``.github/workflows/docs.yml``
      - The only CI workflow: it builds this documentation and publishes it.
 
-.. note::
-
-   ``client/`` being both the application directory and the virtualenv root
-   is why ``bin/``, ``lib/`` and ``include/`` sit next to the packages.
-   It is unusual but deliberate: the app and its exact dependency set travel
-   together.
-
 The application
 ===============
 
 Every functional block in the source architecture has a corresponding
-directory. Imports are rooted at ``client/``; the application entry point
-remains ``cli/rag_chat.py``. The following table is the implemented layout,
+directory. Include paths are rooted at ``client/`` (``#include
+"retrieval/embedding.h"``); the chat is ``cli/rag_chat.c``, built as
+``spear-rag-chat``. The following table is the implemented layout,
 not a proposed package structure.
 
 .. list-table::
@@ -165,9 +171,9 @@ Block-to-directory mapping
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Every block and nested block of the source architecture figure, and of the
-opening illustration, with its single source directory. The
-``client/tests/test_architecture_diagram_consistency.py`` test enforces this
-table against the canonical diagram specification.
+opening illustration, with its single source directory. ``spear-check-docs``
+checks the canonical diagram specification behind this table: every block
+names one existing directory holding source files.
 
 .. list-table::
    :header-rows: 1
@@ -258,7 +264,7 @@ table against the canonical diagram specification.
      - outside the live turn
    * - General Implementation Path
      - *no directory*
-     - a route: ``task/classification/`` -> ``task/task_controller.py`` ->
+     - a route: ``task/classification/`` -> ``task/task_controller.c`` ->
        the coding core; explicitly not a block
    * - Operator terminal, spear-chat launch, ChatGPT
      - *no directory*
@@ -269,42 +275,43 @@ table against the canonical diagram specification.
 
    spear/
      client/                         SPEAR Client
-       cli/                          rag_chat.py
-       bridge/                       chatgpt_bridge.py, bridge_watch.py
-       supervisor/                   local_supervisor.py
-       task/                         task_controller.py, working_state.py
-         classification/             answer_scope.py, request_intent.py
-       context/                      context_selection.py, context_engine.py
-       agent/                        loop.py, host.py, dispatch.py
-         integration/                agent_core_turn.py, agent_runtime.py
-         hermes/                     loop_constants.py, tool_guardrails.py,
-                                     think.py, file_helpers.py
-       normative/                    normative_constraints.py, normative_evidence.py
-         mixed/                      mixed_orchestration.py
-       exploration/                  exploration_monitor.py, progress_monitor.py,
-                                     progress_review.py, task_scope.py
-       learning/                     causal_review.py, trajectory_learning.py,
-                                     strategy_learning.py
-       runtime/                      budgets.py, cancellation.py, planning.py
-       models/                       model_backend.py, inference_service.py
-       retrieval/                    embedding.py, index_corpus.py
-       standard/                     standard_store.py, standard_retrieval.py
-       deploy/                       embed_worker.py
-       harness/                      control_plane.py, tool_router.py
-         sandbox/                    __init__.py, workspace.py, tool_runtime.py
-         web/                        web_search.py, web_fetch.py
-         mcp/                        mcp_provider.py
-         safeguards/                 command_policy.py, target_policy.py,
-                                     mutation_boundary.py, refusal_breaker.py
-       evidence/                     agent_recording.py, agent_verification.py
-       completion/                   verdict.py, agent_finalization.py
-       state/                        session_store.py, tracing.py, workspace_knowledge.py
-       training/                     training_controller.py, training_data.py
+       cli/                          rag_chat.c
+       bridge/                       chatgpt_bridge.c, bridge_watch.c
+       supervisor/                   local_supervisor.c
+       task/                         task_controller.c, working_state.c
+         classification/             answer_scope.c, request_intent.c
+       context/                      context_selection.c, context_engine.c
+       agent/                        loop.c, host.c, dispatch.c
+         integration/                agent_core_turn.c, agent_runtime.c
+         hermes/                     loop_constants.c, tool_guardrails.c,
+                                     think.c, file_helpers.c
+       normative/                    normative_constraints.c, normative_evidence.c
+         mixed/                      mixed_orchestration.c
+       exploration/                  exploration_monitor.c, progress_monitor.c,
+                                     progress_review.c, task_scope.c
+       learning/                     causal_review.c, trajectory_learning.c,
+                                     strategy_learning.c
+       runtime/                      budgets.c, cancellation.c, planning.c
+       models/                       model_backend.c, inference_service.c
+       retrieval/                    embedding.c, index_corpus.c, vector_store.c
+       standard/                     standard_store.c, standard_retrieval.c
+       deploy/                       embed_worker.c
+       harness/                      control_plane.c, tool_router.c
+         sandbox/                    sandbox.c, workspace.c, tool_runtime.c
+         web/                        web_search.c, web_fetch.c
+         mcp/                        mcp_provider.c
+         safeguards/                 command_policy.c, target_policy.c,
+                                     mutation_boundary.c, refusal_breaker.c
+       evidence/                     agent_recording.c, agent_verification.c
+       completion/                   verdict.c, agent_finalization.c
+       state/                        session_store.c, tracing.c, workspace_knowledge.c
+       training/                     training_controller.c, training_data.c
      server/                         SPEAR Server
        inference/                    serve.sh, install-llamacpp.sh
-       embed/                        worker.py, protocol.py
+       embed/                        worker.c, protocol.c
+     support/                        sp_*.c, sp_*.h: the support library
 
-The directory ``client/state/`` contains Python implementation files; it
+The directory ``client/state/`` contains C source files; it
 must not be confused with the mounted persistent state volume (normally
 ``/state``). Likewise ``client/models/`` contains model adapters, not the
 GGUF weights. The server's configuration, runtime manifest and deployment
@@ -340,12 +347,16 @@ The server component
      - ``server.conf.example`` and ``gpu.conf.example``: what a deployment
        must say.  The real files live under the runtime root, never here.
    * - ``server/embed/``
-     - The embedding worker (``worker.py``, ``protocol.py``) and its pinned
-       requirements.
+     - The embedding worker (``worker.c``, ``protocol.c``, built as
+       ``spear-embed-server``): it answers the client's remote embedding
+       requests from this host's ``/v1/embeddings`` endpoint.
    * - ``server/runtime/``
      - ``manifest.json``, what ``bootstrap-runtime.sh`` installs.
    * - ``server/scripts/``
-     - ``fetch-model.sh``, which fetches a GGUF, shards included.
+     - ``fetch-model.sh``, which fetches a GGUF, shards included;
+       ``fetch-embed-models.sh`` and ``serve-embed.sh``, which fetch the
+       embedding GGUFs and serve them with ``llama-server``;
+       ``build-llama.sh``.
    * - ``server/tests/``
      - The server's own suite; it needs no GPU (:doc:`/operations/testing`).
 
@@ -414,7 +425,7 @@ each machine writes its own, usually from the ``.example`` file beside it.
    * - ``skills/``
      - tracked
      - Task recipes, each optionally opening with a ``SKILL.md`` frontmatter
-       block read by ``skill_library.py`` (:ref:`skill_library`).  The
+       block read by ``context/skill_library.c`` (:ref:`skill_library`).  The
        directory ships with only its ``README``.
 
 ``active-backend.conf`` is state, not configuration: see `Persistent state`_.
@@ -486,11 +497,15 @@ two rows below in one place.
    * - Path
      - Where, when nothing is set
      - Content
-   * - ``chromadb/``
+   * - ``vector-store/``
      - ``client/``
-     - The vector store.  ``SPEAR_DB_PATH`` (``--db-path``) moves it;
+     - The vector store (``retrieval/vector_store.c``, its own on-disk
+       format).  ``SPEAR_DB_PATH`` (``--db-path``) moves it;
        ``SPEAR_STATE_DIR`` does not.  Rebuildable from the sources it
-       indexes.
+       indexes.  A tree indexed before the rename keeps ``chromadb/``, which
+       is still used when it holds a native store; an index written by the
+       former ChromaDB implementation is not read and must be rebuilt
+       (:doc:`/using/retrieval`).
    * - ``llama-server.log``
      - ``client/``, always
      - Log of the local ``llama-server`` that ``spear-chat --local`` starts.
@@ -581,10 +596,10 @@ arrangement, and the rest of this documentation uses the names:
      - ``client/spear-corpus.sh``
      - the corpus registry (``/corpus`` in the chat)
    * - ``spear-index``
-     - ``client/bin/python client/retrieval/index_dir.py``
+     - ``build/bin/spear-index-dir``
      - index any tree
    * - ``spear-reindex``
-     - ``client/bin/python client/retrieval/index_corpus.py``
+     - ``build/bin/spear-index-corpus``
      - rebuild a build-system corpus with the curated walk
    * - ``spear-server``
      - ``server/inference/serve.sh``
@@ -600,12 +615,14 @@ arrangement, and the rest of this documentation uses the names:
 
 ``spear-chat --help`` lists every flag — permissions, model, corpus — and is
 answered before any server is started or any corpus resolved, so it costs
-nothing.  The launcher invokes the venv interpreter by path rather than
-sourcing ``bin/activate``: a virtualenv hardcodes its own absolute path, so a
-relocated tree activates into a directory that no longer exists and
-``python3`` silently falls through to the system interpreter.
+nothing.  The launchers start the programs by absolute path
+(``scripts/common/spear-bin.sh``): ``SPEAR_BIN_DIR`` when it is set, else
+this checkout's ``build/bin``, else the programs ``make install`` put on
+``PATH``.  The programs read their data files (prompts, tool schemas, rules)
+from the tree they were built from; ``SPEAR_ROOT`` names another one.
 
 ``spear-corpus`` is a wrapper around
-``corpus_registry.handle_corpus_command``, which is also what ``/corpus`` calls
+``corpus_registry_handle_corpus_command()`` (``cli/corpus_registry.c``,
+run as ``spear-corpus-command``), which is also what ``/corpus`` calls
 inside the chat: one registry, one implementation, and one environment — it
 reads ``machine.env`` exactly as ``spear-chat`` does.

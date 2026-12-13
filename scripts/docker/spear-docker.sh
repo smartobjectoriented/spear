@@ -25,7 +25,7 @@ APP="${SPEAR_APP:-$REPO/client}"
 # registry and trees. No build ever produced the bare spear:1.0 this was.
 IMAGE="${SPEAR_IMAGE:-spear:$("$REPO/scripts/spearversion.sh")-private}"
 API_BASE="${SPEAR_API_BASE:-http://127.0.0.1:8082/v1}"
-MODEL_NAME="${SPEAR_MODEL_NAME:-qwen3}"
+MODEL_NAME="${SPEAR_MODEL_NAME:-qwen4}"
 STATE="${SPEAR_STATE_DIR:-$HOME/.spear/state}"
 REDS=0
 EXTRA=()
@@ -68,20 +68,12 @@ REDS_TUNNEL_LOG="$STATE/tunnel-watch.log"
 REDS_TUNNEL_PID="$STATE/tunnel-watch.pid"
 REDS_TUNNEL_DIR="$STATE/reds-tunnel"
 REDS_FWD="$REDS_TUNNEL_DIR/forward"
-REDS_WATCH="$REPO/client/cli/network_watch.py"
+. "$REPO/scripts/common/spear-bin.sh"
 
 start_reds_tunnel_watch() {
-    [ -f "$REDS_WATCH" ] || {
-        echo "spear-docker: no $REDS_WATCH: no tunnel watcher is started" >&2
-        return 0
-    }
-
-    local py
-    for py in python3 "$APP/bin/python"; do
-        command -v "$py" >/dev/null 2>&1 && break
-    done
-    command -v "$py" >/dev/null 2>&1 || {
-        echo "spear-docker: no python to run the tunnel watcher: none found on PATH" >&2
+    local watch
+    watch="$(spear_program spear-network-watch 2>/dev/null)" || {
+        echo "spear-docker: no spear-network-watch in ${SPEAR_BIN_DIR:-build/bin}: no tunnel watcher is started" >&2
         return 0
     }
 
@@ -148,7 +140,7 @@ EOF
 
            SPEAR_NET_CHECK_INFERENCE="$API_BASE" \
            SPEAR_NET_RECOVER_CMD="$recover" \
-           nohup setsid "$py" "$REDS_WATCH" watch \
+           nohup setsid "$watch" watch \
                >>"$REDS_TUNNEL_LOG" 2>&1 &
            echo $! > "$REDS_TUNNEL_PID" ) 200>"$REDS_TUNNEL_DIR/watch.lock"; then
         echo "spear-docker: a tunnel watcher already holds $REDS_TUNNEL_DIR: nothing started here" >&2
@@ -164,7 +156,7 @@ if [ "$REDS" = 1 ]; then
     read -r -a REDS_SSH_ARGS <<< "${REDS_SSH_OPTS:-}"
     LPORT=8082
     API_BASE="http://127.0.0.1:$LPORT/v1"
-    MODEL_NAME="${REDS_MODEL:-qwen3}"
+    MODEL_NAME="${REDS_MODEL:-qwen4}"
     REDS_CM="$REDS_TUNNEL_DIR/cm-$(printf '%s' "$REDS_HOST" | tr -c 'A-Za-z0-9._-' '_')-$LPORT"
     if ! curl -sf "$API_BASE/models" >/dev/null 2>&1; then
         echo "Opening SSH tunnel :$LPORT -> $REDS_HOST:$REDS_PORT ..." >&2
@@ -203,28 +195,17 @@ fi
 # Mount set: every registered corpus at its own path, the repository itself,
 # the cross-toolchains, and whatever --mount named. Derived from the registry
 # so a corpus added on the host needs no change here.
-mapfile -t TREES < <(
-    "$APP/bin/python" - "$APP" "$PWD" <<'PYTREES'
-import os, sys
-sys.path.insert(0, sys.argv[1])
-from cli import chat_settings, corpus_registry
-seen = {os.path.realpath(s["path"]) for s in corpus_registry.load_projects().values()}
-seen.add(os.path.realpath(chat_settings.ROOT_DIR))          # the repository
-# The WORKING TREE, which is not the same list as the corpora. Corpora are
-# components -- so3, u-boot, avz -- while the build system that drives them
-# sits in the umbrella above: env.sh, scripts/build.sh, build/tmp/toolchains.
-# Mounting only the corpora left the model unable to see build.sh at all, so
-# it went spelunking in CMake caches instead. Corpus is what retrieval indexes;
-# the workspace is what the tools need present.
-seen.add(os.path.realpath(sys.argv[2]))
-# Toolchains are mounted read-only, separately -- not here.
-# Drop a tree already inside another: binding it twice buys nothing.
-minimal = [p for p in sorted(seen)
-           if os.path.isdir(p)
-           and not any(p != q and p.startswith(q.rstrip("/") + "/") for q in seen)]
-print("\n".join(minimal))
-PYTREES
-)
+#
+# The WORKING TREE is not the same list as the corpora. Corpora are components
+# -- so3, u-boot, avz -- while the build system that drives them sits in the
+# umbrella above: env.sh, scripts/build.sh, build/tmp/toolchains. Mounting
+# only the corpora left the model unable to see build.sh at all, so it went
+# spelunking in CMake caches instead. Corpus is what retrieval indexes; the
+# workspace is what the tools need present. Toolchains are mounted read-only,
+# separately -- not here.
+
+MOUNT_TREES="$(spear_program spear-mount-trees)" || exit 1
+mapfile -t TREES < <(SPEAR_APP_DIR="$APP" "$MOUNT_TREES" "$PWD")
 MOUNTS=()
 for tree in "${TREES[@]}" "${EXTRA[@]}"; do
     [ -d "$tree" ] && MOUNTS+=(-v "$tree:$tree")

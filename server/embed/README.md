@@ -1,14 +1,21 @@
 # Embedding worker
 
 The client offloads corpus embedding to a machine with a GPU. This directory
-is everything that machine needs: a wire format and a worker that speaks it.
+is what that machine runs: a wire format and a worker that speaks it.
 
-    protocol.py   the format, and the whole contract. Pure stdlib.
-    worker.py     one request in, one response out, then exit.
+    protocol.h, protocol.c   the format, and the whole contract.
+    worker.h, worker.c       spear-embed-server: one request in, one
+                             response out, then exit.
+
+The worker computes nothing itself. It relays the request to the
+OpenAI-compatible `/v1/embeddings` endpoint of its own host — a
+`llama-server` in router mode serving the GGUF embedding models
+(`server/scripts/serve-embed.sh`) — and returns the vectors in the protocol's
+format.
 
 ## The boundary
 
-The client decides what an embedding **means**; this worker decides how a
+The client decides what an embedding **means**; this worker decides where a
 machine computes it.
 
 | | decided by | travels how |
@@ -19,64 +26,44 @@ machine computes it.
 | normalisation | client | in the request |
 | batch size | client | in the request |
 | `trust_remote_code` | client | in the request |
+| endpoint | **server** | `SPEAR_EMBED_URL` |
 | device (cuda/cpu) | **server** | `SPEAR_EMBED_DEVICE`, else autodetected |
 | which card | **server** | `SPEAR_GPU_UUID` |
-| dtype | **server** | fp16 on cuda, fp32 on cpu |
 
 There is **no model registry here**, no default prefix, and no per-model
-branch. That is the point. The worker this replaced imported the client's
-module on the GPU host and read the client's registry from whichever copy was
-installed there — so the prefix, the cap and the normalisation were decided by
-a file nobody was comparing against the client's. A collection filled with two
+branch. That is the point. An earlier worker imported the client's module on
+the GPU host and read the client's registry from whichever copy was installed
+there — so the prefix, the cap and the normalisation were decided by a file
+nobody was comparing against the client's. A collection filled with two
 different prefixes is inconsistent in a way no later query reports: results
 merely get worse.
 
 ## Installing it
 
-Copy `server/embed/` to the host, alongside a Python environment that can
-import `sentence_transformers`. Nothing else from this repository is needed —
-not the client, not chromadb.
+`scripts/bootstrap-runtime.sh` does all of it on an inference host
+(`--skip-model --skip-llama` for the embedding part alone): it builds
+`spear-embed-server` and `spear-embed-probe` from the checkout, fetches the
+manifest's default embedding models (`embedding.default_models`) into
+`<runtime>/models/embed`, and writes
+the launcher `<runtime>/embed/run-worker.sh`. The launcher pins the card
+named in `<runtime>/embed/gpu.conf` and, unless `SPEAR_EMBED_URL` names an
+endpoint already, starts the runtime's `llama-server` on loopback with those
+models (it is reused by later requests) before it runs the worker.
+
+By hand, the same thing is:
 
 ```sh
-python3 -m venv ~/spear-embed/venv
-~/spear-embed/venv/bin/pip install -r requirements.txt
-cp protocol.py worker.py ~/spear-embed/
+make                                              # build/bin/spear-embed-server
+server/scripts/fetch-embed-models.sh ~/spear-runtime/models/embed
+SPEAR_EMBED_MODELS_DIR=~/spear-runtime/models/embed \
+    server/scripts/serve-embed.sh --detach        # prints the endpoint's URL
 ```
 
-`requirements.txt` is **unpinned on purpose**. SPEAR does not know what card,
-driver or CUDA version you have, and a pin chosen here would make the project
-quietly CUDA-13-specific for everyone.
-
-### Reproducing a tested stack
-
-`constraints-reds-tested.txt` records one deployment's exact versions — the
-ones the equivalence gate below was actually run against, where the new worker
-produced vectors **bit-identical** to the one it replaced (max absolute
-difference 0.0, documents and queries, CPU/fp32 and CUDA/fp16):
-
-| | |
-|---|---|
-| Python | 3.12.3 |
-| torch | 2.12.0+cu130 |
-| sentence-transformers | 5.5.1 |
-| transformers | 5.9.0 |
-| numpy | 2.4.6 |
-
-`torch==2.12.0+cu130` is a PyTorch CUDA-13 build and is **not on PyPI**. It
-comes from `https://download.pytorch.org/whl/cu130`, which has to be named, so
-the install is two steps:
-
-```sh
-venv/bin/pip install \
-    --index-url https://download.pytorch.org/whl/cu130 \
-    --extra-index-url https://pypi.org/simple \
-    "torch==2.12.0+cu130"
-venv/bin/pip install -r requirements.txt -c constraints-reds-tested.txt
-```
-
-Use it when you want that measured result rather than merely a working
-embedder. On a host with a different CUDA, install `requirements.txt`
-unpinned and run the equivalence gate yourself.
+The models and their revisions, sizes and hashes are pinned in
+`server/runtime/manifest.json` (`embedding.models`): `BAAI/bge-m3`,
+`intfloat/multilingual-e5-large` and `all-MiniLM-L6-v2`, as 16-bit GGUF
+conversions served under the client registry's names. The client refuses an
+endpoint that does not list the model it asks for.
 
 Then tell the client where it is. Destination and worker command are separate
 because they are separate facts — a destination with no command is a
@@ -85,8 +72,7 @@ misconfiguration the client reports by name:
 ```sh
 # on the client
 echo 'operator@gpu-host'                       > client/active-embed-remote.conf
-echo '~/spear-embed/venv/bin/python ~/spear-embed/worker.py' \
-                                               > client/active-embed-remote-cmd.conf
+echo '~/spear-runtime/embed/run-worker.sh'     > client/active-embed-remote-cmd.conf
 ```
 
 or `SPEAR_EMBED_REMOTE` and `SPEAR_EMBED_REMOTE_CMD` in the environment. A
@@ -95,16 +81,19 @@ in the remote account without the client knowing its home directory. Every
 other word is quoted: a path with a space stays one word and a semicolon
 cannot start a second command.
 
-Verify without indexing anything:
+Verify without indexing anything, on the host:
 
 ```sh
-python3 - <<'EOF' | ssh operator@gpu-host '~/spear-embed/venv/bin/python ~/spear-embed/worker.py' | head -c 200
-import json
-print(json.dumps({"spear_embed_protocol": 1, "model": "BAAI/bge-m3",
-                  "texts": ["hello"], "prefix": "", "max_seq_length": 1024,
-                  "normalize": True, "batch_size": 16,
-                  "trust_remote_code": False}))
-EOF
+scripts/bootstrap-runtime.sh --root ~/spear-runtime --verify --probe
+```
+
+or from the client, through ssh:
+
+```sh
+jq -nc '{spear_embed_protocol: 1, model: "BAAI/bge-m3", texts: ["hello"],
+         prefix: "", max_seq_length: 1024, normalize: true, batch_size: 16,
+         trust_remote_code: false}' \
+  | ssh operator@gpu-host '~/spear-runtime/embed/run-worker.sh' | head -1
 ```
 
 A conforming worker answers with a JSON header line whose `status` is `ok`.
@@ -113,13 +102,13 @@ A conforming worker answers with a JSON header line whose `status` is `ok`.
 
 | variable | meaning |
 |---|---|
-| `SPEAR_EMBED_DEVICE` | force `cuda` or `cpu`. Otherwise cuda if torch sees a card. |
+| `SPEAR_EMBED_URL` | base URL of this host's embedding endpoint. |
+| `SPEAR_EMBED_DEVICE` | force `cuda` or `cpu`. Otherwise cuda when the host has a card. |
 | `SPEAR_GPU_UUID` | pin one card on a shared host. A UUID, not an index — an index changes across reboots and with the enumeration order. |
-| `HF_HOME` | where the weights are cached. |
 
 The worker is deliberately **not a daemon**: no port to expose on a shared
 host, no service to supervise, and it dies with the ssh channel that started
-it. Each invocation loads the model, which is why the client sends large
+it. The endpoint it relays to listens on loopback only. The client sends large
 batches — `SPEAR_EMBED_REMOTE_BATCH`, 20000 texts by default — rather than one
 request per chunk.
 
@@ -136,7 +125,7 @@ vectors that are subtly wrong and perfectly well-formed.
 ## Failure
 
 Every failure is a JSON header line on stdout and a non-zero exit, so a client
-gets something it can act on rather than a traceback that is indistinguishable
+gets something it can act on rather than an error that is indistinguishable
 from "this command is not a worker".
 
 | `kind` | exit | meaning |
@@ -144,13 +133,13 @@ from "this command is not a worker".
 | `protocol` | 3 | the two sides disagree. No retry will help. |
 | `encoding` | 4 | understood, and this machine could not do it. |
 
-## Equivalence
+## Vectors and earlier indexes
 
-`client/tests/test_embed_equivalence.py` compares this worker against the one
-it replaces, on real weights, and requires the vectors to be **bit-identical**
-— not merely close. Run it before switching a deployment over:
+The GGUF models served by `llama-server` do not reproduce, bit for bit, the
+vectors of the PyTorch models the Python implementation computed with. An
+index built before the port is rebuilt, never extended
+(`doc/source/using/retrieval.rst`).
 
-```sh
-SPEAR_TEST_EMBED_EQUIVALENCE=1 SPEAR_TEST_EMBED_DEVICE=cuda \
-    ./bin/python -m unittest tests.test_embed_equivalence
-```
+`server/tests/test_embed_worker.c` checks the worker against a stand-in
+endpoint: the request it sends, the header and body it writes, and the
+failures it reports.

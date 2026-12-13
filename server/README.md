@@ -46,7 +46,8 @@ Git and are not under it:
 ~/spear-runtime/
     models/gguf/             weights
     llama.cpp/               build tree
-    embed/venv/              the worker's environment
+    embed/                   the embedding worker, built, and its launcher
+    models/embed/            the embedding models (GGUF)
     log/
     config/                  server.conf, gpu.conf — the real ones
 ```

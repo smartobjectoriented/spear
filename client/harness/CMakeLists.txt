@@ -1,0 +1,5 @@
+spear_block(harness client)
+add_subdirectory(sandbox)
+add_subdirectory(web)
+add_subdirectory(mcp)
+add_subdirectory(safeguards)

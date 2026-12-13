@@ -55,7 +55,7 @@ added afterwards by attaching a helper to the private namespace
 network namespace.
 
 ``--die-with-parent``
-   Anchors the sandbox lifetime to the Python supervisor via ``PR_SET_PDEATHSIG``.
+   Anchors the sandbox lifetime to the supervising process via ``PR_SET_PDEATHSIG``.
    This still holds under the systemd scope: ``systemd-run --scope`` *execs* in
    place, so ``bwrap``'s parent remains the supervisor.
 
@@ -137,7 +137,7 @@ Workspace binding follows the profile
    neither                  →  --dir      /workspace
 
 A read-only profile therefore cannot write even by accident: the restriction
-is a mount option, not a check in Python.
+is a mount option, not a check in the harness code.
 
 A writable profile is narrowed the same way. The repositories in the tree are
 found by a walk that reads directories only (never file contents, and not
@@ -210,9 +210,9 @@ Verified from inside:
 Per-process limits
 ==================
 
-.. code-block:: python
+.. code-block:: text
 
-   DEFAULT_RESOURCE_LIMITS = ResourceLimits(nofile=4096, core_bytes=0)
+   nofile = 4096, core_bytes = 0      (the default struct resource_limits)
 
 Only two limits are on by default, and the omissions are deliberate:
 
@@ -242,14 +242,14 @@ Closed network
 
 ``run()`` builds the bwrap argv, wraps it in a scope if cgroup limits are
 active, spawns it with ``env={}`` (or the supervisor environment when scoped),
-and waits with a bounded ``communicate(timeout=...)``.  The sandbox's own
+and waits with a bounded read of its output.  The sandbox's own
 defaults are 45 s and 10 000 characters per stream; the :term:`coding core`'s
 ``terminal`` replaces them for its call (180 s by default, at most 600 s, and
 its own 50 000-character head/tail bound, :doc:`tool_harness`).  A cancelled
 turn stops the command the same way a timeout does.
 
 On timeout it terminates the scope first — systemd reaches descendants a
-``Popen`` handle cannot — then stops the process without waiting for EOF.
+process handle cannot — then stops the process without waiting for EOF.
 Every wait on that path is bounded; a stuck tree cannot block the supervisor.
 
 Network

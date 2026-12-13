@@ -130,9 +130,9 @@ The frozen bundle
 .. code-block:: console
 
    $ cd ~/spear/client
-   $ ./bin/python -m training readiness --source audit/training-data
-   $ ./bin/python -m training freeze --source audit/training-data --output /tmp/out
-   $ ./bin/python -m training validate-bundle /tmp/out/bundles/<id>
+   $ spear-training readiness --source audit/training-data
+   $ spear-training freeze --source audit/training-data --output /tmp/out
+   $ spear-training validate-bundle /tmp/out/bundles/<id>
 
 ``--source`` is the episode store, ``audit/training-data`` under ``STATE_DIR``.
 It is required rather than defaulted: freezing the wrong store is not a mistake
@@ -172,8 +172,8 @@ recovered from.
 Will it fit?
 ============
 
-``TrainingHardwareReport.classify()`` gives a coarse verdict for a 4-bit QLoRA
-run of the dense 27B source: ``LIKELY_FITS`` from 96 GiB; ``MAY_FIT`` from 48 GiB, which means *try a short run
+``training_hardware_report_classify()`` gives a coarse verdict for a 4-bit QLoRA
+run of the base model: ``LIKELY_FITS`` from 96 GiB; ``MAY_FIT`` from 48 GiB, which means *try a short run
 first*, not *go*; below that, ``LIKELY_DOES_NOT_FIT``.
 
 The operator surface
@@ -198,7 +198,8 @@ The operator surface
    * - ``/finetune inspect <job-id>`` · ``logs`` · ``stop``
      - Durable job records, bounded log tail, cancellation.
 
-``SSHTrainingLauncher`` runs the job on the training host.  ``training_handoff``
+The SSH launcher (``struct ssh_training_launcher``,
+``training/training_launcher.c``) runs the job on the training host.  ``training_handoff``
 owns the awkward part: the card that trains is the card that serves, so
 starting a run takes the inference service down and giving the card back brings
 it up, with a lease file so two operators cannot both believe they hold it.
@@ -217,7 +218,8 @@ quantizes them at load: 4-bit does not reduce the disk a run needs.
 
    The remote stack is pinned by Axolotl, not by us: installing
    ``axolotl 0.18.0`` on that host moved ``transformers`` to 5.14.1, ``peft``
-   to 0.19.1 and ``bitsandbytes`` to 0.49.1.  Freeze the venv
-   (``pip freeze``) before installing it, so its previous state can be
+   to 0.19.1 and ``bitsandbytes`` to 0.49.1.  Axolotl lives in its own
+   environment on the training host, apart from SPEAR:
+   record that environment's package list before installing it, so its previous state can be
    restored.
 

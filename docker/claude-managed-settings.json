@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "spear-claude-context",
+            "command": "/opt/spear/libexec/spear-claude-context",
             "timeout": 180
           }
         ]

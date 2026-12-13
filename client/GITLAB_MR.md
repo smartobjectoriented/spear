@@ -2,7 +2,7 @@
 
 SPEAR can read the status of, and merge, merge requests of **one**
 configured GitLab project through a controller-side adapter
-(`harness/gitlab_mr.py`). Everything the adapter uses — endpoint, project,
+(`harness/gitlab_mr.c`). Everything the adapter uses — endpoint, project,
 token — is operator configuration. The model never supplies a URL, a
 project, a token or a mode, and no output, error or audit record ever
 carries the token.
@@ -79,7 +79,7 @@ model-driven call does — typing the command is a request, not an approval.
   Merge additionally requires `SPEAR_GITLAB_PROJECT` and ask/auto mode.
   Status without configuration reports the missing setting.
 * The **coding core does not dispatch these tools** — it executes only
-  its own six coding handlers (`agent/dispatch.py`) — and the coding
+  its own six coding handlers (`agent/dispatch.c`) — and the coding
   toolset withholds them by design. That is a documented boundary, not a
   missing feature: reach GitLab from the non-coding main turns or from
   `!gitlab`.

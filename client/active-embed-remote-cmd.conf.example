@@ -25,4 +25,4 @@
 # account. Nothing else is interpreted remotely -- every word is quoted before
 # it reaches the far shell.
 #
-# /srv/inference/embed/venv/bin/python /srv/inference/embed/worker.py
+# /srv/inference/embed/run-worker.sh

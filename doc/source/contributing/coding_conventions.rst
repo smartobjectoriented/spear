@@ -5,17 +5,39 @@ SPEAR coding conventions
 
 These are descriptions, not aspirations: each one was measured on the tree as
 it stands, and the figure is given so that a later reader can check whether
-it still holds rather than take it on trust. There is no linter configuration
-in the repository — no ``.flake8``, no ``pyproject.toml``, no pre-commit hook
-— which is deliberate. A convention that only a tool enforces is one nobody
-has to understand.
+it still holds rather than take it on trust. There is no formatter
+configuration in the repository — no ``.clang-format``, no pre-commit hook —
+which is deliberate. A convention that only a tool enforces is one nobody has
+to understand.
 
-Line length
-***********
+Language and layout
+*******************
 
-Seventy-nine columns. The great majority of lines are within it; the
-exceptions are almost all long string literals and table rows where breaking
-would cost more than it buys.
+C11 with the GNU extensions, built by CMake with ``-Wall -Wextra``
+(``SPEAR_WERROR=ON`` makes the warnings errors).  One functional block is one
+directory, and one module is a header and a source file beside it
+(``harness/tool_router.h``, ``harness/tool_router.c``).  Includes are rooted
+at ``client/`` (or ``server/``): ``#include "harness/tool_router.h"``.  What
+every module shares — strings, values, JSON, files, processes, HTTP, regular
+expressions — is the support library under ``support/`` (``sp.h`` and the
+``sp_*.h`` it is split into).
+
+A module that is a program declares it on a line of its own, at column 0:
+``SP_PROGRAM("spear-index-dir", index_dir_main)``.  The build turns each such
+line into an executable in ``build/bin``; ``git grep '^SP_PROGRAM('`` lists
+them all.
+
+Style
+*****
+
+Linux kernel style: tabs eight columns wide, braces on the same line except
+for functions, ``snake_case``, declarations at the top of a block, a blank
+line after a block of declarations and before a ``return``.  No ``typedef``
+for structures (``sp_val`` is the one exception).
+
+Lines stay within 100 columns.  About one line in ten passes 80; one in two
+hundred and fifty passes 100, almost all long string literals and table rows
+where breaking would cost more than it buys.
 
 Rationale: two files side by side on a laptop, and a diff in a terminal, both
 fit without wrapping. Wrapped diffs are where review stops being careful.
@@ -23,16 +45,36 @@ fit without wrapping. Wrapped diffs are where review stops being careful.
 Comments
 ********
 
-Leave a blank line between a multi-line comment block and the statement it
-introduces.
+Every file opens with its SPDX line and a short comment saying what the module
+is for.  Every function has a Doxygen comment — a public one at its
+declaration in the header, a ``static`` one at its definition — and so does
+every structure and enumeration:
 
-.. code-block:: python
+.. code-block:: c
 
-    # A command's relative paths are judged from where it runs, not from the
-    # root: `cd board && echo > x` must be refused exactly where the same
-    # write by full path would be.
+   /**
+    * @brief Authorises one tool call and records what it did.
+    *
+    * @param host     Control plane the call crosses.
+    * @param call_id  Identifier of the call in the model's message.
+    * @return The tool's JSON answer; NULL with a pending error on failure.
+    * @exception ValueError when the arguments are not a JSON object.
+    */
 
-    directories = _stage_directories(words, cwd or scope.root or ".")
+   char *dispatch_run(struct host *host, const char *call_id);
+
+Leave a blank line between a comment block and the code it introduces, inside
+function bodies too:
+
+.. code-block:: c
+
+   /*
+    * A command's relative paths are judged from where it runs, not from the
+    * root: `cd board && echo > x` must be refused exactly where the same
+    * write by full path would be.
+    */
+
+   directories = stage_directories(words, cwd ? cwd : ".");
 
 The blank line is what makes the block read as a paragraph about the code
 rather than as a label glued to one line.
@@ -43,21 +85,28 @@ when it was not, is not. A comment that says what a line does earns nothing
 and rots at the first edit; one that records the failure a line prevents
 survives being moved.
 
-Docstrings
-**********
+Errors and memory
+*****************
 
-Triple double quotes, always. A module docstring says what the module is for in one
-sentence; a function docstring says what it guarantees, not how.
+A function that fails raises an exception object and returns its sentinel —
+``NULL`` for a pointer, ``-1`` for an ``int`` — and the caller tests and
+propagates it, or inspects and clears it:
 
-Typing
-******
+.. code-block:: c
 
-``from __future__ import annotations`` at the top of every module (a few
-older entry points such as ``rag_chat.py``, and the ``cli/`` modules split
-from it, predate the rule), and return
-annotations wherever the return type is not obvious from the name. The point is not type checking, which
-nothing in CI runs; it is that a signature should answer "what comes back"
-without the reader opening the body.
+   text = sp_fs_read_text(path);
+   if (!text) {
+           if (!sp_err_is(&FileNotFoundError))
+                   return NULL;
+
+           sp_err_clear();
+           text = "";
+   }
+
+The Doxygen comment names what a function raises (``@exception``).  Memory is
+managed by the Boehm garbage collector: allocations are not freed by hand
+(``SPEAR_GC=OFF`` builds a variant that never frees, for runs under a
+sanitizer).
 
 File headers
 ************
@@ -77,9 +126,12 @@ Naming
 ******
 
 Modules are nouns for what they hold (``tool_registry``, ``answer_scope``,
-``evidence_handles``). A predicate returns a boolean and reads as one at the
-call site — ``retains_raw_pdf(root)``, ``withholds_local_tools(scope)`` — so
-that a condition can be read aloud.
+``evidence_handles``), and every public name carries its module's prefix: a
+function ``tool_registry_register()``, a structure ``struct tool_registry``
+with its constructor ``tool_registry_new()``, a constant
+``TOOL_REGISTRY_...``.  A predicate returns a ``bool`` and reads as one at
+the call site — ``answer_scope_withholds_local_tools(scope, standard_bound)`` —
+so that a condition can be read aloud.
 
 Vendored code
 *************

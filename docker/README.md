@@ -9,9 +9,9 @@ and have the same state you do.
 
 | | where | why |
 |---|---|---|
-| harness + venv | image | pinned, reproducible |
-| **bge-m3 embedder** (4.3 GB) | image | downloading it on first run is a 4.3 GB surprise on a machine that may have no HF access |
-| **ChromaDB index** (8.5 GB) | image, *if the building host has one* (private only) | re-indexing takes hours *and* needs every corpus tree present — the one thing a newcomer does not have |
+| harness (`/opt/spear/bin`) | image | built in the image from the checkout, reproducible |
+| **embedder**: `llama-server` and the GGUF models `BAAI/bge-m3` and `all-MiniLM-L6-v2` (1.2 GB) | image | downloading them on first run is a surprise on a machine that may have no HF access |
+| **vector index** (8.5 GB) | image, *if the building host has one* (private only) | re-indexing takes hours *and* needs every corpus tree present — the one thing a newcomer does not have |
 | rules, skills, benches, notes | image, *if present* (public: tracked files only) | a deployment's own content; `build.sh` says which it found |
 | **normative store** | image, *filtered by profile* | a harness that can bind a standard and no standard to bind answers every normative question from the source tree — the one failure this platform exists to prevent |
 | workspace knowledge | image as **common state**, with `--knowledge` (private only); each user's own in the mounted state | what the team learned is given to every user, and what each user changes stays theirs |
@@ -174,7 +174,7 @@ the original PDFs where the store retained them. The image is labelled
 
 Which is which is never a list kept here. Each ingested document already
 records `source_origin` and `raw_pdf_retained` in its manifest, and
-`stage-standards.py` reads them: a list in this repository would have to name
+`spear-stage-standards` reads them: a list in this repository would have to name
 a customer's standard in order to exclude it, would go stale on the next
 ingestion, and would put the whole decision one forgotten edit away from
 shipping a licensed PDF. A document that declares nothing is treated as
@@ -260,7 +260,7 @@ becomes `/corpora` and must hold the four names above (whichever you have).
 
 ## ChatGPT: `spear-connect`
 
-ChatGPT reaches SPEAR through the MCP bridge (`client/bridge/chatgpt_bridge.py`)
+ChatGPT reaches SPEAR through the MCP bridge (`client/bridge/chatgpt_bridge.c`, `spear-chatgpt-bridge`)
 and OpenAI's Secure MCP Tunnel. The image carries the tunnel's `tunnel-client`,
 pinned by version and checksum in `Dockerfile.harness`. The launcher binds the
 SPEAR checkout it belongs to, read-write, at `/opt/llm/spear`, so the bridge
@@ -308,13 +308,14 @@ working tree. ChatGPT itself cannot ask for a permission flag: the bridge
 refuses them in `start_session`.
 
 **Self-evolution.** Each session ChatGPT starts runs `spear-chat-source`: a
-snapshot of the checkout's harness code, named by its content hash, on the
-image's interpreter, index, rules and skills. A change SPEAR makes to its
-harness takes effect in the next session, never in the one running, so a
-broken edit cannot break the session that made it. The bridge runs from a
-snapshot too: `spear-connect restart` picks up a change to the bridge. No
-rebuild is needed for Python changes; a rebuild (`build-tiered.sh code`)
-is only for the image's own scripts.
+snapshot of the checkout's build (`build/bin`) and the data files beside its
+sources, named by its content hash, on the image's libraries, index, rules
+and skills. A change SPEAR makes to its harness takes effect in the next
+session once the checkout is rebuilt (`cmake --build build`), never in the
+one running, so a broken edit cannot break the session that made it. The
+bridge runs from a snapshot too: `spear-connect restart` picks up a change to
+the bridge. No image rebuild is needed for a harness change; a rebuild
+(`build-tiered.sh code`) is only for the image's own scripts.
 
 **Watching a session.** `spear-connect watch` follows the newest running
 session ChatGPT started, and waits for one when there is none; `spear-connect
@@ -334,8 +335,8 @@ version that writes `inputs.jsonl`; under an older bridge, until its next
 `spear-connect restart`, the watcher shows each turn's request from the
 audit instead, and an answer given mid-turn does not appear.
 
-`watch` runs `client/bridge/bridge_watch.py` from the checkout, standard library
-only, so the checkout's `docker/spear-connect` has it before any rebuild:
+`watch` runs the checkout's own `spear-bridge-watch` (`client/bridge/bridge_watch.c`),
+so the checkout's `docker/spear-connect` has it before any image rebuild:
 
 ```sh
 docker exec -it <container> /opt/llm/spear/docker/spear-connect watch
@@ -349,16 +350,15 @@ session, one shot, and exits — `watch` as a summary. From the container,
 before the command is wired into the image's `spear-connect`:
 
 ```sh
-docker exec -it <container> /opt/llm/spear/client/bin/python \
-    /opt/llm/spear/client/bridge/bridge_stats.py [SESSION_ID] \
+docker exec -it <container> /opt/llm/spear/build/bin/spear-bridge-stats [SESSION_ID] \
     --state-dir "$SPEAR_STATE_DIR" --url http://127.0.0.1:8765/mcp
 ```
 
-(inside the container the script needs no `--state-dir`/`--url`: its
+(inside the container the program needs no `--state-dir`/`--url`: its
 defaults are the image's.) Without an id it shows the newest session still
 running, or the newest one at all when none is running; an id names its
 session, and an unknown id is an error, not a selection. It is the
-checkout's `client/bridge/bridge_stats.py`, standard library only, and reads
+checkout's `spear-bridge-stats` (`client/bridge/bridge_stats.c`), and reads
 only the bridge's read-only tools (`list_sessions`, `tool_results`) with the
 bridge's token from `state/bridge/token` (never printed).
 
@@ -443,24 +443,25 @@ only the clients the policy knows; `--no-network` still closes it.
 ## Refreshing the index
 
 The baked index is a snapshot. To ship a newer one, re-index on the workstation
-and rebuild the image — `chromadb/` is copied late in the Dockerfile, so only
+and rebuild the image — `vector-store/` is copied late in the Dockerfile, so only
 that layer and the ones after it are rebuilt.
 
 ```sh
-spear-index /path/to/tree        # updates chromadb/ on the workstation
+spear-index /path/to/tree        # updates vector-store/ on the workstation
 scripts/docker/build.sh --profile private
 ```
 
 ### Independent retrieval indexes
 
 Project images inherit the base index and registry and add only their
-project collections in `chromadb-project`. The runtime searches personal,
+project collections in `vector-store-project` (`SPEAR_PROJECT_DB_PATH`). The runtime searches personal,
 project, then base stores, retaining the existing cross-corpus fusion.
 The launcher reuses the base's content-keyed volume across project images.
-Existing single-store images still work. The selective stager copies only
-selected SQLite rows and HNSW segments (Chroma 1.5.x migrations), rebuilding
-FTS without a full database copy or VACUUM. Stop index writers before
-building. Unsupported schema versions fail explicitly. Rebuild the project
+Existing single-store images still work. The selective stager (`spear-stage-index`) copies only the selected
+collections of the native vector store, records and graphs as they are,
+without recomputing an embedding. Stop index writers before building: an
+active writer or a source that changes during the copy is refused. An index
+written by the former ChromaDB implementation cannot be staged; rebuild it. Rebuild the project
 on an existing base to adopt this layout; code-only publication cannot
 change an old content layer.
 

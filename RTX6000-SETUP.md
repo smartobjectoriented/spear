@@ -2,19 +2,18 @@
 
 Goal: run a **dense** code model entirely in VRAM for reliable agentic
 editing (full-file rewrites, long tool-use), which the laptop's
-Qwen3.6-35B-**A3B** MoE (~3B active params/token) cannot sustain.
+Qwen4-35B-**A3B** MoE (~3B active params/token) cannot sustain.
 
 **Target model: Qwen2.5-Coder-32B-Instruct (dense, ~32B active), Q8_0 GGUF
 (~35 GB).** On 96 GB it loads fully on the GPU with huge context headroom.
-NB: *Qwen3-Coder* is a MoE A3B (3B active) — it would NOT help; the dense
-coder is the 2.5 line.
 
 ## What carries over from the laptop
-- `client/` — the whole harness (rag_chat.py, tool-guide.md, rules.d/,
-  system-prompt.md) and the ChromaDB corpora (SO3 / lvgl-so3 / micropython-so3).
+- `client/` — the whole harness (tool-guide.md, rules.d/, system-prompt.md;
+  the programs are built from the checkout with `make`) and the vector-store
+  corpora (SO3 / lvgl-so3 / micropython-so3).
 - The `~/soo/so3/.edgem-rules.md` per-corpus orientation map.
 - ✅ RAG + rules + skills + history.
-- ❌ NOT the QLoRA adapter (v2/v3) — it is tied to the Qwen3.6-A3B base.
+- ❌ NOT the QLoRA adapter (v2/v3) — it is tied to the Qwen4-A3B base.
   The SO3 knowledge still reaches the model via RAG.
 
 ## Steps on the GPU box
@@ -24,8 +23,9 @@ coder is the 2.5 line.
    cmake -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=120
    cmake --build build -j --config Release
    ```
-2. Copy `/opt/llm/spear/client` (with its `chromadb/`) and `~/.local/bin/spear-*`
-   and `~/soo/so3` (or re-index there). Put llama.cpp at `/opt/llm/llama.cpp`.
+2. Copy `/opt/llm/spear/client` (with its `vector-store/`) and `~/.local/bin/spear-*`
+   and `~/soo/so3` (or re-index there), and run `make` at the checkout's root.
+   Put llama.cpp at `/opt/llm/llama.cpp`.
 3. Fetch the model:  `server/scripts/fetch-model.sh`   (downloads the Q8_0 shards)
 4. Activate it:      `spear-model coder32`
    - auto-detects DENSE → no `--n-cpu-moe`, every layer on the GPU

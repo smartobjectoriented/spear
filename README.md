@@ -61,7 +61,7 @@ With Docker and an OpenAI-compatible model endpoint:
 ```sh
 git clone https://github.com/smartobjectoriented/spear ~/spear
 cd ~/spear
-scripts/docker/build.sh          # spear:<version>-public, ~20 min, mostly the embedder
+scripts/docker/build.sh          # spear:<version>-public: the harness, llama.cpp, the embedding models
 ```
 
 Then run the image against your endpoint and your checkouts as
@@ -70,8 +70,20 @@ shows: its `docker run` line carries the three `--security-opt` flags without
 which the sandbox cannot start in a container.
 
 To run SPEAR natively — to change the harness, index your projects or bind
-your own standards — follow
-[Installation](https://smartobjectoriented.github.io/spear/start/installation.html).
+your own standards — build it from the checkout. It is written in C; `make`
+is a thin front end to CMake:
+
+```sh
+client/deploy/install.sh         # system packages, the build, llama-server, embedding models
+make                             # or just the build: programs in build/bin/spear-*
+make test                        # every test program, through ctest
+```
+
+`make install` copies the programs to `/usr/local/bin` (`PREFIX`), and
+`make CMAKE_ARGS="..."` passes CMake options: `SPEAR_GC` (Boehm garbage
+collector, on), `SPEAR_BUILD_TESTS` (on), `SPEAR_WERROR` (off).
+[Installation](https://smartobjectoriented.github.io/spear/start/installation.html)
+lists the packages and the rest.
 
 ## Where to read what
 
@@ -91,8 +103,7 @@ your own standards — follow
 The documentation builds locally too:
 
 ```sh
-pip install -r doc/requirements.txt
-make -C doc html          # doc/build/html/index.html
+make -C doc html          # doc/build/html/index.html, through archive/doc/build-docs.sh
 ```
 
 ## What is here
@@ -100,7 +111,9 @@ make -C doc html          # doc/build/html/index.html
 | Directory | What it holds |
 |---|---|
 | `client/` | the client: chat, the coding core and its control plane, the normative runtime, retrieval, and the execution harness |
-| `server/` | the generic inference server component (llama.cpp launcher, model fetch, embedding) |
+| `server/` | the generic inference server component (llama.cpp launcher, model fetch, embedding worker) |
+| `support/` | the C support library every program links |
+| `archive/` | the former Python implementation, for reference only, and the Sphinx configuration the documentation build uses |
 | `doc/` | the Sphinx documentation published at the link above |
 | `docker/`, `scripts/` | the container image and the release, configuration and image scripts |
 

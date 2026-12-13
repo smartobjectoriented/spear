@@ -21,23 +21,23 @@
 <rect x="620" y="150" width="250" height="96" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
 <rect x="621" y="158" width="4" height="80" rx="2" fill="#4875A5"/>
 <text x="634" y="174" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Interactive CLI</text>
-<text x="634" y="195" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">rag_chat.py</text>
+<text x="634" y="195" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">rag_chat.c</text>
 <rect x="910" y="150" width="250" height="96" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
 <rect x="911" y="158" width="4" height="80" rx="2" fill="#4875A5"/>
 <text x="924" y="174" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Session Bridge</text>
-<text x="924" y="195" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">chatgpt_bridge.py</text>
+<text x="924" y="195" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">chatgpt_bridge.c</text>
 <rect x="40" y="294" width="250" height="96" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
 <rect x="41" y="302" width="4" height="80" rx="2" fill="#4875A5"/>
 <text x="54" y="318" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Local Supervisor</text>
-<text x="54" y="339" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">local_supervisor.py</text>
+<text x="54" y="339" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">local_supervisor.c</text>
 <rect x="330" y="294" width="250" height="96" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
 <rect x="331" y="302" width="4" height="80" rx="2" fill="#4875A5"/>
 <text x="344" y="318" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Task Controller</text>
-<text x="344" y="339" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">task_controller.py</text>
+<text x="344" y="339" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">task_controller.c</text>
 <rect x="620" y="294" width="250" height="96" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
 <rect x="621" y="302" width="4" height="80" rx="2" fill="#4875A5"/>
 <text x="634" y="318" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Request Classification</text>
-<text x="634" y="339" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">answer_scope.py</text>
+<text x="634" y="339" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">answer_scope.c</text>
 <rect x="910" y="294" width="250" height="96" rx="9" fill="#FFFFFF" stroke="#254C70" stroke-width="1.5" stroke-dasharray="6 4"/>
 <rect x="911" y="302" width="4" height="80" rx="2" fill="#254C70"/>
 <text x="924" y="318" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">General Implementation</text>
@@ -47,11 +47,11 @@
 <rect x="40" y="438" width="250" height="96" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
 <rect x="41" y="446" width="4" height="80" rx="2" fill="#45897E"/>
 <text x="54" y="462" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Context Selection</text>
-<text x="54" y="483" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">context_selection.py</text>
+<text x="54" y="483" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">context_selection.c</text>
 <rect x="330" y="438" width="250" height="96" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
 <rect x="331" y="446" width="4" height="80" rx="2" fill="#4875A5"/>
 <text x="344" y="462" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Coding Core</text>
-<text x="344" y="483" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">loop.py; integration/; hermes/</text>
+<text x="344" y="483" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">loop.c; integration/; hermes/</text>
 <rect x="620" y="438" width="250" height="96" rx="9" fill="#FFF1DF" stroke="#B57B35" stroke-width="1.5"/>
 <rect x="621" y="446" width="4" height="80" rx="2" fill="#B57B35"/>
 <text x="634" y="462" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#70420F" text-anchor="start">Normative Runtime</text>
@@ -59,7 +59,7 @@
 <rect x="910" y="438" width="250" height="96" rx="9" fill="#FFF1DF" stroke="#B57B35" stroke-width="1.5"/>
 <rect x="911" y="446" width="4" height="80" rx="2" fill="#B57B35"/>
 <text x="924" y="462" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#70420F" text-anchor="start">Mixed Orchestration</text>
-<text x="924" y="483" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">mixed_orchestration.py</text>
+<text x="924" y="483" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">mixed_orchestration.c</text>
 <rect x="40" y="582" width="250" height="96" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
 <rect x="41" y="590" width="4" height="80" rx="2" fill="#45897E"/>
 <text x="54" y="606" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Exploration</text>
@@ -75,54 +75,53 @@
 <rect x="910" y="582" width="250" height="96" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
 <rect x="911" y="590" width="4" height="80" rx="2" fill="#8063AA"/>
 <text x="924" y="606" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Model Backend</text>
-<text x="924" y="627" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">model_backend.py</text>
+<text x="924" y="627" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">model_backend.c</text>
 <rect x="40" y="726" width="250" height="96" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
 <rect x="41" y="734" width="4" height="80" rx="2" fill="#45897E"/>
 <text x="54" y="750" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Retrieval / RAG</text>
-<text x="54" y="771" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">index_corpus.py</text>
+<text x="54" y="771" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">index_corpus.c</text>
 <rect x="330" y="726" width="250" height="96" rx="9" fill="#FFF1DF" stroke="#B57B35" stroke-width="1.5"/>
 <rect x="331" y="734" width="4" height="80" rx="2" fill="#B57B35"/>
 <text x="344" y="750" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#70420F" text-anchor="start">Standards</text>
-<text x="344" y="771" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">standard_store.py</text>
+<text x="344" y="771" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">standard_store.c</text>
 <rect x="620" y="726" width="250" height="96" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
 <rect x="621" y="734" width="4" height="80" rx="2" fill="#4875A5"/>
 <text x="634" y="750" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Tool Execution Host</text>
 <text x="634" y="769" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">(SpearHost)</text>
-<text x="634" y="790" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">control_plane.py;</text>
-<text x="634" y="807" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">tool_router.py</text>
+<text x="634" y="790" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">control_plane.c; tool_router.c</text>
 <rect x="910" y="726" width="250" height="96" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
 <rect x="911" y="734" width="4" height="80" rx="2" fill="#45897E"/>
 <text x="924" y="750" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Workspace &amp; Sandbox</text>
-<text x="924" y="771" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">bubblewrap; workspace.py</text>
+<text x="924" y="771" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">bubblewrap; workspace.c</text>
 <rect x="40" y="870" width="250" height="96" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
 <rect x="41" y="878" width="4" height="80" rx="2" fill="#45897E"/>
 <text x="54" y="894" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Native Web Tools</text>
-<text x="54" y="915" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">web_search.py; web_fetch.py</text>
+<text x="54" y="915" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">web_search.c; web_fetch.c</text>
 <rect x="330" y="870" width="250" height="96" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
 <rect x="331" y="878" width="4" height="80" rx="2" fill="#45897E"/>
 <text x="344" y="894" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">External MCP</text>
-<text x="344" y="915" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">mcp_provider.py</text>
+<text x="344" y="915" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">mcp_provider.c</text>
 <rect x="620" y="870" width="250" height="96" rx="9" fill="#FFF1DF" stroke="#B57B35" stroke-width="1.5"/>
 <rect x="621" y="878" width="4" height="80" rx="2" fill="#B57B35"/>
 <text x="634" y="894" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#70420F" text-anchor="start">Enforced Safeguards</text>
-<text x="634" y="915" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">command_policy.py;</text>
-<text x="634" y="932" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">refusal_breaker.py</text>
+<text x="634" y="915" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">command_policy.c;</text>
+<text x="634" y="932" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">refusal_breaker.c</text>
 <rect x="910" y="870" width="250" height="96" rx="9" fill="#EDF3E4" stroke="#708B45" stroke-width="1.5"/>
 <rect x="911" y="878" width="4" height="80" rx="2" fill="#708B45"/>
 <text x="924" y="894" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#425D25" text-anchor="start">Verification &amp; Evidence</text>
-<text x="924" y="915" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">agent_recording.py</text>
+<text x="924" y="915" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">agent_recording.c</text>
 <rect x="40" y="1014" width="250" height="96" rx="9" fill="#EDF3E4" stroke="#708B45" stroke-width="1.5"/>
 <rect x="41" y="1022" width="4" height="80" rx="2" fill="#708B45"/>
 <text x="54" y="1038" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#425D25" text-anchor="start">Completion / Finalization</text>
-<text x="54" y="1059" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">verdict.py</text>
+<text x="54" y="1059" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">verdict.c</text>
 <rect x="330" y="1014" width="250" height="96" rx="9" fill="#EDF3E4" stroke="#708B45" stroke-width="1.5"/>
 <rect x="331" y="1022" width="4" height="80" rx="2" fill="#708B45"/>
 <text x="344" y="1038" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#425D25" text-anchor="start">Persistent State</text>
-<text x="344" y="1059" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">session_store.py</text>
+<text x="344" y="1059" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">session_store.c</text>
 <rect x="620" y="1014" width="250" height="96" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
 <rect x="621" y="1022" width="4" height="80" rx="2" fill="#8063AA"/>
 <text x="634" y="1038" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Offline Training</text>
-<text x="634" y="1059" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">training_controller.py</text>
+<text x="634" y="1059" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">training_controller.c</text>
 <rect x="1306" y="100" width="358" height="370" rx="14" fill="none" stroke="#B7C3CF" stroke-width="2" stroke-dasharray="10 6"/>
 <text x="1322" y="130" font-family="DejaVu Sans, Arial, sans-serif" font-size="18" font-weight="700" fill="#16395C" text-anchor="start">SPEAR Server - inference host</text>
 <text x="1322" y="456" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#536579" text-anchor="start">llama-server on :8010; embedding over SSH</text>
@@ -133,7 +132,7 @@
 <rect x="1320" y="294" width="250" height="96" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
 <rect x="1321" y="302" width="4" height="80" rx="2" fill="#8063AA"/>
 <text x="1334" y="318" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Embedding Worker</text>
-<text x="1334" y="339" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">worker.py</text>
+<text x="1334" y="339" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">worker.c</text>
 <rect x="1320" y="478" width="250" height="96" rx="9" fill="#F2F4F6" stroke="#8A97A5" stroke-width="1.5" stroke-dasharray="6 4"/>
 <rect x="1321" y="486" width="4" height="80" rx="2" fill="#8A97A5"/>
 <text x="1334" y="502" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#3D4A57" text-anchor="start">ChatGPT</text>

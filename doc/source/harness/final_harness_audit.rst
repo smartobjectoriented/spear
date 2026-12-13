@@ -31,23 +31,23 @@ CORE / DEFAULT ON
 * the :term:`MIXED` orchestration: :term:`constraint packet`, :term:`structural coverage`,
   applicability, source predicates and bound conformance checks
 * ``AgentRuntime``, the :term:`normative runtime` (``GENERAL`` requests run
-  on the coding core, routed by ``task_controller.py``)
+  on the coding core, routed by ``task_controller.c``)
 * ``WorkingState`` and ``ContextEngine``
 * transactional semantic compaction
 * :term:`workspace knowledge` (``KnowledgeStore``)
 * ``ToolRegistry`` / ``ToolRouter`` / ``ResultStore``
 * ``SessionStore`` and cancellation
 * ``VerificationPolicy`` and ``CheckpointManager``
-* ``BudgetManager``, the failure and retry policy (``failure_policy.py``:
+* ``BudgetManager``, the failure and retry policy (``failure_policy.c``:
   ``FailureKind``, ``RetryPolicy``, ``RetryDecision``) and ``ProgressMonitor``
 * role-aware tool exposure
 
 OPTIONAL
 
 * deterministic planning when ``PlanningPolicy`` identifies a complex task
-* runtime tracing, when ``SPEAR_TRACE`` turns it on (``tracing.py``)
+* runtime tracing, when ``SPEAR_TRACE`` turns it on (``tracing.c``)
 * external capabilities, when a deployment registers MCP providers
-  (``capability_gateway.py``)
+  (``capability_gateway.c``)
 * compatibility code-block mutation fallback
 * legacy ``chat_once`` and ``execute_tool`` APIs
 

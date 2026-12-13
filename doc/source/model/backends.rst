@@ -105,7 +105,7 @@ can be up at once.
        --local`` starts or reuses
      - ``client/spear-chat.sh`` (``SPEAR_API_BASE`` and the
        ``SPEAR_SERVER_PORT`` it passes to ``serve.sh``); also the default
-       ``SPEAR_API_BASE`` of ``client/cli/chat_settings.py`` and the port
+       ``SPEAR_API_BASE`` of ``client/cli/chat_settings.c`` and the port
        fallback of ``server/inference/serve.sh``
    * - 8081
      - on the client machine, the local end of the tunnel to a rented pod,
@@ -136,7 +136,7 @@ Any endpoint can be addressed without touching a configuration file:
 .. code-block:: console
 
    $ spear-chat --api-base https://inference.example.org/v1 \
-                --model qwen3 \
+                --model qwen4 \
                 --ctx 32768
 
 or through the environment, which is what ``client/machine.env`` is for:
@@ -145,7 +145,7 @@ or through the environment, which is what ``client/machine.env`` is for:
 
    # client/machine.env — untracked, this machine only
    export SPEAR_API_BASE="http://localhost:8080/v1"
-   export SPEAR_MODEL_NAME="qwen3"
+   export SPEAR_MODEL_NAME="qwen4"
    export SPEAR_CTX=32768
 
 .. note::
@@ -290,38 +290,38 @@ Every flag and variable above, with its default, is listed in the
 The provider interface
 **********************
 
-``client/models/model_backend.py`` normalises providers behind one interface,
-so ``rag_chat`` never branches on which model is answering.
+``client/models/model_backend.c`` normalises providers behind one interface,
+so the chat never branches on which model is answering.
 
-``OpenAICompatibleBackend``
+``struct openai_compatible_backend``
    The local ``llama-server``, and any OpenAI-compatible endpoint including
    the remote vLLM pod.
 
-``AnthropicBackend``
+``struct anthropic_backend``
    Optional, selected with ``--provider anthropic``.  Thinking is explicitly
    disabled.  It serves the normative and general runtime only: the coding
    core needs an OpenAI-compatible endpoint.  See `Authenticating against
    Anthropic`_ below.
 
-For the normative and general runtime, both produce a ``ModelTurn`` (the
-coding core reads the OpenAI-compatible reply directly, with its
-``finish_reason``, as a ``RawTurn`` from ``complete_messages``):
+For the normative and general runtime, both produce a ``struct model_turn``
+(the coding core reads the OpenAI-compatible reply directly, with its
+``finish_reason``, as a raw turn from ``complete_messages``):
 
-.. code-block:: python
+.. code-block:: c
 
-   @dataclass(frozen=True)
-   class ModelTurn:
-       text: str
-       tool_calls: tuple[ModelToolCall, ...]
-       stop_reason: StopReason        # TOOL_USE | END_TURN | MAX_TOKENS | REFUSAL | ERROR | OTHER
-       usage: Mapping[str, int] | None = None
-       error: str | None = None
+   struct model_turn {
+       const char *text;
+       struct sp_vec *tool_calls;    /* of struct model_tool_call *; never NULL */
+       enum stop_reason stop_reason; /* TOOL_USE | END_TURN | MAX_TOKENS | REFUSAL | ERROR | OTHER */
+       sp_val *usage;                /* dict of token counts, or NULL */
+       const char *error;            /* what went wrong, or NULL */
+   };
 
 Prompt caching on the Anthropic path
 ************************************
 
 Tokens are free on the local server and charged on the remote one, so only
-``AnthropicBackend`` caches.  The adapter marks what it has *observed* to
+the Anthropic backend caches.  The adapter marks what it has *observed* to
 repeat rather than what a caller promises, which is why the canonical turn did
 not have to grow a field for it:
 
@@ -341,7 +341,7 @@ cache write costs more than an uncached read.  Below roughly 1500 tokens
 nothing is marked either, because a breakpoint under the model's minimum
 cacheable prefix is silently ignored.  When the provider reports them,
 ``cache_creation_input_tokens`` and ``cache_read_input_tokens`` join
-``ModelTurn.usage``, which is what makes the mechanism checkable in a trace
+the turn's ``usage``, which is what makes the mechanism checkable in a trace
 rather than believed.
 
 Roles sharing one backend instance simply miss: an Explorer turn between two
@@ -360,17 +360,26 @@ has not been made.
 Authenticating against Anthropic
 ********************************
 
-Two credentials work, and the harness never chooses between them itself — it
-asks the SDK, whose resolution chain is the authority:
+The client (``client/models/anthropic_client.c``) resolves its credential in
+one fixed order:
 
 .. code-block:: text
 
    ANTHROPIC_API_KEY → ANTHROPIC_AUTH_TOKEN → OAuth profile (~/.config/anthropic)
-                     → workload identity federation
 
-An exported ``ANTHROPIC_API_KEY`` is passed through explicitly.  With no key,
-the client is constructed **bare** so the SDK resolves and refreshes an OAuth
-profile on its own — a key passed as ``None`` would short-circuit that chain.
+An exported ``ANTHROPIC_API_KEY`` is sent as the API key.  Otherwise
+``ANTHROPIC_AUTH_TOKEN`` is sent as a bearer token.  Otherwise the profile
+``ant auth login`` wrote is used — the one ``ANTHROPIC_PROFILE`` names, else
+the active one, under ``ANTHROPIC_CONFIG_DIR`` when that is set — and its
+signed-in session is refreshed and written back when it expires.
+
+.. note::
+
+   Workload identity federation is not supported.  The Python implementation
+   delegated the resolution to the Anthropic SDK, which also accepted a
+   profile of type ``oidc_federation``; the C client refuses one with a
+   message that asks for ``ANTHROPIC_API_KEY`` or ``ANTHROPIC_AUTH_TOKEN``
+   instead.
 
 When nothing resolves and the run is interactive, the harness *offers* to open
 a browser session:
@@ -396,7 +405,7 @@ Every failure is closed: declining, a missing ``ant`` binary (the message
 carries the install URL), and a login that ends without a credential all raise
 ``ModelBackendConfigurationError`` rather than continuing unauthenticated.
 
-The ``ant`` CLI is not part of the venv; install it from
+The ``ant`` CLI is not part of SPEAR; install it from
 https://github.com/anthropics/anthropic-cli/releases and put the binary on
 ``PATH``.  ``ant auth status`` shows which source is active — worth checking
 first when a profile appears to be ignored, since a stale exported
@@ -444,27 +453,22 @@ invalid tool-call payload is never guessed at.
 Smoke test
 **********
 
-From the ``client/`` directory of a checkout, with its virtualenv, against
-the inference host's tunnel:
+Against the inference host's tunnel, one request the way the OpenAI-compatible
+backend sends it, with no tool offered:
 
-.. code-block:: console
+.. code-block:: text
 
-   $ cd ~/spear/client
-   $ ./bin/python -c "
-   from openai import OpenAI
-   from models.model_backend import OpenAICompatibleBackend, ConversationMessage, TextBlock
-   b = OpenAICompatibleBackend(OpenAI(base_url='http://127.0.0.1:8082/v1', api_key='not-needed'))
-   t = b.complete(system='Reply with exactly the token requested, nothing else.',
-                  conversation=[ConversationMessage(role='user',
-                      content=(TextBlock(text='Reply with exactly: SPEAR-BACKEND-OK'),))],
-                  tools=[], use_tools=False)
-   print(t.stop_reason, '|', (t.text or '').strip(), '|', t.tool_calls)"
-   end_turn | SPEAR-BACKEND-OK | ()
+   $ curl -s http://127.0.0.1:8082/v1/chat/completions \
+       -H 'Content-Type: application/json' \
+       -d '{"model": "qwen4", "messages": [
+             {"role": "system", "content": "Reply with exactly the token requested, nothing else."},
+             {"role": "user", "content": "Reply with exactly: SPEAR-BACKEND-OK"}]}' \
+     | jq -r '.choices[0] | "\(.finish_reason) | \(.message.content | gsub("^\\s+|\\s+$"; "")) | \(.message.tool_calls // [])"'
+   stop | SPEAR-BACKEND-OK | []
 
-``python -c`` puts the current directory on the import path, which is why it
-runs from ``client/``.  That three-part answer — ``end_turn``, the exact
-token, an empty tool tuple — is the quickest confirmation that serving and the
-backend contract are both healthy.
+That three-part answer — ``stop`` (which the backend reads as ``end_turn``),
+the exact token, no tool call — is the quickest confirmation that serving and
+the backend contract are both healthy.
 
 .. seealso::
 

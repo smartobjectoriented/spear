@@ -3,8 +3,8 @@
 Measures what **actually** lands in the prompt, without ever calling the LLM:
 a few seconds per run, so it is usable on every change.
 
-    ./bin/python eval/run_eval.py --collection adhoc_xxxxxxxx --questions q.json
-    ./bin/python eval/run_eval.py --json /tmp/run.json # per-question detail
+    spear-run-eval --collection adhoc_xxxxxxxx --questions q.json
+    spear-run-eval --json /tmp/run.json # per-question detail
 
 `SPEAR_EVAL_COLLECTION` and `SPEAR_EVAL_QUESTIONS` supply the defaults. No
 question set ships with this repository: a set describes one tree, and the one
@@ -49,15 +49,14 @@ The column that matters is HYBRID: that is what production does.
 
 | embedder                       | dense | hybrid  | prose (hyb.) | indexing |
 |--------------------------------|-------|---------|--------------|----------|
-| chroma-default (MiniLM-L6)     |  57%  |   80%   |     67%      | CPU      |
+| store-default (MiniLM-L6)      |  57%  |   80%   |     67%      | CPU      |
 | **BAAI/bge-m3**                |  80%  | **92%** |   **88%**    | 34 chk/s |
-| Qwen/Qwen3-Embedding-0.6B      |  72%  |   88%   |     79%      | 14 chk/s |
 | intfloat/multilingual-e5-large |  48%  |   82%   |     71%      | 34 chk/s |
 
 The lexical channel puts EVERY embedder at 100% on `identifier` and `path`: it
 is an exact search, independent of the model. So embedders can only be told
 apart on `prose` — which is why that class grew from 10 to 24 questions. On the
-initial 26-question set, prose was saturated at 80% for all four and the bench
+initial 26-question set, prose was saturated at 80% for every embedder and the bench
 wrongly concluded that a bigger embedder brought nothing.
 
 e5-large collapses on `identifier` in dense mode (8%): its window is 512 tokens
@@ -66,9 +65,9 @@ not a flaw of the model, it is an incompatibility with our chunking.
 
 Reproduce:
 
-    ./bin/python eval/bench_embedders.py BAAI/bge-m3            # build + score
-    ./bin/python eval/bench_embedders.py BAAI/bge-m3 --rescore  # score only
-    ./bin/python eval/bench_embedders.py --report
+    spear-bench-embedders BAAI/bge-m3            # build + score
+    spear-bench-embedders BAAI/bge-m3 --rescore  # score only
+    spear-bench-embedders --report
 
 ## Production
 

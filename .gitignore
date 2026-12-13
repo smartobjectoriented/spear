@@ -6,20 +6,19 @@
 /models/gguf/
 
 # ─────────────────────────────────────────────────────────────────────────
-# Environnements virtuels Python.
-# spear est à la fois l'application ET son venv : le code est versionné,
-# l'arborescence du venv ne l'est pas (5,4 Go).
+# Arborescences locales d'exécution sous client/ (bin/, lib/, …) : propres à
+# une machine, jamais versionnées. Les programmes, eux, sont dans /build*/.
 # ─────────────────────────────────────────────────────────────────────────
 /client/bin/
 /client/include/
 /client/lib/
 /client/lib64
 /client/share/
-/client/pyvenv.cfg
 
 # ─────────────────────────────────────────────────────────────────────────
-# Cache reconstructible : index vectoriel (index_corpus.py).
+# Cache reconstructible : index vectoriel (spear-index-corpus).
 # ─────────────────────────────────────────────────────────────────────────
+/client/vector-store/
 /client/chromadb/
 
 # ─────────────────────────────────────────────────────────────────────────
@@ -42,22 +41,24 @@
 # et son répertoire de build.
 # ─────────────────────────────────────────────────────────────────────────
 /llama.cpp-next/
+# Celui que client/deploy/install.sh construit pour les embeddings.
+/llama.cpp-embed/
 
 # ─────────────────────────────────────────────────────────────────────────
 # Sorties générées.
 # ─────────────────────────────────────────────────────────────────────────
 /doc/build/
-# conf.py points the plantuml extension at it, as the sibling projects do; no page
+# archive/doc/source/conf.py points the plantuml extension at it, as the sibling projects do; no page
 # uses the `uml` directive, so the 22 MB jar is not versioned (doc/README).
 /doc/utils/plantuml.jar
-__pycache__/
-*.pyc
-*.pyo
+# Caches de l'implémentation archivée, encore présents dans archive/.
+/archive/**/__pycache__/
+/archive/**/*.pyc
 
 # État runtime : dernier backend choisi, réécrit à chaque lancement.
 /client/active-backend.conf
 
-# GPU epingle sur machine partagee — voir embedding.py
+# GPU epingle sur machine partagee — voir retrieval/embedding.c
 /client/active-gpu.conf
 # reglages propres a la machine, ecrits par scripts/spear-configure
 /client/local.conf
@@ -96,8 +97,10 @@ __pycache__/
 /server/config/gpu.conf
 /server/config/*.local.conf
 
-# Build output, not source: scripts/docker/gen-registry.py regenerates it from this
+# Build output, not source: spear-gen-registry regenerates it from this
 # machine's projects.json on every scripts/docker/build.sh run. A committed copy is
 # one machine's corpus graph — names, federations and collection hashes —
 # published for no benefit, and stale the moment a corpus is added.
 /docker/projects.docker.json
+/build*/
+/.cache/

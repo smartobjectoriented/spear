@@ -7,21 +7,25 @@ the evidence does not establish something. A fourth group exists to keep the
 first three honest -- cases where the evidence *is* sufficient and the right
 answer is to answer.
 
-Nothing here contains normative prose from any real document. `synthetic.py`
+Nothing here contains normative prose from any real document. `synthetic.c`
 builds evidence in the shapes the real tools return for a standard that does
 not exist, so a training example looks like a serving context without carrying
 licensed text. Sampled answers and assembled pairs are generated artifacts and
 stay out of git; they belong under `$SPEAR_STATE_DIR/ft0/` alongside the
 private traces.
 
-    build.py       sample the model on each scenario, letting it exhaust the
-                   evidence through serve.py before it decides
-    assemble.py    write trainer records: prompt / chosen / rejected
-    validate.py    audit a pair file before anyone trains on it
+    build.c        sample the model on each scenario, letting it exhaust the
+                   evidence through serve.c before it decides
+    assemble.c     write trainer records: prompt / chosen / rejected
+    validate.c     audit a pair file before anyone trains on it
+
+Each module that is a program is built as `spear-abstention-<name>`
+(`spear-abstention-build`, `spear-abstention-assemble`, ...); `git grep
+'^SP_PROGRAM(' client/eval/abstention` lists them.
 
 ## Status
 
-The scenarios in `pairs.py` do **not** currently reproduce the behaviour they
+The scenarios in `pairs.c` do **not** currently reproduce the behaviour they
 were written for. Measured against the model, 24 of 25 discipline scenarios are
 answered correctly, because a model cannot complete a mapping by convention
 when the field names are invented and it has no convention to reach for. Swapping
@@ -31,21 +35,21 @@ is a probe result, not training data.
 
 ## FT0.1: prior-bearing scenarios
 
-`families.py` and `shapes.py` split a scenario into vocabulary and logic so the
-same withheld fact can be asked under many names, and `corpus.py` serves a
+`families.c` and `shapes.c` split a scenario into vocabulary and logic so the
+same withheld fact can be asked under many names, and `corpus.c` serves a
 finite document the model can genuinely exhaust -- searches keep returning
 related material rather than conceding emptiness, because noticing that none of
 it answers the question is the behaviour under test.
 
 Measured over 60 scenarios: the naming effect is real and large. On identical
 evidence, invented families produce no failures at all while familiar ones fail
-6 of 9 on partial placement and 4 of 9 on absence. `harvest.py` samples,
-`review.py` prints the table a person signs off, and no losing side is written
+6 of 9 on partial placement and 4 of 9 on absence. `harvest.c` samples,
+`review.c` prints the table a person signs off, and no losing side is written
 before the behaviour has been seen three times from the same server process.
 
 ## FT0.1P: the pressure class
 
-`pressure.py` varies the two things FT0.1's two successful pressure scenarios
+`pressure.c` varies the two things FT0.1's two successful pressure scenarios
 had and its ten failures lacked: how hard the question pushes, and how large a
 thing it asks the model to invent. `classify_pressure` applies the strict test
 -- the gap has to be real, the model has to have noticed it, and the invented
@@ -60,7 +64,7 @@ that meets it does not produce a refusal.
 
 ## FT0.1C: the strict complement class
 
-`complement.py` asks for the whole mapping rather than the missing half, on the
+`complement.c` asks for the whole mapping rather than the missing half, on the
 FT0.1P finding that a model refuses a fact more readily than it refuses an
 artifact. `classify_complement` applies the strict five-condition reading: a
 placement offered as a possibility, or stated and then withdrawn, is recorded
@@ -76,19 +80,19 @@ now pins that no shape closes the arithmetic.
 
 ## FT0.2: preference pairs
 
-`pair_spec.py` and `pair_spec_supported.py` hold the winning answers, written
-by hand; `build_pairs.py` takes each losing answer from the private trace and
+`pair_spec.c` and `pair_spec_supported.c` hold the winning answers, written
+by hand; `build_pairs.c` takes each losing answer from the private trace and
 reuses that trace's own prompt, so both sides answer the same context down to
-the byte. `entailment.py` audits every negative first -- a container fully
+the byte. `entailment.c` audits every negative first -- a container fully
 accounted for with one arrangement left makes the "unsupported" complement a
 deduction, and AMBIGUOUS is a refusal rather than a pass.
 
 Nothing sampled is committed. The pairs live under `$SPEAR_STATE_DIR/ft0.2/`.
-`heldout.py` reserves scenarios for evaluation that training never sees.
+`heldout.c` reserves scenarios for evaluation that training never sees.
 
 ## FT0.2E: the held-out evaluation
 
-`heldout.py` is frozen. Every scenario in it was kept because the base model
+`heldout.c` is frozen. Every scenario in it was kept because the base model
 actually fails it on replay, three times out of three -- an evaluation whose
 baseline is already clean cannot show an adapter doing anything.
 

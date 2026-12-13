@@ -6,4 +6,9 @@
 # It bypasses the entrypoint, which checks a sandbox and mounted trees that a
 # search server needs neither of.
 
-exec /opt/spear/client/bin/python /opt/spear/client/cli/corpus_mcp.py "$@"
+# Its searches embed the query: the endpoint is started first when the
+# operator named none.
+
+. /opt/spear/embed-endpoint.sh
+
+exec /opt/spear/bin/spear-corpus-mcp "$@"

@@ -31,7 +31,7 @@ if command -v nvidia-smi >/dev/null; then
         || bad "cmake missing — llama.cpp cannot be built"
     # Shared machine: check the allocated GPU REALLY exists, and see what is
     # already running on it. A missing UUID means wrong machine, or a GPU
-    # pulled out — better known before installing 8 GB of torch.
+    # pulled out — better known before building and downloading anything.
     if [ -n "${SPEAR_GPU_UUID:-}" ]; then
         if nvidia-smi --query-gpu=uuid --format=csv,noheader | grep -qF "$SPEAR_GPU_UUID"; then
             ok "allocated GPU present: $SPEAR_GPU_UUID"
@@ -51,29 +51,36 @@ else
     bad "nvidia-smi missing — bge-m3 will have to index on CPU (slow but working)"
 fi
 
-echo "== python =="
-for P in python3.12 python3.13 python3; do
-    command -v $P >/dev/null && echo "  $P -> $($P -V 2>&1)"
+echo "== build (the harness is compiled on the machine) =="
+for T in cc cmake pkg-config; do
+    command -v $T >/dev/null && ok "$T present" || bad "$T missing — the harness cannot be built"
 done
-python3 -c 'import sys; sys.exit(0 if sys.version_info[:2] >= (3,12) else 1)' \
-    && ok "python3 >= 3.12" || bad "python3 < 3.12 — chromadb 1.5.9 requires 3.12+"
+if command -v pkg-config >/dev/null; then
+    for L in libcurl libpcre2-8 sqlite3 libxml-2.0 openssl libedit bdw-gc; do
+        pkg-config --exists $L && ok "$L $(pkg-config --modversion $L)" || bad "$L missing (its -dev package)"
+    done
+fi
 
 echo "== tools =="
-for T in git curl rsync bwrap; do
+for T in git curl wget rsync jq tar pdftotext bwrap; do
     if command -v $T >/dev/null; then ok "$T present"
     elif [ "$T" = bwrap ]; then
         bad "bwrap missing — the chat's bash tool cannot be sandboxed (blocking in --bypass mode)"
+    elif [ "$T" = pdftotext ]; then
+        bad "pdftotext missing (poppler-utils) — PDF documents cannot be read"
     else bad "$T missing"; fi
 done
+command -v llama-server >/dev/null && ok "llama-server present (embeddings)" \
+    || warn "llama-server not on the PATH — install.sh builds one for the embeddings"
 
 echo "== disk =="
 for D in "$HOME" /opt /tmp; do
     [ -d "$D" ] && echo "  $D: $(df -h "$D" 2>/dev/null | awk 'NR==2{print $4" free"}')"
 done
-echo "  (~15 GB needed: 2.2 GB of index + ~2.5 GB of bge-m3 + ~8 GB of venv with torch)"
+echo "  (~6 GB needed: 2.2 GB of index + 1.2 GB of bge-m3 GGUF + ~2 GB of llama.cpp and harness builds)"
 
 echo "== network =="
-for U in https://huggingface.co https://pypi.org ${PREFLIGHT_EXTRA_URLS:-}; do
+for U in https://huggingface.co https://github.com ${PREFLIGHT_EXTRA_URLS:-}; do
     code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 "$U" 2>/dev/null)
     [ "$code" = 200 ] || [ "$code" = 302 ] && ok "$U ($code)" || bad "$U (${code:-timeout}) — no direct download"
 done
@@ -82,7 +89,7 @@ echo "== source trees (decides: rebuild the indexes, or copy the index) =="
 # Whatever THIS machine has registered, not a list of somebody's checkouts.
 REG="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/projects.json"
 if [ -r "$REG" ]; then
-    python3 -c 'import json,sys; print("\n".join(s["path"] for s in json.load(open(sys.argv[1])).values() if "path" in s))' "$REG" \
+    jq -r '.[] | objects | select(has("path")) | .path' "$REG" \
     | while read -r D; do [ -d "$D" ] && ok "$D" || warn "$D missing"; done
 else
     warn "no projects.json yet — nothing registered to check"

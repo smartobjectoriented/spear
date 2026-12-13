@@ -27,14 +27,16 @@ What you are building
    ~/spear-runtime/                                   │  SSH tunnel
      llama.cpp/        pinned build                   │  127.0.0.1:8082
      models/gguf/      the weights, 46 GiB            ▼
-     embed/            embedding worker venv   ◄──── ssh … run-worker.sh
+     embed/            embedding worker        ◄──── ssh … run-worker.sh
+     models/embed/     embedding GGUFs                   (spear-embed-server)
      config/           server.conf, gpu.conf
      log/
    spear-inference.service ─► serve.sh ─► llama-server 127.0.0.1:<port>
 
 The server listens on ``127.0.0.1`` only.  Clients never reach it over the
-network: they open an SSH tunnel, and the embedder is started per request
-over SSH.  Nothing on the host is exposed but ``sshd``.
+network: they open an SSH tunnel, and the embedding worker is started per
+request over SSH; the embedding endpoint it relays to listens on loopback
+too.  Nothing on the host is exposed but ``sshd``.
 
 1. Host prerequisites
 =====================
@@ -50,7 +52,7 @@ over SSH.  Nothing on the host is exposed but ``sshd``.
      - enough VRAM for the weights **and** the KV cache (below)
      - RTX PRO 6000 Blackwell, 96 GB (97.9 GB usable)
    * - NVIDIA driver
-     - CUDA 13 capable (the embedder's torch is a ``cu130`` build)
+     - recent enough for the CUDA toolkit llama.cpp is built with
      - 595.84
    * - CUDA toolkit
      - ``nvcc`` ≥ 12.8, which is the first to target Blackwell (``sm_120``)
@@ -59,12 +61,13 @@ over SSH.  Nothing on the host is exposed but ``sshd``.
      - a systemd Linux
      - Ubuntu 24.04
    * - Packages
-     - ``git``, ``cmake``, ``build-essential``, ``python3-venv``,
-       ``python3-dev``, ``curl``, ``wget``
+     - ``git``, ``cmake``, ``build-essential``, ``pkg-config``, ``jq``,
+       ``curl``, ``wget``, and the libraries the SPEAR build looks for
+       (:ref:`installation`)
      -
    * - Disk, under the account's home
-     - ~60 GB: model 49 GB, embedder venv 5 GB, embedder cache 4.3 GB,
-       llama.cpp build 1 GB
+     - ~52 GB: model 49 GB, embedding models 1.2 GB, llama.cpp build 1 GB,
+       the worker's build
      -
    * - RAM
      - not critical once the weights are on the GPU
@@ -124,7 +127,8 @@ build everything the manifest describes:
 
 The dry run says what it would do and writes nothing.  The real run clones
 and builds the pinned llama.cpp, downloads the model file at its pinned
-revision, builds the embedder's virtualenv, and writes
+revision, builds the embedding worker from this checkout and fetches the
+embedding models, and writes
 ``config/server.conf`` and ``config/gpu.conf``.  It is idempotent: interrupt
 it, run it again, and it keeps what is already correct.
 
@@ -181,8 +185,7 @@ Loading takes a minute or two.  From a second shell:
 .. code-block:: console
 
    $ until curl -sf http://127.0.0.1:8010/health >/dev/null; do sleep 2; done
-   $ curl -s http://127.0.0.1:8010/props | python3 -c \
-       'import sys,json;print(json.load(sys.stdin)["default_generation_settings"]["n_ctx"])'
+   $ curl -s http://127.0.0.1:8010/props | jq .default_generation_settings.n_ctx
    262144
 
 Stop the server with Ctrl-C.
@@ -231,11 +234,14 @@ Day to day:
 =======================
 
 Clients offload corpus indexing to this host's GPU.  The bootstrap already
-built the worker's virtualenv and wrote its launcher,
-``~/spear-runtime/embed/run-worker.sh``, which pins the same card and keeps
-the embedder's weights in ``~/spear-runtime/embed/hf`` rather than in the
-account-wide Hugging Face cache.  It is not a daemon: each client request
-starts it over SSH and it exits when done.
+built the worker (``spear-embed-server``), fetched the embedding models into
+``~/spear-runtime/models/embed`` and wrote the launcher,
+``~/spear-runtime/embed/run-worker.sh``, which pins the same card.  The worker
+is not a daemon: each client request starts it over SSH and it exits when
+done.  It computes nothing itself: it relays to this host's ``/v1/embeddings``
+endpoint, ``SPEAR_EMBED_URL`` when that is set, else a ``llama-server`` in
+router mode that the launcher starts on loopback with the runtime's models
+(``server/scripts/serve-embed.sh``) and that later requests reuse.
 
 Prove it end to end — the real launcher, the real protocol, one text:
 
@@ -243,11 +249,9 @@ Prove it end to end — the real launcher, the real protocol, one text:
 
    $ scripts/bootstrap-runtime.sh --root ~/spear-runtime --verify --probe
 
-The first probe downloads ``BAAI/bge-m3`` into
-``~/spear-runtime/embed/hf``: 4.3 GB of cache, because the repository's
-weights, 2.2 GB, arrive in both formats (``pytorch_model.bin`` in the
-revision snapshot, ``model.safetensors`` from the converted revision).  The client side of
-the worker is in step 8; the protocol is in ``server/embed/README.md``.
+The first probe starts the embedding endpoint and loads ``BAAI/bge-m3``
+(1.2 GB, FP16 GGUF).  The client side of the worker is in step 8; the
+protocol is in ``server/embed/README.md``.
 
 8. Client access
 ================
@@ -274,7 +278,7 @@ ssh offers every key it has and is disconnected before the right one.
 
    REDS_HOST=spear-host
    REDS_PORT=8010
-   REDS_MODEL=qwen3
+   REDS_MODEL=qwen4
 
 ``spear-chat --reds`` then opens the tunnel ``127.0.0.1:8082 → host:8010``
 itself and checks that something answers.  A container client uses the same

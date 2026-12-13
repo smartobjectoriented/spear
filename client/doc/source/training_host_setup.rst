@@ -1,7 +1,7 @@
 SPEAR training host setup
 ============================
 
-This is an operator runbook for a ``<training-host>`` Qwen3.8-27B fine-tune. FT4B diagnostics found that the current SPEAR execution account
+This is an operator runbook for a ``<training-host>`` Qwen4-35B-A3B fine-tune. FT4B diagnostics found that the current SPEAR execution account
 cannot authenticate through the bare ``<training-host>`` target, while the explicit
 operator destination/identity works. No setup command below has been executed by
 SPEAR. Do not use these instructions to modify the inference service or its
@@ -31,8 +31,8 @@ environment's Axolotl binary.
 
 Installed versions are Axolotl 0.18.0, PyTorch 2.12.1+cu130, Transformers
 5.14.1, PEFT 0.19.1, bitsandbytes 0.49.1, flash-linear-attention 0.4.1, and
-Cut Cross Entropy 25.1.1. The source is ``Qwen/Qwen3.8-27B`` at revision
-``8c0b3d30f3ae96f5c7f774de704bf0ada83e422a``.
+Cut Cross Entropy 25.1.1. The source is ``Qwen/Qwen4-35B-A3B``, at the revision
+the operator pins in ``training-execution.json``.
 
 Capacity and availability are separate: the assigned GPU has 97,887 MiB
 total, and the training run needs the inference service stopped or the
@@ -130,8 +130,8 @@ hardware-capacity failure.
 Source model
 ------------
 
-The source must be the Transformers/Hugging Face ``Qwen/Qwen3.8-27B``
-checkpoint at an immutable commit revision. GGUF is an inference artifact and
+The source must be the Transformers/Hugging Face ``Qwen/Qwen4-35B-A3B``
+checkpoint at an immutable commit revision (profile ``qwen4_35b_a3b_sft``). GGUF is an inference artifact and
 is rejected as a training source. The profile is conservative QLoRA: 4-bit
 loading, attention-only LoRA targets, gradient checkpointing, small
 micro-batch, and no packing. Existing GPU processes must not be killed to make

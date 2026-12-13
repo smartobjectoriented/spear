@@ -11,16 +11,16 @@ Retrieval is what closes that gap.
 Corpus
 ======
 
-The vector store lives in ``client/chromadb/``.  It is entirely
+The vector store lives in ``client/vector-store/``.  It is entirely
 rebuildable: nothing in it is authoritative, it is a derived index of source
 trees that live elsewhere.
 
 Two ingestion entry points:
 
-``index_corpus.py``
+``spear-index-corpus`` (``retrieval/index_corpus.c``)
    Full corpus build across the configured project set.
 
-``index_dir.py``
+``spear-index-dir`` (``retrieval/index_dir.c``)
    Incremental ingestion of a single directory, for when one tree has moved on
    and a full rebuild would be wasteful.
 
@@ -40,18 +40,19 @@ elsewhere.
 
 The registry itself is one implementation with two front doors: ``/corpus``
 (``list``/``add``/``rm``/``scan``) inside a session and the ``spear-corpus``
-CLI, both calling ``handle_corpus_command``.
+CLI, both calling ``corpus_registry_handle_corpus_command()``.
 
 A truncated index is a refusal, not a warning
 ---------------------------------------------
 
-``index_dir.py`` walks until it hits ``--max-files`` (60000 by default).
+``spear-index-dir`` walks until it hits ``--max-files`` (60000 by default,
+``SPEAR_INDEX_MAX_FILES``).
 Reaching that cap is an **error**: exit 2, nothing embedded, nothing committed,
 and the previous index left intact — the staged collection is only swapped in
 at the very end.
 
 The reason is that a partial index is not a sample.  It is whichever
-directories ``os.walk`` reached first, and it answers confidently from that
+directories the walk reached first, and it answers confidently from that
 fraction: a build-system tree that vendors QEMU and U-Boot can yield an index
 of vendored source with **none** of the build system it exists for, and
 nothing fails.  The refusal names the directories that consumed the budget, so
@@ -65,6 +66,32 @@ not require rebuilding every project collection.
 
 Which trees are corpora, and how a path resolves, is the registry's business
 (:ref:`projects`).
+
+.. _vector-store:
+
+The vector store
+================
+
+The store is SPEAR's own (``client/retrieval/vector_store.c``): a directory
+holding a SQLite catalogue of the collections and, per collection, the
+records in SQLite and the vectors and their HNSW graph in memory-mapped files.
+Any number of processes may read it while one writes a collection.  The
+on-disk format is documented at the top of ``vector_store.h``.
+
+It replaces the ChromaDB store of the Python implementation, and differs from
+it on purpose:
+
+* **Its own format.**  A ChromaDB index is not read.  A tree indexed before
+  the port must be indexed again (``/reindex``, ``spear-index-corpus`` or
+  ``spear-index-dir``).  A directory still named ``chromadb/`` is used only
+  when it already holds a native store (``vector-store.sqlite3``); otherwise
+  the store is ``vector-store/``, and ``spear-chat`` indexes the corpus on the
+  first launch that finds none.
+* **No embeddings in query results.**  A query returns ids, documents,
+  metadata and distances; asking it for the embeddings is an error.  Reading
+  records by id or filter can still return their vectors.
+* **Scalar metadata only.**  A metadata value is a string, an integer, a
+  float or a boolean, never a list.
 
 Federated and shared corpora
 ============================
@@ -162,10 +189,25 @@ deterministically (:ref:`context_selection`).
 Embedding on another machine
 ============================
 
+Embeddings are computed by an OpenAI-compatible ``/v1/embeddings`` endpoint,
+named by ``SPEAR_EMBED_URL`` or ``client/active-embed-url.conf``.  Without
+one, ``spear-chat`` starts ``llama-server`` in router mode on loopback
+(``server/scripts/serve-embed.sh``, port 8011) when the GGUF models are
+installed, and later sessions reuse it.  That server lists the three models of
+the registry under their names — ``BAAI/bge-m3``,
+``intfloat/multilingual-e5-large`` and ``all-MiniLM-L6-v2`` — and loads each
+on first use; ``client/deploy/install.sh`` fetches the active one and the
+default (``server/scripts/fetch-embed-models.sh``).  The active embedder is
+``SPEAR_EMBED_MODEL``, else ``client/active-embedder.conf``, else
+``store-default``, which leaves the embedding to the store's own model,
+``all-MiniLM-L6-v2`` (the former name ``chroma-default`` is still accepted).
+A client refuses an endpoint that does not list the model a collection was
+indexed with.
+
 Corpus embedding is the one stage worth moving.  Measured on identical real
 chunks (median 1533 characters): 28 chunks/s on the laptop's RTX 4060 against
 279 on an RTX PRO 6000.  Reading and chunking 984 files takes 0.17 s, so
-indexing *is* embedding.  Only the compute moves — chunking and the Chroma
+indexing *is* embedding.  Only the compute moves — chunking and the vector-store
 writes stay local, so there is no source tree to mirror and no index to copy
 back.
 
@@ -176,7 +218,7 @@ The client sends the semantics; the worker executes
 ---------------------------------------------------
 
 The client and the worker speak a versioned protocol, defined in
-``server/embed/protocol.py``.  Every field that decides what a vector *means*
+``server/embed/protocol.h``.  Every field that decides what a vector *means*
 travels in the request:
 
 .. list-table::
@@ -220,7 +262,7 @@ A configured destination is required, never preferred
    * - Configuration
      - Behaviour
    * - no destination
-     - local embedding, a valid deployment
+     - embedding on the local endpoint, a valid deployment
    * - destination configured
      - remote, **or an error**.  Never a local substitute.
 
@@ -230,21 +272,12 @@ load the same weights and do not produce the same vectors, so a collection
 half-filled from each is quietly inconsistent.  ``RemoteEmbeddingError`` is
 raised and never swallowed.
 
-Before a deployment switches workers, ``client/tests/test_embed_equivalence.py``
-runs both on real weights and requires the vectors to be **bit-identical** —
-not merely close.  Measured on ``BAAI/bge-m3``, max absolute difference **0.0**
-for documents and for queries, on CPU/fp32 and on CUDA/fp16 alike.
-
-The tolerance question is not hand-waved.  The same texts embedded singly and
-in one batch differ by padding alone: ~2e-07 on CPU/fp32 and ~4.9e-04 on
-CUDA/fp16.  A tolerance loose enough to cover the GPU figure would be large
-enough to hide a genuinely different encoding, so bit-exactness is the
-criterion — and it is available precisely because both paths reduce to the
-same call.
-
-That second number is worth knowing operationally too: **changing the batch
-size changes the vectors**, on fp16 well above float32 noise, though at cosine
-0.999999 it is far below anything retrieval can notice.
+For the same reason, an index is rebuilt rather than extended after a change
+of embedding stack: the GGUF models served by ``llama-server`` do not
+reproduce, bit for bit, the vectors of the PyTorch models the Python
+implementation used.  **Changing the batch size changes the vectors** as
+well, on 16-bit weights well above float32 noise, though far below anything
+retrieval can notice.
 
 Retrieval budget
 ================

@@ -1,14 +1,13 @@
-# The build context must carry the code and the index, and nothing else. The
-# venv alone (bin/ lib/ share/) is several GB and is rebuilt inside the image
-# anyway; sending it would slow every build for nothing.
-bin/
-lib/
-lib64/
-include/
-share/
-pyvenv.cfg
-**/__pycache__/
-**/*.pyc
+# The build context must carry the data files the programs read and the
+# index, and nothing else. The programs are compiled in a build stage from
+# the repository context, so the C sources and their tests stay out of this
+# one, and a checkout's own build trees with them.
+**/*.c
+**/*.h
+**/CMakeLists.txt
+tests/
+doc/
+build*/
 .git/
 .gitignore
 .input_history
@@ -26,4 +25,4 @@ projects.json
 pod.conf
 reds.conf
 
-# chromadb/ is deliberately NOT ignored: the prebuilt index is the point.
+# vector-store/ is deliberately NOT ignored: the prebuilt index is the point.

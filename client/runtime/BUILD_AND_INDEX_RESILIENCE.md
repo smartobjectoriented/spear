@@ -15,4 +15,4 @@
   embeddings cannot kill the interactive session. An unavailable index is
   not reported as empty or as a successful deletion. No old index or raw
   archive is removed or rebuilt automatically. This does not repair a
-  corrupt Chroma index or guarantee concurrent corpus-index operations.
+  corrupt vector index or guarantee concurrent corpus-index operations.

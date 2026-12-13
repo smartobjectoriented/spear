@@ -177,9 +177,6 @@ void terminal_ui_print_spear_heading(void);
 /**
  * @brief Reads one message from the operator, a multiline paste included.
  *
- * The terminal's canonical mode is left for the duration of the read only, so
- * a line is not cut at the line discipline's limit.
- *
  * @param legacy_prompt  Prompt of the pipe protocol.
  * @return The message, stripped; NULL with a pending error.
  * @exception EOFError when the input ended.

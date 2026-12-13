@@ -2,12 +2,11 @@
 /*
  * The terminal: ANSI sequences and visible widths, tty modes, key reading,
  * the status line and its spinner, line input with editing, history and
- * completion (libedit), and password input.
+ * completion, and password input.
  */
 
 #include "sp_term.h"
 
-#include <editline/readline.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <langinfo.h>
@@ -668,43 +667,6 @@ ssize_t sp_term_read(int fd, void *buf, size_t size)
 		if (sp_check_interrupt() < 0)
 			return -1;
 	}
-}
-
-char *sp_term_slurp(int fd, double gap, double paste_gap)
-{
-	struct sp_buf *rest = sp_buf_new();
-	char *block = sp_alloc_atomic(65536);
-	int was = sp_term_set_nonblocking(fd, true);
-	int ready;
-
-	if (was < 0)
-		return NULL;
-
-	while ((ready = sp_term_select(fd, gap)) > 0) {
-		ssize_t n = sp_term_read(fd, block, 65536);
-
-		if (n < 0 && sp_err_is(&BlockingIOError)) {
-			sp_err_clear();
-			break;
-		}
-
-		if (n <= 0)
-			break;
-
-		sp_buf_addn(rest, block, (size_t)n);
-
-		/* Something followed the line: a paste, whose blocks may lag. */
-
-		gap = paste_gap;
-	}
-
-	if (!was)
-		fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK);
-
-	if (sp_err())
-		return NULL;
-
-	return sp_utf8_replace(rest->data ? rest->data : "", rest->len);
 }
 
 /**
@@ -1548,51 +1510,19 @@ static char *stdin_line(void)
 	return sp_strdup(sp_buf_str(line));
 }
 
-char *sp_term_stdin_readline(void)
-{
-	return stdin_line();
-}
-
-/** The line editor's state. */
+/** History, completion and the line being edited, kept between lines. */
 
 static struct {
-	bool enabled;           /**< sp_term_readline_init() was called. */
-	bool ready;             /**< libedit is initialised. */
-	bool paste;             /**< Bracketed paste is handled. */
-	bool in_paste;          /**< Between the paste markers. */
-	bool no_auto_history;
-	bool interrupted;       /**< The read ended on SIGINT. */
-	bool tail_written;
-	const char *tail;       /**< Ignored sequences that end the prompt. */
-	int quoted;             /**< Character to deliver after QUOTE_NEXT, or -1. */
-	unsigned char pushback[16];
-	size_t pushback_len;
-	size_t pushback_pos;
+	struct sp_strv *history;        /**< Entries, oldest first. */
+	int64_t history_length;         /**< Entries kept in the file, negative for all. */
+	bool history_length_set;
+	const char *exit_path;          /**< History file written at exit, or NULL. */
 	sp_term_completer_fn completer;
 	void *completer_ctx;
-	const char *delims;
-	int64_t begidx;
-	int64_t endidx;
-	int64_t history_length; /**< Lines kept in the file, negative for all. */
-	bool history_length_set;
-	struct sp_strv *history;
-	struct sp_strv *binds;  /**< Configuration lines waiting for libedit. */
-	const char *exit_path;
-} editor = { .paste = true, .quoted = -1 };
-
-static volatile sig_atomic_t winch_flag;
-
-/**
- * @brief SIGWINCH handler: the editor resizes before its next read.
- *
- * @param signo  Signal number.
- */
-
-static void on_winch(int signo)
-{
-	(void)signo;
-	winch_flag = 1;
-}
+	const char *delims;             /**< Characters that separate words to complete. */
+	const char *line;               /**< The line being edited, for a completer. */
+	int64_t endidx;                 /**< The cursor in code points, for a completer. */
+} editor = { .delims = " \t\n" };
 
 /**
  * @brief The history list, created on first use.
@@ -1608,36 +1538,15 @@ static struct sp_strv *history_entries(void)
 	return editor.history;
 }
 
-/**
- * @brief Gives libedit the history again, after a change in the middle of it.
- */
-
-static void history_sync(void)
-{
-	struct sp_strv *list = history_entries();
-	size_t i;
-
-	if (!editor.ready)
-		return;
-
-	clear_history();
-
-	for (i = 0; i < list->len; i++)
-		add_history(list->items[i]);
-}
-
 void sp_term_history_add(const char *line)
 {
 	sp_strv_push(history_entries(), sp_strdup(sp_or(line, "")));
 
-	if (editor.ready)
-		add_history(sp_or(line, ""));
 }
 
 void sp_term_history_clear(void)
 {
 	sp_strv_clear(history_entries());
-	history_sync();
 }
 
 int64_t sp_term_history_length(void)
@@ -1679,7 +1588,6 @@ int sp_term_history_remove(int64_t pos)
 		return -1;
 
 	sp_strv_pop(history_entries(), pos);
-	history_sync();
 
 	return 0;
 }
@@ -1690,7 +1598,6 @@ int sp_term_history_replace(int64_t pos, const char *line)
 		return -1;
 
 	history_entries()->items[pos] = sp_strdup(sp_or(line, ""));
-	history_sync();
 
 	return 0;
 }
@@ -1833,494 +1740,696 @@ void sp_term_history_write_at_exit(const char *path)
  * @param n      How many there are.
  */
 
-static void editor_unread(const unsigned char *bytes, size_t n)
-{
-	unsigned char rest[sizeof(editor.pushback)];
-	size_t rest_len = editor.pushback_len - editor.pushback_pos;
+/** One line being edited on the terminal. */
 
-	if (n + rest_len > sizeof(editor.pushback))
-		return;
-
-	memcpy(rest, editor.pushback + editor.pushback_pos, rest_len);
-	memcpy(editor.pushback, bytes, n);
-	memcpy(editor.pushback + n, rest, rest_len);
-	editor.pushback_pos = 0;
-	editor.pushback_len = n + rest_len;
-}
-
-/**
- * @brief Reads the editor's next input byte from the terminal.
- *
- * SIGINT ends the read, which is how a line being edited is interrupted;
- * a window resize is passed on to libedit and the read goes on.
- *
- * @param timeout  Seconds to wait; negative waits without limit.
- * @return The byte; -1 at end of input, on error or on SIGINT; -2 on timeout.
- */
-
-static int editor_byte(double timeout)
-{
-	struct pollfd pfd = { .fd = STDIN_FILENO, .events = POLLIN };
-	unsigned char byte;
-
-	if (editor.pushback_pos < editor.pushback_len)
-		return editor.pushback[editor.pushback_pos++];
-
-	for (;;) {
-		ssize_t n;
-
-		if (sp_sigint_pending()) {
-			editor.interrupted = true;
-
-			return -1;
-		}
-
-		if (winch_flag) {
-			winch_flag = 0;
-			rl_resize_terminal();
-		}
-
-		if (timeout >= 0) {
-			int rc = poll(&pfd, 1, (int)(timeout * 1000));
-
-			if (rc == 0)
-				return -2;
-
-			if (rc < 0) {
-				if (errno == EINTR)
-					continue;
-
-				return -1;
-			}
-		}
-
-		n = read(STDIN_FILENO, &byte, 1);
-
-		if (n == 1)
-			return byte;
-
-		if (n == 0)
-			return -1;
-
-		if (errno == EAGAIN) {
-			poll(&pfd, 1, -1);
-			continue;
-		}
-
-		if (errno != EINTR)
-			return -1;
-	}
-}
+struct line_edit {
+	uint32_t *cps;        /**< The text, as code points. */
+	size_t len;
+	size_t cap;
+	size_t pos;           /**< The cursor, an index in cps. */
+	const char *prompt;   /**< Written as it is before the text. */
+	int prompt_width;     /**< Columns the prompt takes. */
+	int cursor_row;       /**< Row of the cursor below the prompt's, at the last render. */
+	int end_row;          /**< Row of the end of the text, at the last render. */
+	size_t browsing;      /**< History entry shown; the history length for the typed line. */
+	char *draft;          /**< The typed line, kept while the history is shown. */
+	bool in_paste;        /**< Between the bracketed-paste markers. */
+};
 
 /**
- * @brief Tells whether the input goes on with the rest of a paste marker.
+ * @brief Writes bytes to the terminal, bypassing the stdio stream.
  *
- * Called after an ESC. Bytes read that turn out not to be the marker are
- * put back, so a cursor key still reaches the editor whole.
- *
- * @param rest  The marker without its ESC.
- * @return True when the marker was read, and consumed.
+ * @param s    Bytes.
+ * @param len  How many there are.
  */
 
-static bool editor_marker(const char *rest)
+static void tty_write(const char *s, size_t len)
 {
-	unsigned char seen[8];
-	size_t n = 0;
+	while (len) {
+		ssize_t n = write(STDOUT_FILENO, s, len);
 
-	for (; *rest; rest++) {
-		int byte = editor_byte(ESC_TIMEOUT);
-
-		if (byte >= 0)
-			seen[n++] = (unsigned char)byte;
-
-		if (byte != (unsigned char)*rest) {
-			editor_unread(seen, n);
-
-			return false;
-		}
-	}
-
-	return true;
-}
-
-/**
- * @brief Reads the rest of a UTF-8 character whose first byte is known.
- *
- * @param lead  First byte, 0x80 or above.
- * @return The code point, U+FFFD for an invalid sequence.
- */
-
-static int editor_utf8(int lead)
-{
-	unsigned char seq[4] = { (unsigned char)lead };
-	size_t len = 1, used;
-	uint32_t cp;
-
-	while (!(used = utf8_decode(seq, len, &cp))) {
-		int byte = editor_byte(-1);
-
-		if (byte < 0)
-			return 0xfffd;
-
-		seq[len++] = (unsigned char)byte;
-	}
-
-	if (used < len)
-		editor_unread(seq + used, len - used);
-
-	return (int)cp;
-}
-
-/**
- * @brief Input function of libedit: one character per call, as a code point.
- *
- * Pasted text arrives between the paste markers, which are swallowed
- * here. Inside them a control character is preceded by the editor's
- * quote-next key, so a pasted newline is inserted in the line and does
- * not end it.
- *
- * @param stream  The editor's input stream, unused: the terminal is read
- *                directly, byte by byte, so nothing is taken ahead.
- * @return The character, or EOF at end of input and on SIGINT.
- */
-
-static int editor_getc(FILE *stream)
-{
-	(void)stream;
-
-	if (editor.tail && !editor.tail_written) {
-		editor.tail_written = true;
-		fputs(editor.tail, stdout);
-		fflush(stdout);
-	}
-
-	for (;;) {
-		int c;
-
-		if (editor.quoted >= 0) {
-			c = editor.quoted;
-			editor.quoted = -1;
-
-			return c;
-		}
-
-		c = editor_byte(-1);
-
-		if (c < 0)
-			return EOF;
-
-		if (c == 0x1b && editor.paste &&
-		    editor_marker((editor.in_paste ? SP_TERM_PASTE_END : SP_TERM_PASTE_START) + 1)) {
-			editor.in_paste = !editor.in_paste;
-			continue;
-		}
-
-		if (c >= 0x80)
-			c = editor_utf8(c);
-
-		if (!editor.in_paste)
-			return c;
-
-		if (c == '\r')
-			c = '\n';
-
-		if (c == 0)
+		if (n < 0 && errno == EINTR)
 			continue;
 
-		if (c < 0x20 || c == 0x7f) {
-			editor.quoted = c;
+		if (n <= 0)
+			return;
 
-			return QUOTE_NEXT;
-		}
-
-		return c;
+		s += n;
+		len -= (size_t)n;
 	}
 }
 
 /**
- * @brief Asks the program's completer for one candidate, for libedit.
+ * @brief The text between two positions of the line, as UTF-8.
  *
- * A completer that fails offers nothing.
- *
- * @param text   The word being completed.
- * @param state  Candidate number.
- * @return The candidate in malloc memory, which libedit frees, or NULL.
+ * @param le     The line.
+ * @param start  First code point.
+ * @param end    One past the last.
+ * @return The text.
  */
 
-static char *editor_candidate(const char *text, int state)
+static char *edit_text(const struct line_edit *le, size_t start, size_t end)
 {
-	const char *candidate;
-
-	if (!editor.completer)
-		return NULL;
-
-	candidate = editor.completer(editor.completer_ctx, text, state);
-
-	if (sp_err()) {
-		sp_err_clear();
-
-		return NULL;
-	}
-
-	return candidate ? strdup(candidate) : NULL;
-}
-
-/**
- * @brief Completion hook of libedit: records where the word is, then
- *        collects the candidates.
- *
- * libedit counts the positions it passes in characters, not in bytes.
- *
- * @param text   The word being completed.
- * @param start  Where it starts in the line.
- * @param end    Where it ends, which is where the cursor is.
- * @return The matches for libedit, NULL when there are none.
- */
-
-static char **editor_complete(const char *text, int start, int end)
-{
-	rl_completion_append_character = '\0';
-	editor.begidx = start > 0 ? start : 0;
-	editor.endidx = end > 0 ? end : 0;
-
-	return rl_completion_matches(text, editor_candidate);
-}
-
-/**
- * @brief Hands the word delimiters to libedit.
- */
-
-static void editor_apply_delims(void)
-{
-	char *copy;
-
-	if (!editor.ready || !editor.delims)
-		return;
-
-	copy = strdup(editor.delims);
-	rl_basic_word_break_characters = copy;
-	rl_completer_word_break_characters = copy;
-}
-
-/**
- * @brief Applies one configuration line, libedit being initialised.
- *
- * @param line  Configuration line, in libedit's syntax or one of the few
- *              other forms sp_term_parse_and_bind() documents.
- */
-
-static void editor_bind(const char *line)
-{
-	struct sp_strv *words = sp_split(sp_replace(line, ":", " "), NULL);
-	const char *first = sp_or(sp_strv_at(words, 0), "");
-
-	if (sp_streq(first, "set")) {
-		if (sp_streq(sp_strv_at(words, 1), "editing-mode"))
-			rl_parse_and_bind(sp_streq(sp_strv_at(words, 2), "vi") ? "bind -v" : "bind -e");
-
-		return;
-	}
-
-	if (words->len == 2 && sp_streq(sp_lower(first), "tab") &&
-	    sp_streq(sp_strv_at(words, 1), "complete")) {
-		rl_parse_and_bind("bind ^I rl_complete");
-
-		return;
-	}
-
-	rl_parse_and_bind(line);
-}
-
-/**
- * @brief Initialises libedit, once, before the first edited line.
- */
-
-static void editor_setup(void)
-{
-	struct sigaction current, sa;
+	struct sp_buf *out = sp_buf_new();
+	char bytes[4];
 	size_t i;
 
-	if (editor.ready)
-		return;
+	for (i = start; i < end; i++)
+		sp_buf_addn(out, bytes, sp_utf8_encode(le->cps[i], bytes));
 
-	/* libedit edits multi-byte text only under a UTF-8 character type. */
-
-	if (!sp_streq(nl_langinfo(CODESET), "UTF-8") && !setlocale(LC_CTYPE, "C.UTF-8"))
-		setlocale(LC_CTYPE, "en_US.UTF-8");
-
-	rl_readline_name = "spear";
-	rl_catch_signals = 0;
-	rl_getc_function = editor_getc;
-	rl_initialize();
-
-	/* Tab is a character until the program binds completion to it. */
-
-	rl_bind_key('\t', rl_insert);
-	rl_attempted_completion_function = editor_complete;
-	editor.ready = true;
-	editor_apply_delims();
-	history_sync();
-
-	for (i = 0; editor.binds && i < editor.binds->len; i++)
-		editor_bind(editor.binds->items[i]);
-
-	if (sigaction(SIGWINCH, NULL, &current) == 0 && current.sa_handler == SIG_DFL) {
-		memset(&sa, 0, sizeof(sa));
-		sa.sa_handler = on_winch;
-		sigemptyset(&sa.sa_mask);
-		sigaction(SIGWINCH, &sa, NULL);
-	}
+	return sp_strdup(sp_buf_str(out));
 }
 
 /**
- * @brief Separates the ignored sequences that end a prompt from the rest.
+ * @brief Replaces part of the line and puts the cursor after the new text.
  *
- * libedit attaches an ignored sequence to the character after it and
- * drops one that nothing follows, so the editor writes those itself.
- *
- * @param prompt  Prompt with ignore markers.
- * @param tail    Receives the trailing sequences, markers removed; NULL
- *                when the prompt ends with a visible character.
- * @return The prompt without them.
+ * @param le     The line.
+ * @param start  First code point replaced.
+ * @param end    One past the last.
+ * @param text   UTF-8 text put in their place.
  */
 
-static char *prompt_split_tail(const char *prompt, const char **tail)
+static void edit_splice(struct line_edit *le, size_t start, size_t end, const char *text)
 {
-	char *head = sp_strdup(prompt);
-	const char *sequences = NULL;
+	size_t n = sp_cplen(text), grown = le->len - (end - start) + n, i;
+	const char *p = text;
 
-	while (sp_endswith(head, SP_TERM_IGNORE_END)) {
-		ssize_t start = sp_rfind(head, SP_TERM_IGNORE_START);
+	if (grown > le->cap) {
+		le->cap = grown * 2 + 64;
+		le->cps = sp_realloc(le->cps, le->cap * sizeof(*le->cps));
+	}
 
-		if (start < 0)
+	memmove(le->cps + start + n, le->cps + end, (le->len - end) * sizeof(*le->cps));
+
+	for (i = 0; i < n; i++)
+		le->cps[start + i] = sp_utf8_next(&p);
+
+	le->len = grown;
+	le->pos = start + n;
+}
+
+/**
+ * @brief Inserts one character at the cursor.
+ *
+ * @param le  The line.
+ * @param cp  The character.
+ */
+
+static void edit_insert(struct line_edit *le, uint32_t cp)
+{
+	char bytes[5] = { 0 };
+
+	sp_utf8_encode(cp, bytes);
+	edit_splice(le, le->pos, le->pos, bytes);
+}
+
+/**
+ * @brief Replaces the whole line, the cursor at its end.
+ *
+ * @param le    The line.
+ * @param text  New text.
+ */
+
+static void edit_set(struct line_edit *le, const char *text)
+{
+	edit_splice(le, 0, le->len, text);
+}
+
+/**
+ * @brief Where the word before a position starts.
+ *
+ * @param le   The line.
+ * @param pos  Position.
+ * @return The start of the word, skipping spaces before it.
+ */
+
+static size_t word_start(const struct line_edit *le, size_t pos)
+{
+	while (pos && sp_cp_isspace(le->cps[pos - 1]))
+		pos--;
+
+	while (pos && !sp_cp_isspace(le->cps[pos - 1]))
+		pos--;
+
+	return pos;
+}
+
+/**
+ * @brief Where the word after a position ends.
+ *
+ * @param le   The line.
+ * @param pos  Position.
+ * @return The end of the word, skipping spaces before it.
+ */
+
+static size_t word_end(const struct line_edit *le, size_t pos)
+{
+	while (pos < le->len && sp_cp_isspace(le->cps[pos]))
+		pos++;
+
+	while (pos < le->len && !sp_cp_isspace(le->cps[pos]))
+		pos++;
+
+	return pos;
+}
+
+/**
+ * @brief Repaints the prompt and the line, and places the cursor.
+ *
+ * The text may wrap and hold newlines: the rows are counted as the
+ * terminal fills them, so the next repaint starts from the prompt's row.
+ *
+ * @param le  The line.
+ */
+
+static void edit_render(struct line_edit *le)
+{
+	struct sp_buf *out = sp_buf_new();
+	int cols = 80, row, col, cur_row = 0, cur_col = 0;
+	char bytes[4];
+	size_t i;
+
+	if (sp_term_fd_size(STDOUT_FILENO, &cols, NULL) < 0 || cols < 1) {
+		sp_err_clear();
+		cols = 80;
+	}
+
+	if (le->cursor_row)
+		sp_buf_addf(out, "\033[%dA", le->cursor_row);
+
+	sp_buf_add(out, "\r\033[0m\033[J");
+	sp_buf_add(out, le->prompt);
+	row = le->prompt_width / cols;
+	col = le->prompt_width % cols;
+
+	for (i = 0; i <= le->len; i++) {
+		uint32_t cp;
+		int w;
+
+		if (i == le->pos) {
+			cur_row = col >= cols ? row + 1 : row;
+			cur_col = col >= cols ? 0 : col;
+		}
+
+		if (i == le->len)
 			break;
 
-		sequences = sp_cat(sp_slice(head, start + 1, -1), sp_or(sequences, ""), NULL);
-		head = sp_slice(head, 0, start);
+		cp = le->cps[i];
+
+		if (cp == '\n') {
+			sp_buf_add(out, "\n");
+			row++;
+			col = 0;
+			continue;
+		}
+
+		if (cp == '\t') {
+			w = 8 - col % 8;
+		} else if (cp < 0x20 || cp == 0x7f) {
+			w = 2;
+		} else {
+			w = sp_term_cp_width(cp);
+			w = w < 0 ? 0 : w;
+		}
+
+		if (col + w > cols) {
+			row++;
+			col = 0;
+		}
+
+		if (cp == '\t')
+			sp_buf_addf(out, "%*s", w, "");
+		else if (cp < 0x20 || cp == 0x7f)
+			sp_buf_addf(out, "^%c", cp == 0x7f ? '?' : (char)(cp + '@'));
+		else
+			sp_buf_addn(out, bytes, sp_utf8_encode(cp, bytes));
+
+		col += w;
 	}
 
-	*tail = sequences;
+	/* A full last row leaves the terminal waiting to wrap: wrap now. */
 
-	return head;
+	if (col >= cols) {
+		sp_buf_add(out, "\r\n");
+		row++;
+		col = 0;
+	}
+
+	if (row > cur_row)
+		sp_buf_addf(out, "\033[%dA", row - cur_row);
+
+	sp_buf_add(out, "\r");
+
+	if (cur_col)
+		sp_buf_addf(out, "\033[%dC", cur_col);
+
+	le->cursor_row = cur_row;
+	le->end_row = row;
+	tty_write(sp_buf_str(out), out->len);
 }
 
 /**
- * @brief Reads one line with libedit.
+ * @brief Clears the screen; the next repaint puts the line at the top.
  *
- * @param prompt  Prompt with ignore markers.
- * @return The line; NULL with a pending EOFError or KeyboardInterrupt.
+ * @param le  The line.
  */
 
-static char *editor_readline(const char *prompt)
+static void edit_clear_screen(struct line_edit *le)
+{
+	tty_write("\033[H\033[2J", 7);
+	le->cursor_row = 0;
+}
+
+/**
+ * @brief Moves the terminal's cursor below the text, on a new line.
+ *
+ * @param le    The line.
+ * @param mark  Written at the end of the text first, e.g. "^C"; NULL for none.
+ */
+
+static void edit_leave(struct line_edit *le, const char *mark)
+{
+	le->pos = le->len;
+	edit_render(le);
+
+	if (mark)
+		tty_write(mark, strlen(mark));
+
+	tty_write("\r\n", 2);
+}
+
+/**
+ * @brief Shows another history entry in place of the line.
+ *
+ * @param le     The line.
+ * @param delta  -1 for the older entry, 1 for the newer one.
+ */
+
+static void edit_browse(struct line_edit *le, int delta)
 {
 	struct sp_strv *list = history_entries();
-	char *raw, *line;
+	size_t next;
 
-	editor_setup();
-	prompt = prompt_split_tail(prompt, &editor.tail);
-	editor.tail_written = false;
-	editor.interrupted = false;
-	editor.in_paste = false;
-	editor.quoted = -1;
-	editor.pushback_len = editor.pushback_pos = 0;
+	if (le->browsing > list->len)
+		le->browsing = list->len;
 
-	if (editor.paste)
-		fputs(SP_TERM_PASTE_ON, stdout);
+	if ((delta < 0 && !le->browsing) || (delta > 0 && le->browsing >= list->len))
+		return;
 
-	fflush(stdout);
-	raw = readline(prompt);
+	if (le->browsing == list->len)
+		le->draft = edit_text(le, 0, le->len);
 
-	if (editor.paste)
-		fputs(SP_TERM_PASTE_OFF, stdout);
+	next = delta < 0 ? le->browsing - 1 : le->browsing + 1;
+	le->browsing = next;
+	edit_set(le, next == list->len ? sp_or(le->draft, "") : list->items[next]);
+}
 
-	/* A full repaint of the line loses the prompt's last sequences. */
+/**
+ * @brief The longest prefix, in whole characters, that all candidates share.
+ *
+ * @param candidates  Non-empty list.
+ * @return The prefix.
+ */
 
-	if (editor.tail)
-		fputs(editor.tail, stdout);
+static char *common_prefix(const struct sp_strv *candidates)
+{
+	const char *first = candidates->items[0];
+	size_t n = strlen(first), i, j;
 
-	fflush(stdout);
-
-	if (editor.interrupted) {
-		free(raw);
-		sp_check_interrupt();
-
-		return NULL;
+	for (i = 1; i < candidates->len; i++) {
+		for (j = 0; j < n && candidates->items[i][j] == first[j]; j++)
+			;
+		n = j;
 	}
 
-	if (!raw)
-		return sp_raise(&EOFError, "%s", "");
+	/* Back off to a character boundary. */
 
-	line = sp_strdup(raw);
-	free(raw);
+	while (n && ((unsigned char)first[n] & 0xc0) == 0x80)
+		n--;
 
-	if (*line && !editor.no_auto_history &&
-	    !(list->len && sp_streq(list->items[list->len - 1], line)))
-		sp_term_history_add(line);
+	return sp_strndup(first, n);
+}
+
+/**
+ * @brief Completes the word before the cursor.
+ *
+ * One candidate replaces the word, followed by a space; several extend it
+ * to their common prefix, or are listed below the line when they share
+ * no more than the word.
+ *
+ * @param le  The line.
+ */
+
+static void edit_complete(struct line_edit *le)
+{
+	struct sp_strv *candidates = sp_strv_new();
+	size_t start = le->pos;
+	const char *candidate, *word;
+	struct sp_buf *out;
+	char *replacement;
+	int state;
+
+	while (start && !(le->cps[start - 1] < 0x80 && strchr(editor.delims, (int)le->cps[start - 1])))
+		start--;
+
+	word = edit_text(le, start, le->pos);
+	editor.line = edit_text(le, 0, le->len);
+	editor.endidx = (int64_t)le->pos;
+
+	for (state = 0; state < 10000; state++) {
+		candidate = editor.completer(editor.completer_ctx, word, state);
+
+		if (!candidate)
+			break;
+
+		sp_strv_push(candidates, sp_strdup(candidate));
+	}
+
+	sp_err_clear();
+	editor.line = NULL;
+
+	if (!candidates->len) {
+		tty_write("\a", 1);
+
+		return;
+	}
+
+	if (candidates->len == 1)
+		replacement = sp_cat(candidates->items[0],
+				     sp_endswith(candidates->items[0], "/") ? "" : " ", NULL);
+	else
+		replacement = common_prefix(candidates);
+
+	if (sp_cplen(replacement) > sp_cplen(word) || candidates->len == 1) {
+		edit_splice(le, start, le->pos, replacement);
+
+		return;
+	}
+
+	/* Below the text, then a new prompt under the list. */
+
+	out = sp_buf_new();
+
+	if (le->end_row > le->cursor_row)
+		sp_buf_addf(out, "\033[%dB", le->end_row - le->cursor_row);
+
+	sp_buf_addf(out, "\r\n%s\r\n", sp_join("  ", candidates));
+	tty_write(sp_buf_str(out), out->len);
+	le->cursor_row = 0;
+}
+
+/**
+ * @brief Applies one key to the line.
+ *
+ * @param le   The line.
+ * @param key  The key.
+ * @return 1 when the line is complete, 0 to go on, -1 with a pending
+ *         EOFError or KeyboardInterrupt.
+ */
+
+static int edit_key(struct line_edit *le, const struct sp_term_key *key)
+{
+	uint32_t c = key->ctrl && key->code == SP_TERM_KEY_CHAR ? key->cp : 0;
+
+	if (key->code == SP_TERM_KEY_PASTE_START || key->code == SP_TERM_KEY_PASTE_END) {
+		le->in_paste = key->code == SP_TERM_KEY_PASTE_START;
+
+		return 0;
+	}
+
+	if (le->in_paste) {
+		if (key->code == SP_TERM_KEY_ENTER)
+			edit_insert(le, '\n');
+		else if (key->code == SP_TERM_KEY_TAB)
+			edit_insert(le, '\t');
+		else if (key->code == SP_TERM_KEY_CHAR && !key->ctrl)
+			edit_insert(le, key->cp);
+
+		return 0;
+	}
+
+	if (c == 'c') {
+		edit_leave(le, "^C");
+
+		return SP_RAISE_INT(&KeyboardInterrupt, "%s", "");
+	}
+
+	if (c == 'd' && !le->len) {
+		edit_leave(le, NULL);
+
+		return SP_RAISE_INT(&EOFError, "%s", "");
+	}
+
+	switch (key->code) {
+	case SP_TERM_KEY_ENTER:
+		edit_leave(le, NULL);
+
+		return 1;
+	case SP_TERM_KEY_CHAR:
+		if (!key->ctrl && !key->alt)
+			edit_insert(le, key->cp);
+		else if (key->alt && key->cp == 'b')
+			le->pos = word_start(le, le->pos);
+		else if (key->alt && key->cp == 'f')
+			le->pos = word_end(le, le->pos);
+		else if (c == 'a')
+			le->pos = 0;
+		else if (c == 'e')
+			le->pos = le->len;
+		else if (c == 'b' && le->pos)
+			le->pos--;
+		else if (c == 'f' && le->pos < le->len)
+			le->pos++;
+		else if (c == 'd' && le->pos < le->len)
+			edit_splice(le, le->pos, le->pos + 1, "");
+		else if (c == 'k')
+			edit_splice(le, le->pos, le->len, "");
+		else if (c == 'u')
+			edit_splice(le, 0, le->pos, "");
+		else if (c == 'w')
+			edit_splice(le, word_start(le, le->pos), le->pos, "");
+		else if (c == 'p')
+			edit_browse(le, -1);
+		else if (c == 'n')
+			edit_browse(le, 1);
+		else if (c == 'l')
+			edit_clear_screen(le);
+
+		return 0;
+	case SP_TERM_KEY_BACKSPACE:
+		if (le->pos)
+			edit_splice(le, le->pos - 1, le->pos, "");
+
+		return 0;
+	case SP_TERM_KEY_DELETE:
+		if (le->pos < le->len) {
+			size_t at = le->pos;
+
+			edit_splice(le, at, at + 1, "");
+			le->pos = at;
+		}
+
+		return 0;
+	case SP_TERM_KEY_LEFT:
+		le->pos = key->ctrl || key->alt ? word_start(le, le->pos) : le->pos ? le->pos - 1 : 0;
+
+		return 0;
+	case SP_TERM_KEY_RIGHT:
+		le->pos = key->ctrl || key->alt ? word_end(le, le->pos)
+						: le->pos < le->len ? le->pos + 1 : le->len;
+
+		return 0;
+	case SP_TERM_KEY_HOME:
+		le->pos = 0;
+
+		return 0;
+	case SP_TERM_KEY_END:
+		le->pos = le->len;
+
+		return 0;
+	case SP_TERM_KEY_UP:
+		edit_browse(le, -1);
+
+		return 0;
+	case SP_TERM_KEY_DOWN:
+		edit_browse(le, 1);
+
+		return 0;
+	case SP_TERM_KEY_TAB:
+		if (editor.completer)
+			edit_complete(le);
+		else
+			edit_insert(le, '\t');
+
+		return 0;
+	default:
+		return 0;
+	}
+}
+
+/**
+ * @brief Edits one line on the terminal, in raw mode for the read only.
+ *
+ * @param prompt  Prompt, its ignore markers removed.
+ * @return The line; NULL with a pending error.
+ */
+
+static char *edit_line(const char *prompt)
+{
+	static bool restore_registered;
+	struct line_edit le = { 0 };
+	struct termios saved, raw;
+	struct sp_term_key key;
+	struct sp_err_state *failure;
+	char *line = NULL;
+	int done = 0;
+
+	if (sp_term_getattr(STDIN_FILENO, &saved) < 0)
+		return NULL;
+
+	if (!restore_registered) {
+		sp_term_restore_at_exit(STDIN_FILENO);
+		restore_registered = true;
+	}
+
+	raw = saved;
+	raw.c_lflag &= ~(tcflag_t)(ICANON | ECHO | ISIG | IEXTEN);
+	raw.c_iflag &= ~(tcflag_t)(ICRNL | INLCR | IGNCR | IXON);
+	raw.c_cc[VMIN] = 1;
+	raw.c_cc[VTIME] = 0;
+
+	if (sp_term_setattr(STDIN_FILENO, TCSADRAIN, &raw) < 0)
+		return NULL;
+
+	le.prompt = prompt;
+	le.prompt_width = (int)sp_term_width(sp_term_strip_ansi(prompt));
+	le.browsing = history_entries()->len;
+	fflush(stdout);
+	tty_write(SP_TERM_PASTE_ON, strlen(SP_TERM_PASTE_ON));
+	edit_render(&le);
+
+	while (!done) {
+		int got = sp_term_read_key(STDIN_FILENO, -1, &key);
+
+		if (got < 0) {
+			done = -1;
+			edit_leave(&le, NULL);
+			break;
+		}
+
+		done = edit_key(&le, &key);
+
+		/* Keys already waiting, a paste above all, are applied before one repaint. */
+
+		if (!done && sp_term_select(STDIN_FILENO, 0) <= 0) {
+			sp_err_clear();
+			edit_render(&le);
+		}
+	}
+
+	if (done > 0) {
+		sp_err_clear();
+		line = edit_text(&le, 0, le.len);
+	}
+
+	failure = sp_err_fetch();
+	tty_write(SP_TERM_PASTE_OFF, strlen(SP_TERM_PASTE_OFF));
+
+	if (sp_term_setattr(STDIN_FILENO, TCSADRAIN, &saved) < 0)
+		sp_err_clear();
+
+	sp_err_restore(failure);
 
 	return line;
 }
 
-void sp_term_readline_init(void)
+/**
+ * @brief Removes the readline ignore markers from a prompt.
+ *
+ * @param prompt  Prompt with markers.
+ * @return The prompt without them.
+ */
+
+static char *prompt_unmark(const char *prompt)
 {
-	editor.enabled = true;
+	return sp_replace(sp_replace(prompt, SP_TERM_IGNORE_START, ""), SP_TERM_IGNORE_END, "");
 }
 
-const char *sp_term_readline_backend(void)
+/**
+ * @brief Reads a line from a pipe, and the rest of a bracketed paste.
+ *
+ * A pipe has no timing to go by: a line is a message, unless the writer
+ * brackets it with the paste markers, whose text comes back whole.
+ *
+ * @return The text without its last newline; NULL with a pending error.
+ */
+
+static char *piped_line(void)
 {
-	return "libedit";
+	char *line = stdin_line(), *before, *rest;
+	struct sp_strv *parts;
+
+	if (!line)
+		return NULL;
+
+	if (!*line)
+		return sp_raise(&EOFError, "EOF when reading a line");
+
+	line = sp_rstrip_chars(line, "\n");
+
+	if (!sp_partition(line, SP_TERM_PASTE_START, &before, &rest))
+		return line;
+
+	parts = sp_strv_of(sp_cat(before, rest, NULL), NULL);
+
+	while (!sp_contains(parts->items[parts->len - 1], SP_TERM_PASTE_END)) {
+		char *next = stdin_line();
+
+		if (!next)
+			return NULL;
+
+		if (!*next)
+			break;
+
+		sp_strv_push(parts, sp_rstrip_chars(next, "\n"));
+	}
+
+	return sp_replace(sp_join("\n", parts), SP_TERM_PASTE_END, "");
 }
 
 char *sp_term_input(const char *prompt)
 {
 	char *line;
-	size_t len;
+	struct sp_strv *list;
 
 	prompt = sp_or(prompt, "");
 	fflush(stderr);
 
-	if (sp_term_isatty(STDIN_FILENO) && sp_term_isatty(STDOUT_FILENO)) {
+	if (!sp_term_isatty(STDIN_FILENO)) {
+		sp_term_write(prompt);
 		fflush(stdout);
 
-		if (editor.enabled)
-			return editor_readline(prompt);
+		return piped_line();
+	}
 
+	if (!sp_term_isatty(STDOUT_FILENO)) {
 		fputs(prompt, stderr);
 		fflush(stderr);
 		line = stdin_line();
 
-		if (!line)
-			return NULL;
-
-		if (!*line)
+		if (line && !*line)
 			return sp_raise(&EOFError, "%s", "");
-	} else {
-		sp_term_write(prompt);
-		fflush(stdout);
-		line = stdin_line();
 
-		if (!line)
-			return NULL;
-
-		if (!*line)
-			return sp_raise(&EOFError, "EOF when reading a line");
+		return line ? sp_rstrip_chars(line, "\n") : NULL;
 	}
 
-	len = strlen(line);
+	line = edit_line(prompt_unmark(prompt));
+	list = history_entries();
 
-	if (line[len - 1] == '\n')
-		line[len - 1] = '\0';
+	if (line && *line && !(list->len && sp_streq(list->items[list->len - 1], line)))
+		sp_term_history_add(line);
 
 	return line;
-}
-
-void sp_term_set_bracketed_paste(bool on)
-{
-	editor.paste = on;
-}
-
-void sp_term_set_auto_history(bool on)
-{
-	editor.no_auto_history = !on;
 }
 
 void sp_term_set_completer(sp_term_completer_fn fn, void *ctx)
@@ -2332,62 +2441,16 @@ void sp_term_set_completer(sp_term_completer_fn fn, void *ctx)
 void sp_term_set_completer_delims(const char *delims)
 {
 	editor.delims = sp_strdup(sp_or(delims, ""));
-	editor_apply_delims();
-}
-
-const char *sp_term_get_completer_delims(void)
-{
-	return editor.delims ? editor.delims : " \t\n\"\\'`@$><=;|&{(";
 }
 
 const char *sp_term_get_line_buffer(void)
 {
-	return editor.ready && rl_line_buffer ? sp_strdup(rl_line_buffer) : "";
-}
-
-int64_t sp_term_get_begidx(void)
-{
-	return editor.begidx;
+	return sp_or(editor.line, "");
 }
 
 int64_t sp_term_get_endidx(void)
 {
 	return editor.endidx;
-}
-
-void sp_term_insert_text(const char *text)
-{
-	if (editor.ready && !sp_empty(text))
-		rl_insert_text(text);
-}
-
-void sp_term_redisplay(void)
-{
-	if (editor.ready)
-		rl_forced_update_display();
-}
-
-void sp_term_parse_and_bind(const char *line)
-{
-	struct sp_strv *words = sp_split(line, NULL);
-
-	if (words->len == 3 && sp_streq(words->items[0], "set") &&
-	    sp_streq(words->items[1], "enable-bracketed-paste")) {
-		editor.paste = sp_streq(sp_lower(words->items[2]), "on");
-
-		return;
-	}
-
-	if (editor.ready) {
-		editor_bind(line);
-
-		return;
-	}
-
-	if (!editor.binds)
-		editor.binds = sp_strv_new();
-
-	sp_strv_push(editor.binds, sp_strdup(line));
 }
 
 /**

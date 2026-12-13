@@ -20,7 +20,7 @@ step() { printf '\n\033[1m== %s\033[0m\n' "$1"; }
 # each with the Debian/Ubuntu package that provides it.
 
 LIBS="libcurl:libcurl4-openssl-dev libpcre2-8:libpcre2-dev sqlite3:libsqlite3-dev
-libxml-2.0:libxml2-dev openssl:libssl-dev libedit:libedit-dev bdw-gc:libgc-dev"
+libxml-2.0:libxml2-dev openssl:libssl-dev bdw-gc:libgc-dev"
 TOOLS="cmake:cmake cc:build-essential pkg-config:pkg-config git:git curl:curl wget:wget
 jq:jq tar:tar bwrap:bubblewrap pdftotext:poppler-utils"
 

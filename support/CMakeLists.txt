@@ -7,7 +7,7 @@ target_compile_definitions(spsupport PRIVATE SPEAR_SOURCE_DIR="${CMAKE_SOURCE_DI
 target_compile_options(spsupport PRIVATE ${SPEAR_WARNINGS})
 target_link_libraries(spsupport PUBLIC
   PkgConfig::CURL PkgConfig::PCRE2 PkgConfig::SQLITE3 PkgConfig::LIBXML2
-  PkgConfig::OPENSSL PkgConfig::LIBEDIT Threads::Threads m)
+  PkgConfig::OPENSSL Threads::Threads m)
 
 if(SPEAR_GC)
   target_link_libraries(spsupport PUBLIC PkgConfig::BDWGC)

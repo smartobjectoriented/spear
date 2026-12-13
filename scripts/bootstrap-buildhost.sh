@@ -73,7 +73,7 @@ else
     for tool in cc cmake pkg-config; do
         command -v "$tool" >/dev/null || missing+=("$tool")
     done
-    for lib in libcurl libpcre2-8 sqlite3 libxml-2.0 openssl libedit bdw-gc; do
+    for lib in libcurl libpcre2-8 sqlite3 libxml-2.0 openssl bdw-gc; do
         command -v pkg-config >/dev/null && pkg-config --exists "$lib" || missing+=("$lib")
     done
     [ "${#missing[@]}" -eq 0 ] || die "missing to build the harness: ${missing[*]} (client/deploy/install.sh names their packages)"

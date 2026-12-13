@@ -9,6 +9,8 @@
 #include <signal.h>
 #include <stdlib.h>
 
+#include <openssl/crypto.h>
+
 #ifndef SP_NO_GC
 #define GC_THREADS
 #include <gc.h>
@@ -74,6 +76,29 @@ SP_EXC_DEFINE(JSONDecodeError, ValueError);
 static _Thread_local struct sp_err_state *tls_err;
 static volatile sig_atomic_t sigint_flag;
 
+#ifndef SP_NO_GC
+/** The collector's own warning printer, which gc_warn() passes the rest to. */
+static GC_warn_proc gc_default_warn;
+
+/**
+ * @brief Prints the collector's warnings, but its notice of large blocks.
+ *
+ * A program that builds a large table on purpose would otherwise see the
+ * notice printed over its own output, on the terminal.
+ *
+ * @param msg  printf format of the warning, with one argument.
+ * @param arg  Its argument.
+ */
+
+static void GC_CALLBACK gc_warn(char *msg, GC_word arg)
+{
+	if (strstr(msg, "very large block"))
+		return;
+
+	gc_default_warn(msg, arg);
+}
+#endif
+
 void sp_init(void)
 {
 	static bool done;
@@ -83,10 +108,19 @@ void sp_init(void)
 
 	done = true;
 
+	/*
+	 * Background threads may still hash while the program exits: OpenSSL
+	 * must not free its global state from an exit handler under them.
+	 */
+
+	OPENSSL_init_crypto(OPENSSL_INIT_NO_ATEXIT, NULL);
+
 #ifndef SP_NO_GC
 	GC_set_handle_fork(1);
 	GC_INIT();
 	GC_allow_register_threads();
+	gc_default_warn = GC_get_warn_proc();
+	GC_set_warn_proc(gc_warn);
 #endif
 
 	if (!setlocale(LC_CTYPE, "C.UTF-8"))

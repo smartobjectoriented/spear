@@ -847,9 +847,4 @@ void operator_input_init_readline(void)
 
 	sp_term_set_completer_delims(" \t\n");
 	sp_term_set_completer(complete, NULL);
-
-	if (sp_contains(sp_or(sp_term_readline_backend(), ""), "libedit"))
-		sp_term_parse_and_bind("bind ^I rl_complete");
-	else
-		sp_term_parse_and_bind("tab: complete");
 }

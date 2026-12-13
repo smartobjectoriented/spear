@@ -21,7 +21,7 @@ Prerequisites
    * - A C compiler, CMake 3.20 and ``pkg-config``
      - the harness is a set of C programs built from the checkout
    * - The build libraries
-     - libcurl, PCRE2, SQLite 3, libxml2, OpenSSL, libedit and the Boehm
+     - libcurl, PCRE2, SQLite 3, libxml2, OpenSSL and the Boehm
        collector (``bdw-gc``), with their development headers
    * - ``jq``, ``pdftotext`` (poppler), ``git``, ``curl``
      - read at run time: ``jq`` by the launch scripts, ``pdftotext`` to read
@@ -90,7 +90,7 @@ On Debian or Ubuntu the packages are:
 
    $ sudo apt-get install build-essential cmake pkg-config \
          libcurl4-openssl-dev libpcre2-dev libsqlite3-dev libxml2-dev \
-         libssl-dev libedit-dev libgc-dev \
+         libssl-dev libgc-dev \
          bubblewrap poppler-utils jq git curl
 
 The programs land in ``build/bin`` as ``spear-<name>``; ``BUILD`` names

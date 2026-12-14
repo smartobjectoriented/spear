@@ -117,10 +117,11 @@ nobody edits ``local.conf`` by hand:
    spear-image config commons --add soo-ng-linux
    spear-image config registry reds-gitlab.heig-vd.ch:5050/reds-general/spear/spear
    spear-image config entity-registry reds-gitlab.heig-vd.ch:5050
+   spear-image config image spear:0.5.0-project   # what the spear launcher runs
    cd opencn-ng && spear-image config bake opencn-ng,opencn-ng-linux,opencn-usr
 
-``commons``, ``knowledge``, ``entity``, ``registry`` and ``entity-registry``
-are machine settings, written in ``client/local.conf`` below the
+``commons``, ``knowledge``, ``entity``, ``registry``, ``entity-registry`` and
+``image`` are machine settings, written in ``client/local.conf`` below the
 local-additions marker, which ``spear-configure`` keeps when it regenerates
 the file.  ``bake`` and ``project-name`` belong to the project and go in its
 ``spear-private/local.conf``.  A corpus must be registered
@@ -164,7 +165,10 @@ and inference endpoint, not the SPEAR source checkout:
 
 On a new workstation, ``spear-private/scripts/spear-client-setup.sh
 spear-private/workstation.conf`` trusts the registry, logs in and pulls the
-image first.  Subsequent ``spear`` starts use the local image alias. Personal inference
+image first.  Subsequent ``spear`` starts use the local image alias.  A ``spear`` launcher
+installed from a SPEAR checkout, run inside the project, hands over to
+``spear-private/scripts/spear`` and so runs the project's image
+(``SPEAR_NO_PROJECT_LAUNCHER=1`` keeps it general). Personal inference
 settings remain in ``~/.config/spear/local.conf``. The first corpus in
 ``SPEAR_BAKE`` identifies the project root; override it with
 ``SPEAR_PROJECT_TREE`` if needed. ``--image`` overrides the generated

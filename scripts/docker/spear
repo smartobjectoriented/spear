@@ -96,6 +96,21 @@ elif [ "$(basename "$HERE")" = spear-private ] &&
         [ -r "$HERE/image.env" ] && [ -r "$HERE/local.conf" ]; then
     PROJECT_PRIVATE="$HERE"
 fi
+# The general launcher run inside a project hands over to the project's own,
+# which knows the project's image.
+
+if [ -z "$PROJECT_PRIVATE" ] && [ -z "${SPEAR_NO_PROJECT_LAUNCHER:-}" ]; then
+    _dir="$(pwd -P)"
+    while [ "$_dir" != / ] && [ ! -f "$_dir/spear-private/image.env" ]; do
+        _dir="$(dirname "$_dir")"
+    done
+    if [ "$_dir" != / ] && [ -x "$_dir/spear-private/scripts/spear" ] &&
+            [ "$(readlink -f "$_dir/spear-private/scripts/spear")" != "$(readlink -f "$0")" ]; then
+        exec "$_dir/spear-private/scripts/spear" "$@"
+    fi
+    unset _dir
+fi
+
 CONFIGS=()
 if [ -z "$PROJECT_PRIVATE" ]; then
     CONFIGS+=("$HERE/../../client/local.conf")

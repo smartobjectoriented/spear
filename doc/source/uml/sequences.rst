@@ -1,0 +1,268 @@
+.. _uml_sequences:
+
+============
+Interactions
+============
+
+The main runtime interactions, each traced through the code that performs it.
+Participants are classes, functions or processes that exist in the source
+tree; messages are the functions they call. A box that groups several
+functions of one file (``corpus_search``, ``session_workspace``) is named after
+that file.
+
+.. _uml_seq_chat_turn:
+
+One chat turn in spear-chat
+---------------------------
+
+.. raw:: html
+
+   <div class="uml-diagram" style="overflow-x: auto; text-align: center">
+
+.. raw:: html
+   :file: svg/sequences-chat-turn.svg
+
+.. raw:: html
+
+   </div>
+
+.. only:: latex
+
+   .. image:: /uml/svg/sequences-chat-turn.svg
+
+.. rst-class:: center
+
+*One spear-chat turn, from the operator's line to the printed reply*
+
+``chat_loop()`` in ``src/client/cli/rag_chat.cpp`` reads a line, lets the
+slash and bang commands take it first, and hands everything else to
+``model_turn()``. Retrieval runs before classification: the turn's scope
+(``answer_scope_of()`` in ``src/client/task/classification/answer_scope.cpp``)
+and the standard binding only decide what is selected afterwards.
+``turn_context_select_turn_context()`` (``src/client/cli/turn_context.cpp``)
+gathers rules, skills, workspace knowledge and the retrieved context as
+candidates, and ``DeterministicContextSelector::select()``
+(``src/client/context/context_selection.cpp``) keeps them per phase. The
+``TaskController`` (``src/client/task/task_controller.cpp``) then picks the
+path: the MIXED orchestration, the coding core, or the legacy loop of the
+normative runtime (``src/client/agent/integration/agent_runtime.cpp``). See
+:ref:`request_classes` and :ref:`context_selection`.
+
+.. _uml_seq_tool_call:
+
+A confined tool call by the coding core
+---------------------------------------
+
+.. raw:: html
+
+   <div class="uml-diagram" style="overflow-x: auto; text-align: center">
+
+.. raw:: html
+   :file: svg/sequences-tool-call.svg
+
+.. raw:: html
+
+   </div>
+
+.. only:: latex
+
+   .. image:: /uml/svg/sequences-tool-call.svg
+
+.. rst-class:: center
+
+*A terminal call of the coding core crossing SpearHost, the policy and the sandbox*
+
+The coding loop (``run_calls()`` in ``src/client/agent/loop.cpp``) never runs a
+command itself: ``dispatch_execute()`` (``src/client/agent/dispatch.cpp``) asks
+the ``Host`` to authorize, then to run. ``SpearHost``
+(``src/client/harness/control_plane.cpp``) forwards both to the ports of
+``src/client/cli/tool_routing.cpp``, where ``ToolRouter::authorize()``
+(``src/client/harness/tool_router.cpp``) applies the registry, role, scope and
+write-gate policy. The command then goes through ``CommandPolicy``
+(``src/client/harness/safeguards/command_policy.cpp``) and is executed by
+``BubblewrapSandbox::run()`` (``src/client/harness/sandbox/``). Every call,
+refused ones included, ends as a ``ToolRecord``. ``record()`` in
+``agent_core_turn.cpp`` turns each record into verdict evidence. The
+implementation verdict is computed from these records, never from the model's
+account. See :ref:`tool_harness` and :ref:`sandbox`.
+
+.. _uml_seq_retrieval:
+
+A retrieval query against the vector index
+------------------------------------------
+
+.. raw:: html
+
+   <div class="uml-diagram" style="overflow-x: auto; text-align: center">
+
+.. raw:: html
+   :file: svg/sequences-retrieval.svg
+
+.. raw:: html
+
+   </div>
+
+.. only:: latex
+
+   .. image:: /uml/svg/sequences-retrieval.svg
+
+.. rst-class:: center
+
+*A query embedded locally, searched densely and lexically, fused into the turn's context*
+
+``corpus_search_retrieve_context()`` (``src/client/cli/corpus_search.cpp``)
+runs ``retrieve_one()`` per selected corpus. The query vector comes from
+``embedding_embed_query()`` (``src/client/retrieval/embedding.cpp``), which is
+never offloaded: it calls the endpoint named by ``SPEAR_EMBED_URL``, by
+default the ``llama-server`` that ``docker/embed-endpoint.sh`` starts on
+loopback. The
+dense list from ``VectorCollection::query()``
+(``src/client/retrieval/vector_store.cpp``) and one lexical list per
+identifier term are fused by reciprocal rank (``corpus_search_rrf()``), then
+cut at ``CORPUS_SEARCH_MAX_CONTEXT_CHARS``. A corpus that fails is skipped
+rather than failing the turn. See :ref:`retrieval` and :ref:`vector-store`.
+
+.. _uml_seq_indexing:
+
+Indexing a corpus with the embedding offload
+--------------------------------------------
+
+.. raw:: html
+
+   <div class="uml-diagram" style="overflow-x: auto; text-align: center">
+
+.. raw:: html
+   :file: svg/sequences-indexing.svg
+
+.. raw:: html
+
+   </div>
+
+.. only:: latex
+
+   .. image:: /uml/svg/sequences-indexing.svg
+
+.. rst-class:: center
+
+*spear-corpus reindex with the document embeddings computed on the inference host over ssh*
+
+``CorpusCommand::reindex()`` (``src/client/deploy/corpus_command.cpp``) runs,
+per registered corpus, the command ``corpus_search_reindex_command()`` builds:
+``spear-corpus index-dir`` (or ``index`` for a curated corpus). ``build()`` in
+``src/client/retrieval/index_dir.cpp`` writes into a ``<name>__building``
+collection and commits it only at the end (:ref:`uml_state_vector_collection`).
+When a remote target is configured, ``embedding_embed_remote()`` sends the
+chunks over ssh to ``EmbedWorker::main()`` (``src/client/deploy/embed_worker.cpp``)
+in slices of ``SPEAR_EMBED_REMOTE_BATCH``. Only an ssh failure (exit 255,
+``SSH_FAILED``) is retried, at most ``REMOTE_ATTEMPTS`` times with a
+``REMOTE_RETRY_PAUSE`` wait. Any other non-zero exit raises
+``RemoteEmbeddingError``. See :ref:`embedding-offload`.
+
+.. _uml_seq_normative:
+
+A normative request and its evidence
+------------------------------------
+
+.. raw:: html
+
+   <div class="uml-diagram" style="overflow-x: auto; text-align: center">
+
+.. raw:: html
+   :file: svg/sequences-normative.svg
+
+.. raw:: html
+
+   </div>
+
+.. only:: latex
+
+   .. image:: /uml/svg/sequences-normative.svg
+
+.. rst-class:: center
+
+*A standard-bound question answered from retrieved provisions, then guarded*
+
+On a bound turn the ``TaskController`` first pins the binding
+(``pin_standard()``). The legacy loop of ``AgentRuntime`` then runs under a
+``StandardAnswerPolicy`` (``src/client/standard/standard_answer_policy.cpp``).
+The policy issues one retrieval before the model's first round
+(``opening()``) and may inject one more at the answer boundary. Each injected
+call reaches ``StandardToolService`` (``src/client/standard/standard_tools.cpp``)
+through the same tool executor and router as the model's own calls.
+``Finalization::mixin_result()`` (``src/client/completion/agent_finalization.cpp``)
+hands the answer to ``finalize()``, which runs the evidence, conformance,
+precedence, claims and provenance guards in series. A claim or a compliance
+verdict without a retrieved clause behind it is replaced, not passed through.
+See :ref:`standards`, :ref:`guards` and, for a change under a standard,
+:ref:`mixed_mode`.
+
+.. _uml_seq_container_start:
+
+The container start of a project image
+--------------------------------------
+
+.. raw:: html
+
+   <div class="uml-diagram" style="overflow-x: auto; text-align: center">
+
+.. raw:: html
+   :file: svg/sequences-container-start.svg
+
+.. raw:: html
+
+   </div>
+
+.. only:: latex
+
+   .. image:: /uml/svg/sequences-container-start.svg
+
+.. rst-class:: center
+
+*spear inside a project: hand-over to the project launcher, docker run, project content merged*
+
+The general launcher (``scripts/docker/spear``, reached through
+``scripts/spear``) walks up from the working directory. When it finds a
+``spear-private/image.env``, it ``exec``\ s that project's own launcher, the
+same script installed by ``scripts/spear-init``. That launcher reads
+``image.env`` and ``local.conf``, chooses the local image before the registry
+one, mounts the index volumes and passes ``SPEAR_PROJECT_PRIVATE`` when it is
+started inside the project. In the container, ``docker/entrypoint.sh`` sources
+``docker/project-content.sh``. That script overlays the project's rules,
+skills and benches, and merges ``spear-private/knowledge.sqlite3`` into a
+session-local copy of the common state with ``spear-setup consolidate``. The
+image is never written. See :ref:`container` and :ref:`projects`.
+
+.. _uml_seq_knowledge_publish:
+
+Publishing a project's knowledge
+--------------------------------
+
+.. raw:: html
+
+   <div class="uml-diagram" style="overflow-x: auto; text-align: center">
+
+.. raw:: html
+   :file: svg/sequences-knowledge-publish.svg
+
+.. raw:: html
+
+   </div>
+
+.. only:: latex
+
+   .. image:: /uml/svg/sequences-knowledge-publish.svg
+
+.. rst-class:: center
+
+*spear-knowledge-publish merging a user's knowledge into spear-private/knowledge.sqlite3*
+
+``scripts/spear-knowledge-publish`` needs only docker: it runs the image's own
+``spear-setup consolidate`` (``Consolidate::main()`` in
+``src/client/deploy/consolidate.cpp``) with the user's state mounted read-only
+and ``spear-private`` read-write. Without ``--apply`` the common store is an
+in-memory copy, so the run only reports. ``workspace_knowledge_consolidate()``
+(``src/client/state/workspace_knowledge.cpp``) classifies each record of the
+project's workspaces (``WORKSPACE_KNOWLEDGE_ADDED`` … ``_CONFLICT``). Only
+additions, updates and revocations are written. A conflict makes the command
+exit 1. The committed file is what the next container start merges
+(:ref:`uml_seq_container_start`). See :ref:`knowledge`.

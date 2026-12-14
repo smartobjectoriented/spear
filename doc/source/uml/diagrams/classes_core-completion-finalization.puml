@@ -1,0 +1,55 @@
+@startuml
+!include style.iuml
+
+package "completion" {
+  class Finalization {
+    +state : const char*
+    +reason : const char*
+    +retries : int64_t
+    +{static} create() : Finalization*
+    +{static} mixin_result(AgentContext*, runtime_terminal_reason, const char*, ..., const finalization_mixin_result_opts*) : AgentResult*
+  }
+
+  struct finalization_mixin_result_opts {
+    +error_category : const char*
+    +error_summary : const char*
+    +completion_deferred : bool
+  }
+}
+
+package "agent (integration)" as ext_agent #FFFFFF {
+  class AgentRuntime
+  class AgentContext
+  class AgentResult
+  enum runtime_terminal_reason
+}
+
+package "normative" as ext_normative #FFFFFF {
+  class NormativeEvidence
+}
+
+note right of Finalization
+  state: AGENT_FINALIZATION_INVESTIGATING
+  -> AGENT_FINALIZATION_FINALIZING
+  -> AGENT_FINALIZATION_DONE or
+  AGENT_FINALIZATION_FAILED;
+  retries bounded by
+  AGENT_FINALIZATION_FINALIZATION_RETRY_LIMIT
+end note
+
+note bottom of NormativeEvidence
+  answer_repair_attempt(question, rejected,
+  evidence, problems, ask, ctx) re-asks the
+  model once; answer_repair_outcome() grades
+  it ANSWER_REPAIR_REPAIR_ANSWERED,
+  ANSWER_REPAIR_REPAIR_WITHHELD,
+  ANSWER_REPAIR_REPAIR_FAILED or
+  ANSWER_REPAIR_REPAIR_UNGROUNDED.
+end note
+
+AgentContext *-down-> "0..1" Finalization : finalization
+AgentRuntime .down.> Finalization : enter_finalizing(), finalized()
+Finalization ..> finalization_mixin_result_opts : mixin_result()
+Finalization .up.> AgentResult : mixin_result() builds
+Finalization .up.> runtime_terminal_reason
+@enduml

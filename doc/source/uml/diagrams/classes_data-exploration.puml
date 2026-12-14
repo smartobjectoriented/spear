@@ -1,0 +1,102 @@
+@startuml
+!include style.iuml
+
+package "exploration" {
+  class ExplorationMonitor {
+    +implementation_task : bool
+    +threshold : int64_t
+    +max_gap : int64_t
+    +actions : int64_t
+    +inspections : int64_t
+    +failures : int64_t
+    +repeated : int64_t
+    +results : Strv*
+    +{static} is_inspection(const char*, const sp_val*) : bool
+    +{static} create(bool, int64_t, int64_t) : ExplorationMonitor*
+    +observe(const char*, const sp_val*, const char*, bool, bool, bool) : ExplorationAdvisory*
+    +to_dict() : sp_val*
+  }
+
+  class ExplorationAdvisory {
+    +actions : int64_t
+    +inspections : int64_t
+    +failures : int64_t
+    +repeated_results : int64_t
+    +recent_distinct_results : int64_t
+    +diagnostic() : char*
+  }
+
+  class ProgressMonitor {
+    +stall_threshold : int64_t
+    +last_fingerprint : const char*
+    +without_progress : int64_t
+    +evidence : Set*
+    +{static} action_fingerprint(const char*, const sp_val*) : char*
+    +record_progress(const char*)
+    +observe_action(const char*, const sp_val*, const progress_monitor_observe_action_opts*) : ProgressObservation*
+    +observe_core_result(const char*, const sp_val*, const char*, bool, bool, bool) : ProgressObservation*
+    +to_dict() : sp_val*
+    +{static} from_dict(const sp_val*) : ProgressMonitor*
+  }
+
+  class ProgressObservation {
+    +fingerprint : const char*
+    +repeated : bool
+    +consecutive_without_progress : int64_t
+    +stalled : bool
+  }
+
+  struct progress_monitor_observe_action_opts {
+    +evidence : const Strv*
+    +mutation : bool
+    +verification : bool
+    +fruitless : bool
+    +include_read_windows : bool
+  }
+
+  class ProgressReview {
+    +interval : int64_t
+    +total : int64_t
+    +changes : int64_t
+    +checks : int64_t
+    +failures : int64_t
+    +outside : int64_t
+    +{static} create(int64_t) : ProgressReview*
+    +observe(bool, bool, bool, bool) : Review*
+  }
+
+  class Review {
+    +actions : int64_t
+    +changes : int64_t
+    +successful_checks : int64_t
+    +failed_actions : int64_t
+    +outside_focus : int64_t
+    +diagnostic(const char*) : char*
+  }
+
+  class TaskScope {
+    +root : const char*
+    +scope_id : const char*
+    +objective : const char*
+    +focus : Strv*
+    +non_goals : Strv*
+    +prompt_note() : char*
+    +outside_focus(const Strv*) : Strv*
+    +{static} parse_scope(const char*, const char*) : TaskScope*
+  }
+
+  class ScopeMonitor {
+    +scope : const TaskScope*
+    +seen : Set*
+    +{static} create(const TaskScope*) : ScopeMonitor*
+    +observe(const Strv*) : Strv*
+    +diagnostic(const Strv*) : char*
+  }
+}
+
+ExplorationMonitor ..> ExplorationAdvisory : <<create>>
+ProgressMonitor ..> ProgressObservation : <<create>>
+ProgressMonitor ..> progress_monitor_observe_action_opts
+ProgressReview ..> Review : <<create>>
+ScopeMonitor --> "1" TaskScope : scope
+@enduml

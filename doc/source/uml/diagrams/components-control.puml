@@ -1,0 +1,37 @@
+@startuml
+!include style.iuml
+skinparam linetype polyline
+
+package "src/client" as client {
+  package "cli" as cli {
+  }
+  package "task" as task {
+  }
+  package "agent" as agent {
+  }
+  package "runtime" as runtime {
+  }
+  package "harness" as harness {
+  }
+  package "context" as context {
+  }
+}
+
+cli ..> task
+cli ..> agent
+cli ..> runtime
+cli ..> harness
+cli ..> context
+
+task <..> agent
+task <..> runtime
+task <..> harness
+task <..> context
+agent <..> runtime
+agent <..> harness
+runtime <..> harness
+
+agent ..> context
+runtime ..> context
+harness ..> context
+@enduml

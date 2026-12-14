@@ -1,0 +1,52 @@
+@startuml
+!include style.iuml
+autonumber
+actor Operator
+participant "spear-corpus reindex\n(CorpusCommand::reindex)" as Cmd
+participant "spear-corpus index-dir\n(index_dir_main, build)" as Idx
+participant "embedding\n(client)" as Emb
+participant "ssh" as SSH
+participant "spear-corpus embed-worker\n(EmbedWorker::main)" as Worker
+participant "embedding endpoint\n(inference host)" as EP
+participant "VectorStore /\nVectorCollection" as Store
+
+Operator -> Cmd : spear-corpus reindex [names]
+loop each registered corpus name
+  Cmd -> Cmd : session_workspace_set_project(spec);\ncorpus_search_reindex_command()
+  Cmd -> Idx : sp_proc_run(spear-corpus index-dir <corpus root> ...)
+  Idx -> Idx : index_dir_collect()
+  Idx -> Store : VectorStore::open(index_dir_db_path())
+  Idx -> Store : embedding_staged_collection(name)\n(delete, then create "<name>__building")
+  Idx -> Idx : index_corpus_chunk_text() per file
+  Idx -> Emb : embedding_embed_documents(docs, batch)
+  Emb -> Emb : embedding_remote_target() != NULL
+  Emb -> Emb : embedding_embed_remote(texts, model, target)
+  loop each slice of SPEAR_EMBED_REMOTE_BATCH texts (20000)
+    Emb -> Emb : embedding_protocol_request(part, semantics)
+    loop attempt = 1 .. REMOTE_ATTEMPTS (3)
+      Emb -> SSH : sp_proc_run(ssh target embed-worker, payload on stdin)
+      SSH -> Worker : texts, model, batch
+      Worker -> Worker : SPEAR_EMBED_REMOTE="" (compute here)
+      Worker -> EP : embedding_embed_documents()\n-> embedding_endpoint_embed()
+      EP --> Worker : vectors
+      Worker --> SSH : "count dim" + float32 vectors on stdout
+      SSH --> Emb : sp_proc_result
+      break returncode != SSH_FAILED (255), or timed out, or last attempt
+      end
+      Emb -> Emb : "ssh to <target> failed; sending the batch again";\nsp_sleep(REMOTE_RETRY_PAUSE = 10 s)
+    end
+    alt returncode != 0
+      Emb --> Idx : RemoteEmbeddingError
+    else exit 0
+      Emb -> Emb : embedding_protocol_response()
+    end
+  end
+  Emb --> Idx : VectorStoreVectors
+  loop 100 chunks at a time
+    Idx -> Store : coll->add(ids, docs, metas, vectors)
+  end
+  Idx -> Store : embedding_commit_staged(name)\n(delete live, modify "__building" -> name)
+  Idx --> Cmd : exit status
+end
+Cmd --> Operator : "failed: ..." and 1, or 0
+@enduml

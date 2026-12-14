@@ -1,0 +1,47 @@
+@startuml
+!include style.iuml
+
+package "server/embed (spear-embed-server)" as embed {
+  class EmbedServer {
+    +{static} pin_gpu(Map*) : const char*
+    +{static} select_device(const Map*, const sp_val*) : const char*
+    +{static} endpoint_url(const Map*) : const char*
+    +{static} load(model_name, device, bool) : worker_encoder*
+    +{static} apply_sequence_cap(worker_encoder*, const sp_val*) : sp_val*
+    +{static} encode(const sp_val*, device, size_t*, size_t*) : float*
+    +{static} run(FILE*, FILE*, FILE*, device) : int
+    +{static} main(argc, argv) : int
+  }
+  class worker_encoder <<struct>> {
+    +model_name : const char*
+    +device : const char*
+    +url : const char*
+    +trust_remote_code : bool
+    +max_seq_length : int64_t
+  }
+  class encode_job <<worker.cpp>>
+}
+
+package "common" as cref {
+  class EmbedProtocol
+  class embed_request_fields
+  class HttpResp
+  class Map
+}
+
+package "retrieval" as retr {
+  class "embedding.h" as emb_h <<(H,#E8E8E8) header>> {
+    +embedding_protocol_request(const Strv*, const sp_val*) : sp_bytes
+    +embedding_protocol_response(raw, size_t, ...) : VectorStoreVectors*
+  }
+}
+
+EmbedServer ..> worker_encoder : load()
+EmbedServer ..> encode_job : encode()
+encode_job --> worker_encoder : enc
+EmbedServer ..> EmbedProtocol : decode_request(), encode_*()
+EmbedServer ..> HttpResp : sp_http_post_json()
+EmbedServer ..> Map : environment
+emb_h ..> EmbedProtocol : unpack_floats()
+EmbedProtocol ..> embed_request_fields
+@enduml

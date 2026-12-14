@@ -1,0 +1,60 @@
+@startuml
+!include style.iuml
+
+class "spear-tools.cpp" as spear_tools <<(H,#E8E8E8) program>> {
+  +commands : sp_command[]
+  +main(argc, argv) : int
+}
+
+package "tools/docker" as docker {
+  class StageCorporaExcluder {
+    +names : Set*
+    +paths : Set*
+    +{static} create(const sp_val*) : StageCorporaExcluder*
+    +skips(rel) : bool
+  }
+  class stage_standards_document <<struct>> {
+    +path : const char*
+    +body : sp_val*
+  }
+  class "stage_corpora.h" as sc_h <<(H,#E8E8E8) header>> {
+    +stage_corpora_copy(src, dst, const sp_val*, int64_t*, ...) : int
+    +stage_corpora_main(argc, argv) : int
+  }
+  class "stage_standards.h" as ss_h <<(H,#E8E8E8) header>> {
+    +stage_standards_documents(root) : Vec*
+    +stage_standards_main(argc, argv) : int
+  }
+  class "stage_content.h" as sct_h <<(H,#E8E8E8) header>> {
+    +stage_content_header(text) : sp_val*
+    +stage_content_stage_dir(src, dst, label, ...) : int
+    +stage_content_main(argc, argv) : int
+  }
+  class "stage_index.h" as si_h <<(H,#E8E8E8) header>> {
+    +stage_index_export_index(index, out, const sp_val*) : sp_val*
+    +stage_index_main(argc, argv) : int
+  }
+  class "stage_knowledge.h" as sk_h <<(H,#E8E8E8) header>> {
+    +stage_knowledge_main(argc, argv) : int
+  }
+  class "gen_registry.h" as gr_h <<(H,#E8E8E8) header>> {
+    +gen_registry_host_registry() : sp_val*
+    +gen_registry_main(argc, argv) : int
+  }
+}
+
+package "common" as cref {
+  class sp_command
+}
+
+spear_tools *-- "11" sp_command : commands
+spear_tools ..> sc_h : stage-corpora
+spear_tools ..> ss_h : stage-standards
+spear_tools ..> sct_h : stage-content
+spear_tools ..> si_h : stage-index
+spear_tools ..> sk_h : stage-knowledge
+spear_tools ..> gr_h : gen-registry
+
+sc_h ..> StageCorporaExcluder
+ss_h ..> "*" stage_standards_document
+@enduml

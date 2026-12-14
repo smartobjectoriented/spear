@@ -1,0 +1,121 @@
+@startuml
+!include style.iuml
+
+package "standard (Standards): semantic model of approved bitfields" {
+  class StandardSemanticSet {
+    +bitfields : Vec*
+    +packets : Vec*
+    +blocked : sp_val*
+  }
+  class StandardPacketDefinition {
+    +packet_id : const char*
+    +identity : const char*
+    +bitfield_definition_ids : Strv*
+    +approved_by : const char*
+  }
+  class StandardBitfieldDefinition {
+    +definition_id : const char*
+    +source_bitfield_candidate_id : const char*
+    +bit_order : bit_order
+    +fields : Vec*
+    +approval_verdict : const char*
+    +completeness : definition_completeness
+    +structural_completeness : structural_completeness
+    +unresolved_words : Vec*
+    +semantic_fingerprint : const char*
+  }
+  class StandardFieldDefinition {
+    +field_id : const char*
+    +label : const char*
+    +semantic_role : semantic_role
+    +msb : int64_t
+    +lsb : int64_t
+    +width : int64_t
+    +word_association_source : association_source
+    +position_source : position_source
+    +coordinate_domain : coordinate_domain
+    +normative_source_id : const char*
+    +geometry_conflict : bool
+    +value_local() : bool
+  }
+  class StandardUnresolvedWord {
+    +word_index : sp_val*
+    +word_label : const char*
+    +unpositioned_labels : Strv*
+    +unresolved_labels : Vec*
+    +causes() : Strv*
+  }
+  class StandardUnresolvedLabel {
+    +label : const char*
+    +cell_id : const char*
+    +cause : unresolved_cause
+  }
+  class StandardSemanticPosition {
+    +msb : int64_t
+    +lsb : int64_t
+    +source : position_source
+    +stated : StandardStatedBitRange*
+    +warnings : Strv*
+    +width() : int64_t
+  }
+  struct standard_semantic_resolve_position_opts {
+    +word_width : int64_t
+    +prose : const StandardNormativeRangeLink*
+    +segment : const StandardValueSegment*
+    +packed : const StandardPackedSlot*
+  }
+  struct standard_semantic_promote_bitfield_opts {
+    +word_width : int64_t
+    +prose_links : const Map*
+    +packed_slots : const Map*
+  }
+
+  enum position_source {
+    POSITION_SOURCE_STATED_RANGE
+    POSITION_SOURCE_VALUE_LOCAL_PROJECTION
+    POSITION_SOURCE_NORMATIVE_SUBFIELD_PROJECTION
+    POSITION_SOURCE_NORMATIVE_PROSE_RANGE
+    POSITION_SOURCE_GEOMETRIC_RULER
+    POSITION_SOURCE_UNKNOWN
+  }
+  enum definition_completeness {
+    DEFINITION_COMPLETENESS_COMPLETE
+    DEFINITION_COMPLETENESS_PARTIAL
+  }
+  enum structural_completeness {
+    STRUCTURAL_COMPLETENESS_STRUCTURALLY_COMPLETE
+    STRUCTURAL_COMPLETENESS_STRUCTURALLY_INCOMPLETE
+  }
+  enum unresolved_cause {
+    UNRESOLVED_CAUSE_NO_DETERMINISTIC_RANGE
+    UNRESOLVED_CAUSE_VALUE_LOCAL_DEFERRED
+  }
+  enum bit_order
+  enum semantic_role
+
+  class StandardStatedBitRange
+  class StandardNormativeRangeLink
+  class StandardValueSegment
+  class StandardPackedSlot
+}
+
+StandardSemanticSet *--> "bitfields *" StandardBitfieldDefinition
+StandardSemanticSet *--> "packets *" StandardPacketDefinition
+StandardPacketDefinition ..> StandardBitfieldDefinition : bitfield_definition_ids
+StandardBitfieldDefinition *--> "fields *" StandardFieldDefinition
+StandardBitfieldDefinition *--> "unresolved_words *" StandardUnresolvedWord
+StandardUnresolvedWord *--> "unresolved_labels *" StandardUnresolvedLabel
+StandardBitfieldDefinition ..> definition_completeness
+StandardBitfieldDefinition ..> structural_completeness
+StandardBitfieldDefinition ..> bit_order
+StandardFieldDefinition ..> semantic_role
+StandardFieldDefinition ..> position_source
+StandardUnresolvedLabel ..> unresolved_cause
+StandardSemanticPosition ..> position_source
+StandardSemanticPosition o--> "stated 0..1" StandardStatedBitRange
+standard_semantic_resolve_position_opts o--> "prose" StandardNormativeRangeLink
+standard_semantic_resolve_position_opts o--> "segment" StandardValueSegment
+standard_semantic_resolve_position_opts o--> "packed" StandardPackedSlot
+standard_semantic_resolve_position_opts ..> StandardSemanticPosition : resolves
+standard_semantic_promote_bitfield_opts ..> StandardBitfieldDefinition : promotes
+@enduml

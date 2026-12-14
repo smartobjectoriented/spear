@@ -48,9 +48,6 @@
 # Sorties générées.
 # ─────────────────────────────────────────────────────────────────────────
 /doc/build/
-# doc/source/conf.py points the plantuml extension at it, as the sibling projects do; no page
-# uses the `uml` directive, so the 22 MB jar is not versioned (doc/README).
-/doc/utils/plantuml.jar
 
 # État runtime : dernier backend choisi, réécrit à chaque lancement.
 /client/active-backend.conf
@@ -106,3 +103,4 @@
 # The built programs.
 /bin/
 /doc/source/__pycache__/
+/doc/utils/__pycache__/

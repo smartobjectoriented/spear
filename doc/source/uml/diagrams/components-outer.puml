@@ -1,0 +1,74 @@
+@startuml
+!include style.iuml
+skinparam linetype polyline
+
+package "src/tools" as tools {
+  package "docker" as t_docker {
+  }
+}
+package "src/client" as client {
+  package "eval" as eval {
+  }
+  package "benchmarks" as benchmarks {
+  }
+  package "deploy" as deploy {
+  }
+  package "supervisor" as supervisor {
+  }
+  package "bridge" as bridge {
+  }
+  package "cli" as cli {
+  }
+  package "context" as context {
+  }
+  package "normative" as normative {
+  }
+  package "standard" as standard {
+  }
+  package "evidence" as evidence {
+  }
+  package "training" as training {
+  }
+  package "harness" as harness {
+  }
+  package "agent" as agent {
+  }
+  package "models" as models {
+  }
+  package "state" as state {
+  }
+  package "retrieval" as retrieval {
+  }
+}
+
+eval ..> cli
+eval ..> context
+eval ..> evidence
+eval ..> harness
+eval ..> normative
+eval ..> retrieval
+eval ..> standard
+eval ..> state
+eval ..> training
+
+benchmarks ..> harness
+benchmarks ..> retrieval
+benchmarks ..> state
+
+deploy ..> bridge
+deploy ..> cli
+deploy ..> harness
+deploy ..> retrieval
+deploy ..> standard
+deploy ..> state
+deploy ..> supervisor
+
+supervisor ..> agent
+supervisor <..> bridge
+bridge ..> agent
+bridge ..> models
+bridge ..> state
+
+t_docker ..> retrieval
+t_docker ..> state
+@enduml

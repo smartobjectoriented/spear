@@ -1,0 +1,120 @@
+@startuml
+!include style.iuml
+
+package "normative (Normative Runtime): constraint packet and normative evidence" {
+  class NormativeConstraintSet {
+    +set_id : const char*
+    +standard_id : const char*
+    +revision : const char*
+    +objective : const char*
+    +constraints : Vec*
+    +coverage_complete : bool
+    +get(constraint_id) : Constraint*
+    +to_val() : sp_val*
+  }
+  class Constraint {
+    +constraint_id : const char*
+    +instance_id : const char*
+    +modality : const char*
+    +requirement : const char*
+    +condition : const char*
+    +values : Strv*
+    +resolved : bool
+    +applicability : const char*
+    +implication() : char*
+  }
+  class ConstraintStatus {
+    +constraint_id : const char*
+    +status : const char*
+    +reason : const char*
+    +authority : const char*
+    +candidate : CandidateFinding*
+    +predicate : NormativeEvidenceEvidence*
+  }
+  class CandidateFinding {
+    +constraint_id : const char*
+    +candidate : const char*
+    +facts : Vec*
+    +ungrounded : int64_t
+  }
+
+  class SourcePredicateProvider {
+    +name : const char*
+    +evidence(packet, files, epoch) : Vec*
+  }
+  class ProjectCheckProvider {
+    +name : const char*
+    +bindings : Vec*
+    +runner : normative_evidence_runner_fn
+    +runs : Vec*
+    +evidence(packet, files, epoch) : Vec*
+  }
+  class NormativeEvidenceEvidence {
+    +constraint_id : const char*
+    +provider : const char*
+    +kind : const char*
+    +status : const char*
+    +decisive : bool
+    +source_epoch : const char*
+    +authority() : char*
+  }
+  class ConstraintCheckBinding {
+    +binding_id : const char*
+    +provisions : Strv*
+    +check_kind : const char*
+    +command : const char*
+    +semantics : const char*
+    +requires_final_epoch : bool
+    +enabled : bool
+  }
+  class ConstraintCheckEvidence {
+    +binding_id : const char*
+    +constraint_ids : Strv*
+    +source_epoch : const char*
+    +status : const char*
+    +exit_code : sp_val*
+    +output_sha256 : const char*
+  }
+  class ApplicabilityDeclaration {
+    +provision : const char*
+    +status : const char*
+    +reason : const char*
+    +authority : const char*
+  }
+
+  class SourceFact {
+    +path : const char*
+    +line : sp_val*
+    +excerpt : const char*
+    +digest : const char*
+    +symbol : const char*
+  }
+  class PredicateResult {
+    +predicate : const char*
+    +expected : const char*
+    +observed : const char*
+    +holds : bool
+    +facts : Vec*
+  }
+}
+
+note bottom of ConstraintStatus
+  status: SATISFIED, VIOLATED, NOT_DEMONSTRATED,
+  NOT_APPLICABLE, AMBIGUOUS, EVIDENCE_CONFLICT
+end note
+
+NormativeConstraintSet *--> "constraints *" Constraint
+ConstraintStatus ..> Constraint : constraint_id
+ConstraintStatus o--> "candidate 0..1" CandidateFinding
+ConstraintStatus o--> "predicate 0..1" NormativeEvidenceEvidence
+CandidateFinding *--> "facts *" SourceFact
+PredicateResult *--> "facts *" SourceFact
+SourcePredicateProvider ..> NormativeConstraintSet
+SourcePredicateProvider ..> NormativeEvidenceEvidence : produces
+SourcePredicateProvider ..> PredicateResult : evaluates
+ProjectCheckProvider ..> NormativeConstraintSet
+ProjectCheckProvider ..> NormativeEvidenceEvidence : produces
+ProjectCheckProvider o--> "bindings *" ConstraintCheckBinding
+ProjectCheckProvider *--> "runs *" ConstraintCheckEvidence
+ApplicabilityDeclaration ..> Constraint : applicability
+@enduml

@@ -1,0 +1,63 @@
+@startuml
+!include style.iuml
+
+package "harness" {
+  class CapabilityPolicy {
+    + safe : Set*
+    + ask : Set*
+    + auto_ : Set*
+    + {static} create(safe, ask, auto_) : CapabilityPolicy*
+    + for_mode(execution_mode) : Set*
+    + without_network() : CapabilityPolicy*
+  }
+
+  class ToolResult {
+    + status : const char*
+    + summary : const char*
+    + stdout : const char*
+    + stderr : const char*
+    + exit_code : sp_val*
+    + changed_paths : Strv*
+    + {static} create(status, summary) : ToolResult*
+    + ok() : bool
+    + to_legacy_text() : char*
+  }
+
+  enum execution_mode {
+    EXECUTION_MODE_SAFE
+    EXECUTION_MODE_ASK
+    EXECUTION_MODE_AUTO
+  }
+
+  enum command_classification {
+    COMMAND_CLASSIFICATION_READ_ONLY
+    COMMAND_CLASSIFICATION_WORKSPACE_MUTATING
+    COMMAND_CLASSIFICATION_SHELL_COMPLEX
+    COMMAND_CLASSIFICATION_DANGEROUS
+  }
+
+  enum tool_primitives_capability {
+    TOOL_PRIMITIVES_CAPABILITY_FILESYSTEM_READ
+    TOOL_PRIMITIVES_CAPABILITY_HOST_READ
+    TOOL_PRIMITIVES_CAPABILITY_WORKSPACE_WRITE
+    TOOL_PRIMITIVES_CAPABILITY_SHELL_COMPLEX
+    TOOL_PRIMITIVES_CAPABILITY_NETWORK
+    TOOL_PRIMITIVES_CAPABILITY_GPU
+    TOOL_PRIMITIVES_CAPABILITY_SSH
+    TOOL_PRIMITIVES_CAPABILITY_REMOTE_WRITE
+    TOOL_PRIMITIVES_CAPABILITY_GIT_PUBLISH
+    TOOL_PRIMITIVES_CAPABILITY_GIT_FETCH_VERIFY
+    TOOL_PRIMITIVES_CAPABILITY_GITLAB_MERGE
+    TOOL_PRIMITIVES_CAPABILITY_CONTAINER_RUNTIME
+    TOOL_PRIMITIVES_CAPABILITY_SECRETS
+  }
+
+  enum network_backend {
+    NETWORK_BACKEND_CLOSED
+    NETWORK_BACKEND_SLIRP4NETNS
+  }
+}
+
+CapabilityPolicy ..> execution_mode : for_mode
+CapabilityPolicy ..> tool_primitives_capability : sets of
+@enduml

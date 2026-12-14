@@ -1,0 +1,100 @@
+@startuml
+!include style.iuml
+
+package "supervisor" <<Frame>> {
+  class Supervisor {
+    + plan : sp_val*
+    + fingerprint : const char*
+    + repair : local_supervisor_review_repair_fn
+    + poll_seconds : double
+    + state : sp_val*
+    + {static} create(Client*, Journal*, sp_val*, const supervisor_new_opts*) : Supervisor*
+    + status() : sp_val*
+    + step() : bool
+    + run(const supervisor_run_opts*) : const char*
+    + stop(const char*) : int
+    + review(bool) : const char*
+  }
+  class supervisor_new_opts <<struct>> {
+    + reviewer : Reviewer*
+    + repair : local_supervisor_review_repair_fn
+    + clock : local_supervisor_clock_fn
+    + sleep : local_supervisor_sleep_fn
+    + poll_seconds : double
+  }
+  class supervisor_run_opts <<struct>> {
+    + max_steps : sp_val*
+    + stop_when : local_supervisor_stop_when_fn
+  }
+  class Reviewer {
+    + evaluate : local_supervisor_review_evaluate_fn
+    + {static} create(local_supervisor_review_evaluate_fn, void*) : Reviewer*
+    + verdict(const sp_val*, const sp_val*, const sp_val*) : sp_val*
+  }
+  class Journal {
+    + root : const char*
+    + state_path : const char*
+    + journal_path : const char*
+    + lock_path : const char*
+    + {static} create(const char*, local_supervisor_store_clock_fn, void*) : Journal*
+    + acquire() : int
+    + {static} release(Journal*) : int
+    + load() : sp_val*
+    + save(const sp_val*) : int
+    + record(const sp_val*) : int
+    + read_journal(int64_t) : sp_val*
+  }
+  class WorkerLease {
+    + root : const char*
+    + path : const char*
+    + stream : int
+    + {static} create(const char*, const char*, const char*) : WorkerLease*
+    + acquire() : int
+    + {static} release(WorkerLease*) : int
+  }
+  class Baseline {
+    + cursor : int64_t
+    + messages_sent : int64_t
+    + identity : sp_val*
+    + audits : sp_val*
+    + turns_seen : sp_val*
+    + as_dict() : sp_val*
+    + {static} from_dict(const sp_val*) : Baseline*
+  }
+  class LocalSupervisorEvidence {
+    + session : const char*
+    + console : const char*
+    + tool_calls : sp_val*
+    + turn_outcome : const char*
+    + turn_reason : const char*
+    + complete : bool
+    + truncated : bool
+    + as_dict() : sp_val*
+    + for_review() : sp_val*
+  }
+  class local_supervisor_collect_evidence_opts <<struct>> {
+    + console_chars : int64_t
+    + allow_attributed_abnormal : bool
+  }
+  class BridgeClient {
+    + {static} create(const char*, const char*) : BridgeClient*
+    + call(const char*, const sp_val*) : sp_val*
+  }
+}
+
+package "bridge" <<Frame>> {
+  class Client
+}
+
+Supervisor o--> "1" Client : client
+Supervisor o--> "1" Journal : journal
+Supervisor o--> "1" Reviewer : reviewer
+supervisor_new_opts ..> Supervisor : configures
+supervisor_run_opts ..> Supervisor : run()
+Supervisor ..> Baseline : local_supervisor_capture_baseline()
+Supervisor ..> LocalSupervisorEvidence : local_supervisor_collect_evidence()
+local_supervisor_collect_evidence_opts ..> LocalSupervisorEvidence : configures
+Journal -[hidden]right- WorkerLease
+BridgeClient *--> "1" Client : client
+Reviewer ..> LocalSupervisorEvidence : verdict on for_review()
+@enduml

@@ -1,0 +1,54 @@
+@startuml
+!include style.iuml
+left to right direction
+
+package "supervisor" <<Frame>> {
+  class local_supervisor_review_evaluate_fn << (T,#E0E0E0) typedef >> {
+    sp_val* (*)(void*, const sp_val* plan, const sp_val* item, const sp_val* evidence)
+  }
+  class local_supervisor_review_repair_fn << (T,#E0E0E0) typedef >> {
+    const char* (*)(void*, const sp_val*, const sp_val*, const sp_val*, int64_t attempt)
+  }
+  class local_supervisor_review_opener_fn << (T,#E0E0E0) typedef >> {
+    int (*)(void*, const local_supervisor_review_request*, double, int64_t*, sp_bytes*)
+  }
+  class local_supervisor_review_request <<struct>> {
+    + url : const char*
+    + method : const char*
+    + headers : sp_val*
+    + body : const char*
+  }
+  class local_supervisor_review_model_reviewer_opts <<struct>> {
+    + api_base : const char*
+    + model : const char*
+    + max_tokens : int64_t
+    + opener : local_supervisor_review_opener_fn
+    + require_model : bool
+  }
+  class local_supervisor_review_openai_reviewer_opts <<struct>> {
+    + model : const char*
+    + api_key : const char*
+    + opener : local_supervisor_review_opener_fn
+  }
+  class local_supervisor_review_local_repairer_opts <<struct>> {
+    + api_base : const char*
+    + model : const char*
+    + opener : local_supervisor_review_opener_fn
+  }
+  class local_supervisor_review_openai_repairer_opts <<struct>> {
+    + model : const char*
+    + api_key : const char*
+    + opener : local_supervisor_review_opener_fn
+  }
+  class Reviewer
+  class Supervisor
+}
+
+local_supervisor_review_model_reviewer_opts ..> local_supervisor_review_evaluate_fn : local_supervisor_review_model_reviewer()
+local_supervisor_review_openai_reviewer_opts ..> local_supervisor_review_evaluate_fn : local_supervisor_review_openai_reviewer()
+local_supervisor_review_local_repairer_opts ..> local_supervisor_review_repair_fn : local_supervisor_review_local_repairer()
+local_supervisor_review_openai_repairer_opts ..> local_supervisor_review_repair_fn : local_supervisor_review_openai_repairer()
+local_supervisor_review_opener_fn ..> local_supervisor_review_request
+Reviewer --> local_supervisor_review_evaluate_fn : evaluate
+Supervisor --> local_supervisor_review_repair_fn : repair
+@enduml

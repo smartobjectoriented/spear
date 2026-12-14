@@ -1,0 +1,47 @@
+@startuml
+!include style.iuml
+
+package "bridge" <<Frame>> {
+  class Client {
+    + url : const char*
+    + token : const char*
+    + call : bridge_watch_call_fn
+    + {static} create(const char*, const char*) : Client*
+    + get_call(const char*, const sp_val*) : sp_val*
+    + call_base(const char*, const sp_val*) : sp_val*
+  }
+  class Follower {
+    + live : bool
+    + session : const char*
+    + cursor : sp_val*
+    + tail : int64_t
+    + state : const char*
+    + shown_tasks : Set*
+    + pending : Vec*
+    + {static} create(Client*, const char*, const char*, FILE*, int64_t, const follower_opts*) : Follower*
+    + write(const char*) : void
+    + notice(const char*) : void
+    + poll() : const char*
+  }
+  class follower_opts <<struct>> {
+    + live : const sp_val*
+    + clock : bridge_watch_clock_fn
+  }
+  class follower_message <<struct>> {
+    + at : sp_val*
+    + kind : const char*
+    + text : const char*
+  }
+  class bridge_watch_watch_opts <<struct>> {
+    + interval : double
+    + tail : int64_t
+    + once : bool
+    + sleep : bridge_watch_sleep_fn
+  }
+}
+
+Follower o--> "1" Client : client
+Follower *--> "*" follower_message : pending
+follower_opts ..> Follower : configures
+bridge_watch_watch_opts ..> Client : bridge_watch_watch()
+@enduml

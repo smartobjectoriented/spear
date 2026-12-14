@@ -1,0 +1,18 @@
+@startuml
+!include style.iuml
+skinparam linetype polyline
+hide empty description
+state "<name>__building" as Building : created empty,\nEMBEDDING_MODEL_KEY in metadata
+state "filling" as Filling : coll->add() 100 chunks at a time
+state "<name> (live)" as Live : served to corpus_search
+state "left over" as Leftover : "<name>__building" remains;\nthe previous <name> is untouched
+
+[*] --> Building : embedding_staged_collection()\n(delete_collection("<name>__building"),\nembedding_create_collection())
+Building --> Filling : embedding_embed_documents()\nreturned the vectors
+Filling --> Filling : add()
+Filling --> Live : embedding_commit_staged()\n(delete_collection(<name>),\nmodify(<name>))
+Building --> Leftover : embedding fails
+Filling --> Leftover : add() fails
+Leftover --> Building : next build:\nembedding_staged_collection()
+Live --> [*] : next commit replaces it
+@enduml

@@ -1,0 +1,124 @@
+@startuml
+!include style.iuml
+
+package "agent" #EEEEEE {
+  class ToolRecord
+}
+
+package "agent/integration" #EEEEEE {
+  class AgentContext
+}
+
+package "learning" {
+  class CausalReview {
+    +capacity : int64_t
+    +limits : sp_val*
+    +counts : sp_val*
+    +seen : Map*
+    +{static} enabled() : bool
+    +{static} possibly_masked(const ToolRecord*) : bool
+    +{static} create(const causal_review_opts*) : CausalReview*
+    +observe(const ToolRecord*, int64_t, int64_t) : Comparison*
+  }
+
+  struct causal_review_opts {
+    +capacity : int64_t
+    +max_initial : int64_t
+    +max_repeated : int64_t
+    +max_transitions : int64_t
+  }
+
+  class Comparison {
+    +kind : const char*
+    +current : CausalReviewObservation*
+    +previous : CausalReviewObservation*
+    +environment() : const char*
+    +diagnostic() : char*
+  }
+
+  class CausalReviewObservation {
+    +call_id : const char*
+    +exit_code : sp_val*
+    +before : int64_t
+    +after : int64_t
+    +environment : const char*
+  }
+
+  class ExperimentSpec {
+    +root : const char*
+    +case_ : const char*
+    +family : const char*
+    +mode : const char*
+    +commands : Strv*
+    +expected_exit : int64_t
+    +marker : const char*
+    +oracle() : char*
+  }
+
+  class Trial {
+    +spec : const ExperimentSpec*
+    +recommendation : const char*
+    +coach : FocusedCoach*
+    +strategy : const char*
+    +hit_action : sp_val*
+    +mutated : bool
+    +{static} create(const ExperimentSpec*, const char*) : Trial*
+    +observe(const ToolRecord*, bool, int64_t, int64_t)
+    +finish(const char*, const char*) : sp_val*
+  }
+
+  class FocusedCoach {
+    +actions : int64_t
+    +probe_seen : bool
+    +next_review : int64_t
+    +observe(const ToolRecord*) : const char*
+  }
+
+  struct strategy_learning_comparison {
+    +case_ : const char*
+    +winner : const char*
+    +stats : Map*
+  }
+
+  struct strategy_learning_stats {
+    +passed : int64_t
+    +runs : int64_t
+    +median_actions : double
+  }
+
+  class EpisodeCollector {
+    +strategy_trial : Trial*
+    +root : const char*
+    +tokens : Strv*
+    +counts : sp_val*
+    +candidates : sp_val*
+    +{static} create(const char*, const char*, Trial*) : EpisodeCollector*
+    +observe(const ToolRecord*, bool, bool, int64_t, int64_t) : int
+    +finish(const char*, const char*, const char*, int64_t, const char*) : sp_val*
+  }
+
+  class EpisodeStore {
+    +db_path : const char*
+    +{static} create(const char*) : EpisodeStore*
+    +record(const char*, const sp_val*) : bool
+    +recent(const char*, int64_t) : sp_val*
+    +recall(const char*, const char*) : char*
+    +inspect(const char*, int64_t) : char*
+  }
+}
+
+CausalReview ..> causal_review_opts
+CausalReview ..> Comparison : <<create>>
+CausalReview ..> ToolRecord
+Comparison --> "1" CausalReviewObservation : current
+Comparison --> "0..1" CausalReviewObservation : previous
+Trial --> "1" ExperimentSpec : spec
+Trial *-- "0..1" FocusedCoach : coach
+Trial ..> ToolRecord
+FocusedCoach ..> ToolRecord
+strategy_learning_comparison *-- "*" strategy_learning_stats : stats
+EpisodeCollector --> "0..1" Trial : strategy_trial
+EpisodeCollector ..> ToolRecord
+AgentContext o-- "0..1" EpisodeCollector : trajectory_learning_collector
+AgentContext o-- "0..1" EpisodeStore : trajectory_learning_store
+@enduml

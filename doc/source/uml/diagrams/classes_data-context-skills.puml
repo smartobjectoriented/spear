@@ -1,0 +1,73 @@
+@startuml
+!include style.iuml
+
+package "common" #EEEEEE {
+  class Object
+}
+
+package "normative" #EEEEEE {
+  class ProvisionKey
+  class ProvisionRecord
+}
+
+package "context" {
+  class Skill {
+    +name : const char*
+    +body : const char*
+    +description : const char*
+    +scope : Strv*
+    +requires_ : Strv*
+    +tags : Strv*
+    +version : int64_t
+    +extra : Map*
+    +declared : bool
+    +scope_declared : bool
+    +summary() : const char*
+    +digest() : char*
+    +{static} library_parse_skill(const char*, const char*) : Skill*
+    +{static} library_load_layered(const char*, const char*) : Vec*
+    +{static} library_save_layered(const char*, const char*, const char*, const char*, const skill_library_save_opts*) : Skill*
+    +library_missing_requirements(skill_library_which_fn, void*) : Strv*
+    +library_applies_to(const skill_library_applies_to_opts*) : bool
+    +{static} library_reconcile(const Vec*, SkillLibraryCollection*, const char*) : sp_val*
+  }
+
+  struct skill_library_applies_to_opts {
+    +project : const char*
+    +kind : const char*
+    +families : const Strv*
+    +which : skill_library_which_fn
+  }
+
+  struct skill_library_save_opts {
+    +description : const char*
+    +scope : const Strv*
+    +requires_ : const Strv*
+    +now : const tm*
+  }
+
+  abstract class SkillLibraryCollection {
+    +{abstract} get(const Strv*) : sp_val*
+    +{abstract} upsert(const Strv*, const Strv*, const sp_val*) : int
+    +{abstract} remove(const Strv*) : int
+  }
+
+  class Correction {
+    +key : ProvisionKey*
+    +field : const char*
+    +value : const char*
+    +reviewer : const char*
+    +reviewed_at : const char*
+    +provision_text_sha256 : const char*
+    +reason : const char*
+    +{static} to_dict(const Correction*) : sp_val*
+  }
+}
+
+Object <|-- SkillLibraryCollection
+Skill ..> skill_library_applies_to_opts
+Skill ..> skill_library_save_opts
+Skill ..> SkillLibraryCollection : library_reconcile()
+Correction --> "1" ProvisionKey : key
+Correction ..> ProvisionRecord : metadata_overlay_status_of()
+@enduml

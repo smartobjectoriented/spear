@@ -1,0 +1,106 @@
+@startuml
+!include style.iuml
+
+package "agent" {
+  struct loop_run_opts {
+    +model : loop_model_fn
+    +host : Host*
+    +system : const char*
+    +history : const sp_val*
+    +request : const char*
+    +tool_definitions : sp_val*
+    +max_iterations : int64_t
+    +max_tool_calls : int64_t
+    +context_window : int64_t
+    +advisory : loop_advisory_fn
+    +cancelled : loop_cancelled_fn
+  }
+
+  class CoreResult {
+    +final : const char*
+    +messages : sp_val*
+    +records : Vec*
+    +stop : const char*
+    +iterations : int64_t
+    +error : const char*
+    +{static} create(const char*, sp_val*) : CoreResult*
+  }
+
+  abstract class Host {
+    +workspace_root : const char*
+    +collation_locale : const char*
+    +authorize(const char*, sp_val*) : const char*
+    +resolve_read(const char*, const char**) : const char*
+    +resolve_write(const char*, const char**) : const char*
+    +resolve_workdir(const char*, const char**) : const char*
+    +write_file(const char*, const char*, const char*) : const char*
+    +delete_file(const char*, const char*) : const char*
+    +run_command(const char*, const char*, int64_t, int64_t) : CommandOutcome*
+    +web(const char*, sp_val*, const char**) : const char*
+    +after_tool(ToolRecord*) : void
+    +execute_tool(sp_val*, const char*, const char*, sp_val*, const Strv*, ToolRecord**) : const char*
+    +has_web() : bool
+    +has_execute_tool() : bool
+    #{abstract} authorize_hook(const char*, sp_val*) : const char*
+    #{abstract} run_command_hook(...) : CommandOutcome*
+    #{abstract} write_file_hook(...) : const char*
+  }
+
+  class CommandOutcome {
+    +status : const char*
+    +output : const char*
+    +exit_code : sp_val*
+    +summary : const char*
+  }
+
+  class ToolRecord {
+    +call_id : const char*
+    +name : const char*
+    +arguments : sp_val*
+    +result : const char*
+    +ok : bool
+    +refused : bool
+    +changed_paths : Strv*
+    +read_paths : Strv*
+    +command : const char*
+    +exit_code : sp_val*
+    +timed_out : bool
+  }
+
+  struct dispatch_handler {
+    +name : const char*
+    +run : dispatch_handler_fn
+  }
+
+}
+
+package "models" as ext_models #FFFFFF {
+  class RawTurn
+}
+
+package "harness" as ext_harness #FFFFFF {
+  class SpearHost
+}
+
+note top of loop_run_opts
+  loop_run(const loop_run_opts*) : CoreResult*
+  runs the model/tool loop; every call passes
+  a ToolCallGuardrailController, then
+  dispatch_execute(), then Host::after_tool().
+end note
+
+note bottom of dispatch_handler
+  dispatch_execute() looks the handler up
+  by tool name (dispatch_handlers_get())
+  and runs it against the Host.
+end note
+
+loop_run_opts o--> "1" Host : host
+loop_run_opts ..> RawTurn : model() returns
+CoreResult o--> "*" ToolRecord : records
+Host ..> CommandOutcome : run_command() returns
+Host ..> ToolRecord : after_tool()
+dispatch_handler ..> Host : run()
+dispatch_handler ..> ToolRecord : fills
+SpearHost --|> Host
+@enduml

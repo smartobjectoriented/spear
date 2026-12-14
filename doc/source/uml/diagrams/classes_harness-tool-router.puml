@@ -1,0 +1,114 @@
+@startuml
+!include style.iuml
+
+package "runtime" <<external>> {
+  class HookManager
+  class CancellationToken
+}
+
+package "state" <<external>> {
+  class TraceEmitter
+  class ResultStore
+}
+
+package "task/classification" <<external>> {
+  class RequestScope
+}
+
+package "harness" {
+  class ToolRouter {
+    + registry : ToolRegistry*
+    + hooks : HookManager*
+    + {static} create(ToolRegistry*, HookManager*) : ToolRouter*
+    + authorize(ToolExecutionContext*, name, arguments, toolset) : const char*
+    + execute(ToolExecutionContext*, tool_call_id, name, arguments, toolset) : ToolResultEnvelope*
+    + {static} invalidates_reads(tool_result_status, mutation, metadata) : bool
+    + {static} action_signature(name, arguments, generation, toolset) : char*
+    + {static} not_executed() : const Set*
+  }
+
+  class ToolExecutionContext {
+    + task_id : const char*
+    + trace : TraceEmitter*
+    + result_store : ResultStore*
+    + command_executor : tool_router_command_executor_fn
+    + cancellation : CancellationToken*
+    + checkpoint_manager : CheckpointManager*
+    + checkpoint : Checkpoint*
+    + role : const char*
+    + read_only : bool
+    + advisory : bool
+    + scope : RequestScope*
+    + write_gate : tool_router_write_gate_fn
+    + execution_mode : const char*
+  }
+
+  class ToolHandlerResult {
+    + text : const char*
+    + status : tool_result_status
+    + mutation : bool
+    + affected_paths : Strv*
+    + read_paths : Strv*
+    + model_text : const char*
+  }
+
+  class ToolResultEnvelope {
+    + tool_call_id : const char*
+    + action_id : const char*
+    + tool_name : const char*
+    + success : bool
+    + status : tool_result_status
+    + model_content : const char*
+    + truncated_for_model : bool
+    + mutation : bool
+    + affected_paths : Strv*
+    + result_reference : const char*
+  }
+
+  enum tool_result_status {
+    TOOL_RESULT_STATUS_OK
+    TOOL_RESULT_STATUS_FAILED
+    TOOL_RESULT_STATUS_CANCELLED
+    TOOL_RESULT_STATUS_DENIED
+    TOOL_RESULT_STATUS_INVALID_ARGUMENTS
+    TOOL_RESULT_STATUS_UNKNOWN_TOOL
+    TOOL_RESULT_STATUS_TIMEOUT
+    TOOL_RESULT_STATUS_CACHED
+  }
+
+  class Ledger {
+    + redirects : int64_t
+    + seen : Map*
+    + generation : int64_t
+    + {static} create(redirects) : Ledger*
+    + observed(keys, tool)
+    + redirect() : const char*
+    + changed()
+  }
+
+  struct ledger_seen {
+    key : sp_val*
+    count : int64_t
+    tools : Set*
+  }
+
+  class ToolRegistry
+  class CheckpointManager
+  class Checkpoint
+}
+
+ToolRouter --> ToolRegistry
+ToolRouter --> HookManager
+ToolRouter ..> ToolExecutionContext : uses
+ToolRouter ..> ToolHandlerResult : normalizes
+ToolRouter ..> ToolResultEnvelope : returns
+ToolHandlerResult --> tool_result_status
+ToolResultEnvelope --> tool_result_status
+ToolExecutionContext --> TraceEmitter
+ToolExecutionContext --> ResultStore
+ToolExecutionContext --> CancellationToken
+ToolExecutionContext --> RequestScope
+ToolExecutionContext --> CheckpointManager
+ToolExecutionContext --> Checkpoint
+Ledger "1" *-- "*" ledger_seen : seen
+@enduml

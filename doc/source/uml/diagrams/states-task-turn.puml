@@ -1,0 +1,32 @@
+@startuml
+!include style.iuml
+skinparam linetype polyline
+hide empty description
+state "Preparing" as Prep : pin_standard()\nattach_training_recorder()\nselect_view()
+state "MIXED orchestration" as Mixed : MixedOrchestrator::run()
+state "Running" as Run : apply_view(); planning; explore()\nruntime->run(context, true)
+state "Checking" as Check : bench(); evaluate_completion()\nreview() when required; warn()
+state "Completing" as Done : runtime->complete_task()
+state COMPLETED
+state BLOCKED
+state FAILED
+state INTERRUPTED
+state BUDGET_EXHAUSTED
+
+[*] --> Prep : TaskController::run(request)
+Prep --> Mixed : [role_aware_tools &&\nmixed_orchestration_applies()]
+Prep --> Run : [otherwise]
+Mixed --> [*] : TaskResult
+Run --> INTERRUPTED : [terminal_reason ==\nRUNTIME_TERMINAL_REASON_INTERRUPTED]
+Run --> BUDGET_EXHAUSTED : [budget_exhausted]
+Run --> FAILED : [terminal_status ==\nTERMINAL_STATUS_FAILED]
+Run --> Check : [otherwise]
+Check --> Done
+Done --> BLOCKED : [completion_deferred]
+Done --> COMPLETED : [otherwise]
+COMPLETED --> [*]
+BLOCKED --> [*]
+FAILED --> [*]
+INTERRUPTED --> [*]
+BUDGET_EXHAUSTED --> [*]
+@enduml

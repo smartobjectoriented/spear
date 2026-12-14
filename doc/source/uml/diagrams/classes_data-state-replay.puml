@@ -1,0 +1,72 @@
+@startuml
+!include style.iuml
+
+package "models" #EEEEEE {
+  abstract class ModelBackend
+  class ModelTurn
+  class RawTurn
+  class ThinkingPolicy
+}
+
+package "agent" #EEEEEE {
+  class ToolRecord
+}
+
+package "state" {
+  class RecordingBackend {
+    +inner : ModelBackend*
+    +path : const char*
+    +expected : sp_val*
+    +divergences : sp_val*
+    +result_key : const char*
+    +result_index : int64_t
+    +{static} create(ModelBackend*, const char*) : RecordingBackend*
+    +complete(...) : ModelTurn*
+    +complete_messages(...) : RawTurn*
+    +{static} record_tool_result(RecordingBackend*, const ToolRecord*)
+    +kind() : const char*
+  }
+
+  class ReplayBackend {
+    +path : const char*
+    +model : const char*
+    +conditions : sp_val*
+    +turns : Vec*
+    +index : int64_t
+    +raw_turns : Vec*
+    +raw_index : int64_t
+    +expected_results : sp_val*
+    +comparison : ResultComparison*
+    +{static} create(const char*, const sp_val*) : ReplayBackend*
+    +thinking() : ThinkingPolicy*
+    +apply_runtime_conditions() : bool
+    +complete(...) : ModelTurn*
+    +complete_messages(...) : RawTurn*
+    +divergences() : sp_val*
+    +exhausted() : bool
+    +kind() : const char*
+  }
+
+  class ResultComparison {
+    +expected : sp_val*
+    +key : const char*
+    +divergences : sp_val*
+    +notices : sp_val*
+    +checked : int64_t
+    +content_compared : int64_t
+    +{static} create(const sp_val*, const char*) : ResultComparison*
+    +check(const ToolRecord*) : sp_val*
+    +report() : sp_val*
+  }
+}
+
+ModelBackend <|-- RecordingBackend
+ModelBackend <|-- ReplayBackend
+RecordingBackend o-- "1" ModelBackend : inner
+ReplayBackend *-- "*" ModelTurn : turns
+ReplayBackend *-- "*" RawTurn : raw_turns
+ReplayBackend *-- "0..1" ResultComparison : comparison
+ReplayBackend ..> ThinkingPolicy
+RecordingBackend ..> ToolRecord
+ResultComparison ..> ToolRecord
+@enduml

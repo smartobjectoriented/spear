@@ -1,0 +1,61 @@
+@startuml
+!include style.iuml
+
+package "task" <<Frame>> {
+  package "classification" <<Frame>> {
+    class "answer_scope.h" as answer_scope_h << (H,#E0E0E0) header >> {
+      + answer_scope_of(const char*, const char*, bool, bool) : const char*
+      + answer_scope_prior_scope(const Vec*, bool, bool) : const char*
+      + answer_scope_self_contained(const char*) : bool
+      + answer_scope_withholds_history_payload(const char*, bool, bool) : bool
+      + answer_scope_withholds_local_tools(const char*, bool) : bool
+      + answer_scope_offered(Vec*, const char*, bool) : Vec*
+    }
+    class "request_intent.h" as request_intent_h << (H,#E0E0E0) header >> {
+      + request_intent_mutation_intent(const char*, const Re*, bool) : const char*
+      + request_intent_advisory(const char*, const Re*) : bool
+      + request_intent_follow_up(const char*) : bool
+      + request_intent_judge(ModelBackend*, const char*, BudgetManager*, budget_kind) : sp_val*
+      + request_intent_resolve(bool, const sp_val*) : bool
+    }
+    class RequestScope {
+      + root : const char*
+      + text : const char*
+      + anchors : Set*
+      + broadened : bool
+      + extra_roots : Strv*
+      + designated : Set*
+      + prohibited : Set*
+      + {static} of(const char*, const char*, const char*, const Strv*, const Strv*) : RequestScope*
+      + roots() : Strv*
+      + {static} sibling_write_refusal(const RequestScope*, const char*) : const char*
+      + {static} prohibited_write_refusal(const RequestScope*, const char*) : const char*
+      + {static} shell_write_targets(const char*, const RequestScope*, const char*) : Strv*
+      + {static} shell_write_refusal(const char*, const RequestScope*, const char*) : const char*
+      + {static} outside_project_refusal(const char*, const RequestScope*) : const char*
+      + {static} discovery_hint(const RequestScope*) : const char*
+    }
+    note bottom of answer_scope_h
+      Returns one of the scope names
+      ANSWER_SCOPE_GENERAL, ANSWER_SCOPE_IMPLEMENTATION,
+      ANSWER_SCOPE_NORMATIVE, ANSWER_SCOPE_MIXED
+      (#define strings, not an enum).
+    end note
+    note bottom of request_intent_h
+      A write request = the pattern says so
+      OR the model answers WRITE
+      (REQUEST_INTENT_SYSTEM prompt).
+    end note
+  }
+}
+
+package "models" <<Frame>> {
+  class ModelBackend
+}
+package "runtime" <<Frame>> {
+  class BudgetManager
+}
+
+request_intent_h ..> ModelBackend : judge
+request_intent_h ..> BudgetManager : judge
+@enduml

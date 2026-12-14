@@ -1,0 +1,112 @@
+@startuml
+!include style.iuml
+
+package "standard (Standards): words, value pairs and packed sub-fields" {
+  class StandardWordAssociation {
+    +word_index : sp_val*
+    +word_label : const char*
+    +association_source : association_source
+    +source_cell_ids : Strv*
+    +resolved() : bool
+    +explicit_() : bool
+    {static} +associate_words(table) : Map*
+    {static} +ruler_band(bit_labels) : standard_word_association_band*
+    {static} +field_candidates(bitfield, table, words, ...) : Vec*
+  }
+  struct standard_word_association_band {
+    +top : double
+    +bottom : double
+  }
+  class FieldCandidate {
+    +cell_id : const char*
+    +text : const char*
+    +covered_labels : sp_val*
+    +provenance : const char*
+    +from_geometric_span : bool
+  }
+  enum association_source {
+    ASSOCIATION_SOURCE_EXPLICIT_WORD_INDEX
+    ASSOCIATION_SOURCE_EXPLICIT_WORD_LABEL
+    ASSOCIATION_SOURCE_GEOMETRIC_ROW
+    ASSOCIATION_SOURCE_UNKNOWN
+  }
+
+  class StandardValuePair {
+    +group_id : const char*
+    +base : const char*
+    +value_width : int64_t
+    +high : StandardValueSegment*
+    +low : StandardValueSegment*
+    +segments() : Vec*
+    {static} +value_local_pairs(bitfield, table, word_width, refusals) : Vec*
+  }
+  class StandardValueSegment {
+    +cell_id : const char*
+    +word_index : int64_t
+    +declared_msb : int64_t
+    +declared_lsb : int64_t
+    +segment_role : segment_role
+    +value_local() : bool
+    +coordinate_domain() : coordinate_domain
+  }
+  struct standard_value_pair_member {
+    +pair : StandardValuePair*
+    +segment : StandardValueSegment*
+  }
+  enum segment_role {
+    SEGMENT_ROLE_HIGH
+    SEGMENT_ROLE_LOW
+  }
+  enum coordinate_domain {
+    COORDINATE_DOMAIN_WORD_LOCAL
+    COORDINATE_DOMAIN_VALUE_LOCAL
+  }
+
+  class StandardSubfieldAssignment {
+    +name : const char*
+    +slot : packing_slot
+    +source_id : const char*
+    +form : assignment_form
+    {static} +subfield_assignments(units, section, aliases) : Vec*
+    {static} +packed_slot_projection(bitfield, table, units, ...) : Map*
+  }
+  class StandardQuantityAlias {
+    +name : const char*
+    +normalized : Strv*
+    +means : Strv*
+  }
+  class StandardPackedSlot {
+    +cell_id : const char*
+    +slot : packing_slot
+    +msb : int64_t
+    +lsb : int64_t
+    +value_width : int64_t
+    +packing_group_id : const char*
+    +authority : const char*
+    +alias_of : Strv*
+  }
+  enum packing_slot {
+    PACKING_SLOT_HIGH_SLOT
+    PACKING_SLOT_LOW_SLOT
+  }
+  enum assignment_form {
+    ASSIGNMENT_FORM_SUBJECT_NAMED
+    ASSIGNMENT_FORM_PORTION_NAMED
+    ASSIGNMENT_FORM_RESPECTIVELY
+  }
+}
+
+StandardWordAssociation ..> association_source
+StandardWordAssociation ..> standard_word_association_band : ruler_band
+StandardWordAssociation ..> FieldCandidate : field_candidates
+StandardValuePair *--> "high, low" StandardValueSegment
+StandardValueSegment ..> segment_role
+StandardValueSegment ..> coordinate_domain
+standard_value_pair_member o--> "pair" StandardValuePair
+standard_value_pair_member o--> "segment" StandardValueSegment
+StandardSubfieldAssignment ..> packing_slot
+StandardSubfieldAssignment ..> assignment_form
+StandardSubfieldAssignment ..> StandardQuantityAlias : aliases
+StandardSubfieldAssignment ..> StandardPackedSlot : packed_slot_projection
+StandardPackedSlot ..> packing_slot
+@enduml

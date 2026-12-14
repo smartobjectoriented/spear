@@ -1,0 +1,123 @@
+@startuml
+!include style.iuml
+
+package "bridge" <<Frame>> {
+  class Bridge {
+    + launcher : const char*
+    + roots : Strv*
+    + state_dir : const char*
+    + allowed : Set*
+    + groups : Set*
+    + sessions : Map*
+    + {static} create(const char*, const Strv*, const char*, const char*, const bridge_opts*) : Bridge*
+    + call(const char*, const sp_val*) : sp_val*
+    + session_group(const char*) : const char*
+    + {static} start_session(Bridge*, const sp_val*) : sp_val*
+    + {static} send(Bridge*, const sp_val*) : sp_val*
+    + {static} wait(Bridge*, const sp_val*) : sp_val*
+    + {static} interrupt(Bridge*, const sp_val*) : sp_val*
+    + {static} transcript(Bridge*, const sp_val*) : sp_val*
+    + {static} supervisor_start(Bridge*, const sp_val*) : sp_val*
+    + close() : void
+  }
+  class bridge_opts <<struct>> {
+    + spear_args : const Strv*
+    + allowed : const Strv*
+    + thinking : ThinkingPolicy*
+    + event_sink : bridge_events_sink_fn
+    + event_service : EventService*
+  }
+  class chatgpt_bridge_options <<struct>> {
+    + host : const char*
+    + port : int64_t
+    + root : Strv*
+    + state_dir : const char*
+    + thinking : const char*
+    + event_group : Strv*
+    + event_callback_host : Strv*
+  }
+  class SpearProcess {
+    + session_id : const char*
+    + group : const char*
+    + command : Strv*
+    + turns_file : const char*
+    + prompts : int64_t
+    + sent : int64_t
+    + last_reason : const char*
+    + {static} create(const char*, const Strv*, const char*, ...) : SpearProcess*
+    + alive() : bool
+    + state() : char*
+    + send(const char*) : bool
+    + wait(double) : char*
+    + interrupt() : void
+    + stop(double) : void
+  }
+  class TurnRecording {
+    + path : const char*
+    + {static} known_reasons() : const Set*
+    + end() : turn_recording_cursor*
+    + reason(const turn_recording_cursor*) : const char*
+  }
+  class turn_recording_cursor <<struct>> {
+    + position : int64_t
+    + dev : uint64_t
+    + ino : uint64_t
+    + missing : bool
+  }
+  class TurnTracker {
+    + session : const char*
+    + group : const char*
+    + turn : int64_t
+    + sink : bridge_events_sink_fn
+    + {static} create(const char*, const turn_tracker_opts*) : TurnTracker*
+    + start_turn(const sp_val*) : int64_t
+    + mark_interrupted() : void
+    + finish(const char*, const sp_val*, const char*, const char*) : sp_val*
+    + get_events() : sp_val*
+  }
+  class turn_tracker_opts <<struct>> {
+    + sink : bridge_events_sink_fn
+    + limit : int64_t
+    + clock : bridge_events_clock_fn
+    + group : const char*
+  }
+  class AuditReader {
+    + state_dir : const char*
+    + {static} create(const char*) : AuditReader*
+    + list(const sp_val*, int64_t) : sp_val*
+    + snapshot(const char*) : sp_val*
+    + result(const char*) : char*
+    + tool_results(const char*) : sp_val*
+  }
+  class Reply {
+    + status : int64_t
+    + body : sp_val*
+    + log : sp_val*
+    + {static} create(int64_t, sp_val*, sp_val*) : Reply*
+  }
+  class EventService
+}
+
+package "models" <<Frame>> {
+  class ThinkingPolicy
+}
+package "common" <<Frame>> {
+  class Thread
+  class Lock
+}
+
+bridge_opts ..> Bridge : configures
+chatgpt_bridge_options ..> Bridge : chatgpt_bridge_main()
+Bridge *--> "*" SpearProcess : sessions
+Bridge *--> "1" AuditReader : audit
+Bridge o--> "0..1" EventService : event_service
+Bridge o--> "0..1" ThinkingPolicy : thinking
+Bridge *--> "1" Lock : lock
+Bridge ..> Reply : chatgpt_bridge_respond()
+SpearProcess *--> "1" TurnTracker : tracker
+SpearProcess *--> "1" TurnRecording : turns
+SpearProcess *--> "0..1" turn_recording_cursor : pending
+SpearProcess *--> "1" Thread : reader
+TurnRecording ..> turn_recording_cursor
+turn_tracker_opts ..> TurnTracker : configures
+@enduml

@@ -38,6 +38,11 @@ jobs:
       - name: Install the documentation toolchain
         run: python -m pip install --upgrade pip -r doc/requirements.txt
 
+      # The UML chapter shows SVG files rendered from its diagrams and
+      # versioned with them; a diagram changed without its render fails here.
+      - name: Check the UML renders
+        run: python doc/utils/uml.py --check
+
       # -W turns warnings into errors. Without it, an extension that
       # cannot reach its native tool only logs a warning and drops the
       # node: the job stays green while the diagrams are missing from
@@ -45,6 +50,12 @@ jobs:
       # run instead of stopping at the first one.
       - name: Build the HTML documentation
         run: sphinx-build -W --keep-going -b html doc/source doc/build/html
+
+      # The class reference the UML diagrams link to, served at api/.
+      - name: Build the class reference
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q doxygen graphviz
+          doxygen doc/Doxyfile
 
       - name: Upload the built site
         uses: actions/upload-pages-artifact@v3

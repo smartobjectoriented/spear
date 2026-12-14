@@ -1,0 +1,30 @@
+@startuml
+!include style.iuml
+skinparam linetype polyline
+hide empty description
+state ready
+state "in flight" as Flight {
+  state intent
+  state submitted
+  state running
+  intent --> submitted : dispatch()\n[send acknowledged]
+  submitted --> running : confirm_submitted()\n[turn open]
+}
+state review
+state passed
+state failed
+state blocked
+
+[*] --> ready : plan loaded
+ready --> intent : dispatch()\n[durable intent written]
+ready --> failed : refuse_dispatch()
+ready --> blocked : block_exited()
+Flight --> blocked : block_exited()\n[worker exited]
+submitted --> review : confirm_submitted()\n[session idle]
+running --> review : await_turn()\n[session idle]
+review --> passed : pass_item(),\nreview(accept = true)
+review --> failed : fail_item(), stop_recovery(),\nreview(accept = false)
+review --> blocked : block_item()\n[turn_unverified, evidence_*]
+review -up-> ready : repair_attempt()\n[retry_authorized]
+note right of intent : found on restart: the controller\nparks in "blocked" (unreconcilable_send)
+@enduml

@@ -1,0 +1,95 @@
+@startuml
+!include style.iuml
+
+package "models" {
+  class OpenaiClient {
+    +base_url : const char*
+    +api_key : const char*
+    +timeout : double
+    +max_retries : int64_t
+    +transport : OpenaiClientTransport*
+    +{static} create(const openai_client_opts*) : OpenaiClient*
+    +{static} with_transport(OpenaiClientTransport*, const char*) : OpenaiClient*
+    +chat_completions_create(const sp_val*) : sp_val*
+    +chat_completions_stream(const sp_val*, openai_client_chunk_fn, void*, bool*) : int
+    +models_list() : sp_val*
+    +embeddings_create(const sp_val*) : sp_val*
+    +{static} should_retry(int64_t, const sp_val*) : bool
+    +{static} retry_delay(int64_t, const sp_val*, double) : double
+  }
+
+  abstract class OpenaiClientTransport {
+    +{abstract} request(const char*, const char*, const sp_val*) : sp_val*
+    +{abstract} stream(..., openai_client_chunk_fn, void*, bool*) : int
+  }
+
+  struct openai_client_opts {
+    +api_key : const char*
+    +base_url : const char*
+    +timeout : double
+    +connect_timeout : double
+    +max_retries : const sp_val*
+  }
+
+  class AnthropicClient {
+    +base_url : const char*
+    +api_key : const char*
+    +auth_token : const char*
+    +credentials : AnthropicCredentials*
+    +max_retries : int64_t
+    +transport : AnthropicClientTransport*
+    +{static} create(const anthropic_client_opts*) : AnthropicClient*
+    +{static} default_credentials(const char*) : AnthropicCredentials*
+    +messages_create(const sp_val*) : sp_val*
+    +messages_stream(const sp_val*, anthropic_client_text_fn, void*, anthropic_client_event_fn, void*) : sp_val*
+    +{static} accumulate_event(sp_val*, const sp_val*) : sp_val*
+  }
+
+  abstract class AnthropicClientTransport {
+    +{abstract} request(const char*, const char*, const sp_val*) : sp_val*
+    +{abstract} stream(..., anthropic_client_event_fn, void*) : int
+  }
+
+  struct anthropic_client_opts {
+    +api_key : const char*
+    +auth_token : const char*
+    +credentials : AnthropicCredentials*
+    +profile : const char*
+    +base_url : const char*
+  }
+
+  class AnthropicCredentials {
+    +kind : credentials_kind
+    +token : const char*
+    +profile : const char*
+    +base_url : const char*
+    +cached : anthropic_access_token*
+    +get_token(bool) : anthropic_access_token*
+    +extra_headers() : sp_val*
+    +get_base_url() : const char*
+  }
+
+  enum credentials_kind {
+    CREDENTIALS_STATIC
+    CREDENTIALS_PROFILE
+  }
+
+  struct anthropic_access_token {
+    +token : const char*
+    +expires_at : sp_val*
+  }
+
+  class OpenaiHttpTransport <<openai_client.cpp>>
+  class AnthropicHttpTransport <<anthropic_client.cpp>>
+}
+
+OpenaiClient *--> "1" OpenaiClientTransport : transport
+OpenaiClient ..> openai_client_opts : create()
+OpenaiHttpTransport --|> OpenaiClientTransport
+AnthropicClient *--> "1" AnthropicClientTransport : transport
+AnthropicClient o--> "0..1" AnthropicCredentials : credentials
+AnthropicClient ..> anthropic_client_opts : create()
+AnthropicHttpTransport --|> AnthropicClientTransport
+AnthropicCredentials --> credentials_kind : kind
+AnthropicCredentials *--> "0..1" anthropic_access_token : cached
+@enduml

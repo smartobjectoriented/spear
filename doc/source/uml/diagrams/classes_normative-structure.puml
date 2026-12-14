@@ -1,0 +1,105 @@
+@startuml
+!include style.iuml
+
+package "standard (Standards): extracted table and bitfield structure" {
+  class StandardStructureSet {
+    +tables : Vec*
+    +bitfields : Vec*
+    +continuations : Vec*
+  }
+  class StandardTableCandidate {
+    +table_id : const char*
+    +page_start : int64_t
+    +page_end : int64_t
+    +rows : Vec*
+    +continuation_ids : Strv*
+    +geometry_status : geometry_status
+    +review_status : const char*
+    +grid() : Vec*
+  }
+  class StandardTableRow {
+    +row_index : int64_t
+    +page : int64_t
+    +cells : Vec*
+    +header_candidate : header_candidate
+  }
+  class StandardStructureStandardTableCell {
+    +cell_id : const char*
+    +row_index : int64_t
+    +column_index : int64_t
+    +text : const char*
+    +source_ids : Strv*
+    +provenance : provenance_quality
+    +semantic : bool
+  }
+  class StandardTableContinuation {
+    +from_table_id : const char*
+    +to_table_id : const char*
+    +evidence : Strv*
+  }
+  class StandardBitfieldCandidate {
+    +bitfield_id : const char*
+    +table_id : const char*
+    +label_row_index : int64_t
+    +bit_labels : Vec*
+    +spans : Vec*
+    +review_status : const char*
+  }
+  class StandardBitLabel {
+    +value : int64_t
+    +column_index : int64_t
+  }
+  class StandardBitfieldSpan {
+    +text : const char*
+    +row_index : int64_t
+    +covered_labels : sp_val*
+    +source_ids : Strv*
+  }
+
+  enum geometry_status {
+    GEOMETRY_STATUS_AUTO_GEOMETRY_OK
+    GEOMETRY_STATUS_NEEDS_REVIEW
+    GEOMETRY_STATUS_REJECTED_GEOMETRY
+  }
+  enum provenance_quality {
+    PROVENANCE_QUALITY_DIRECT_TEXT_MATCH
+    PROVENANCE_QUALITY_ROW_INHERITED
+    PROVENANCE_QUALITY_TABLE_REGION_INHERITED
+    PROVENANCE_QUALITY_UNRESOLVED
+  }
+  enum header_candidate {
+    HEADER_CANDIDATE_TRUE
+    HEADER_CANDIDATE_FALSE
+    HEADER_CANDIDATE_UNKNOWN
+  }
+
+  class Cell {
+    +label : const char*
+    +text : const char*
+    +msb : int64_t
+    +lsb : int64_t
+    +page : int64_t
+    +range_text : const char*
+    +key() : char*
+    +provenance() : sp_val*
+  }
+  struct diagram_geometry_independent_pair {
+    +first : const Cell*
+    +second : const Cell*
+  }
+}
+
+StandardStructureSet *--> "tables *" StandardTableCandidate
+StandardStructureSet *--> "bitfields *" StandardBitfieldCandidate
+StandardStructureSet *--> "continuations *" StandardTableContinuation
+StandardTableCandidate *--> "rows *" StandardTableRow
+StandardTableRow *--> "cells *" StandardStructureStandardTableCell
+StandardBitfieldCandidate *--> "bit_labels *" StandardBitLabel
+StandardBitfieldCandidate *--> "spans *" StandardBitfieldSpan
+StandardBitfieldCandidate ..> StandardTableCandidate : table_id
+StandardTableContinuation ..> StandardTableCandidate : from / to
+StandardTableCandidate ..> geometry_status
+StandardTableRow ..> header_candidate
+StandardStructureStandardTableCell ..> provenance_quality
+diagram_geometry_independent_pair o--> "first, second" Cell
+@enduml

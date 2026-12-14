@@ -1,0 +1,39 @@
+@startuml
+!include style.iuml
+skinparam linetype polyline
+start
+:AgentRuntime::run(): WorkPhaseLedger::engage(authority_bound, write_requested, ...);
+if (engaged?\n(bound to a standard and a write asked)) then (no)
+  :may_write() always allows;
+  stop
+else (yes)
+endif
+:PHASE_INVESTIGATE;
+repeat :tool call -> observe_call();
+  if (write attempted?) then (yes)
+    :may_write() refuses:
+    WORK_PHASE_WRITE_BLOCKED;
+  endif
+repeat while (has_authority() and\nhas_implementation()?) is (no) not (yes)
+:open_plan(): PHASE_PLAN;
+repeat
+  :plan_change -> record_plan(items);
+  :judge() each item: evidence,
+  validation designed, file named;
+  if (an item accepted?) then (yes)
+    :PHASE_EDIT;
+    :may_write(path): only files a planned item names;
+    :note_write(paths);
+    :run the item's validation -> note_validation();
+    :PHASE_EDIT -> PHASE_TEST;
+  else (no)
+  endif
+  backward:PHASE_PLAN: record_plan() again, or invalidate() after validation_exhausted();
+repeat while (same validation failed twice, or no accepted plan?) is (yes) not (no)
+:finalization: begin_review()
+PHASE_EDIT or PHASE_TEST -> PHASE_REVIEW;
+:agent_verification_requirement_matrix_note():
+one row per requirement;
+:finish(): PHASE_DONE;
+stop
+@enduml

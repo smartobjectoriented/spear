@@ -1,0 +1,28 @@
+@startuml
+!include style.iuml
+left to right direction
+skinparam linetype polyline
+
+package "client/agent" {
+  class Owner {
+    +field : Type
+    +operation(Type) : Result
+  }
+  class Part
+  abstract class Base
+  class Derived
+  enum Mode {
+    FIRST
+    SECOND
+  }
+}
+
+package "other package" #EEEEEE {
+  class External
+}
+
+Owner *-- Part : owns (member by value)
+Owner o-- External : refers to (pointer or reference)
+Derived --|> Base : inherits
+Owner ..> Mode : uses
+@enduml

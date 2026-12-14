@@ -1,0 +1,120 @@
+@startuml
+!include style.iuml
+
+package "common" #EEEEEE {
+  class Sql
+}
+
+package "harness" #EEEEEE {
+  class ControlPlaneDoor
+}
+
+package "state" {
+  class KnowledgeStore {
+    +path : const char*
+    +common : const char*
+    +audit : workspace_knowledge_audit_fn
+    +db : Sql*
+    +common_db : Sql*
+    +{static} create(const char*, const char*, bool, workspace_knowledge_audit_fn, void*) : KnowledgeStore*
+    +layer(const char*, const char*) : const char*
+    +add(const char*, kind, const char*, const char*, provenance, const knowledge_store_add_opts*) : Record*
+    +duplicate(...) : Record*
+    +accept(const char*, const char*) : Record*
+    +amend(const char*, const char*, const char*) : Record*
+    +revoke(const char*, const char*, const char*) : Record*
+    +purge(const char*) : int64_t
+    +get(const char*, const char*) : Record*
+    +list(const char*, const lifecycle*, size_t) : Vec*
+    +history(const char*, const char*) : Vec*
+    +validate(const char*, const char*) : Vec*
+    +revalidate(const char*, const char*) : Vec*
+  }
+
+  struct knowledge_store_add_opts {
+    +verification : const workspace_knowledge_verification*
+    +tags : const Strv*
+    +paths : const Strv*
+    +sources : const Vec*
+  }
+
+  class Record {
+    +record_id : const char*
+    +workspace_id : const char*
+    +kind : kind
+    +subject : const char*
+    +statement : const char*
+    +provenance : provenance
+    +verification : workspace_knowledge_verification
+    +lifecycle : lifecycle
+    +tags : Strv*
+    +paths : Strv*
+    +sources : Vec*
+    +version : int64_t
+    +created_at : const char*
+    +updated_at : const char*
+    +reason : const char*
+    +fingerprint() : char*
+    +to_val() : sp_val*
+    +{static} from_val(const sp_val*) : Record*
+  }
+
+  class SourceRef {
+    +kind : const char*
+    +locator : const char*
+    +digest : const char*
+    +line : sp_val*
+    +quote : const char*
+    +to_val() : sp_val*
+  }
+
+  class Outcome {
+    +action : const char*
+    +record : Record*
+    +why : const char*
+  }
+
+  class Selection {
+    +mode : const char*
+    +shown : Vec*
+    +indexed : Vec*
+    +conflicts : Vec*
+    +text : const char*
+  }
+
+  class WorkspaceKnowledgeDoor {
+    +store : KnowledgeStore*
+    +workspace_id : const char*
+    +{static} create(KnowledgeStore*, const char*) : WorkspaceKnowledgeDoor*
+    +run(const char*, const char**) : int64_t
+  }
+
+  enum kind
+  enum provenance
+  enum workspace_knowledge_verification {
+    WORKSPACE_KNOWLEDGE_VERIFICATION_UNVERIFIED
+    WORKSPACE_KNOWLEDGE_VERIFICATION_OBSERVED
+    WORKSPACE_KNOWLEDGE_VERIFICATION_SOURCE_VERIFIED
+    WORKSPACE_KNOWLEDGE_VERIFICATION_USER_CONFIRMED
+  }
+  enum lifecycle {
+    LIFECYCLE_PROPOSED
+    LIFECYCLE_ACTIVE
+    LIFECYCLE_STALE
+    LIFECYCLE_REVOKED
+  }
+}
+
+ControlPlaneDoor <|-- WorkspaceKnowledgeDoor
+WorkspaceKnowledgeDoor --> "1" KnowledgeStore : store
+KnowledgeStore *-- "1..2" Sql : db, common_db
+KnowledgeStore ..> Record : <<create>>
+KnowledgeStore ..> knowledge_store_add_opts
+Record *-- "*" SourceRef : sources
+Record --> kind
+Record --> provenance
+Record --> workspace_knowledge_verification
+Record --> lifecycle
+Outcome --> "1" Record : record
+Selection o-- "*" Record : shown, indexed
+@enduml

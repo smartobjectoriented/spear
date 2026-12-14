@@ -1,0 +1,91 @@
+@startuml
+!include style.iuml
+
+package "standard (Standards): store, binding and indexes" {
+  class StandardStore {
+    +root : const char*
+    +memo : Map*
+    +lock : pthread_mutex_t
+    +save_ingestion(manifest, units, source_pdf, ...) : StandardIngestionManifest*
+    +set_licensee(standard_id, revision, licensee) : int
+    +load_units(standard_id, revision) : Vec*
+    +resolve_source(standard_id, revision, source_id) : StandardDocumentUnit*
+    +verify_corpus(standard_id, revision, force) : StandardIngestionManifest*
+    +save_candidate(manifest, units, diagnostics, layout) : char*
+    +promote_candidate(standard_id, revision, candidate_id) : StandardIngestionManifest*
+    +record_human_validation(..., status, reviewer, ...) : StandardIngestionManifest*
+    +binding(standard_id, revision, bound_at) : StandardBinding*
+    +load_index(...) : int
+    +load_vector_index(...) : int
+    +load_cross_reference_index(...) : int
+    +list_standards() : Vec*
+  }
+  class StandardStoreRevision {
+    +standard_id : const char*
+    +revision : const char*
+    {static} +dir(self, standard_id, revision, create) : char*
+  }
+  class StandardBinding {
+    +standard_id : const char*
+    +revision : const char*
+    +pdf_sha256 : const char*
+    +corpus_manifest_sha256 : const char*
+    +index_fingerprint : const char*
+    +vector_index_fingerprint : const char*
+    +retrieval_fingerprint : const char*
+    +bound_at : const char*
+    +data_origin : const char*
+  }
+  class StandardIngestionManifest {
+    +standard_id : const char*
+    +revision : const char*
+    +source_pdf_sha256 : const char*
+    +canonical_unit_count : int64_t
+    +requirement_count : int64_t
+    +human_validation_status : human_validation_status
+    +source_origin : const char*
+    +licensed_to : const char*
+    +raw_pdf_retained : bool
+  }
+  class StandardIndexManifest {
+    +index_type : const char*
+    +tokenizer_config_fingerprint : const char*
+    +index_fingerprint : const char*
+  }
+  class StandardVectorIndexManifest {
+    +embedding_model_id : const char*
+    +embedding_dimension : int64_t
+    +vector_index_fingerprint : const char*
+  }
+  class StandardCrossReferenceIndexManifest {
+    +resolved_count : int64_t
+    +ambiguous_count : int64_t
+    +cross_reference_index_fingerprint : const char*
+  }
+  enum human_validation_status {
+    HUMAN_VALIDATION_STATUS_NOT_REVIEWED
+    HUMAN_VALIDATION_STATUS_PARTIALLY_REVIEWED
+    HUMAN_VALIDATION_STATUS_APPROVED
+    HUMAN_VALIDATION_STATUS_REJECTED
+  }
+  struct standard_ingest_ingest_candidate_opts
+  struct standard_ingest_ingest_pdf_opts
+  struct standard_crossrefs_rebuild_cross_reference_index_opts
+  class StandardDocumentUnit
+}
+
+StandardStore ..> StandardStoreRevision : one directory per revision
+StandardStore ..> StandardIngestionManifest : load_manifest
+StandardStore ..> StandardDocumentUnit : load_units
+StandardStore ..> StandardBinding : binding
+StandardStore ..> StandardIndexManifest
+StandardStore ..> StandardVectorIndexManifest
+StandardStore ..> StandardCrossReferenceIndexManifest
+StandardIngestionManifest ..> human_validation_status
+standard_ingest_ingest_pdf_opts ..> StandardStore
+standard_ingest_ingest_candidate_opts ..> StandardStore
+standard_crossrefs_rebuild_cross_reference_index_opts ..> StandardCrossReferenceIndexManifest
+StandardIndexManifest -[hidden]down- StandardVectorIndexManifest
+StandardVectorIndexManifest -[hidden]down- StandardCrossReferenceIndexManifest
+StandardBinding -[hidden]down- StandardStoreRevision
+@enduml

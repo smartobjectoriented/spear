@@ -1,0 +1,95 @@
+@startuml
+!include style.iuml
+
+package "training: bundle" as bundle {
+  class TrainingBundleBuilder {
+    +store : TrainingStore*
+    +configuration : TrainingBundleConfiguration*
+    +tokenizer : TrainingBundleTokenizer*
+    +freeze(output_root, bool, const char**) : sp_val*
+  }
+  class TrainingBundleConfiguration {
+    +model : SourceModelProfile*
+    +axolotl : AxolotlProfile*
+    +readiness : TrainingReadinessPolicy*
+    +governance : TrainingDataGovernancePolicy*
+    +split : SplitConfiguration*
+    +tokenizer_path : const char*
+    +hardware_report : TrainingHardwareReport*
+    +smoke_test_only : bool
+  }
+  class SourceModelProfile {
+    +profile : const char*
+    +base_model : const char*
+    +revision : const char*
+    +{static} named(name) : SourceModelProfile*
+  }
+  class AxolotlProfile {
+    +sequence_len : int64_t
+    +micro_batch_size : int64_t
+    +learning_rate : double
+    +lora_r : int64_t
+  }
+  class TrainingHardwareReport {
+    +gpu_models : Strv*
+    +total_vram_gib : sp_val*
+    +vram_feasibility : const char*
+    +{static} detect(path) : TrainingHardwareReport*
+    +classify() : TrainingHardwareReport*
+  }
+  class AxolotlConfigGenerator {
+    +model : SourceModelProfile*
+    +profile : AxolotlProfile*
+    +sft(bool) : char*
+    +kto() : char*
+    +dpo() : char*
+  }
+  abstract class TrainingBundleTokenizer {
+    +{abstract} apply_chat_template(const sp_val*, const sp_val*) : sp_val*
+  }
+  class ServerTokenizer <<training_bundle.cpp>>
+  class TokenizerValidator {
+    +path : const char*
+    +tokenizer : TrainingBundleTokenizer*
+    +{static} validate(TokenizerValidator*, const sp_val*, int64_t) : sp_val*
+  }
+  class FrozenDatasetSnapshot {
+    +snapshot_id : const char*
+    +source_episode_checksums : sp_val*
+    +sft_samples : sp_val*
+    +paired_samples : sp_val*
+    +to_val() : sp_val*
+  }
+}
+
+package "training: other diagrams" as tref {
+  class TrainingStore
+  class TrainingReadinessPolicy
+  class TrainingReadinessEvaluator
+  class TrainingDataGovernancePolicy
+  class SplitConfiguration
+}
+
+package "common" as cref {
+  class Object
+}
+
+TrainingBundleBuilder --> TrainingStore
+TrainingBundleBuilder o-- TrainingBundleConfiguration : configuration
+TrainingBundleBuilder o-- TrainingBundleTokenizer : tokenizer
+TrainingBundleBuilder ..> AxolotlConfigGenerator : freeze()
+TrainingBundleBuilder ..> TokenizerValidator : freeze()
+TrainingBundleBuilder ..> TrainingReadinessEvaluator : freeze()
+TrainingBundleBuilder ..> FrozenDatasetSnapshot : freeze()
+TrainingBundleConfiguration o-- SourceModelProfile
+TrainingBundleConfiguration o-- AxolotlProfile
+TrainingBundleConfiguration o-- TrainingReadinessPolicy
+TrainingBundleConfiguration o-- "0..1" TrainingHardwareReport
+TrainingBundleConfiguration o-- TrainingDataGovernancePolicy
+TrainingBundleConfiguration o-- SplitConfiguration
+AxolotlConfigGenerator o-- SourceModelProfile
+AxolotlConfigGenerator o-- AxolotlProfile
+TokenizerValidator o-- TrainingBundleTokenizer
+Object <|-- TrainingBundleTokenizer
+TrainingBundleTokenizer <|-- ServerTokenizer
+@enduml

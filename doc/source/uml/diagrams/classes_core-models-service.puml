@@ -1,0 +1,72 @@
+@startuml
+!include style.iuml
+
+package "models" {
+  abstract class InferenceServiceController {
+    +{abstract} status() : InferenceServiceResult*
+    +{abstract} stop() : InferenceServiceResult*
+    +{abstract} start() : InferenceServiceResult*
+    +{abstract} wait_stopped() : InferenceServiceResult*
+    +{abstract} wait_ready() : InferenceServiceResult*
+    +workload_owner() : const gpu_workload_owner*
+  }
+
+  class SshInferenceServiceController {
+    +configuration : const TrainingExecutionConfiguration*
+    +runner : TrainingLauncherCommandRunner*
+  }
+
+  class FakeInferenceServiceController {
+    +running : bool
+    +owner : gpu_workload_owner
+    +stop_calls : int64_t
+    +start_calls : int64_t
+    +{static} create(const fake_inference_service_controller_opts*) : FakeInferenceServiceController*
+  }
+
+  struct fake_inference_service_controller_opts {
+    +running : bool
+    +owner : gpu_workload_owner
+    +stop_ok : bool
+    +start_ok : bool
+    +release_ok : bool
+  }
+
+  class InferenceServiceResult {
+    +status : const char*
+    +health : const char*
+    +identity_verified : bool
+    +process_group : const char*
+    +detail : const char*
+  }
+
+  enum inference_service_status {
+    INFERENCE_SERVICE_STATUS_RUNNING
+    INFERENCE_SERVICE_STATUS_STOPPED
+    INFERENCE_SERVICE_STATUS_STARTING
+    INFERENCE_SERVICE_STATUS_STOPPING
+    INFERENCE_SERVICE_STATUS_UNKNOWN
+  }
+
+  enum gpu_workload_owner {
+    GPU_WORKLOAD_OWNER_AVAILABLE
+    GPU_WORKLOAD_OWNER_BUSY_BY_MANAGED_INFERENCE
+    GPU_WORKLOAD_OWNER_BUSY_BY_OTHER_WORKLOAD
+    GPU_WORKLOAD_OWNER_BUSY_UNKNOWN
+  }
+}
+
+package "training" as ext_training #FFFFFF {
+  class TrainingExecutionConfiguration
+  class TrainingLauncherCommandRunner
+}
+
+SshInferenceServiceController --|> InferenceServiceController
+FakeInferenceServiceController --|> InferenceServiceController
+FakeInferenceServiceController ..> fake_inference_service_controller_opts : create()
+InferenceServiceController ..> InferenceServiceResult : returns
+InferenceServiceResult ..> inference_service_status : status text
+InferenceServiceController ..> gpu_workload_owner
+SshInferenceServiceController o--> TrainingExecutionConfiguration
+SshInferenceServiceController o--> TrainingLauncherCommandRunner
+@enduml

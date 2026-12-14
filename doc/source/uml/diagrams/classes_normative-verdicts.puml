@@ -1,0 +1,87 @@
+@startuml
+!include style.iuml
+
+package "evidence (Verification & Evidence): implementation verdict" {
+  enum verification_category {
+    VERIFICATION_CATEGORY_BUILD
+    VERIFICATION_CATEGORY_UNIT_TEST
+    VERIFICATION_CATEGORY_INTEGRATION_TEST
+    VERIFICATION_CATEGORY_LINT
+    VERIFICATION_CATEGORY_STATIC_ANALYSIS
+    VERIFICATION_CATEGORY_EXECUTION
+    VERIFICATION_CATEGORY_TARGETED_INSPECTION
+    VERIFICATION_CATEGORY_GENERAL_INSPECTION
+    VERIFICATION_CATEGORY_UNRELATED
+    VERIFICATION_CATEGORY_UNKNOWN
+  }
+  enum verification_coverage {
+    VERIFICATION_COVERAGE_FULL
+    VERIFICATION_COVERAGE_PARTIAL
+    VERIFICATION_COVERAGE_NONE
+    VERIFICATION_COVERAGE_UNKNOWN
+  }
+  enum completion_verification_status {
+    COMPLETION_VERIFICATION_STATUS_NOT_REQUIRED
+    COMPLETION_VERIFICATION_STATUS_VERIFIED
+    COMPLETION_VERIFICATION_STATUS_PARTIALLY_VERIFIED
+    COMPLETION_VERIFICATION_STATUS_UNVERIFIED
+    COMPLETION_VERIFICATION_STATUS_FAILED
+  }
+
+  class VerificationPolicy {
+    +hints : VerificationHints*
+    +classify_command(command, ...) : verification_category
+    +evidence_for_tool(envelope, ...) : VerificationEvidence*
+    +project_bench_evidence(state, executed, passed, ...) : VerificationEvidence*
+    +evaluate_completion(state) : CompletionEvaluation*
+  }
+  class VerificationHints {
+    +build_commands : Strv*
+    +test_commands : Strv*
+    +lint_commands : Strv*
+    +acceptance_commands : Strv*
+    {static} +from_project(raw) : VerificationHints*
+  }
+  class VerificationEvidence {
+    +verification_id : const char*
+    +category : verification_category
+    +coverage : verification_coverage
+    +executed : bool
+    +outcome : verification_outcome
+    +mutation_generation : int64_t
+    +command : const char*
+    +affected_paths : Strv*
+    +proves_change() : bool
+  }
+  class CompletionEvaluation {
+    +status : completion_verification_status
+    +mutation_generation : int64_t
+    +evidence : Vec*
+    +reason : const char*
+    +meaningfully_verified() : bool
+  }
+
+}
+
+package "task (Task Controller)" {
+  class WorkingState
+  class VerificationRecord
+  enum verification_outcome
+}
+
+package "harness (Tool Execution Host)" {
+  class ToolResultEnvelope
+}
+
+VerificationPolicy *--> "hints" VerificationHints
+VerificationPolicy ..> VerificationEvidence : creates
+VerificationPolicy ..> CompletionEvaluation : creates
+VerificationPolicy ..> WorkingState
+VerificationPolicy ..> ToolResultEnvelope
+VerificationEvidence ..> verification_category
+VerificationEvidence ..> verification_coverage
+VerificationEvidence ..> verification_outcome
+CompletionEvaluation ..> completion_verification_status
+CompletionEvaluation o--> "evidence *" VerificationRecord
+
+@enduml

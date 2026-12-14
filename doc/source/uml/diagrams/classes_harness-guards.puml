@@ -1,0 +1,103 @@
+@startuml
+!include style.iuml
+
+package "normative" <<external>> {
+  class ProvisionRecord
+}
+
+package "harness/safeguards" {
+  class RefusalBreaker {
+    + limit : int64_t
+    + capability_limit : int64_t
+    + counts : Map*
+    + tripped : refusal_breaker_key*
+    + refusal : const char*
+    + {static} create(limit, capability_limit) : RefusalBreaker*
+    + {static} signature(name, arguments, result) : refusal_breaker_key*
+    + observe(name, arguments, result, refused, authorization) : bool
+    + count(const refusal_breaker_key*) : int64_t
+    + conclusion() : char*
+  }
+
+  struct refusal_breaker_key {
+    name : const char*
+    target : const char*
+    reason : const char*
+  }
+
+  class RepeatBreaker {
+    + limit : int64_t
+    + last : repeat_breaker_key*
+    + count : int64_t
+    + tripped : repeat_breaker_tripped*
+    + {static} create(limit) : RepeatBreaker*
+    + observe(name, arguments, result, ok, observation_only) : bool
+    + conclusion() : char*
+  }
+
+  struct repeat_breaker_key {
+    name : const char*
+    arguments : const char*
+    digest : const char*
+  }
+
+  struct repeat_breaker_tripped {
+    name : const char*
+    arguments : const char*
+  }
+
+  class MutationOutcome {
+    + effect : mutation_effect
+    + path : const char*
+    + observed : bool
+    + detail : const char*
+    + recovery_failed : bool
+    + verified() : bool
+  }
+
+  enum mutation_effect {
+    MUTATION_EFFECT_CHANGED
+    MUTATION_EFFECT_NOOP
+    MUTATION_EFFECT_FAILED
+    MUTATION_EFFECT_PARTIAL
+    MUTATION_EFFECT_UNVERIFIED
+  }
+
+  struct mutation_boundary_write_opts {
+    encoding : const char*
+    errors : const char*
+  }
+
+  class ProtectedTrees {
+    + git : Strv*
+    + outputs : Strv*
+    + control : Strv*
+  }
+
+  class PersistenceCheckVerification {
+    + verified : bool
+    + reason : const char*
+    + differences : Strv*
+    + patches : int64_t
+    + base : const char*
+    + series : const char*
+    + summary() : char*
+  }
+
+  class Approval {
+    + key : sp_val*
+    + printed : const char*
+    + entry : const sp_val*
+    + {static} binding_load(path) : Map*
+    + {static} binding_instance_for(entry, key, ledger_records) : const ProvisionRecord*
+    + {static} binding_verify(approvals, records, ledger) : sp_val*
+    + {static} binding_status_of(key, approvals, records, ledger) : const char*
+  }
+}
+
+RefusalBreaker *-- "0..1" refusal_breaker_key : tripped
+RepeatBreaker *-- "0..1" repeat_breaker_key : last
+RepeatBreaker *-- "0..1" repeat_breaker_tripped : tripped
+MutationOutcome --> mutation_effect
+Approval ..> ProvisionRecord
+@enduml

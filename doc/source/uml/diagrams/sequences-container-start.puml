@@ -1,0 +1,41 @@
+@startuml
+!include style.iuml
+autonumber
+actor Operator
+participant "spear\n(scripts/docker/spear,\ngeneral launcher)" as Gen
+participant "spear-private/scripts/spear\n(project launcher)" as Proj
+participant "docker" as Docker
+participant "entrypoint.sh" as Entry
+participant "project-content.sh" as Content
+participant "spear-setup consolidate" as Cons
+participant "spear-rag-chat" as Chat
+
+Operator -> Gen : spear (inside a project tree)
+Gen -> Gen : walk up to a spear-private/image.env
+Gen -> Proj : exec spear-private/scripts/spear "$@"
+Proj -> Proj : PROJECT_PRIVATE set: source image.env\nand local.conf (SPEAR_PROJECT_ROOT)
+Proj -> Docker : docker image inspect SPEAR_PROJECT_LOCAL_IMAGE
+note right : else SPEAR_PROJECT_REGISTRY_IMAGE;\n--pull pulls and re-tags the local alias
+Proj -> Docker : docker run --entrypoint jq ... projects.json
+Proj -> Proj : mount_index() per SPEAR_SHIPPED_DB_PATH /\nSPEAR_PROJECT_DB_PATH (volume per spear.content)
+Proj -> Proj : PWD inside SPEAR_PROJECT_ROOT:\n-e SPEAR_PROJECT_PRIVATE=.../spear-private
+Proj -> Docker : exec docker run --security-opt ... -v STATE:/state ... IMAGE
+Docker -> Entry : /opt/spear/entrypoint.sh
+opt SPEAR_PROJECT_PRIVATE is set
+  Entry -> Content : . /opt/spear/project-content.sh
+  Content -> Content : _spear_merge rules.d / skills / benches\n(image copy, then project copy)
+  opt spear-private/knowledge.sqlite3 (not a symlink)
+    Content -> Content : mktemp common dir; symlink the image's\n/opt/spear/common entries; copy knowledge.sqlite3
+    Content -> Cons : spear-setup consolidate --into <tmp>/knowledge.sqlite3\nspear-private/knowledge.sqlite3 --apply
+    Cons --> Content : status
+    alt merged
+      Content -> Content : export SPEAR_COMMON_STATE_DIR=<tmp>
+    else merge failed
+      Content -> Content : "the image's knowledge only"
+    end
+  end
+end
+Entry -> Entry : spear-setup sandbox-probe;\nspear-corpus check; spear-standard check
+Entry -> Entry : . embed-endpoint.sh (SPEAR_EMBED_URL)
+Entry -> Chat : exec spear-rag-chat
+@enduml

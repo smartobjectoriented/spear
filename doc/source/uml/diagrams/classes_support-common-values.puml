@@ -1,0 +1,66 @@
+@startuml
+!include style.iuml
+
+package "common: values" as common_values {
+  class Datetime {
+    +us : int64_t
+    +offset : int32_t
+    +aware : bool
+    +{static} now(bool) : Datetime
+    +{static} fromisoformat(text, Datetime*) : int
+    +isoformat(char, timespec) : char*
+    +strftime(fmt) : char*
+    +diff(const Datetime*) : double
+  }
+
+  class Url {
+    +scheme : const char*
+    +netloc : const char*
+    +path : const char*
+    +query : const char*
+    +{static} parse(url) : Url*
+    +unparse() : char*
+    +hostname() : const char*
+    +{static} join(base, url) : char*
+    +{static} quote(s, safe) : char*
+    +{static} parse_qs(qs, bool) : sp_val*
+  }
+
+  class Hash {
+    +alg : sp_hash_alg
+    +b2 : blake2b
+    +{static} create(sp_hash_alg) : Hash*
+    +{static} update(Hash*, data, size_t)
+    +hexdigest() : char*
+    +{static} hex(sp_hash_alg, data, size_t) : char*
+  }
+  class blake2b <<struct>>
+  class Hmac {
+    +{static} create(sp_hash_alg, key, size_t) : Hmac*
+    +update(data, size_t)
+    +digest() : sp_bytes
+    +hexdigest() : char*
+  }
+  class Random {
+    +index : int
+    +{static} create() : Random*
+    +{static} new_str(seed) : Random*
+    +randint(int64_t, int64_t) : int64_t
+    +shuffle_strv(Strv*)
+    +sample_strv(const Strv*, size_t) : Strv*
+  }
+}
+
+package "common: core" as core_ext {
+  class Strv
+  class sp_val
+  class sp_bytes
+}
+
+Datetime -[hidden]down- Url
+Hash *-- blake2b : b2
+Hash -[hidden]right- Hmac
+Hmac ..> sp_bytes : digest()
+Url ..> sp_val : parse_qs()
+Random ..> Strv
+@enduml

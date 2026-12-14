@@ -1,0 +1,59 @@
+@startuml
+!include style.iuml
+autonumber
+actor Operator
+participant "rag_chat\n(chat_loop, model_turn)" as Chat
+participant "answer_scope /\nstandard_session" as Scope
+participant "corpus_search" as Search
+participant "turn_context" as TC
+participant "KnowledgeStore" as KS
+participant "DeterministicContextSelector" as Sel
+participant "TaskController" as Ctl
+participant "AgentRuntime" as RT
+participant "ModelBackend" as MB
+
+Operator -> Chat : terminal_ui_read_user_input()
+Chat -> Chat : slash_command() / bang_command()
+note right : a command ends here (STEP_NEXT)
+Chat -> Chat : WorkingState::start()
+alt standalone self-improvement
+  Chat -> Chat : retrieval_source =\n"self_improvement_no_project_rag"
+else session has a corpus
+  Chat -> Search : corpus_search_retrieve_context(query, CORPUS_SEARCH_TOP_K)
+  Search --> Chat : "## Retrieved Context"
+end
+Chat -> Scope : standard_session_standard_binding_for(input)
+Chat -> Scope : answer_scope_of(input, prior, bound, project_bound)
+Scope --> Chat : GENERAL | IMPLEMENTATION |\nNORMATIVE | MIXED
+Chat -> TC : turn_context_select_turn_context(opts)
+TC -> TC : shared_candidates():\nrules, learned rules, corpus rules,\nmetadata, skills, retrieval, request
+TC -> KS : validate(); list(workspace, ACTIVE)
+KS --> TC : records
+TC -> TC : workspace_knowledge_select()
+loop each phase of ContextSelection::phases()
+  TC -> Sel : select(workspace, phase, candidates, input, budget)
+  Sel --> TC : ContextSelection
+  TC -> TC : render_phase()
+end
+TC --> Chat : workspace, selections, rendered
+Chat -> Chat : AgentContext::create()
+Chat -> Ctl : TaskController::create(); run(TaskRequest)
+Ctl -> Ctl : select_view()
+alt mixed_orchestration_applies()
+  Ctl -> Ctl : MixedOrchestrator::run()
+else no MIXED orchestration
+  Ctl -> RT : run(context, defer_completion)
+  alt execution_core == "coding"
+    RT -> RT : run_core() (coding core)
+    RT -> MB : complete_messages()
+  else legacy loop (normative runtime)
+    RT -> MB : complete()
+  end
+  MB --> RT : model turn
+  RT --> Ctl : AgentResult
+  Ctl -> Ctl : evaluate_completion(); complete_task()
+end
+Ctl --> Chat : TaskResult (task_status)
+Chat -> Operator : terminal_ui_print_assistant(response)
+Chat -> Chat : session_history_save_history()
+@enduml

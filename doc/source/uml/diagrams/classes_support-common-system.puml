@@ -1,0 +1,143 @@
+@startuml
+!include style.iuml
+
+package "common: files" as common_fs {
+  class "sp_fs.h" as sp_fs_h <<(H,#E8E8E8) header>> {
+    +sp_fs_read_text(path) : char*
+    +sp_fs_write_text(path, text) : int
+    +sp_fs_write_atomic(path, data, size_t, const sp_atomic_opts*) : int
+    +sp_fs_stat(path, sp_stat*) : int
+    +sp_fs_walk_each(top, bool, sp_walk_fn, ctx) : int
+    +sp_fs_copytree(src, dst, const sp_copytree_opts*) : char*
+    +sp_fs_disk_usage(path, sp_disk_usage*) : int
+    +sp_fs_rglob(dir, pattern) : Strv*
+    +sp_fs_which(cmd, path) : char*
+  }
+  class Dirent {
+    +name : const char*
+    +path : const char*
+    +is_dir : bool
+    +is_file : bool
+    +get_is_dir(bool) : bool
+    +stat(bool, sp_stat*) : int
+  }
+  class sp_stat <<struct>> {
+    +size : int64_t
+    +mtime : double
+    +mode : uint32_t
+  }
+  class sp_walk_entry <<struct>> {
+    +dirpath : const char*
+    +dirnames : Strv*
+    +filenames : Strv*
+  }
+  class sp_atomic_opts <<struct>>
+  class sp_copytree_opts <<struct>>
+  class sp_disk_usage <<struct>>
+}
+
+package "common: processes" as common_proc {
+  class Popen {
+    +args : const Strv*
+    +pid : pid_t
+    +returncode : int
+    +out : stream
+    +err : stream
+    +{static} create(const Strv*, const sp_proc_opts*) : Popen*
+    +wait(double) : bool
+    +{static} communicate(Popen*, input, size_t, double) : sp_proc_result*
+    +terminate() : int
+    +killpg(int) : int
+    +{static} stdout_readline(Popen*) : char*
+  }
+  class stream <<struct>> {
+    +fd : int
+    +piped : bool
+    +data : char*
+  }
+  class sp_proc_opts <<struct>> {
+    +cwd : const char*
+    +env : const Strv*
+    +timeout : double
+    +capture_output : bool
+    +check : bool
+    +start_new_session : bool
+  }
+  class sp_proc_result <<struct>> {
+    +args : const Strv*
+    +returncode : int
+    +out : char*
+    +err : char*
+    +timed_out : bool
+  }
+  class "sp_proc.h" as sp_proc_h <<(H,#E8E8E8) header>> {
+    +sp_proc_run(const Strv*, const sp_proc_opts*) : sp_proc_result*
+    +sp_proc_check_output(const Strv*, const sp_proc_opts*) : char*
+    +sp_signal_handle(int, fn, ctx) : sp_signal_state*
+    +sp_atexit(fn, ctx)
+  }
+}
+
+package "common: threads" as common_thread {
+  class Thread {
+    +name : const char*
+    +daemon : bool
+    +{static} spawn(target, ctx, name, bool) : Thread*
+    +{static} join_timeout(Thread*, double) : bool
+    +{static} is_alive(Thread*) : bool
+  }
+  class Lock {
+    +locked : bool
+    +{static} create() : Lock*
+    +{static} acquire(Lock*)
+    +{static} release(Lock*) : int
+  }
+  class Rlock {
+    +{static} acquire(Rlock*)
+    +{static} release(Rlock*) : int
+  }
+  class Cond {
+    +depth : int
+    +{static} wait(Cond*, double) : bool
+    +{static} notify(Cond*, size_t) : int
+    +notify_all() : int
+  }
+  class Event {
+    +flag : bool
+    +{static} set(Event*)
+    +{static} wait(Event*, double) : bool
+  }
+  class Queue {
+    +items : Vec*
+    +head : size_t
+    +{static} put(Queue*, void*)
+    +{static} get(Queue*, double, void**) : bool
+  }
+}
+
+package "common: core" as core_ext {
+  class Strv
+  class Vec
+}
+
+sp_fs_h ..> sp_stat
+sp_fs_h ..> sp_walk_entry
+sp_fs_h ..> sp_atomic_opts
+sp_fs_h ..> sp_copytree_opts
+sp_fs_h ..> sp_disk_usage
+Dirent ..> sp_stat
+sp_walk_entry o-- Strv
+
+Popen *-- "2" stream : out, err
+Popen ..> sp_proc_opts
+Popen ..> sp_proc_result : communicate()
+sp_proc_h ..> Popen : sp_proc_run() uses
+Popen o-- Strv : args
+
+Queue o-- Vec : items
+common_fs -[hidden]down- common_proc
+Thread -[hidden]down- Cond
+Lock -[hidden]down- Rlock
+Queue -[hidden]down- Event
+common_proc -[hidden]right- common_thread
+@enduml

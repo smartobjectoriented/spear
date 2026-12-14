@@ -1,0 +1,64 @@
+@startuml
+!include style.iuml
+
+package "training: governance and import" as training_gov {
+  class TrainingDataGovernancePolicy {
+    +include_projects : Strv*
+    +exclude_projects : Strv*
+    +permanent_holdout_groups : Strv*
+    +allowed_origins : Strv*
+    +{static} origin_for(const TrainingEpisode*) : const char*
+    +assess(const TrainingEpisode*) : GovernanceDecision*
+  }
+  class GovernanceDecision {
+    +allowed : bool
+    +origin : const char*
+    +split_group_id : const char*
+    +reasons : Strv*
+  }
+  class PromotionDecision {
+    +stored : bool
+    +positive : bool
+    +reasons : Strv*
+    +describe() : char*
+  }
+  class training_promotion_promote_opts <<struct>> {
+    +policy : TrainingRedactionPolicy*
+    +session_id : const char*
+  }
+  class "trajectory_episodes.h" as traj_h <<(H,#E8E8E8) header>> {
+    +trajectory_episodes_episode_from_row(const sp_val*, opts) : TrainingEpisode*
+    +trajectory_episodes_rows_from_file(path) : Vec*
+    +trajectory_episodes_episodes_from_file(path, system, session_id, ...) : Vec*
+  }
+  class trajectory_episodes_episode_from_row_opts <<struct>>
+  class trajectory_episodes_rows_from_file_result <<struct>> {
+    +row : sp_val*
+    +error : const char*
+  }
+  class trajectory_episodes_episodes_from_file_result <<struct>> {
+    +episode : TrainingEpisode*
+    +error : const char*
+  }
+  class "training_promotion.h" as promo_h <<(H,#E8E8E8) header>> {
+    +training_promotion_promote(const sp_val*, opts, TrainingEpisode**) : PromotionDecision*
+  }
+}
+
+package "training: episode capture" as cap_ref {
+  class TrainingEpisode
+  class TrainingRedactionPolicy
+}
+
+TrainingDataGovernancePolicy ..> GovernanceDecision : assess()
+TrainingDataGovernancePolicy ..> TrainingEpisode
+traj_h ..> trajectory_episodes_episode_from_row_opts
+traj_h ..> trajectory_episodes_rows_from_file_result
+traj_h ..> trajectory_episodes_episodes_from_file_result
+traj_h ..> TrainingEpisode : builds
+promo_h ..> traj_h
+promo_h ..> PromotionDecision
+promo_h ..> training_promotion_promote_opts
+training_promotion_promote_opts --> TrainingRedactionPolicy : policy
+trajectory_episodes_episodes_from_file_result --> TrainingEpisode : episode
+@enduml

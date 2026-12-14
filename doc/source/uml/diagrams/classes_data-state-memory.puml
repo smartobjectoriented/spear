@@ -1,0 +1,79 @@
+@startuml
+!include style.iuml
+
+package "state" {
+  class MarkdownMemoryStore {
+    +path : const char*
+    +metadata_path : const char*
+    +default_scope : memory_scope
+    +read_metadata : bool
+    +{static} create(const char*, memory_scope, const char*, bool) : MarkdownMemoryStore*
+    +records() : Vec*
+    +add(const char*, const markdown_memory_store_add_opts*) : MemoryRecord*
+    +select(const char*, const memory_scope*, size_t, int64_t) : MemorySelection*
+    +count() : int64_t
+  }
+
+  struct markdown_memory_store_add_opts {
+    +scope : const memory_scope*
+    +source : const memory_source*
+    +provenance : const char*
+    +confidence : sp_val*
+    +tags : const Strv*
+    +supersedes : const Strv*
+  }
+
+  class MemoryRecord {
+    +memory_id : const char*
+    +content : const char*
+    +scope : memory_scope
+    +source : memory_source
+    +provenance : const char*
+    +confidence : double
+    +tags : Strv*
+    +supersedes : Strv*
+    +superseded_by : const char*
+    +last_validated : const char*
+    +active : bool
+    +to_val() : sp_val*
+    +{static} from_val(const sp_val*) : MemoryRecord*
+  }
+
+  class MemorySelection {
+    +records : Vec*
+    +query : const char*
+    +total_active : int64_t
+    +excluded_count : int64_t
+    +render() : char*
+  }
+
+  enum memory_scope
+  enum memory_source
+
+  class ResultStore {
+    +root : const char*
+    +{static} create(const char*) : ResultStore*
+    +put(sp_bytes, const char*, const sp_val*) : ResultReference*
+    +put_text(const char*, const char*, const sp_val*) : ResultReference*
+    +get(const char*, const char*, sp_bytes*) : int
+    +get_text(const char*, const char*) : char*
+    +metadata(const char*) : sp_val*
+    +exists(const char*) : bool
+  }
+
+  class ResultReference {
+    +reference : const char*
+    +byte_count : int64_t
+    +sha256 : const char*
+    +task_id : const char*
+  }
+}
+
+MarkdownMemoryStore ..> MemoryRecord : <<create>>
+MarkdownMemoryStore ..> MemorySelection : select()
+MarkdownMemoryStore ..> markdown_memory_store_add_opts
+MemorySelection o-- "*" MemoryRecord : records
+MemoryRecord --> memory_scope
+MemoryRecord --> memory_source
+ResultStore ..> ResultReference : <<create>>
+@enduml

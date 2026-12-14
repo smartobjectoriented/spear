@@ -1,0 +1,68 @@
+@startuml
+!include style.iuml
+skinparam linetype polyline
+start
+:spear-image build <tier> -> build-tiered.sh <tier>;
+:read client/local.conf (SPEAR_COMMONS, SPEAR_BAKE, ...);
+switch (tier?)
+case (harness)
+  :build_harness(): Dockerfile.harness
+  targets runtime, tools, code;
+  :lay_code(spear:V-runtime -> spear:V-harness);
+case (base)
+  if (spear:V-runtime exists?) then (no)
+    :build_harness runtime;
+  endif
+  :spear-tools gen-registry;
+  :stage-index, stage-content,
+  stage-standards, stage-knowledge,
+  stage-corpora (--bake COMMONS);
+  :docker build Dockerfile.base
+  FROM runtime -> <tag>-content;
+  :build_harness tools code;
+  :lay_code(<tag>-content -> <tag>)
+  Dockerfile.code, label spear.content;
+case (project)
+  if (<base>-content exists and --tree given?) then (no)
+    :die;
+    stop
+  endif
+  :gen-registry, stage-index,
+  read base projects.json;
+  :stage-content (--tree), stage-corpora
+  --inherit-registry, stage-standards;
+  :docker build Dockerfile.project
+  FROM <base>-content -> <tag>-content;
+  :build_harness tools code;
+  :lay_code(<tag>-content -> <tag>);
+case (code)
+  :build_harness tools code;
+  :lay_code(runtime -> harness);
+  repeat :for each base / project image;
+    if (<image>-content exists?) then (no)
+      :docker tag <image> <image>-content;
+    endif
+    :lay_code(<image>-content -> <image>);
+  repeat while (more images?)
+endswitch
+if (spear-image publish?) then (yes)
+  :build-tiered.sh code --tag ...;
+  :check the spear.profile label of each output;
+  :docker tag <tag> REGISTRY_IMAGE:V-<tier>;
+  :push.sh <ref>;
+  if (spear.profile label?) then (none)
+    :refuse;
+    stop
+  elseif (redistributable=true?) then (yes)
+    :docker push;
+  elseif (ref in the entity's registry?) then (yes)
+    :docker push;
+  elseif (--allow-push?) then (yes)
+    :docker push;
+  else (no)
+    :refuse: private image;
+    stop
+  endif
+endif
+stop
+@enduml

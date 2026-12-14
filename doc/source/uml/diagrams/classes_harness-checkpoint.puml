@@ -1,0 +1,91 @@
+@startuml
+!include style.iuml
+
+package "harness" {
+  class CheckpointManager {
+    + storage_root : const char*
+    + workspace : const char*
+    + extra_roots : Strv*
+    + {static} create(storage_root, workspace, extra_roots) : CheckpointManager*
+    + begin_checkpoint(task_id, session_id) : Checkpoint*
+    + load(checkpoint_id, task_id, session_id) : Checkpoint*
+    + capture(Checkpoint*, target) : CheckpointPath*
+    + record_mutation(Checkpoint*, target, action_id, mutation_type) : int
+    + finalize(Checkpoint*) : int
+    + rollback(Checkpoint*, all_or_nothing) : RollbackResult*
+    + inspect(const Checkpoint*) : sp_val*
+  }
+
+  class Checkpoint {
+    + checkpoint_id : const char*
+    + task_id : const char*
+    + session_id : const char*
+    + created_at : const char*
+    + status : checkpoint_status
+    + paths : Map*
+    + to_val() : sp_val*
+    + {static} from_val(raw) : Checkpoint*
+  }
+
+  class CheckpointPath {
+    + relative_path : const char*
+    + original_exists : bool
+    + original_hash : const char*
+    + blob_name : const char*
+    + post_mutation_hash : const char*
+    + mutation_type : mutation_type
+    + action_id : const char*
+  }
+
+  class RollbackResult {
+    + checkpoint_id : const char*
+    + status : rollback_status
+    + paths : Vec*
+  }
+
+  class PathRollbackResult {
+    + path : const char*
+    + status : path_rollback_status
+    + summary : const char*
+  }
+
+  enum checkpoint_status {
+    CHECKPOINT_STATUS_ACTIVE
+    CHECKPOINT_STATUS_FINALIZED
+    CHECKPOINT_STATUS_ROLLED_BACK
+    CHECKPOINT_STATUS_CONFLICT
+  }
+
+  enum mutation_type {
+    MUTATION_TYPE_NONE
+    MUTATION_TYPE_MODIFIED
+    MUTATION_TYPE_CREATED
+    MUTATION_TYPE_DELETED
+  }
+
+  enum rollback_status {
+    ROLLBACK_STATUS_SUCCESS
+    ROLLBACK_STATUS_PARTIAL
+    ROLLBACK_STATUS_CONFLICT
+    ROLLBACK_STATUS_FAILED
+  }
+
+  enum path_rollback_status {
+    PATH_ROLLBACK_STATUS_RESTORED
+    PATH_ROLLBACK_STATUS_REMOVED_CREATED_FILE
+    PATH_ROLLBACK_STATUS_ALREADY_ORIGINAL
+    PATH_ROLLBACK_STATUS_CONFLICT
+    PATH_ROLLBACK_STATUS_MISSING
+    PATH_ROLLBACK_STATUS_ERROR
+  }
+}
+
+CheckpointManager ..> Checkpoint : begins, loads
+CheckpointManager ..> RollbackResult : rollback
+Checkpoint "1" *-- "*" CheckpointPath : paths
+RollbackResult "1" *-- "*" PathRollbackResult : paths
+Checkpoint --> checkpoint_status
+CheckpointPath --> mutation_type
+RollbackResult --> rollback_status
+PathRollbackResult --> path_rollback_status
+@enduml

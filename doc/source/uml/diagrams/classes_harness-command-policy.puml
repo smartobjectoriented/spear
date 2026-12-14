@@ -1,0 +1,82 @@
+@startuml
+!include style.iuml
+
+package "harness" {
+  class CapabilityPolicy
+  class ToolResult
+  enum execution_mode
+  enum command_classification
+}
+
+package "harness/sandbox" {
+  class Workspace
+}
+
+package "harness/safeguards" {
+  class CommandPolicy {
+    + capability_policy : const CapabilityPolicy*
+    + mount_roots : Strv*
+    + workspace : Workspace*
+    + {static} create(const CapabilityPolicy*, mount_roots) : CommandPolicy*
+    + {static} read_only_bins() : const Set*
+    + {static} dangerous_bins() : const Set*
+    + {static} network_bins() : const Set*
+    + {static} sensitive_capabilities() : const Set*
+    + {static} holds_credentials(path) : bool
+    + bind_workspace(Workspace*)
+    + classify(command) : CommandAssessment*
+    + classify_script(command) : CommandAssessment*
+    + with_host_reads(CommandAssessment*, host_reads) : CommandAssessment*
+    + available_capabilities(execution_mode) : Set*
+    + authorize(const CommandAssessment*, execution_mode, approve, approve_ctx) : AuthorizationResult*
+    + cleanup_plan(command) : Vec*
+    + git_writes(command) : Vec*
+    + outside_read_target(value, refusal) : const char*
+    + capability_hint(missing, execution_mode) : char*
+  }
+
+  class CommandAssessment {
+    + command : const char*
+    + argv : Strv*
+    + classification : command_classification
+    + reason : const char*
+    + required_capabilities : Set*
+    + host_read_paths : Strv*
+  }
+
+  class AuthorizationResult {
+    + result : ToolResult*
+    + granted_capabilities : Set*
+    + allowed() : bool
+  }
+
+  class ToolPolicy {
+    + mode : execution_mode
+    + approve : command_policy_approve_fn
+    + {static} create(execution_mode, approve, approve_ctx) : ToolPolicy*
+    + authorize_mutation(description) : ToolResult*
+  }
+
+  struct command_policy_cleanup_step {
+    kind : const char*
+    words : Strv*
+    recursive : bool
+  }
+
+  struct command_policy_git_step {
+    kind : const char*
+    words : Strv*
+  }
+}
+
+CommandPolicy --> CapabilityPolicy : capability_policy
+CommandPolicy o-- "0..1" Workspace : workspace
+CommandPolicy ..> CommandAssessment : classify
+CommandPolicy ..> AuthorizationResult : authorize
+CommandPolicy ..> command_policy_cleanup_step : cleanup_plan
+CommandPolicy ..> command_policy_git_step : git_writes
+CommandAssessment --> command_classification
+AuthorizationResult *-- "0..1" ToolResult : result
+ToolPolicy --> execution_mode
+ToolPolicy ..> ToolResult
+@enduml

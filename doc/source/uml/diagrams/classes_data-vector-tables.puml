@@ -1,0 +1,42 @@
+@startuml
+!include style.iuml
+hide circle
+set separator none
+
+package "vector-store.sqlite3 (catalog)" {
+  entity store {
+    * key : TEXT <<PK>>
+    --
+    value : TEXT
+  }
+  entity collections {
+    * seq : INTEGER <<PK>>
+    --
+    * uuid : TEXT <<unique>>
+    * name : TEXT <<unique>>
+    metadata : TEXT
+  }
+}
+
+package "items.sqlite3 (one per collection)" {
+  entity state {
+    * key : TEXT <<PK>>
+    --
+    value
+  }
+  entity items {
+    * seq : INTEGER <<PK>>
+    --
+    * id : TEXT <<unique>>
+    * slot : INTEGER <<unique>>
+    document : TEXT
+    metadata : TEXT
+  }
+  entity documents <<fts5>> {
+    document
+  }
+}
+
+collections ||..o{ items : uuid names the\ncollection directory
+items ||--|| documents : seq = rowid\n(triggers items_ai, items_ad, items_au)
+@enduml

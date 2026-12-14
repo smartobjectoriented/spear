@@ -1,0 +1,145 @@
+@startuml
+!include style.iuml
+
+package "normative (Normative Runtime): provision identity and force" {
+  enum provision_identity_key_type {
+    PROVISION_IDENTITY_KEY_PROVISION
+    PROVISION_IDENTITY_KEY_TABLE_ROW
+    PROVISION_IDENTITY_KEY_UNLABELLED_BODY
+    PROVISION_IDENTITY_KEY_TABLE_CELL
+    PROVISION_IDENTITY_KEY_SCOPE_PREAMBLE
+  }
+
+  class ProvisionIdentityKey {
+    +type : provision_identity_key_type
+    +section : const char*
+    +kind : const char*
+    {static} +str(key) : char*
+    {static} +eq(a, b) : bool
+    +cmp(b) : int
+    {static} +from_val(value) : const ProvisionIdentityKey*
+  }
+
+  class ProvisionKey {
+    +ordinal : sp_val*
+    +bare_label() : char*
+  }
+  class TableRowKey {
+    +table : const char*
+    +row : int64_t
+  }
+  class TableCellKey {
+    +table : const char*
+    +row : int64_t
+    +column : const char*
+  }
+  class UnlabelledBodyKey {
+    +body_kind : const char*
+    +discriminator : const char*
+  }
+  class ScopePreambleKey {
+    +discriminator : const char*
+  }
+
+  class ProvisionInstanceId {
+    +standard_id : const char*
+    +revision : const char*
+    +digest : const char*
+    +str() : char*
+    +render(page) : char*
+  }
+
+  class ProvisionRecord {
+    +source_id : const char*
+    +text : const char*
+    +modality : const char*
+    +declaration_status : const char*
+    +provision_role : const char*
+    +needs_review : bool
+    +role() : const char*
+    +force() : ForceAssessment*
+    +normative_authority() : int64_t
+    +effective_force() : int64_t
+    +instance_id() : ProvisionInstanceId*
+    +rendered_citation(bool) : char*
+  }
+
+  struct provision_record_cell {
+    +text : const char*
+    +span_ids : sp_val*
+  }
+
+  class ProvisionLedger {
+    +instances : Map*
+    +by_key : Map*
+    +duplicated : Set*
+    +observe(payload) : ProvisionLedger*
+    +get(key) : ProvisionRecord*
+    +instances_for(key) : Vec*
+    +covers_instance(identity) : bool
+    +covers_citation(key) : bool
+    +resolve(reference) : const ProvisionKey*
+    +references_in(text, resolved, ambiguous) : int
+  }
+
+  struct ambiguous_reference {
+    +message : const char*
+    +reference : const char*
+    +candidates : Vec*
+    +instances : bool
+    +names : Strv*
+  }
+  struct provision_ledger_citation {
+    +ids : Vec*
+  }
+  struct provision_identity_label {
+    +kind : const char*
+    +section : const char*
+    +ordinal : int64_t
+  }
+
+  class RoleTaxonomy {
+    +name : const char*
+    +ceilings : sp_val*
+    +default_ceiling : int64_t
+    {static} +from_mapping(data) : RoleTaxonomy*
+    +ceiling(role) : int64_t
+    +may_establish(role, force) : bool
+  }
+  class ForceAssessment {
+    +role : const char*
+    +authority : int64_t
+    +lexical : Vec*
+    +established : Vec*
+    +reported : Vec*
+    +spoken() : int64_t
+    +effective() : int64_t
+  }
+  class Modal {
+    +force : int64_t
+    +word : const char*
+    +status : const char*
+    +established() : bool
+  }
+}
+
+ProvisionIdentityKey <|-- ProvisionKey
+ProvisionIdentityKey <|-- TableRowKey
+ProvisionIdentityKey <|-- TableCellKey
+ProvisionIdentityKey <|-- UnlabelledBodyKey
+ProvisionIdentityKey <|-- ScopePreambleKey
+ProvisionIdentityKey ..> provision_identity_key_type
+ProvisionInstanceId o--> "key" ProvisionIdentityKey
+ProvisionRecord o--> "key" ProvisionIdentityKey
+ProvisionRecord *--> "cells *" provision_record_cell
+provision_record_cell o--> "key" TableCellKey
+ProvisionRecord ..> ProvisionInstanceId
+ProvisionRecord ..> ForceAssessment
+ProvisionLedger o--> "instances *" ProvisionRecord
+ProvisionLedger *--> "by_key *" provision_ledger_citation
+ProvisionLedger ..> ambiguous_reference : references_in
+provision_ledger_citation o--> "key" ProvisionIdentityKey
+provision_ledger_citation o--> "ids *" ProvisionInstanceId
+ForceAssessment *--> "lexical / established / reported *" Modal
+ForceAssessment ..> RoleTaxonomy : graded against
+@enduml

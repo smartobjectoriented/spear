@@ -1,0 +1,57 @@
+@startuml
+!include style.iuml
+
+package "cli" <<Frame>> {
+  class CorpusIndex {
+    + projects : sp_val*
+    + collections : Map*
+    + default_ : const char*
+    + {static} create(const char*) : CorpusIndex*
+    + names() : Strv*
+    + describe() : char*
+    + search(const char*, const char*, int64_t) : char*
+    + context(const char*, const char*) : char*
+  }
+  class LayeredIndex {
+    + shipped : Vec*
+    + {static} create(VectorStore*, const Vec*) : LayeredIndex*
+    + get_collection(const char*) : VectorCollection*
+    + list_collections() : Vec*
+  }
+  class CorpusSearchCorpus {
+    + prefix : const char*
+    + {static} create(VectorCollection*, const char*) : CorpusSearchCorpus*
+    + {static} get_prefix(const char*) : char*
+    + {static} indexer() : const char*
+    + {static} autoindexes() : bool
+  }
+  class corpus_registry_component <<struct>> {
+    + name : const char*
+    + path : const char*
+    + files : const char*
+    + registered_as : const char*
+  }
+  class knowledge_commands_library_skill <<struct>> {
+    + name : const char*
+    + document : const char*
+    + scope : Strv*
+  }
+  class claude_export_session_file <<struct>> {
+    + name : const char*
+    + found : const Vec*
+  }
+}
+
+package "retrieval" <<Frame>> {
+  class VectorStore
+  class VectorCollection
+}
+
+CorpusIndex o--> "1" LayeredIndex : client
+LayeredIndex o--> "1..*" VectorStore : own, shipped
+LayeredIndex ..> VectorCollection : get_collection()
+CorpusSearchCorpus o--> "1" VectorCollection : collection
+LayeredIndex -[hidden]down- corpus_registry_component
+corpus_registry_component -[hidden]right- knowledge_commands_library_skill
+knowledge_commands_library_skill -[hidden]right- claude_export_session_file
+@enduml

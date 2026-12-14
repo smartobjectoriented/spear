@@ -1,0 +1,64 @@
+@startuml
+!include style.iuml
+skinparam linetype polyline
+
+package "control" as g_control {
+  package "cli" as cli {
+  }
+  package "task" as task {
+  }
+  package "agent" as agent {
+  }
+  package "runtime" as runtime {
+  }
+  package "harness" as harness {
+  }
+  package "context" as context {
+  }
+}
+package "norm" as g_norm {
+  package "normative" as normative {
+  }
+  package "standard" as standard {
+  }
+}
+package "model" as g_model {
+  package "models" as models {
+  }
+  package "training" as training {
+  }
+}
+package "evidence" as g_evidence {
+  package "learning" as learning {
+  }
+  package "completion" as completion {
+  }
+  package "evidence" as evidence {
+  }
+  package "state" as state {
+  }
+}
+package "data" as g_data {
+  package "exploration" as exploration {
+  }
+  package "retrieval" as retrieval {
+  }
+}
+
+g_control <..> g_evidence : "97 / 45"
+g_control <..> g_model : "42 / 2"
+g_control <..> g_norm : "27 / 16"
+g_control <..> g_data : "21 / 1"
+g_norm <..> g_evidence : "23 / 16"
+g_evidence <..> g_model : "5 / 1"
+g_norm ..> g_data : "2"
+g_evidence ..> g_data : "1"
+g_norm ..> g_model : "1"
+
+normative <..> standard
+models <..> training
+completion <..> evidence
+completion ..> state
+evidence ..> state
+learning ..> completion
+@enduml

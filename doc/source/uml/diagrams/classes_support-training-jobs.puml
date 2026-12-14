@@ -1,0 +1,167 @@
+@startuml
+!include style.iuml
+
+package "training: control and jobs" as tjobs {
+  class TrainingController {
+    +training_store : TrainingStore*
+    +job_store : TrainingJobStore*
+    +execution : TrainingExecutionConfiguration*
+    +launcher : TrainingLauncher*
+    +remote_probe : SshRemoteProbe*
+    +resource_handoff : TrainingResourceHandoff*
+    +bundle_configuration : TrainingBundleConfiguration*
+    +{static} create(TrainingStore*, training_root, const training_controller_new_opts*) : TrainingController*
+    +readiness() : sp_val*
+    +ingest(path) : TrainingControlResult*
+    +prepare(method, bool) : TrainingControlResult*
+    +start(method, bool) : TrainingControlResult*
+    +refresh(TrainingJob*) : TrainingJob*
+    +stop(job_id) : TrainingJob*
+    +logs(job_id, int64_t) : char*
+    +doctor(bool, RemoteReadinessReport**) : LocalDoctorReport*
+  }
+  class training_controller_new_opts <<struct>> {
+    +execution : TrainingExecutionConfiguration*
+    +launcher : TrainingLauncher*
+    +resource_handoff : TrainingResourceHandoff*
+  }
+  class TrainingControlResult {
+    +ok : bool
+    +action : const char*
+    +bundle_id : const char*
+    +job : TrainingJob*
+  }
+  class TrainingJobStore {
+    +root : const char*
+    +{static} new_job_id(seed) : char*
+    +create(TrainingJob*) : TrainingJob*
+    +transition(const TrainingJob*, training_job_status, event, const sp_val*) : TrainingJob*
+    +load(job_id) : TrainingJob*
+    +list() : Vec*
+    +cache_logs(job_id, content, int64_t) : int
+  }
+  class TrainingJob {
+    +job_id : const char*
+    +method : const char*
+    +bundle_id : const char*
+    +status : const char*
+    +remote_process_identity : sp_val*
+    +exit_code : sp_val*
+    +inference_handoff : sp_val*
+    +{static} status_str(training_job_status) : const char*
+    +to_val() : sp_val*
+  }
+  abstract class TrainingLauncher {
+    +launcher_type : const char*
+    +{abstract} preflight(const TrainingJob*, bundle, config_name) : PreflightResult*
+    +{abstract} start(const TrainingJob*, bundle, config_name) : StartResult*
+    +{abstract} status(const TrainingJob*) : StatusResult*
+    +{abstract} stop(const TrainingJob*) : StatusResult*
+    +{abstract} logs(const TrainingJob*, int64_t) : char*
+    +{abstract} inspect(const TrainingJob*) : sp_val*
+  }
+  class SshTrainingLauncher {
+    +configuration : TrainingExecutionConfiguration*
+    +runner : TrainingLauncherCommandRunner*
+    +remote_directory(job_id) : char*
+    +probe() : PreflightResult*
+  }
+  class TrainingLauncherCommandRunner {
+    +{static} create() : TrainingLauncherCommandRunner*
+    +run(const Strv*, input_text, int64_t) : training_launcher_command_result*
+  }
+  class training_launcher_command_result <<struct>> {
+    +returncode : int64_t
+    +stdout_text : const char*
+    +stderr_text : const char*
+  }
+  class TrainingExecutionConfiguration {
+    +launcher : const char*
+    +host : const char*
+    +remote_root : const char*
+    +axolotl_executable : const char*
+    +inference_service_type : const char*
+    +restart_inference_after_training : bool
+    +{static} load(path) : TrainingExecutionConfiguration*
+  }
+  class PreflightResult {
+    +success : bool
+    +axolotl_version : const char*
+    +checksum_verified : bool
+  }
+  class StartResult {
+    +success : bool
+    +process_identity : sp_val*
+  }
+  class StatusResult {
+    +process_running : bool
+    +terminal : bool
+    +exit_code : sp_val*
+    +metrics : sp_val*
+  }
+  class TrainingResourceHandoff {
+    +controller : InferenceServiceController*
+    +lease : TrainingResourceLease*
+    +acquire(job_id, gpu_uuid) : HandoffResult*
+    +restore(job_id, const sp_val*) : sp_val*
+  }
+  class TrainingResourceLease {
+    +path : const char*
+    +acquire(job_id, gpu_uuid) : int
+    +release(job_id) : int
+    +owner() : sp_val*
+  }
+  class HandoffResult {
+    +ok : bool
+    +was_running : bool
+    +restart_required : bool
+  }
+}
+
+package "training: other diagrams" as tref {
+  class TrainingStore
+  class TrainingBundleConfiguration
+  class TrainingBundleBuilder
+}
+
+package "models" as models {
+  class InferenceServiceController
+  class SshRemoteProbe
+  class LocalDoctorReport
+  class RemoteReadinessReport
+}
+
+package "common" as cref {
+  class Object
+}
+
+TrainingController ..> training_controller_new_opts
+TrainingController --> TrainingStore : training_store
+TrainingController *-- TrainingJobStore : job_store
+TrainingController o-- TrainingExecutionConfiguration
+TrainingController o-- TrainingLauncher : launcher
+TrainingController o-- TrainingResourceHandoff
+TrainingController o-- TrainingBundleConfiguration
+TrainingController ..> TrainingBundleBuilder : prepare()
+TrainingController ..> TrainingControlResult
+TrainingController o-- SshRemoteProbe : remote_probe
+TrainingController ..> LocalDoctorReport : doctor()
+TrainingController ..> RemoteReadinessReport
+TrainingControlResult --> "0..1" TrainingJob : job
+TrainingJobStore ..> TrainingJob : persists
+
+Object <|-- TrainingLauncher
+Object <|-- TrainingLauncherCommandRunner
+TrainingLauncher <|-- SshTrainingLauncher
+SshTrainingLauncher o-- TrainingExecutionConfiguration
+SshTrainingLauncher o-- TrainingLauncherCommandRunner : runner
+TrainingLauncherCommandRunner ..> training_launcher_command_result
+TrainingLauncher ..> PreflightResult
+TrainingLauncher ..> StartResult
+TrainingLauncher ..> StatusResult
+TrainingLauncher ..> TrainingJob
+
+TrainingResourceHandoff o-- InferenceServiceController : controller
+TrainingResourceHandoff *-- TrainingResourceLease : lease
+TrainingResourceHandoff ..> HandoffResult
+@enduml

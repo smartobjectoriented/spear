@@ -1,0 +1,155 @@
+@startuml
+!include style.iuml
+
+package "common" #EEEEEE {
+  class Object
+}
+
+package "evidence" #EEEEEE {
+  class ProjectCommands
+}
+
+package "context" {
+  abstract class ContextSelector {
+    +{abstract} select(const WorkspaceContext*, const char*, const Vec*, const char*, const Budget*) : ContextSelection*
+  }
+
+  class DeterministicContextSelector {
+    +{static} create() : DeterministicContextSelector*
+    +select(...) : ContextSelection*
+  }
+
+  class ContextSelection {
+    +phase : const char*
+    +workspace : const char*
+    +selected : Vec*
+    +decisions : Vec*
+    +budget : const Budget*
+    +dropped_for_budget : Strv*
+    +{static} policy() : const Map*
+    +{static} priority(source_type) : int64_t
+    +{static} phases(const char*, bool, bool) : Strv*
+    +{static} select_standard(const WorkspaceContext*, const char*, const char*) : StandardChoice*
+    +text(const char*) : char*
+    +rejected() : Vec*
+  }
+
+  class Budget {
+    +window : int64_t
+    +output_reservation : int64_t
+    +mandatory_tokens : int64_t
+    +available() : int64_t
+  }
+
+  class ContextSelectionDecision {
+    +item_id : const char*
+    +source_type : const char*
+    +reason : const char*
+    +tokens : int64_t
+    +selected : bool
+    +to_dict() : sp_val*
+  }
+
+  struct candidate {
+    +item_id : const char*
+    +source_type : source_type
+    +source_id : const char*
+    +text : const char*
+    +scope : Strv*
+    +tasks : Set*
+    +paths : Strv*
+    +priority : sp_val*
+    +mandatory : bool
+    +bucket : const char*
+  }
+
+  enum source_type {
+    SOURCE_TYPE_USER_REQUEST
+    SOURCE_TYPE_PROJECT_RULE
+    SOURCE_TYPE_PROJECT_SKILL
+    SOURCE_TYPE_STANDARD_BINDING
+    SOURCE_TYPE_RETRIEVED_CORPUS
+    SOURCE_TYPE_WORKSPACE_KNOWLEDGE
+    ...
+  }
+
+  class StandardChoice {
+    +standard : const workspace_context_standard*
+    +reason : const char*
+    +ambiguous : bool
+  }
+
+  class WorkspaceContext {
+    +workspace_id : const char*
+    +registered : bool
+    +root : const char*
+    +corpus_root : const char*
+    +corpora : Strv*
+    +build_command : const char*
+    +test_command : const char*
+    +standards : Vec*
+    +bound_standard : workspace_context_standard*
+    +families : Strv*
+    +is_project_bound() : bool
+    +{static} from_session(...) : WorkspaceContext*
+  }
+
+  struct workspace_context_standard {
+    +id : const char*
+    +revision : const char*
+  }
+
+  struct workspace_context_binding {
+    +standard_id : sp_val*
+    +revision : sp_val*
+  }
+
+  struct context_sources_parse_rule_result {
+    +scope : Strv*
+    +tasks : Set*
+    +paths : Strv*
+    +priority : sp_val*
+    +rule_id : const char*
+    +body : const char*
+  }
+
+  struct context_sources_corpus_part {
+    +label : const char*
+    +text : const char*
+    +scope : Strv*
+  }
+
+  struct context_sources_skill_entry {
+    +name : const char*
+    +text : const char*
+    +names : Strv*
+  }
+
+  struct context_sources_runtime_item {
+    +item_id : const char*
+    +source_type : source_type
+    +text : const char*
+    +mandatory : bool
+    +bucket : const char*
+  }
+}
+
+Object <|-- ContextSelector
+ContextSelector <|-- DeterministicContextSelector
+ContextSelector ..> ContextSelection : <<create>>
+ContextSelector ..> WorkspaceContext
+ContextSelection --> "1" Budget : budget
+ContextSelection o-- "*" candidate : selected
+ContextSelection *-- "*" ContextSelectionDecision : decisions
+ContextSelection ..> StandardChoice : select_standard()
+StandardChoice --> "0..1" workspace_context_standard : standard
+WorkspaceContext *-- "*" workspace_context_standard : standards
+WorkspaceContext --> "0..1" workspace_context_standard : bound_standard
+WorkspaceContext ..> workspace_context_binding : from_session()
+WorkspaceContext ..> ProjectCommands : from_session()
+candidate --> source_type
+context_sources_parse_rule_result ..> candidate : context_sources_rule_candidates()
+context_sources_corpus_part ..> candidate : context_sources_corpus_rule_candidates()
+context_sources_skill_entry ..> candidate : context_sources_skill_candidates()
+context_sources_runtime_item ..> candidate : context_sources_runtime_candidates()
+@enduml

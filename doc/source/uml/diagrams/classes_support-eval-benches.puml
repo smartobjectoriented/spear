@@ -1,0 +1,90 @@
+@startuml
+!include style.iuml
+
+package "eval: benches" as benches {
+  class CapabilitiesBench {
+    +{static} provider() : const ProviderConfig*
+    +{static} family(int64_t) : Vec*
+    +{static} tokens_bench(url) : int
+    +{static} discovery_bench(url, name) : int
+    +{static} latency_bench() : int
+    +{static} main(argc, argv) : int
+  }
+  class Catalog {
+    +{static} tools() : const sp_val*
+    +{static} cases() : const Vec*
+  }
+  class catalog_case <<struct>> {
+    +question : const char*
+    +target : const char*
+  }
+  class KnowledgeBench {
+    +{static} facts() : const Vec*
+    +{static} cases() : const Vec*
+    +{static} records(KnowledgeStore*, workspace, int64_t) : Vec*
+    +{static} tokens_bench(url) : int
+    +{static} discovery_bench(url, name, int64_t) : int
+    +{static} main(argc, argv) : int
+  }
+  class knowledge_bench_fact <<struct>> {
+    +kind : kind
+    +subject : const char*
+    +statement : const char*
+  }
+  class knowledge_bench_case <<struct>> {
+    +question : const char*
+    +target : int64_t
+  }
+  class ModeluseHarness {
+    +{static} inference() : sp_val*
+    +{static} build_registry(sp_val**) : ToolRegistry*
+    +{static} tool_specs(ToolRegistry*) : sp_val*
+    +{static} run_case(question, ToolRegistry*, sp_val*, system, int64_t) : sp_val*
+    +{static} record_sources(sp_val*, const sp_val*) : int
+  }
+  class MiniLm {
+    +function : void*
+    +cache : Map*
+    +{static} create() : MiniLm*
+    +vector(text, size_t*) : const float*
+    +distance(left, right) : double
+  }
+  class "skill_gate_bench.h" as sg_h <<(H,#E8E8E8) header>> {
+    +skill_gate_bench_triggered(const Skill*, request) : bool
+    +skill_gate_bench_evaluate(const sp_val*, const Vec*, ...) : sp_val*
+    +skill_gate_bench_main(argc, argv) : int
+  }
+  class bench_embedders_model <<struct>> {
+    +doc_prefix : const char*
+    +query_prefix : const char*
+    +trust_remote_code : bool
+  }
+  class "bench_embedders.h" as be_h <<(H,#E8E8E8) header>> {
+    +bench_embedders_models() : const Map*
+    +bench_embedders_build(model, double*) : const char*
+    +bench_embedders_score(model, coll_name) : sp_val*
+    +bench_embedders_main(argc, argv) : int
+  }
+}
+
+package "other packages" as ext {
+  class ProviderConfig
+  class KnowledgeStore
+  class ToolRegistry
+  class Skill
+  class VectorStore
+}
+
+CapabilitiesBench ..> Catalog : tools(), cases()
+Catalog ..> "*" catalog_case
+CapabilitiesBench ..> ProviderConfig
+KnowledgeBench ..> "*" knowledge_bench_fact : facts()
+KnowledgeBench ..> "*" knowledge_bench_case : cases()
+KnowledgeBench ..> KnowledgeStore
+ModeluseHarness ..> ToolRegistry
+sg_h ..> MiniLm
+sg_h ..> Skill
+be_h ..> "*" bench_embedders_model
+be_h ..> VectorStore
+benches -[hidden]down- ext
+@enduml

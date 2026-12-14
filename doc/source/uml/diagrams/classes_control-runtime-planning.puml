@@ -1,0 +1,47 @@
+@startuml
+!include style.iuml
+
+package "runtime" <<Frame>> {
+  class PlanningPolicy {
+    + {static} create() : PlanningPolicy*
+    + decide(const char*, const Strv*, bool, const Strv*) : planning_decision*
+  }
+  class planning_decision <<struct>> {
+    + should_plan : bool
+    + reason : const char*
+  }
+  class PlanningService {
+    + create(AgentContext*, int64_t) : plan_creation_result*
+    + {static} apply(AgentContext*, const Vec*) : int
+    + {static} start_step(AgentContext*, const char*) : int
+    + {static} complete_step(AgentContext*, const char*, const Strv*) : int
+    + {static} revise_step(AgentContext*, const char*, const char*, const char*, plan_step_status) : int
+    + {static} advance(AgentContext*, const char*, const Strv*) : bool
+  }
+  class plan_creation_result <<struct>> {
+    + created : bool
+    + steps : Vec*
+    + error : const char*
+  }
+  class PlanStepDefinition {
+    + step_id : const char*
+    + objective : const char*
+    + dependencies : Strv*
+    + completion_criteria : Strv*
+    + requires_evidence : bool
+  }
+}
+
+package "agent" <<Frame>> {
+  class AgentContext
+}
+package "task" <<Frame>> {
+  enum plan_step_status
+}
+
+PlanningPolicy ..> planning_decision : decide()
+PlanningService ..> plan_creation_result : create()
+plan_creation_result *--> "*" PlanStepDefinition : steps
+PlanningService ..> AgentContext
+PlanningService ..> plan_step_status
+@enduml

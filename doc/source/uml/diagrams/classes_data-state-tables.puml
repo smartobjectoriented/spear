@@ -1,0 +1,30 @@
+@startuml
+!include style.iuml
+hide circle
+set separator none
+
+package "knowledge.sqlite3 (WORKSPACE_KNOWLEDGE_SCHEMA)" {
+  entity records {
+    * record_id : TEXT <<PK>>
+    --
+    * workspace_id : TEXT
+    * lifecycle : TEXT
+    * body : TEXT
+  }
+  entity versions {
+    * record_id : TEXT <<PK>>
+    * version : INTEGER <<PK>>
+    --
+    * changed_at : TEXT
+    * body : TEXT
+  }
+}
+
+note right of records
+  index records_workspace
+  on (workspace_id, lifecycle);
+  body holds Record::to_val()
+end note
+
+records ||..o{ versions : record_id
+@enduml

@@ -1,0 +1,76 @@
+@startuml
+!include style.iuml
+
+package "runtime" <<Frame>> {
+  class DelegationManager {
+    + handlers : Map*
+    + {static} create(TrustedRoleRegistry*) : DelegationManager*
+    + register_(agent_role, orchestration_delegation_handler_fn, void*) : int
+    + delegate(const DelegationRequest*, AgentContext*) : DelegationResult*
+  }
+  class TrustedRoleRegistry {
+    + {static} create() : TrustedRoleRegistry*
+    + resolve(agent_role) : AgentRoleSpec*
+  }
+  class DelegationRequest {
+    + parent_task_id : const char*
+    + role : agent_role
+    + objective : const char*
+    + scope : Strv*
+    + tool_policy : const char*
+    + execution_mode : const char*
+    + model_turn_budget : int64_t
+    + tool_call_budget : int64_t
+    + recursion_allowed : bool
+    + {static} create(const char*, agent_role, const char*, const Strv*, const Strv*, const char*, const delegation_request_opts*) : DelegationRequest*
+  }
+  class delegation_request_opts <<struct>> {
+    + tool_policy : const char*
+    + execution_mode : const char*
+    + model_override : const char*
+    + context_budget : int64_t
+    + recursion_allowed : bool
+  }
+  class DelegationResult {
+    + delegation_id : const char*
+    + role : agent_role
+    + status : delegation_status
+    + deliverable : sp_val*
+    + terminal_reason : const char*
+    + {static} create(...) : DelegationResult*
+    + persistence_record() : sp_val*
+  }
+  class DelegationUsage {
+    + model_turns : int64_t
+    + tool_calls : int64_t
+    + input_tokens : int64_t
+    + output_tokens : int64_t
+  }
+  enum delegation_status {
+    DELEGATION_STATUS_COMPLETED
+    DELEGATION_STATUS_PARTIAL
+    DELEGATION_STATUS_FAILED
+    DELEGATION_STATUS_CANCELLED
+    DELEGATION_STATUS_BLOCKED
+    DELEGATION_STATUS_BUDGET_EXHAUSTED
+  }
+  class BudgetManager
+}
+
+package "agent" <<Frame>> {
+  class AgentRoleSpec
+  class AgentContext
+  enum agent_role
+}
+
+DelegationManager o--> "1" TrustedRoleRegistry : roles
+TrustedRoleRegistry ..> AgentRoleSpec : resolve()
+DelegationManager ..> DelegationRequest : delegate()
+DelegationManager ..> DelegationResult : <<create>>
+DelegationManager ..> AgentContext
+DelegationManager ..> BudgetManager : handler budget
+delegation_request_opts ..> DelegationRequest : configures
+DelegationRequest --> agent_role
+DelegationResult --> delegation_status
+DelegationResult *--> "1" DelegationUsage : usage
+@enduml

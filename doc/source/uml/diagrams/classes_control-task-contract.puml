@@ -1,0 +1,64 @@
+@startuml
+!include style.iuml
+
+package "task" <<Frame>> {
+  class ContractIntegration {
+    + declaration : TaskContractDeclaration*
+    + executor : task_contract_runner_check_runner_fn
+    + {static} create(TaskContractDeclaration*, task_contract_runner_check_runner_fn, void*) : ContractIntegration*
+    + make_runner(AgentContext*) : ContractRunner*
+  }
+  class ContractRunner {
+    + _declaration : TaskContractDeclaration*
+    + _runner : task_contract_runner_check_runner_fn
+    + _source_epoch : task_contract_runner_source_epoch_fn
+    + _cache : Map*
+    + {static} create(TaskContractDeclaration*, task_contract_runner_check_runner_fn, ...) : ContractRunner*
+    + declaration() : TaskContractDeclaration*
+    + run() : Vec*
+    + evaluate() : ContractEvaluation*
+  }
+  class TaskContractDeclaration {
+    + contract_id : const char*
+    + checks : Vec*
+    + {static} create(const char*, const Vec*) : TaskContractDeclaration*
+    + to_contract() : TaskContract*
+    + commands() : sp_val*
+  }
+  class DeclaredCheck {
+    + spec : CheckSpec*
+    + command : const char*
+    + {static} create(CheckSpec*, const char*) : DeclaredCheck*
+  }
+  class CheckRun {
+    + status : check_run_status
+    + exit_code : sp_val*
+    + blocked_reason : const char*
+    + {static} create(check_run_status, sp_val*, const char*) : CheckRun*
+  }
+  enum check_run_status {
+    CHECK_RUN_STATUS_COMPLETED
+    CHECK_RUN_STATUS_BLOCKED
+  }
+}
+
+package "evidence" <<Frame>> {
+  class CheckSpec
+  class TaskContract
+  class ContractEvaluation
+}
+package "agent" <<Frame>> {
+  class AgentContext
+}
+
+ContractIntegration o--> "1" TaskContractDeclaration : declaration
+ContractIntegration ..> ContractRunner : make_runner()
+ContractIntegration ..> AgentContext
+ContractRunner o--> "1" TaskContractDeclaration : _declaration
+ContractRunner ..> CheckRun : run()
+ContractRunner ..> ContractEvaluation : evaluate()
+TaskContractDeclaration *--> "*" DeclaredCheck : checks
+TaskContractDeclaration ..> TaskContract : to_contract()
+DeclaredCheck --> "1" CheckSpec : spec
+CheckRun --> check_run_status
+@enduml

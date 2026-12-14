@@ -1,0 +1,59 @@
+@startuml
+!include style.iuml
+
+package "training: readiness" as readiness {
+  class TrainingReadinessEvaluator {
+    +store : TrainingStore*
+    +policy : TrainingReadinessPolicy*
+    +governance : TrainingDataGovernancePolicy*
+    +split : SplitConfiguration*
+    +evaluate(const sp_val*) : TrainingReadinessReport*
+  }
+  class TrainingReadinessPolicy {
+    +sft_smoke_train_samples : int64_t
+    +sft_experiment_samples : int64_t
+    +paired_smoke_pairs : int64_t
+    +maximum_quarantine_rate : double
+    +minimum_strong_evidence_rate : double
+    +policy_version : int64_t
+    +validate() : int
+  }
+  class TrainingReadinessReport {
+    +sft : TrainingStageReadiness*
+    +unpaired_preference : TrainingStageReadiness*
+    +paired_preference : TrainingStageReadiness*
+    +recommendation : const char*
+    +to_markdown() : char*
+  }
+  class TrainingStageReadiness {
+    +stage : const char*
+    +state : const char*
+    +level : const char*
+    +reasons : Strv*
+  }
+  class TrainingReadinessIndex {
+    +path : const char*
+    +update_episode(const TrainingEpisode*) : int
+    +load() : sp_val*
+  }
+}
+
+package "training: other diagrams" as tref {
+  class TrainingStore
+  class TrainingEpisode
+  class SplitConfiguration
+  class TrainingDataGovernancePolicy
+  class SftDatasetBuilder
+  class PreferenceDatasetBuilder
+}
+
+TrainingReadinessEvaluator --> TrainingStore
+TrainingReadinessEvaluator o-- TrainingReadinessPolicy : policy
+TrainingReadinessEvaluator o-- TrainingDataGovernancePolicy
+TrainingReadinessEvaluator o-- SplitConfiguration
+TrainingReadinessEvaluator ..> TrainingReadinessReport : evaluate()
+TrainingReadinessEvaluator ..> SftDatasetBuilder
+TrainingReadinessEvaluator ..> PreferenceDatasetBuilder
+TrainingReadinessReport *-- "3" TrainingStageReadiness
+TrainingReadinessIndex ..> TrainingEpisode
+@enduml

@@ -1,0 +1,108 @@
+@startuml
+!include style.iuml
+
+package "standard (Standards): corpus schema and corpus review" {
+  class StandardDocumentUnit {
+    +source_id : const char*
+    +section : const char*
+    +page : int64_t
+    +content_type : standard_content_type
+    +modality : standard_modality
+    +layout_kind : standard_layout_kind
+    +text : const char*
+    +cross_references : Strv*
+    +needs_review : bool
+    +retrievable : bool
+    +table_structure : StandardTableStructure*
+  }
+  class StandardTableStructure {
+    +table_id : const char*
+    +row_index : int64_t
+    +columns : Strv*
+    +cells : Vec*
+    +is_header : bool
+    +column_of(cell) : const char*
+  }
+  class StandardSchemaStandardTableCell {
+    +column_index : int64_t
+    +text : const char*
+    +column : const char*
+    +span_ids : Strv*
+  }
+  class StandardCitation {
+    +standard_id : const char*
+    +revision : const char*
+    +section : const char*
+    +page : int64_t
+    +source_id : const char*
+    +render() : char*
+  }
+  enum standard_content_type {
+    STANDARD_CONTENT_TYPE_REQUIREMENT
+    STANDARD_CONTENT_TYPE_RECOMMENDATION
+    STANDARD_CONTENT_TYPE_DEFINITION
+    STANDARD_CONTENT_TYPE_INFORMATIVE
+    .. 7 more ..
+  }
+  enum standard_modality {
+    STANDARD_MODALITY_SHALL
+    STANDARD_MODALITY_SHOULD
+    STANDARD_MODALITY_MAY
+    STANDARD_MODALITY_MUST
+    STANDARD_MODALITY_NONE
+    STANDARD_MODALITY_UNKNOWN
+  }
+  enum standard_layout_kind
+  struct standard_ingest_extract_corpus_opts
+  struct standard_ingest_extract_corpus_result {
+    +manifest : StandardIngestionManifest*
+    +units : Vec*
+    +pdf_bytes : sp_bytes
+  }
+  class StandardReview {
+    +store : StandardStore*
+    +standard_id : const char*
+    +revision : const char*
+    +reviewer : const char*
+    +ordered : Vec*
+    {static} +build_review_sample(store, ..., per_stratum) : sp_val*
+    +items() : Vec*
+    +record(position, verdict) : ReviewItem*
+    +blocking() : sp_val*
+    +approval_state() : const char*
+    +is_complete() : bool
+    +run_review(positions, in, out) : int64_t
+  }
+  class ReviewItem {
+    +position : int64_t
+    +source_id : const char*
+    +stratum : const char*
+    +automated_verdict : const char*
+    +human_verdict : const char*
+    +review_status : const char*
+    +reviewed_by : const char*
+    +reviewed() : bool
+  }
+  struct standard_review_context_entry {
+    +where : const char*
+    +text : const char*
+  }
+
+  class StandardIngestionManifest
+  class StandardStore
+}
+
+StandardDocumentUnit ..> standard_content_type
+StandardDocumentUnit ..> standard_modality
+StandardDocumentUnit ..> standard_layout_kind
+StandardCitation ..> StandardDocumentUnit : cites
+standard_ingest_extract_corpus_result *--> "manifest" StandardIngestionManifest
+standard_ingest_extract_corpus_opts ..> standard_ingest_extract_corpus_result
+StandardDocumentUnit *--> "table_structure 0..1" StandardTableStructure
+StandardTableStructure *--> "cells *" StandardSchemaStandardTableCell
+standard_ingest_extract_corpus_result *--> "units *" StandardDocumentUnit
+StandardReview o--> "store" StandardStore
+StandardReview ..> ReviewItem : record
+StandardReview o--> "ordered *" StandardDocumentUnit
+StandardReview ..> standard_review_context_entry : context
+@enduml

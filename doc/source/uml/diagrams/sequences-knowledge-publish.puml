@@ -1,0 +1,35 @@
+@startuml
+!include style.iuml
+autonumber
+actor Operator
+participant "spear-knowledge-publish" as Pub
+participant "docker" as Docker
+participant "Consolidate::main\n(spear-setup consolidate)" as Cons
+participant "workspace_knowledge" as WK
+participant "common KnowledgeStore\n(/private/knowledge.sqlite3)" as Common
+participant "local KnowledgeStore\n(/state/knowledge.sqlite3)" as Local
+
+Operator -> Pub : spear-knowledge-publish [--apply]
+Pub -> Pub : find spear-private/local.conf upwards;\nSTATE from ~/.config/spear/local.conf;\nIMAGE = SPEAR_PROJECT_LOCAL_IMAGE;\nWORKSPACES = SPEAR_BAKE
+Pub -> Docker : docker run -v STATE:/state:ro -v spear-private:/private\n--entrypoint spear-setup IMAGE consolidate\n--into /private/knowledge.sqlite3 --workspaces W
+Docker -> Cons : main(argc, argv)
+alt called with apply
+  Cons -> Common : KnowledgeStore::create(into)
+else dry run
+  Cons -> Common : KnowledgeStore::create(":memory:")
+  Cons -> Common : copy_into_memory(into) (sqlite3_backup)
+end
+Cons -> Local : KnowledgeStore::create(source, read_only)
+Cons -> WK : workspace_knowledge_consolidate(common, local, workspaces)
+loop each workspace, each record
+  WK -> Local : list(workspace)
+  WK -> Common : merge_one(common, local, record)
+  WK -> WK : Outcome: added | updated | revoked |\nunchanged | duplicate | conflict | skipped
+end
+WK --> Cons : outcomes
+Cons -> WK : workspace_knowledge_apply_consolidation(common, local, outcomes)
+WK -> Common : write added / updated / revoked records and versions
+Cons -> Cons : print_totals()
+Cons --> Pub : exit 1 when a conflict, else 0
+Pub --> Operator : "Now commit it: git add spear-private/knowledge.sqlite3"
+@enduml

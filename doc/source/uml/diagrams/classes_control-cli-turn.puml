@@ -1,0 +1,89 @@
+@startuml
+!include style.iuml
+
+package "cli" <<Frame>> {
+  class turn_context_select_turn_context_opts <<struct>> {
+    + user_input : const char*
+    + turn_scope : const char*
+    + binding : const sp_val*
+    + write : bool
+    + project_commands : ProjectCommands*
+    + history_text : const char*
+    + trace : TraceEmitter*
+  }
+  class turn_context_select_turn_context_result <<struct>> {
+    + workspace : WorkspaceContext*
+    + selections : Map*
+    + rendered : sp_val*
+  }
+  class turn_context_build_task_context_items_opts <<struct>> {
+    + system_instructions : const char*
+    + global_rules : const char*
+    + project_rules : const char*
+    + tool_guide : const char*
+    + memories : const char*
+    + working_state : WorkingState*
+    + retrieval : const char*
+    + task_focus : const char*
+  }
+  class tool_routing_route_opts <<struct>> {
+    + task_id : const char*
+    + tool_call_id : const char*
+    + trace : TraceEmitter*
+    + cancellation : CancellationToken*
+    + agent_context : AgentContext*
+  }
+  class tool_handlers_classified_opts <<struct>> {
+    + mutation : bool
+    + affected_paths : const Strv*
+    + read_paths : const Strv*
+    + status : tool_result_status
+    + exit_code : sp_val*
+  }
+  class session_workspace_run_cmd_result_opts <<struct>> {
+    + need_confirm : bool
+    + cancellation : CancellationToken*
+    + execution_mode : const execution_mode*
+    + timeout : int64_t
+    + restriction_kind : const char*
+    + effects : sp_val*
+  }
+}
+
+package "context" <<Frame>> {
+  class WorkspaceContext
+}
+package "evidence" <<Frame>> {
+  class ProjectCommands
+}
+package "task" <<Frame>> {
+  class WorkingState
+}
+package "runtime" <<Frame>> {
+  class CancellationToken
+}
+package "agent" <<Frame>> {
+  class AgentContext
+}
+package "harness" <<Frame>> {
+  class ToolResultEnvelope
+  class ToolHandlerResult
+  class ToolResult
+  enum execution_mode
+  enum tool_result_status
+}
+
+turn_context_select_turn_context_opts ..> turn_context_select_turn_context_result : select
+turn_context_select_turn_context_result --> WorkspaceContext
+turn_context_select_turn_context_opts --> ProjectCommands
+turn_context_build_task_context_items_opts --> WorkingState
+tool_routing_route_opts --> AgentContext
+tool_routing_route_opts ..> ToolResultEnvelope : route
+tool_handlers_classified_opts ..> ToolHandlerResult : classify
+session_workspace_run_cmd_result_opts --> CancellationToken
+session_workspace_run_cmd_result_opts ..> ToolResult : run
+turn_context_select_turn_context_opts -[hidden]right- turn_context_build_task_context_items_opts
+tool_routing_route_opts -[hidden]right- tool_handlers_classified_opts
+tool_handlers_classified_opts -[hidden]right- session_workspace_run_cmd_result_opts
+turn_context_select_turn_context_result -[hidden]down- tool_routing_route_opts
+@enduml

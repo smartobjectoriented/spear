@@ -1,0 +1,146 @@
+@startuml
+!include style.iuml
+
+package "common: HTTP client" as common_http {
+  class "sp_http.h" as sp_http_h <<(H,#E8E8E8) header>> {
+    +sp_http_request(const HttpReq*) : HttpResp*
+    +sp_http_get(url, Strv*, double) : HttpResp*
+    +sp_http_post_json(url, const sp_val*, ...) : HttpResp*
+    +sp_http_stream_sse(const HttpReq*, sp_http_sse_fn, ...) : HttpResp*
+    +sp_http_raise_for_status(const HttpResp*) : int
+  }
+  class HttpReq {
+    +method : const char*
+    +url : const char*
+    +headers : Strv*
+    +body : const void*
+    +timeout : double
+    +max_bytes : size_t
+    +unix_socket : const char*
+    +on_data : sp_http_data_fn
+    +cancel : sp_http_cancel_fn
+    +{static} create(method, url) : HttpReq*
+    +header(name, value)
+  }
+  class HttpResp {
+    +status : int
+    +headers : Strv*
+    +body : char*
+    +truncated : bool
+    +header(name) : const char*
+    +json() : sp_val*
+  }
+  class Sse {
+    +line : Buf*
+    +ready : Vec*
+    +{static} create() : Sse*
+    +feed(data, size_t)
+    +get_next() : sp_sse_event*
+  }
+  class sp_sse_event <<struct>> {
+    +event : const char*
+    +data : const char*
+    +id : const char*
+  }
+}
+
+package "common: HTTP server" as common_httpd {
+  class Httpd {
+    +opts : sp_httpd_opts
+    +handler : sp_httpd_handler_fn
+    +port : int
+    +{static} create(const sp_httpd_opts*, sp_httpd_handler_fn, ctx) : Httpd*
+    +{static} start(Httpd*) : int
+    +serve_forever() : int
+    +{static} shutdown(Httpd*)
+    +{static} reply(HttpdResp*, int, content_type, body) : int
+  }
+  class sp_httpd_opts <<struct>> {
+    +host : const char*
+    +port : int
+    +max_body_bytes : size_t
+    +tls_cert_file : const char*
+  }
+  class HttpdReq {
+    +method : const char*
+    +path : const char*
+    +headers : Strv*
+    +header(name) : const char*
+    +body(size_t*) : char*
+  }
+  class HttpdResp {
+    +status : int
+    +req : HttpdReq*
+    +header(name, value)
+    +send(body, size_t) : int
+    +begin() : int
+    +write(data, size_t) : int
+    +end() : int
+  }
+}
+
+package "common: network, SQL, embedding wire" as common_misc {
+  class Ip {
+    +version : int
+    +{static} parse(text) : Ip*
+    +is_loopback() : bool
+    +{static} is_private(const Ip*) : bool
+  }
+  class Ipnet {
+    +address : Ip
+    +prefixlen : int
+    +{static} parse(text, bool) : Ipnet*
+    +contains(const Ip*) : bool
+  }
+  class Sql {
+    +row_kind : sp_sql_row_kind
+    +{static} connect(path, const sp_sql_opts*) : Sql*
+    +execute(sql, const sp_val*) : SqlCursor*
+    +query_one(sql, const sp_val*) : sp_val*
+    +query_all(sql, const sp_val*) : sp_val*
+    +transaction(sp_sql_txn_fn, ctx) : int
+    +commit() : int
+  }
+  class SqlCursor {
+    +db : Sql*
+    +columns : Strv*
+    +rowcount : int64_t
+    +close()
+  }
+  class sp_sql_opts <<struct>> {
+    +timeout : double
+    +row_factory : sp_sql_row_kind
+  }
+  class EmbedProtocol {
+    +{static} encode_request(const embed_request_fields*) : sp_bytes
+    +{static} decode_request(raw, size_t) : sp_val*
+    +{static} encode_response_header(int64_t, int64_t) : sp_bytes
+    +{static} encode_error(message, kind) : sp_bytes
+    +{static} decode_response(raw, size_t, sp_val**, sp_bytes*) : int
+    +{static} unpack_vectors(header, sp_bytes, size_t*, size_t*) : float*
+  }
+  class embed_request_fields <<struct>> {
+    +model : const char*
+    +texts : const Strv*
+    +prefix : const char*
+    +normalize : bool
+    +batch_size : int64_t
+  }
+}
+
+sp_http_h ..> HttpReq
+sp_http_h ..> HttpResp : returns
+sp_http_h ..> Sse : parses with
+Sse ..> sp_sse_event : yields
+Httpd *-- sp_httpd_opts : opts
+Httpd ..> HttpdReq : handler(req, resp)
+Httpd ..> HttpdResp
+HttpdResp --> HttpdReq : req
+Ipnet *-- Ip : address
+Sql ..> SqlCursor : execute()
+SqlCursor --> Sql : db
+Sql ..> sp_sql_opts
+EmbedProtocol ..> embed_request_fields
+
+common_http -[hidden]down- common_misc
+@enduml

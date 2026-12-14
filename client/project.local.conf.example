@@ -17,7 +17,7 @@ export SPEAR_BAKE=my-project,my-project-linux
 #export SPEAR_PROJECT_NAME=my-project
 
 # Optional project-specific base or entity; default to machine settings.
-#export SPEAR_FROM_BASE=spear:0.4.0-base
+#export SPEAR_FROM_BASE=spear:0.5.0-base
 #export SPEAR_ENTITY=reds
 #export SPEAR_STANDARDS_STORE=/path/to/standards
 #export SPEAR_LICENSED=0
@@ -28,4 +28,4 @@ export SPEAR_BAKE=my-project,my-project-linux
 # Optional main corpus when the first SPEAR_BAKE entry is not the project root:
 #export SPEAR_PROJECT_TREE=my-project
 # Optional explicit runtime image override:
-#export SPEAR_IMAGE=registry.example/spear:0.4.0-project-my-project
+#export SPEAR_IMAGE=registry.example/spear:0.5.0-project-my-project

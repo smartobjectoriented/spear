@@ -47,7 +47,13 @@ done
 if [ ! -e "$PRIVATE/local.conf" ]; then
     {
         echo '# Trusted project settings. No credentials or personal paths.'
-        printf 'export SPEAR_BAKE=%q\n' "$BAKE"
+        # %q would escape the commas of the list: it is quoted only when it
+        # holds something else than corpus names.
+
+        case "$BAKE" in
+            *[!A-Za-z0-9._,-]*) printf "export SPEAR_BAKE='%s'\n" "${BAKE//\'/}" ;;
+            *) printf 'export SPEAR_BAKE=%s\n' "$BAKE" ;;
+        esac
         [ -z "$NAME" ] || printf 'export SPEAR_PROJECT_NAME=%q\n' "$NAME"
         echo '# Optional: export SPEAR_IMAGE=<explicit image reference>'
     } > "$PRIVATE/local.conf"

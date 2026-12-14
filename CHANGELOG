@@ -1,3 +1,37 @@
+v0.5.0 (14 dec 2026)
+
+The harness is C++, and the image toolchain is driven by commands.
+
+	•	The harness is ported from Python to C, then reorganised into src/
+		and bin/ with C++11 classes, built with CMake. Every function has a
+		Doxygen header. archive/, the former Python implementation, is
+		removed; the documentation engine is back in doc/source/conf.py.
+
+	•	spear-corpus reindex rebuilds the registered corpora from a shell.
+		Each command has one name, and env.sh puts bin/ on PATH.
+
+	•	The clone is enough to rebuild the inference host: run-registry.sh,
+		per-slot YaRN in serve.sh, the model arguments in the manifest.
+
+	•	/standard chooses its embedder with options (--offload, --local,
+		--embed-model, --embed-revision) instead of variables, and
+		/standard help describes every action. /standard license gives a
+		licensed standard a licensee, which carries it into that entity's or
+		project's image, without its PDF.
+
+	•	Embedding offload: the worker runs four batches at once against an
+		eight-slot endpoint with larger batches, about 30% faster. ssh to
+		the host carries a keepalive and a failed batch is sent again, so a
+		laptop that sleeps mid-reindex no longer hangs it.
+
+	•	spear-image config reads and changes the image settings (commons,
+		bake, registry, entity...) instead of editing local.conf. Images
+		build again after the reorganisation, and no longer carry the
+		repository's corpora/ directory; refresh-musl-headers.sh is in
+		scripts/.
+
+	•	spear-init writes the bake list without escaped commas.
+
 v0.4.0 (7 dec 2026)
 
 	•	A coding turn's tool limit (SPEAR_MAX_COMMANDS) is enforced before

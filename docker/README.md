@@ -482,7 +482,7 @@ For a new project, the REDS BASE image supplies the standalone initializer:
 
 ```sh
 cd /path/to/new-project
-IMAGE=registry.example/spear:0.4.0-base
+IMAGE=registry.example/spear:0.5.0-base
 docker pull "$IMAGE"
 docker run --rm --user "$(id -u):$(id -g)" \
     -v "$PWD:/project" -w /project \

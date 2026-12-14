@@ -175,7 +175,7 @@ and registry access can initialize a new project directly from that image:
 .. code-block:: sh
 
    cd /path/to/new-project
-   IMAGE=registry.example/spear:0.4.0-base
+   IMAGE=registry.example/spear:0.5.0-base
    docker pull "$IMAGE"
    docker run --rm --user "$(id -u):$(id -g)" \
        -v "$PWD:/project" -w /project \
@@ -271,7 +271,7 @@ profiles, follow.
 A profile names the tag ``build.sh`` gives by default,
 ``spear:<version>-<profile>``, where the version is the release the tree is
 (``scripts/spearversion.sh``: the latest ``v*`` tag, else the fallback the
-release sets, such as ``0.4.0``);
+release sets, such as ``0.5.0``);
 anything containing a ``:`` is taken as a tag.  ``spear-image`` decides nothing the scripts under it
 would not: ``build.sh`` still decides what a profile may carry and ``push.sh``
 still refuses a ``private`` image without ``--allow-push``.

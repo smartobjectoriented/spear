@@ -104,6 +104,29 @@ Both ``publish`` and ``pull`` require the configured registry; neither
 silently falls back to an archive. Start a new container after pulling,
 using the same state directory and project checkout as before.
 
+Changing the image settings
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``spear-image config`` reads and changes the settings the builds use, so
+nobody edits ``local.conf`` by hand:
+
+.. code-block:: sh
+
+   spear-image config                          # every setting, its value, its file
+   spear-image config commons --rm linux       # the base's corpora
+   spear-image config commons --add soo-ng-linux
+   spear-image config registry reds-gitlab.heig-vd.ch:5050/reds-general/spear/spear
+   spear-image config entity-registry reds-gitlab.heig-vd.ch:5050
+   cd opencn-ng && spear-image config bake opencn-ng,opencn-ng-linux,opencn-usr
+
+``commons``, ``knowledge``, ``entity``, ``registry`` and ``entity-registry``
+are machine settings, written in ``client/local.conf`` below the
+local-additions marker, which ``spear-configure`` keeps when it regenerates
+the file.  ``bake`` and ``project-name`` belong to the project and go in its
+``spear-private/local.conf``.  A corpus must be registered
+(``spear-corpus list``); ``--add``, ``--rm`` and ``--unset`` edit a value in
+place.  ``spear-image config --help`` lists the keys.
+
 Project-specific configuration
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

@@ -6,7 +6,8 @@
 
 The pages embed the SVG files, so every class, struct and enum a diagram
 names links to its page in the class reference Doxygen builds (doc/Doxyfile),
-served at html/api next to the manual. The page names follow Doxygen's own rule, so rendering needs neither
+as published next to the manual: the links work from a local build too,
+which has no reference of its own. The page names follow Doxygen's own rule, so rendering needs neither
 Doxygen nor its output.
 """
 
@@ -23,7 +24,7 @@ SOURCES = DOC / 'source' / 'uml' / 'diagrams'
 OUTPUT = DOC / 'source' / 'uml' / 'svg'
 MANIFEST = OUTPUT / 'sources.sha256'
 JAR = DOC / 'utils' / 'plantuml.jar'
-API = '../api/'
+API = 'https://smartobjectoriented.github.io/spear/api/'
 
 ELEMENT = re.compile(r'^\s*(?:abstract class|abstract|class|struct|enum|interface|'
                      r'entity|participant|component)\s+("[^"]*"|[\w.:~]+)'

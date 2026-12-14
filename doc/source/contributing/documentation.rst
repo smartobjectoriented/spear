@@ -177,7 +177,8 @@ ones do, and an image for the PDF.
 
 The class reference is Doxygen's (``doc/Doxyfile``), from the comments every
 function and class already carries.  CI builds it into ``api/`` next to the
-manual; locally:
+manual, and the diagrams link to that published copy, so that they work from
+a local build as well.  To build it locally:
 
 .. code-block:: console
 

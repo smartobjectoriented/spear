@@ -69,7 +69,7 @@ static void test_native_definitions(void)
 	SP_EXPECT_STR(sp_sha256_hex(sp_json_dumps_ex(
 			      registry->openai_definitions_for_model("main", NULL, NULL),
 			      SP_JSON_UNICODE, -1)),
-		      "a77e7f5db87041c3163073ad91b03aa7dc26a8d0114310507f4ccb59ce78eb34");
+		      "be75e8f9407ae4cebb41a403b09f30ece748201192d8f0ce796b68932a44a6ab");
 	SP_EXPECT_INT(spv_len(registry->openai_definitions_for_model("explorer", NULL,
 									 NULL)),
 		      2);

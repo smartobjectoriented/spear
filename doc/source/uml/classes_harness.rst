@@ -226,6 +226,18 @@ that keep the ``<tree>.attach.*`` metadata of a layered build out of the
 model's reach; a refresh carries the
 ``PersistenceCheckVerification`` of the safeguards.
 
+``GithubMrClient`` is the same shape for GitHub pull requests
+(harness/github_mr.h): ``github_mr_status`` and ``github_mr_merge`` against
+one operator-configured repository, denied in ``MODE_SAFE``, confirmed by
+the operator in ``MODE_ASK``, gated by the dedicated ``github:merge``
+capability in ``MODE_AUTO``, and dropped with the network grant when the
+session has no network.  CI evidence is bounded and counted: a list whose
+total exceeds 100 entries, or whose counted total disagrees with the entries
+returned, is refused rather than merged on partial evidence.  A merge
+re-checks every precondition after the CI read, sends the expected SHA as
+the API's own precondition, verifies the merged pull request afterwards and
+never retries.  There is no CI-exception path: CI is never bypassed.
+
 .. _uml_classes_harness_sandbox:
 
 Workspace & Sandbox: confinement

@@ -91,6 +91,14 @@ static const char *const home_credentials[] = {
 #define GIT_PUBLISH_REF "^HEAD:refs/heads/(?:fix|feature|feat)/[A-Za-z0-9][A-Za-z0-9._-]*\\Z"
 
 /*
+ * The same publication, in the natural form: the branch by name instead of
+ * HEAD:refs/heads/, on `origin` alone, optionally with -u to set up
+ * tracking. Nothing else may accompany it.
+ */
+
+#define GIT_PUBLISH_BRANCH "^(?:fix|feature|feat)/[A-Za-z0-9][A-Za-z0-9._-]*\\Z"
+
+/*
  * GitLab's fixed push options for creating a merge request with automatic
  * merge: the only options that may accompany the publication. Each is
  * spelled as the two words git reads.
@@ -900,6 +908,21 @@ static bool validated_git_publish_form(const CommandPolicy *self,
 
 	if (!git_subcommand_tail(self, argv, &subcommand, &tail) || !sp_streq(subcommand, "push"))
 		return false;
+
+	/*
+	 * The natural form is checked first and stands alone: `origin
+	 * <branch>`, optionally `-u origin <branch>`, and nothing else —
+	 * not --dry-run, not an option, not another remote or refspec.
+	 */
+
+	if (tail->len == 2 && sp_streq(tail->items[0], "origin") &&
+	    re_match(GIT_PUBLISH_BRANCH, tail->items[1]))
+		return true;
+
+	if (tail->len == 3 && sp_streq(tail->items[0], "-u") &&
+	    sp_streq(tail->items[1], "origin") &&
+	    re_match(GIT_PUBLISH_BRANCH, tail->items[2]))
+		return true;
 
 	/* --dry-run and the options may be interleaved: take them all out. */
 
@@ -4155,9 +4178,26 @@ AuthorizationResult *CommandPolicy::authorize(const CommandAssessment *assessmen
 	if (Set::len(unavailable)) {
 		const char *names = sp_join(", ", unavailable->sorted());
 		const char *hint = "";
+		Strv *argv = assessment_in->argv;
 
 		if (Set::has(unavailable, CAP(HOST_READ)))
 			hint = this->boundary_hint();
+
+		/*
+		 * A denied `git push` gets the forms this allows, so the
+		 * refusal names the narrow publication rather than only the
+		 * capability that was missing; any other command keeps the
+		 * generic hint.
+		 */
+
+		if (argv && argv->len > 1 && sp_streq(argv->items[0], "git") &&
+		    sp_streq(argv->items[1], "push"))
+			hint = sp_cat(hint, " The narrow git:publish forms are "
+						    "git push origin "
+					    "HEAD:refs/heads/{fix,feature,feat}/<name> and git "
+					    "push [-u] origin {fix,feature,feat}/<name>; no "
+					    "other flag, refspec or remote is a way around the "
+					    "mode.", NULL);
 
 		hint = sp_cat(hint, this->capability_hint(unavailable, mode), NULL);
 

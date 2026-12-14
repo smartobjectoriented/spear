@@ -542,6 +542,84 @@ static char *handle_gitlab_command(const char *arg)
 }
 
 /**
+ * @brief The operator's `!github status|checks|merge` commands.
+ *
+ * The same handlers and gates as the model's tools: typing the command is a
+ * request like any other, and ask mode still asks. There is no CI-exception
+ * argument here; CI is never bypassed.
+ *
+ * @param arg  What follows `!github`.
+ * @return What the handler answered; NULL when nothing ran, or with a pending error.
+ */
+
+static char *handle_github_command(const char *arg)
+{
+	Strv *words = sp_split(arg, NULL);
+	Strv *rest;
+	const char *usage = C_ERR "Usage: !github status <number>\n"
+			    "       !github checks <number>\n"
+			    "       !github merge <number> <full-40-hex-sha>" C_RST;
+	const char *action;
+	int64_t number;
+
+	if (!words->len) {
+		printf("%s\n", usage);
+
+		return NULL;
+	}
+
+	action = words->items[0];
+	rest = Strv::slice(words, 1, SP_END);
+
+	if ((sp_streq(action, "checks") || sp_streq(action, "status")) && rest->len == 1) {
+		if (!gitlab_iid(rest->items[0], &number)) {
+			printf("%s\n", usage);
+
+			return NULL;
+		}
+
+		if (sp_streq(action, "checks"))
+			return print_handler(tool_handlers_operator_github_checks(number));
+
+		terminal_ui_tool_use("GitHub", sp_fmt("status #%lld", (long long)number), C_TOOL);
+
+		return print_handler(tool_handlers_registered_github_mr_status(
+			NULL, spv_dict_of("number", spv_int(number), NULL)));
+	}
+
+	if (sp_streq(action, "merge") && rest->len == 2) {
+		char *sha, *label;
+		sp_val *args;
+
+		if (!gitlab_iid(rest->items[0], &number)) {
+			printf("%s\n", usage);
+
+			return NULL;
+		}
+
+		sha = sp_lower(rest->items[1]);
+
+		if (!Re::fullmatch_p("[0-9a-f]{40}", 0, sha)) {
+			printf("%s\n", usage);
+
+			return NULL;
+		}
+
+		label = sp_fmt("merge #%lld %s…", (long long)number, sp_slice(sha, 0, 12));
+		terminal_ui_tool_use("GitHub", label, C_TOOL);
+		args = spv_dict_of("number", spv_int(number), "expected_sha", spv_str(sha), NULL);
+
+		/* The same handler, policy and authorisation: the command bypasses no gate. */
+
+		return print_handler(tool_handlers_registered_github_mr_merge(NULL, args));
+	}
+
+	printf("%s\n", usage);
+
+	return NULL;
+}
+
+/**
  * @brief Runs a command in the sandbox and prints its output.
  *
  * @param cmd  The command.
@@ -688,6 +766,9 @@ char *operator_input_handle_bang_command(const char *cmd_line, bool local_shell_
 	if (sp_streq(cmd, "!gitlab"))
 		return handle_gitlab_command(arg);
 
+	if (sp_streq(cmd, "!github"))
+		return handle_github_command(arg);
+
 	if (sp_streq(cmd, "!cp")) {
 		if (!*arg) {
 			printf(C_ERR "Usage: !cp [options] <source> <destination>" C_RST "\n");
@@ -723,7 +804,7 @@ char *operator_input_handle_bang_command(const char *cmd_line, bool local_shell_
 		return local_shell(cmd_line + 1);
 
 	printf(C_ERR "Unknown command: %s" C_RST "\n", cmd);
-	printf("Available: !read !ls !grep !find !edit !cp !run !sandbox !web !gitlab\n");
+	printf("Available: !read !ls !grep !find !edit !cp !run !sandbox !web !gitlab !github\n");
 
 	return NULL;
 }

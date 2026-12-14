@@ -339,9 +339,9 @@ or authorization semantics.
 Beside the packages, ``client/`` holds the launcher ``spear-chat.sh``
 (`Entry points`_), ``tool-guide.md``
 (the tool usage guide handed to the model), ``LOCAL_SUPERVISOR.md`` (the local
-supervisor's full account, :doc:`/using/supervision`), ``GITLAB_MR.md`` and
-``TRAINING_DATA.md`` (the operator's notes on the training-data workflow,
-:doc:`/model/training`).
+supervisor's full account, :doc:`/using/supervision`), ``GITLAB_MR.md``,
+``GITHUB_MR.md`` and ``TRAINING_DATA.md`` (the operator's notes on the
+training-data workflow, :doc:`/model/training`).
 
 The server component
 ====================

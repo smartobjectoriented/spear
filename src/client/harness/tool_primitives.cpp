@@ -29,6 +29,7 @@ static const char *const capability_values[] = {
 	"git:publish",
 	"git:fetch-verify",
 	"gitlab:merge",
+	"github:merge",
 	"container-runtime",
 	"secrets",
 };
@@ -236,9 +237,9 @@ Set *CapabilityPolicy::for_mode(enum execution_mode mode) const
 /**
  * @brief The same policy with the network taken out of every mode.
  *
- * git:publish, remote:write, git:fetch-verify and gitlab:merge go with the
- * network they work over: a session with no network must not publish a
- * branch, push a change, verify a remote's main or merge either.
+ * git:publish, remote:write, git:fetch-verify, gitlab:merge and github:merge
+ * go with the network they work over: a session with no network must not
+ * publish a branch, push a change, verify a remote's main or merge either.
  *
  * @return A new policy; @p self is left as it was.
  */
@@ -250,7 +251,8 @@ CapabilityPolicy *CapabilityPolicy::without_network() const
 		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_REMOTE_WRITE),
 		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GIT_PUBLISH),
 		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GIT_FETCH_VERIFY),
-		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GITLAB_MERGE), NULL);
+		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GITLAB_MERGE),
+		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GITHUB_MERGE), NULL);
 	CapabilityPolicy *out = SP_NEW(CapabilityPolicy);
 
 	out->safe = this->safe->difference(dropped);
@@ -265,8 +267,9 @@ CapabilityPolicy *CapabilityPolicy::without_network() const
  *
  * SAFE grants filesystem:read, host:read and shell:complex: what makes SAFE
  * safe is the read-only mount, not the classifier. ASK and AUTO add
- * workspace:write, network, git:publish, git:fetch-verify and gitlab:merge;
- * AUTO is ASK without the prompt, so it never grants less.
+ * workspace:write, network, remote:write, git:publish, git:fetch-verify,
+ * gitlab:merge and github:merge; AUTO is ASK without the prompt, so it never
+ * grants less.
  *
  * @return The shared default policy: do not modify it.
  */
@@ -288,14 +291,14 @@ const CapabilityPolicy *tool_primitives_default_capability_policy(void)
 		built->ask = Set::of("filesystem:read", "host:read", "workspace:write",
 				       "shell:complex", "network", "remote:write",
 				       "git:publish", "git:fetch-verify", "gitlab:merge",
-				       NULL);
+				       "github:merge", NULL);
 
 		/* AUTO is ASK without the prompt, so it cannot grant less than ASK. */
 
 		built->auto_ = Set::of("filesystem:read", "host:read", "workspace:write",
 					 "shell:complex", "network", "remote:write",
 					 "git:publish", "git:fetch-verify", "gitlab:merge",
-					 NULL);
+					 "github:merge", NULL);
 		policy = built;
 	}
 

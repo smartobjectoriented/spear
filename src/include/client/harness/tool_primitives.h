@@ -130,6 +130,14 @@ enum tool_primitives_capability {
 	 */
 
 	TOOL_PRIMITIVES_CAPABILITY_GITLAB_MERGE,
+
+	/**
+	 * Merging a pull request through the controller-side GitHub adapter,
+	 * against the operator-configured repository only. Only the dedicated
+	 * tool carries it: no shell command and no remote:write grants a merge.
+	 */
+
+	TOOL_PRIMITIVES_CAPABILITY_GITHUB_MERGE,
 	TOOL_PRIMITIVES_CAPABILITY_CONTAINER_RUNTIME,
 	TOOL_PRIMITIVES_CAPABILITY_SECRETS,
 };
@@ -139,7 +147,8 @@ enum tool_primitives_capability {
  *
  * In declaration order: "filesystem:read", "host:read", "workspace:write",
  * "shell:complex", "network", "gpu", "ssh", "remote:write", "git:publish",
- * "git:fetch-verify", "gitlab:merge", "container-runtime", "secrets".
+ * "git:fetch-verify", "gitlab:merge", "github:merge", "container-runtime",
+ * "secrets".
  *
  * @param capability  Capability to name.
  * @return A static string.
@@ -223,9 +232,9 @@ public:
 	/**
 	 * @brief The same policy with the network taken out of every mode.
 	 *
-	 * git:publish, remote:write, git:fetch-verify and gitlab:merge go with the
-	 * network they work over: a session with no network must not publish a
-	 * branch, push a change, verify a remote's main or merge either.
+	 * git:publish, remote:write, git:fetch-verify, gitlab:merge and github:merge
+	 * go with the network they work over: a session with no network must not
+	 * publish a branch, push a change, verify a remote's main or merge either.
 	 *
 	 * @return A new policy; @p self is left as it was.
 	 */
@@ -238,8 +247,9 @@ public:
  *
  * SAFE grants filesystem:read, host:read and shell:complex: what makes SAFE
  * safe is the read-only mount, not the classifier. ASK and AUTO add
- * workspace:write, network, remote:write, git:publish, git:fetch-verify and
- * gitlab:merge; AUTO is ASK without the prompt, so it never grants less.
+ * workspace:write, network, remote:write, git:publish, git:fetch-verify,
+ * gitlab:merge and github:merge; AUTO is ASK without the prompt, so it never
+ * grants less.
  *
  * @return The shared default policy: do not modify it.
  */

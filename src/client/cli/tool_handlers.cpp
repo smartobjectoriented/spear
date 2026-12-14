@@ -17,6 +17,7 @@
 #include <client/cli/terminal_ui.h>
 #include <client/exploration/progress_monitor.h>
 #include <client/harness/gitlab_mr.h>
+#include <client/harness/github_mr.h>
 #include <client/harness/provenance.h>
 #include <client/harness/safeguards/command_policy.h>
 #include <client/harness/safeguards/control_overrides.h>
@@ -47,6 +48,8 @@
 static ToolResultPolicy *bash_policy;
 static GitlabMrClient *gitlab_client_cache;
 static GitlabMrClient *gitlab_client_override;
+static GithubMrClient *github_client_cache;
+static GithubMrClient *github_client_override;
 static bool network_ready;
 static bool network_enabled;
 
@@ -2448,7 +2451,7 @@ static ToolHandlerResult *gitlab_operation(const char *verb, bool no_network,
 	static const char *const any_adapter[] = { "GitLabMR", NULL };
 	static const char *const sanitized[] = { "GitLabMRDenied",	"GitLabMRBlocked",
 						 "GitLabMRAuthError",	"GitLabMRConfigError",
-						 "GitLabMRError",	NULL };
+						 "GitLabMRError",		NULL };
 	GitlabMrClient *client;
 	ToolHandlerResult *result;
 	enum tool_result_status status;
@@ -2871,6 +2874,443 @@ tool_handlers_registered_gitlab_mr_merge_skip_ci(ToolExecutionContext *context,
 						 sp_val *cancel_pending_pipeline_id)
 {
 	return gitlab_merge(context, args, true, cancel_pending_pipeline_id);
+}
+
+/**
+ * @brief Gives the session's GitHub adapter, built from operator configuration once.
+ *
+ * The model names a number and nothing else: the repository, the endpoint and
+ * the token come from operator configuration only.
+ *
+ * @return The client; NULL with a pending error.
+ * @exception GitHubMRConfigError when the configuration is not usable.
+ */
+
+static GithubMrClient *github_client(void)
+{
+	if (!github_client_cache)
+		github_client_cache = GithubMrClient::from_env(NULL);
+
+	return github_client_cache;
+}
+
+/**
+ * @brief Gives the GitHub client injected in place of the configured one.
+ *
+ * @return The injected client, or NULL.
+ */
+
+GithubMrClient *tool_handlers_github_client_override(void)
+{
+	return github_client_override;
+}
+
+/**
+ * @brief Injects a GitHub client, kept apart from the session's own cached one.
+ *
+ * @param client  The client; NULL to go back to the configured one.
+ */
+
+void tool_handlers_set_github_client_override(GithubMrClient *client)
+{
+	github_client_override = client;
+}
+
+/**
+ * @brief Runs one GitHub operation with a client.
+ *
+ * @param ctx     The caller's state.
+ * @param client  The client.
+ * @return The result; NULL with a pending error.
+ */
+
+typedef ToolHandlerResult *(*github_run_fn)(void *ctx, GithubMrClient *client);
+
+/**
+ * @brief Tells whether the pending error is one of the adapter's own.
+ *
+ * @param prefixes  Type name prefixes, ended by NULL.
+ * @return true when the error's type name starts with one of them.
+ */
+
+static bool github_adapter_error(const char *const *prefixes)
+{
+	const char *name = sp_err_type()->name;
+	size_t i;
+
+	for (i = 0; prefixes[i]; i++)
+		if (sp_startswith(name, prefixes[i]))
+			return true;
+
+	return false;
+}
+
+/**
+ * @brief Runs one GitHub adapter call with the session's gates applied, in order.
+ *
+ * The session's offline flag first, then the client, then the call. Nothing is
+ * retried after a merge call, and no failure text carries anything but the
+ * adapter's sanitized messages: an unexpected error could carry anything, so
+ * it gets a fixed one.
+ *
+ * @param verb        The operation, as the tool name ends.
+ * @param no_network  The call itself is offline.
+ * @param run         The operation.
+ * @param ctx         Passed to @p run.
+ * @return The result; NULL with a pending error.
+ */
+
+static ToolHandlerResult *github_operation(const char *verb, bool no_network,
+					   github_run_fn run, void *ctx)
+{
+	static const char *const any_adapter[] = { "GitHubMR", NULL };
+	static const char *const sanitized[] = { "GitHubMRDenied",	"GitHubMRBlocked",
+						 "GitHubMRAuthError",	"GitHubMRConfigError",
+						 "GitHubMRError",		NULL };
+	GithubMrClient *client;
+	ToolHandlerResult *result;
+	enum tool_result_status status;
+	const char *text;
+
+	if (!tool_handlers_network_enabled() || no_network)
+		return classified_status(offline_refusal(sp_fmt("github_mr_%s", verb)),
+					 TOOL_RESULT_STATUS_DENIED);
+
+	client = github_client_override ? github_client_override : github_client();
+
+	if (!client) {
+		if (!sp_err_is(&Exception))
+			return NULL;
+
+		text = github_adapter_error(any_adapter) ? sp_strdup(sp_err_msg()) :
+				"the GitHub configuration is not usable";
+		sp_err_clear();
+
+		return classified_status(sp_fmt("ERROR github_mr_%s: %s", verb, text),
+					 TOOL_RESULT_STATUS_DENIED);
+	}
+
+	result = run(ctx, client);
+
+	if (result)
+		return result;
+
+	if (!sp_err_is(&Exception))
+		return NULL;
+
+	if (github_adapter_error(sanitized))
+		text = sp_strdup(sp_err_msg());
+	else
+		text = sp_fmt("the GitHub API call failed (%s)", sp_err_type()->name);
+
+	status = sp_streq(sp_err_type()->name, "GitHubMRDenied") ? TOOL_RESULT_STATUS_DENIED :
+								  TOOL_RESULT_STATUS_FAILED;
+	sp_err_clear();
+
+	return classified_status(sp_fmt("ERROR github_mr_%s: %s", verb, text), status);
+}
+
+/**
+ * @brief Writes the sanitized status view as one line of stable key=value pairs.
+ *
+ * @param view  The status view.
+ * @return The line.
+ */
+
+static char *github_view_text(const sp_val *view)
+{
+	static const char *const keys[] = { "number",     "state",
+					    "head_ref",   "base_ref",
+					    "head_sha",   "mergeable_state",
+					    "web_url" };
+	Strv *parts = Strv::create();
+	size_t i;
+
+	for (i = 0; i < sizeof(keys) / sizeof(keys[0]); i++)
+		parts->push(sp_fmt("%s=%s", keys[i], spv_to_str(spv_get(view, keys[i]))));
+
+	return sp_join(", ", parts);
+}
+
+/**
+ * @brief Reads one pull request's state through the adapter.
+ *
+ * @param ctx     The number, an sp_val.
+ * @param client  The client.
+ * @return The result; NULL with a pending error.
+ */
+
+static ToolHandlerResult *run_github_status(void *ctx, GithubMrClient *client)
+{
+	struct tool_handlers_classified_opts opts = { 0 };
+	sp_val *view = client->status(static_cast<const sp_val*>(ctx), false);
+	const sp_val *number;
+
+	if (!view)
+		return NULL;
+
+	number = spv_get(view, "number");
+	opts.metadata = spv_dict_of("github_mr", spv_str("status"), "number", spv_copy(number), NULL);
+
+	return tool_handlers_classified_handler_result(
+		sp_fmt("OK: pull request #%s — %s", spv_to_str(number), github_view_text(view)),
+		&opts);
+}
+
+/**
+ * @brief Handles github_mr_status: reads one pull request's state.
+ *
+ * The session's capability policy applies in ask and auto mode, where an
+ * offline session has no network grant. Safe mode keeps its web semantics:
+ * the offline flag is what withholds the network there.
+ *
+ * @param context  Execution context of the call; NULL for the operator command.
+ * @param args     number.
+ * @return The result; NULL with a pending error.
+ */
+
+ToolHandlerResult *
+tool_handlers_registered_github_mr_status(ToolExecutionContext *context,
+					  const sp_val *args)
+{
+	sp_val *number = spv_copy(spv_get(args, "number"));
+	enum execution_mode mode = session_workspace_execution_mode();
+	ToolHandlerResult *result;
+
+	sp_print("%s", "");
+	terminal_ui_tool_use("GitHub", sp_fmt("status #%s", spv_to_str(number)), C_TOOL);
+
+	if (mode != EXECUTION_MODE_SAFE) {
+		Set *granted =
+			session_workspace_capability_policy()->for_mode(mode);
+
+		if (!granted)
+			return NULL;
+
+		if (!Set::has(granted, tool_primitives_capability_str(
+					 TOOL_PRIMITIVES_CAPABILITY_NETWORK)))
+			return classified_status(offline_refusal("github_mr_status"),
+						 TOOL_RESULT_STATUS_DENIED);
+	}
+
+	result = github_operation("status", false, run_github_status, number);
+
+	if (!result)
+		return NULL;
+
+	show_gitlab_result(result);
+
+	return result;
+}
+
+/**
+ * @brief Reads one pull request's CI checks through the adapter.
+ *
+ * @param ctx     The number, an sp_val.
+ * @param client  The client.
+ * @return The result; NULL with a pending error.
+ */
+
+static ToolHandlerResult *run_github_checks(void *ctx, GithubMrClient *client)
+{
+	sp_val *view = client->checks(static_cast<const sp_val*>(ctx), false);
+	Strv *parts = Strv::create();
+	Strv *keys;
+	size_t i;
+
+	if (!view)
+		return NULL;
+
+	keys = spv_keys(view);
+
+	for (i = 0; i < keys->len; i++)
+		parts->push(sp_fmt("%s=%s", keys->items[i],
+				   spv_to_str(spv_get(view, keys->items[i]))));
+
+	return classified(sp_fmt("OK: pull request #%s checks: %s", spv_to_str(static_cast<const sp_val*>(ctx)),
+				 sp_join(", ", parts)));
+}
+
+/**
+ * @brief Reads one pull request's checks, for the operator command.
+ *
+ * @param number  The pull request's number in its repository.
+ * @return The result; NULL with a pending error.
+ */
+
+ToolHandlerResult *tool_handlers_operator_github_checks(int64_t number)
+{
+	return github_operation("checks", false, run_github_checks, spv_int(number));
+}
+
+/**
+ * @brief One GitHub pull request merge as the adapter is to run it.
+ */
+
+struct github_merge_job {
+	sp_val *number;
+	const char *sha;
+	const char *mode;
+	bool confirmed;
+};
+
+/**
+ * @brief Runs one merge through the adapter and words what it did.
+ *
+ * @param ctx     The struct github_merge_job.
+ * @param client  The client.
+ * @return The result; NULL with a pending error.
+ */
+
+static ToolHandlerResult *run_github_merge(void *ctx, GithubMrClient *client)
+{
+	struct github_merge_job *job = static_cast<struct github_merge_job*>(ctx);
+	struct tool_handlers_classified_opts opts = { 0 };
+	bool auto_mode = sp_streq(job->mode, execution_mode_str(EXECUTION_MODE_AUTO));
+	sp_val *result;
+	bool merged;
+	char *text;
+	struct github_mr_client_merge_opts merge_opts = { 0 };
+
+	merge_opts.mode = job->mode;
+	merge_opts.operator_confirmed = job->confirmed;
+	merge_opts.capability = auto_mode;
+	merge_opts.no_network = false;
+	result = client->merge(job->number, job->sha, &merge_opts);
+
+	if (!result)
+		return NULL;
+
+	merged = spv_truthy(spv_get(result, "merged"));
+	text = sp_fmt("%s: pull request #%s — %s (state=%s, merged_commit_sha=%s)",
+		      merged ? "OK" : "PENDING", spv_to_str(job->number),
+		      spv_to_str(spv_get(result, "message")), spv_to_str(spv_get(result, "state")),
+		      spv_to_str(spv_get(result, "merged_commit_sha")));
+
+	opts.mutation = merged;
+	opts.metadata = spv_dict_of("github_mr", spv_str("merge"),
+				    "number", spv_copy(job->number), "merged", spv_bool(merged), NULL);
+
+	return tool_handlers_classified_handler_result(text, &opts);
+}
+
+/**
+ * @brief Merges a pull request through every gate of the session.
+ *
+ * A read-only or gate-held turn does not merge; the operator command, outside
+ * any turn, carries no restriction of its own. The session's capability policy
+ * is the boundary that says no in safe mode before the adapter is reached, and
+ * in ask mode the operator's confirmation goes through the same authorization
+ * every mutation uses. Every attempt that got that far is audited, whatever
+ * its outcome. There is no CI exception here: CI is never bypassed.
+ *
+ * @param context  Execution context, or NULL.
+ * @param args     number, expected_sha.
+ * @return The result; NULL with a pending error.
+ */
+
+static ToolHandlerResult *github_merge(ToolExecutionContext *context, const sp_val *args)
+{
+	sp_val *number = spv_copy(spv_get(args, "number"));
+	const char *sha = arg_text(args, "expected_sha");
+	enum execution_mode mode_value = session_workspace_execution_mode();
+	const char *mode = execution_mode_str(mode_value);
+	struct github_merge_job job = { 0 };
+	ToolHandlerResult *result;
+	Set *granted;
+	bool confirmed = false;
+	char *command;
+
+	sp_print("%s", "");
+	terminal_ui_tool_use("GitHub",
+			     sp_fmt("merge #%s %s…", spv_to_str(number), sp_cpslice(sha, 0, 12)),
+			     C_TOOL);
+
+	if (context) {
+		const char *kind = "", *reason = "";
+
+		if (tool_handlers_turn_restriction(context, &kind, &reason) < 0)
+			return NULL;
+
+		if (*kind)
+			return classified_status(sp_fmt("ERROR github_mr_merge: refused — %s",
+							reason),
+						 TOOL_RESULT_STATUS_DENIED);
+	}
+
+	granted = session_workspace_capability_policy()->for_mode(mode_value);
+
+	if (!granted)
+		return NULL;
+
+	if (!Set::has(granted,
+			tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GITHUB_MERGE))) {
+		session_workspace_audit_denied_mutation(
+			"github_mr_merge",
+			sp_fmt("github:merge capability not granted in %s mode", mode), NULL);
+
+		return classified_status(sp_fmt("ERROR github_mr_merge: the github:merge capability "
+						"is not granted in %s mode",
+						mode),
+					 TOOL_RESULT_STATUS_DENIED);
+	}
+
+	if (sp_streq(mode, "ask")) {
+		ToolResult *blocked;
+		char *prompt;
+
+		prompt = sp_fmt("Merge GitHub pull request #%s at %s… into main "
+				"(all preconditions re-checked by the harness)",
+				spv_to_str(number), sp_cpslice(sha, 0, 12));
+
+		blocked = session_workspace_authorize_mutation(
+			sp_cat(prompt, "?", NULL), "github_mr_merge", NULL,
+			sp_fmt("#%s %s", spv_to_str(number), sha));
+
+		if (blocked) {
+			session_workspace_audit_denied_mutation("github_mr_merge", blocked->summary,
+								NULL);
+
+			return classified_status(sp_fmt("ERROR github_mr_merge: %s",
+							blocked->to_legacy_text()),
+						 TOOL_RESULT_STATUS_DENIED);
+		}
+
+		if (sp_err())
+			return NULL;
+
+		confirmed = true;
+	}
+
+	job.number = number;
+	job.sha = sha;
+	job.mode = mode;
+	job.confirmed = confirmed;
+	result = github_operation("merge", false, run_github_merge, &job);
+
+	if (!result)
+		return NULL;
+
+	command = sp_fmt("#%s %s", spv_to_str(number), sha);
+	session_workspace_audit_mutation_result("github_mr_merge", result->text, NULL, command);
+	show_gitlab_result(result);
+
+	return result;
+}
+
+/**
+ * @brief Handles github_mr_merge: merges a pull request at an exact commit.
+ *
+ * @param context  Execution context of the call; NULL for the operator command.
+ * @param args     number, expected_sha.
+ * @return The result; NULL with a pending error.
+ */
+
+ToolHandlerResult *
+tool_handlers_registered_github_mr_merge(ToolExecutionContext *context,
+					 const sp_val *args)
+{
+	return github_merge(context, args);
 }
 
 /**

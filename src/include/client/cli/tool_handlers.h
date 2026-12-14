@@ -19,6 +19,7 @@ class ToolExecutionContext;
 class ToolHandlerResult;
 class MutationOutcome;
 class GitlabMrClient;
+class GithubMrClient;
 
 /**
  * @brief Searches the web through the harness provider and formats the hits.
@@ -347,6 +348,23 @@ GitlabMrClient *tool_handlers_gitlab_client_override(void);
 void tool_handlers_set_gitlab_client_override(GitlabMrClient *client);
 
 /**
+ * @brief Gives the GitHub client injected in place of the configured one.
+ *
+ * @return The injected client, or NULL.
+ */
+
+GithubMrClient *tool_handlers_github_client_override(void);
+
+/**
+ * @brief Injects a GitHub client, kept apart from the session's own cached one.
+ *
+ * @param client  The client every GitHub operation uses from now on; NULL to
+ *                go back to the configured one.
+ */
+
+void tool_handlers_set_github_client_override(GithubMrClient *client);
+
+/**
  * @brief Handles gitlab_mr_status: reads one merge request's state.
  *
  * The model names an iid and nothing else; the project, the endpoint and the
@@ -403,6 +421,45 @@ ToolHandlerResult *
 tool_handlers_registered_gitlab_mr_merge_skip_ci(ToolExecutionContext *context,
 						 const sp_val *args,
 						 sp_val *cancel_pending_pipeline_id);
+
+/**
+ * @brief Handles github_mr_status: reads one pull request's state.
+ *
+ * The model names a number and nothing else; the repository, the endpoint and
+ * the token come from operator configuration only.
+ *
+ * @param context  Execution context of the call; NULL for the operator command.
+ * @param args     number.
+ * @return The result; NULL with a pending error.
+ */
+
+ToolHandlerResult *
+tool_handlers_registered_github_mr_status(ToolExecutionContext *context,
+					  const sp_val *args);
+
+/**
+ * @brief Reads one pull request's CI checks, for the operator command.
+ *
+ * @param number  The pull request's number in its repository.
+ * @return The result; NULL with a pending error.
+ */
+
+ToolHandlerResult *tool_handlers_operator_github_checks(int64_t number);
+
+/**
+ * @brief Handles github_mr_merge: merges a pull request at an exact commit.
+ *
+ * Refused on a restricted turn and without the merge capability; confirmed by
+ * the operator in ask mode; every attempt that got that far is audited.
+ *
+ * @param context  Execution context of the call; NULL for the operator command.
+ * @param args     number, expected_sha.
+ * @return The result; NULL with a pending error.
+ */
+
+ToolHandlerResult *
+tool_handlers_registered_github_mr_merge(ToolExecutionContext *context,
+					 const sp_val *args);
 
 /**
  * @brief Handles search_internet (and its web_search alias).

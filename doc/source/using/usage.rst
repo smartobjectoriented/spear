@@ -121,8 +121,14 @@ container's Bash, without a model turn or Bubblewrap:
 ``!run``, ``!sh``, ``!exec``, ``!cp`` and otherwise unrecognised
 literal bang commands use this local route. Existing specialised commands
 (``!read``, ``!ls``, ``!grep``, ``!find``, ``!edit``, ``!web``,
-``!gitlab``) retain their tool semantics. Use ``!sandbox <command>`` to
+``!gitlab``, ``!github``) retain their tool semantics. Use ``!sandbox <command>`` to
 explicitly request the agent's sandbox and policy.
+
+``!github status|checks|merge <number> [full-40-hex-sha]`` drives the same
+gates as the model's ``github_mr_status`` and ``github_mr_merge`` tools:
+typing the command bypasses no capability check, and ``ASK`` mode still
+asks for confirmation.  Unlike ``!gitlab merge`` there is no CI-exception
+argument: CI is never bypassed for GitHub.
 
 .. warning::
 

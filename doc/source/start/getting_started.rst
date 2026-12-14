@@ -52,8 +52,8 @@ On a workstation that also has a native installation,
 ``scripts/docker/spear-docker.sh`` runs, and ``spear-docker.sh --reds --auto``
 opens the tunnel and chats (:ref:`image-profiles`, :ref:`container`).
 
-At the institute there is a shorter path still: the ``reds`` image carries the
-shared trees and their index, and ``spear`` runs it with nothing but
+At the institute there is a shorter path still: the institute images carry
+the shared trees and their index, and ``spear`` runs them with nothing but
 Docker (:ref:`container_run_reds`).
 
 The native path

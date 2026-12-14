@@ -7,7 +7,7 @@ Running the images
 This chapter is for a colleague who has **never built SPEAR** and wants to use
 it: pull the image, give it your checkouts and a model endpoint, and start
 asking.  How the image is made is in :ref:`container`; nothing here needs it.
-At the institute, skip to `Running the reds image`_: that image brings its
+At the institute, skip to `Running the institute images`_: they bring their
 own trees and index.
 
 What you need
@@ -26,46 +26,45 @@ What you need
 Getting the image
 =================
 
-Public images are published on the GitHub container registry, one tag per
-release:
+A release may publish a public image on the GitHub container registry; the
+package's tags say which releases have one:
 
 .. code-block:: console
 
    $ docker pull ghcr.io/smartobjectoriented/spear:<version>-public
 
-``<version>`` is the release you want, e.g. ``0.5.0``.  The image is labelled
+``<version>`` is the release you want.  The image is labelled
 ``redistributable=true``: you may pass it on.
 
-**At the institute**, the image to use is the ``reds`` one: it carries the
-shared trees themselves, their retrieval index and the rules written for them,
-so nothing below about laying out checkouts is needed to start.  It lives in
-the institute's own GitLab registry and is for its members; log in with your
-GitLab account (a personal access token with the ``read_registry`` scope as
-the password) and pull:
+**At the institute**, the images live in the institute's own GitLab
+registry and are for its members.  Each release publishes two of them:
+
+``<version>-base``
+   the shared trees (the SO3 family, the Linux kernels, the standards…),
+   their retrieval index and the rules written for them;
+
+``<version>-project``
+   the base and the trees of one project, with its ``spear-private``
+   (:ref:`container`).
+
+Log in with your GitLab account (a personal access token with the
+``read_registry`` scope as the password) and pull:
 
 .. code-block:: console
 
    $ docker login reds-gitlab.heig-vd.ch:5050
-   $ docker pull reds-gitlab.heig-vd.ch:5050/reds-general/spear/spear-registry/spear:<version>-reds
+   $ docker pull reds-gitlab.heig-vd.ch:5050/reds-general/spear/spear:<version>-base
 
-Until that registry's certificate is renewed, the same image is on the GitHub
-container registry as a private package of the organisation, for its members:
-
-.. code-block:: console
-
-   $ echo <token with read:packages> | docker login ghcr.io -u <github user> --password-stdin
-   $ docker pull ghcr.io/smartobjectoriented/spear-reds:<version>-reds
-
-It is labelled ``redistributable=false``: it stays within the institute.  A
-checkout of your own mounted at ``/corpora`` shadows the baked copy of the same
-tree, so you can work on your branch and keep the index.
+Both are labelled ``redistributable=false``: they stay within the institute.
+A checkout of your own mounted at ``/corpora`` shadows the baked copy of the
+same tree, so you can work on your branch and keep the index.
 
 .. _container_run_reds:
 
-Running the ``reds`` image
-==========================
+Running the institute images
+============================
 
-The ``reds`` image carries the trees, their index and the rules, so there is
+The institute images carry the trees, their index and the rules, so there is
 nothing to lay out and nothing to index: the steps below are all of it.  What
 it does not carry is a model, which the institute serves on its GPU host; the
 container reaches it through an SSH tunnel you open on your machine.
@@ -86,14 +85,14 @@ container reaches it through an SSH tunnel you open on your machine.
 
    .. code-block:: console
 
-      $ IMAGE=ghcr.io/smartobjectoriented/spear-reds:<version>-reds
+      $ IMAGE=reds-gitlab.heig-vd.ch:5050/reds-general/spear/spear:<version>-base
       $ docker run --rm --entrypoint cat $IMAGE /opt/spear/spear > /tmp/spear
       $ bash /tmp/spear --install --image $IMAGE
 
 4. **Run** it on the corpus you want to work in, by its path under
    ``/corpora``.  The tunnel to the inference server (port 8010 there, 8082
    here) is opened the first time and reused while it lasts; the image prints
-   the corpora it found (29) and the standard it bound, then opens the chat.
+   the corpora it found and the standard it bound, then opens the chat.
 
    .. code-block:: console
 
@@ -107,14 +106,18 @@ container reaches it through an SSH tunnel you open on your machine.
    shell assignment per line.  ``REDS_HOST`` and ``SPEAR_REDS_KEY`` there
    save the two options above, ``SPEAR_IMAGE`` saves ``--image``.
 
-   A site that serves its image from a private registry hands over that
-   file as ``workstation.conf``, with the registry's ``registry-ca.crt``
-   beside it when the certificate is its own.  Steps 2 and 3 are then one
-   command, to run again to update the image:
+   A project hands over that file as ``spear-private/workstation.conf``,
+   with the scripts beside it, so that a clone of the project is all it
+   takes (with the registry's ``registry-ca.crt`` beside the file when the
+   certificate is a site's own).  Steps 2 and 3 are then one command, to run
+   again to update the image, and the project's launcher runs its image:
 
    .. code-block:: console
 
-      $ scripts/spear-client-setup.sh <site>/workstation.conf
+      $ cd <project>
+      $ spear-private/scripts/spear-client-setup.sh spear-private/workstation.conf
+      $ . spear-private/env.sh
+      $ spear
 
    It trusts the certificate, logs in (``SPEAR_REGISTRY_USER`` from the file,
    the password from ``SPEAR_REGISTRY_PASSWORD`` or asked), pulls the image,
@@ -142,7 +145,7 @@ container reaches it through an SSH tunnel you open on your machine.
             -e SPEAR_STATE_DIR=/state -e HOME=/state/home \
             -v ~/.spear/state:/state \
             -w /corpora/opencn/opencn-ng \
-            ghcr.io/smartobjectoriented/spear-reds:<version>-reds --ask
+            reds-gitlab.heig-vd.ch:5050/reds-general/spear/spear:<version>-base --ask
 
    The limits and ``SPEAR_RESOURCE_CONTROL=delegated`` go together: the
    harness refuses to run a command that nothing bounds, and in a container

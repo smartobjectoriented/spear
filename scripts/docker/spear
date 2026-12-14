@@ -143,7 +143,12 @@ if [ -n "$PROJECT_PRIVATE" ]; then
 fi
 
 VERSION="$("$HERE/../spearversion.sh" 2>/dev/null || echo 0.5.0)"
-IMAGE="${SPEAR_IMAGE:-${PROJECT_REGISTRY_IMAGE:-${PROJECT_LOCAL_IMAGE:-ghcr.io/smartobjectoriented/spear-reds:$VERSION-reds}}}"
+# With no image configured, the base image of this release: from the registry
+# the checkout publishes to, else as built locally.
+
+DEFAULT_IMAGE="spear:$VERSION-base"
+[ -n "${SPEAR_REGISTRY_IMAGE:-}" ] && DEFAULT_IMAGE="$SPEAR_REGISTRY_IMAGE:$VERSION-base"
+IMAGE="${SPEAR_IMAGE:-${PROJECT_REGISTRY_IMAGE:-${PROJECT_LOCAL_IMAGE:-$DEFAULT_IMAGE}}}"
 IMAGE_EXPLICIT=0
 REDS_HOST="${REDS_HOST:-}"
 REDS_KEY="${SPEAR_REDS_KEY:-}"

@@ -24,8 +24,6 @@ Layout
      design/architecture_overview.svg  canonical hand-laid-out overview
      design/generate_diagrams.[ch]  deterministic renderer and freshness check
      design/check_docs.[ch]         the offline preflight (spear-tools check-docs)
-   archive/doc/
-     build-docs.sh                  runs Sphinx with the configuration below
      requirements.txt               the Sphinx toolchain (local and CI)
      source/conf.py                 Sphinx configuration
      source/rstFlatTable.py         the ``flat-table`` directive
@@ -33,9 +31,8 @@ Layout
 ``doc/build/`` is generated: never edit it, never index it.
 
 The generator is the one exception to the C code base: Sphinx, its
-configuration and its local extension are kept under ``archive/doc/`` with
-the rest of the former implementation, and ``build-docs.sh`` passes
-``-c archive/doc/source`` so the pages themselves stay in ``doc/source``.
+configuration and its local extension are Python, laid out as in the sibling
+projects' manuals.
 
 The Sphinx configuration is the one shared by the sibling projects' manuals,
 taken verbatim so they build and look the same; ``doc/README`` lists the few
@@ -63,11 +60,10 @@ Building
    $ make latexpdf             # -> build/latex/SPEAR.pdf
    $ xdg-open build/html/index.html
 
-Every target goes through ``archive/doc/build-docs.sh``, which installs
-``archive/doc/requirements.txt`` into a throwaway environment, removed at exit
-(``SPEAR_DOCS_VENV`` names one to keep between builds), and runs
-``sphinx-build`` from it.  The documentation reads no project code, so the
-toolchain and a checkout are all a build needs.
+Every target runs ``sphinx-build``; ``doc/requirements.txt`` is the toolchain
+it needs (``pip install -r doc/requirements.txt``, in a virtual environment).
+The documentation reads no project code, so the toolchain and a checkout are
+all a build needs.
 
 Warnings are errors
 ===================
@@ -78,7 +74,7 @@ one a release must pass — is:
 
 .. code-block:: console
 
-   $ rm -rf doc/build && archive/doc/build-docs.sh
+   $ rm -rf doc/build && sphinx-build -W --keep-going -b html doc/source doc/build/html
 
 ``-W`` turns every warning into an error: an extension that cannot reach its
 native tool only logs a warning and drops the node, so without ``-W`` the
@@ -88,8 +84,7 @@ reports every warning of the run instead of stopping at the first.
 Publishing
 ==========
 
-``.github/workflows/docs.yml`` runs ``archive/doc/build-docs.sh``, the
-strict build, on every push to ``main`` and on every pull request, and
+``.github/workflows/docs.yml`` runs the strict build on every push to ``main`` and on every pull request, and
 publishes the result to GitHub Pages from ``main`` only: the published site is
 the documentation of the current ``main``, and a pull request builds the
 documentation without publishing it.
@@ -97,7 +92,7 @@ documentation without publishing it.
 The version string
 ==================
 
-``archive/doc/source/conf.py`` takes ``release`` from ``scripts/spearversion.sh``, the helper
+``doc/source/conf.py`` takes ``release`` from ``scripts/spearversion.sh``, the helper
 behind the entry points' release banner, so the documentation is never bumped
 by hand (:ref:`release_process`).
 

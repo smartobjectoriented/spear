@@ -1,5 +1,5 @@
 {
- "_source": "Captured from Hermes Agent v0.21.0 (0cbc6e37) itself -- tools.file_tools read_file_tool, search_tool, patch_tool, write_file_tool, local backend -- on the files and in the call sequences that archive/client/tests/test_hermes_tool_parity.py rebuilds. <DIR> stands for that scratch directory. Each value is the exact string the model reads.",
+ "_source": "Captured from Hermes Agent v0.21.0 (0cbc6e37) itself -- tools.file_tools read_file_tool, search_tool, patch_tool, write_file_tool, local backend -- on the files and in the call sequences that the former Python test_hermes_tool_parity.py rebuilt. <DIR> stands for that scratch directory. Each value is the exact string the model reads.",
  "results": {
   "read:nl.txt:1:2000": "{\"content\": \"1|alpha\\n2|beta\\n3|gamma\\n4|\", \"total_lines\": 3, \"file_size\": 17, \"truncated\": false, \"is_binary\": false, \"is_image\": false}",
   "read:nonl.txt:1:2000": "{\"content\": \"1|alpha\\n2|beta\\n3|gamma\", \"total_lines\": 2, \"file_size\": 16, \"truncated\": false, \"is_binary\": false, \"is_image\": false}",

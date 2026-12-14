@@ -5,18 +5,12 @@ Sphinx documentation for SPEAR. How to build it, check it for warnings and
 export its figures is in source/contributing/documentation.rst
 ("Documentation", in the Contributing part of the built manual).
 
-SPEAR itself is written in C; the documentation generator is the one part
-kept from the former implementation. Sphinx's configuration, its local
-extension and its requirements live in archive/doc/, and
-archive/doc/build-docs.sh runs sphinx-build with -c archive/doc/source over
-the pages in doc/source/ (doc/Makefile and the CI go through it).
-
 Shared configuration
 --------------------
 
 The configuration is the one shared by its sibling projects' documentation,
 taken verbatim so the manuals build and look the same: doc/Makefile, sources
-in doc/source/, configuration in archive/doc/source/conf.py, theme overrides
+in doc/source/, configuration in doc/source/conf.py, theme overrides
 in doc/source/_static/theme_overrides.css, output in doc/build/ (generated —
 never edit it, never index it).
 
@@ -24,7 +18,7 @@ Only these differ from the shared configuration:
 
   * conf.py: project, copyright, LaTeX/man titles, and the version string,
     taken from scripts/spearversion.sh;
-  * archive/doc/requirements.txt: sphinxcontrib-plantuml added (conf.py loads it;
+  * requirements.txt: sphinxcontrib-plantuml added (conf.py loads it;
     the sibling projects get it from their CI image), sphinxcontrib-pdfembed
     dropped (not on PyPI, so the GitHub runner cannot install it);
   * doc/utils/plantuml.jar (22 MB) is not versioned: conf.py loads the

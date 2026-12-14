@@ -12,7 +12,7 @@
 # doc/source/contributing/release_process.rst.
 #
 # Used by the banner the entry points print (scripts/common/banner.sh), the
-# image scripts and the documentation build (archive/doc/build-docs.sh).
+# image scripts and the documentation build (doc/source/conf.py).
 #
 # Usage: spearversion.sh
 

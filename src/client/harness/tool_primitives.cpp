@@ -236,9 +236,9 @@ Set *CapabilityPolicy::for_mode(enum execution_mode mode) const
 /**
  * @brief The same policy with the network taken out of every mode.
  *
- * git:publish, git:fetch-verify and gitlab:merge go with the network they
- * work over: a session with no network must not publish a branch, verify a
- * remote's main or merge either.
+ * git:publish, remote:write, git:fetch-verify and gitlab:merge go with the
+ * network they work over: a session with no network must not publish a
+ * branch, push a change, verify a remote's main or merge either.
  *
  * @return A new policy; @p self is left as it was.
  */
@@ -247,6 +247,7 @@ CapabilityPolicy *CapabilityPolicy::without_network() const
 {
 	const Set *dropped = Set::of(
 		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_NETWORK),
+		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_REMOTE_WRITE),
 		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GIT_PUBLISH),
 		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GIT_FETCH_VERIFY),
 		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GITLAB_MERGE), NULL);
@@ -285,14 +286,16 @@ const CapabilityPolicy *tool_primitives_default_capability_policy(void)
 
 		built->safe = Set::of("filesystem:read", "host:read", "shell:complex", NULL);
 		built->ask = Set::of("filesystem:read", "host:read", "workspace:write",
-				       "shell:complex", "network", "git:publish",
-				       "git:fetch-verify", "gitlab:merge", NULL);
+				       "shell:complex", "network", "remote:write",
+				       "git:publish", "git:fetch-verify", "gitlab:merge",
+				       NULL);
 
 		/* AUTO is ASK without the prompt, so it cannot grant less than ASK. */
 
 		built->auto_ = Set::of("filesystem:read", "host:read", "workspace:write",
-					 "shell:complex", "network", "git:publish",
-					 "git:fetch-verify", "gitlab:merge", NULL);
+					 "shell:complex", "network", "remote:write",
+					 "git:publish", "git:fetch-verify", "gitlab:merge",
+					 NULL);
 		policy = built;
 	}
 

@@ -432,12 +432,29 @@ static void test_authorize(void)
 				     NULL, NULL);
 	SP_EXPECT_STR(r->result->status, "denied");
 	SP_EXPECT(sp_startswith(r->result->summary, "command denied: unapproved exe"));
+	r = p->authorize(p->classify("curl -X POST http://x"),
+			 EXECUTION_MODE_SAFE, refuse, &prompt);
+	SP_EXPECT(!r->allowed());
+	SP_EXPECT_STR(r->result->summary,
+		      "required capabilities are not allowed: network, remote:write "
+		      "Granted in --ask or --auto mode, which is the user's call "
+		      "at launch — say what you need it for instead of retrying. To READ a web "
+		      "page or a document, use the fetch_url tool instead: it is a native tool, "
+		      "needs no shell capability, and works in every mode.");
+
 	r = p->authorize(p->classify("ssh host ls"),
 				     EXECUTION_MODE_AUTO, NULL, NULL);
 	SP_EXPECT_STR(r->result->summary,
-		      "required capabilities are not allowed: remote:write, ssh No mode grants "
+		      "required capabilities are not allowed: ssh No mode grants "
 		      "that combination here; say so rather than trying another spelling of the "
 		      "same command.");
+	r = p->authorize(p->classify("curl -X POST http://x"),
+			 EXECUTION_MODE_ASK, accept, NULL);
+	SP_EXPECT(r->allowed());
+	r = p->authorize(p->classify("curl -X POST http://x"),
+			 EXECUTION_MODE_AUTO, NULL, NULL);
+	SP_EXPECT_STR(sp_join(",", r->granted_capabilities->sorted()),
+		      "network,remote:write");
 
 	SP_EXPECT_STR((ToolPolicy::create(EXECUTION_MODE_SAFE, NULL,
 								     NULL))->authorize_mutation("d")->summary,

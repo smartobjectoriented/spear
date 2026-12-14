@@ -9,6 +9,9 @@
  */
 
 #include <stdlib.h>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 
 #include <client/harness/sandbox/sandbox.h>
 #include <common/sp_fs.h>
@@ -436,6 +439,171 @@ static void test_network_unavailable(void)
 }
 
 /**
+ * @brief A remote:write grant gets the same narrow ssh-agent plumbing as the
+ *        validated push forms, and a chained shell still gets none of it.
+ */
+
+static void test_remote_write_agent_plumbing(void)
+{
+	const char *saved_sock = sp_env_get("SSH_AUTH_SOCK", NULL);
+	const char *saved_hosts = sp_env_get("SPEAR_GIT_KNOWN_HOSTS", NULL);
+	struct fixture fx = fixture();
+	char *dump = sp_path_div(fx.dir, "argv.txt", NULL);
+	char *agent = sp_path_div(fx.dir, "a.sock", NULL);
+	char *known_hosts = sp_path_div(fx.dir, "known_hosts", NULL);
+	const char *pinned_help = "echo '  --netns-type=TYPE --userns-path=PATH'";
+	struct bubblewrap_sandbox_run_opts opts = { 0 };
+	struct sockaddr_un addr = { 0 };
+	ExecutionProfile *remote_write;
+	BubblewrapSandbox *sb;
+	char *recorded;
+	ToolResult *result;
+	int sock_fd;
+
+	/* The stand-in records its argv: printf's %s is escaped as %%, so
+	 * only the dump path is an interpolation argument. */
+
+	stand_in(&fx, "bwrap",
+		sp_fmt("printf '%%s\\n' \"$@\" > %s", sp_shlex_quote(dump)),
+		0755);
+	stand_in(&fx, "slirp4netns", pinned_help, 0755);
+	sp_fs_write_text(known_hosts, "host key\n");
+
+	/*
+	 * The agent must be a socket. A bound Unix-domain socket stands in
+	 * for ssh-agent: no fork, no daemon, no external program.
+	 */
+
+	if (strlen(agent) >= sizeof(addr.sun_path)) {
+		sp_fs_rmtree(fx.dir, true);
+
+		if (saved_sock)
+			sp_env_set("SSH_AUTH_SOCK", saved_sock);
+		else
+			sp_env_unset("SSH_AUTH_SOCK");
+
+		if (saved_hosts)
+			sp_env_set("SPEAR_GIT_KNOWN_HOSTS", saved_hosts);
+		else
+			sp_env_unset("SPEAR_GIT_KNOWN_HOSTS");
+
+		return;
+	}
+
+	sock_fd = socket(AF_UNIX, SOCK_STREAM, 0);
+	SP_EXPECT(sock_fd >= 0);
+	if (sock_fd < 0) {
+		sp_fs_rmtree(fx.dir, true);
+
+		if (saved_sock)
+			sp_env_set("SSH_AUTH_SOCK", saved_sock);
+		else
+			sp_env_unset("SSH_AUTH_SOCK");
+
+		if (saved_hosts)
+			sp_env_set("SPEAR_GIT_KNOWN_HOSTS", saved_hosts);
+		else
+			sp_env_unset("SPEAR_GIT_KNOWN_HOSTS");
+
+		return;
+	}
+
+	addr.sun_family = AF_UNIX;
+	strncpy(addr.sun_path, agent, sizeof(addr.sun_path) - 1);
+
+	if (bind(sock_fd, (struct sockaddr*)&addr, sizeof(addr)) < 0) {
+		sp_raise(&OSError, "bind on the agent socket failed");
+		close(sock_fd);
+		sp_fs_rmtree(fx.dir, true);
+
+		if (saved_sock)
+			sp_env_set("SSH_AUTH_SOCK", saved_sock);
+		else
+			sp_env_unset("SSH_AUTH_SOCK");
+
+		if (saved_hosts)
+			sp_env_set("SPEAR_GIT_KNOWN_HOSTS", saved_hosts);
+		else
+			sp_env_unset("SPEAR_GIT_KNOWN_HOSTS");
+
+		return;
+	}
+
+	sp_env_set("SSH_AUTH_SOCK", agent);
+	sp_env_set("SPEAR_GIT_KNOWN_HOSTS", known_hosts);
+
+	remote_write = profile_with(TOOL_PRIMITIVES_CAPABILITY_REMOTE_WRITE);
+	remote_write->network = true;
+	sb = sandbox(sp_path_div(fx.dir, "bin", "bwrap", NULL), NULL);
+	sb->slirp_binary = sp_path_div(fx.dir, "bin", "slirp4netns", NULL);
+	/*
+	 * The stand-ins cannot complete network containment, so the run does
+	 * not report "ok"; the test checks the recorded argv, not successful
+	 * execution.
+	 */
+
+	result = sb->run(fx.workspace, Strv::of("/bin/true", NULL), remote_write,
+			 NETWORK_BACKEND_SLIRP4NETNS, &opts);
+	SP_EXPECT(result != NULL);
+	recorded = sp_fs_exists(dump) ? sp_fs_read_text(dump) : NULL;
+	SP_EXPECT(recorded != NULL);
+	if (recorded) {
+		/* The same mounts and overrides the validated push gets. */
+
+		SP_EXPECT(sp_contains(recorded, BUBBLEWRAP_SANDBOX_GIT_AGENT_SOCKET));
+		SP_EXPECT(sp_contains(recorded, known_hosts));
+		SP_EXPECT(sp_contains(recorded, BUBBLEWRAP_SANDBOX_GIT_KNOWN_HOSTS));
+		SP_EXPECT(sp_contains(recorded, "GIT_SSH_COMMAND"));
+		SP_EXPECT(sp_contains(recorded, "core.hooksPath"));
+	}
+
+	/* A chained shell never gets the agent, whatever the grant. */
+
+	{
+		ExecutionProfile *complex =
+			ExecutionProfile::create(remote_write->capabilities, true, true, true);
+
+		complex->network = true;
+		unlink(dump);
+		result = sb->run(fx.workspace, Strv::of("/bin/true", NULL), complex,
+				 NETWORK_BACKEND_SLIRP4NETNS, &opts);
+		SP_EXPECT(result != NULL);
+		recorded = sp_fs_exists(dump) ? sp_fs_read_text(dump) : NULL;
+		SP_EXPECT(recorded != NULL);
+		if (recorded)
+			SP_EXPECT(!sp_contains(recorded, BUBBLEWRAP_SANDBOX_GIT_AGENT_SOCKET));
+	}
+
+	/*
+	 * The agent's presence, not the grant, decides: unsetting SSH_AUTH_SOCK
+	 * removes the plumbing even with remote:write still granted.
+	 */
+
+	sp_env_unset("SSH_AUTH_SOCK");
+	unlink(dump);
+	result = sb->run(fx.workspace, Strv::of("/bin/true", NULL), remote_write,
+			 NETWORK_BACKEND_SLIRP4NETNS, &opts);
+	SP_EXPECT(result != NULL);
+	recorded = sp_fs_exists(dump) ? sp_fs_read_text(dump) : NULL;
+	SP_EXPECT(recorded != NULL);
+	if (recorded)
+		SP_EXPECT(!sp_contains(recorded, BUBBLEWRAP_SANDBOX_GIT_AGENT_SOCKET));
+
+	close(sock_fd);
+	sp_fs_rmtree(fx.dir, true);
+
+	if (saved_sock)
+		sp_env_set("SSH_AUTH_SOCK", saved_sock);
+	else
+		sp_env_unset("SSH_AUTH_SOCK");
+
+	if (saved_hosts)
+		sp_env_set("SPEAR_GIT_KNOWN_HOSTS", saved_hosts);
+	else
+		sp_env_unset("SPEAR_GIT_KNOWN_HOSTS");
+}
+
+/**
  * @brief Runs every test of this file.
  *
  * @return 0 when every check passed, 1 otherwise.
@@ -452,6 +620,7 @@ int main(void)
 	SP_RUN(test_cgroup_delegated);
 	SP_RUN(test_unimplemented_capabilities);
 	SP_RUN(test_network_unavailable);
+	SP_RUN(test_remote_write_agent_plumbing);
 
 	return sp_test_report();
 }

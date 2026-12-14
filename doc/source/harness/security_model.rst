@@ -181,8 +181,10 @@ One publication is allowed as well, and keeps its records: the exact form
 ``feature/`` and ``feat/`` -- of a plain branch name, with no force, no
 delete, no other remote or refspec. It carries the separate ``git:publish``
 capability (confirmed in ASK, granted in AUTO, taken away with the network
-by ``--no-network``); every other ``push`` form keeps ``remote:write`` and
-its refusal in every mode.
+by ``--no-network``); every other ``push`` form and any other write to a
+remote (a ``curl`` POST included) carries ``remote:write``: confirmed in
+ASK, granted in AUTO, refused in SAFE, and removed with the network by
+``--no-network``.
 
 **Read-only and advisory turns.** A turn that only asks to be told something,
 or is told not to change anything, keeps its reading tools and runs its
@@ -264,6 +266,10 @@ The default policy:
      - **confirmed**
      - **yes**
    * - ``git:publish``
+     - no
+     - **confirmed**
+     - **yes**
+   * - ``remote:write``
      - no
      - **confirmed**
      - **yes**

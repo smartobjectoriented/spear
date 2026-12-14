@@ -1,0 +1,87 @@
+@startuml
+!include style.iuml
+
+package "models" {
+  class ConversationMessage {
+    +role : const char*
+    +content : Vec*
+    +authored_by : const char*
+    +{static} create(const char*, Vec*, const char*) : ConversationMessage*
+    +{static} of(const char*, const char*, ...) : ConversationMessage*
+  }
+
+  class ContentBlock {
+    +kind : content_block_kind
+  }
+
+  enum content_block_kind {
+    CONTENT_BLOCK_TEXT
+    CONTENT_BLOCK_TOOL_USE
+    CONTENT_BLOCK_TOOL_RESULT
+  }
+
+  class TextBlock {
+    +text : const char*
+  }
+
+  class ToolUseBlock {
+    +id : const char*
+    +name : const char*
+    +arguments : sp_val*
+  }
+
+  class ToolResultBlock {
+    +tool_call_id : const char*
+    +content : const char*
+    +is_error : bool
+  }
+
+  class ToolDefinition {
+    +name : const char*
+    +description : const char*
+    +input_schema : sp_val*
+  }
+
+  class ModelTurn {
+    +text : const char*
+    +tool_calls : Vec*
+    +stop_reason : stop_reason
+    +usage : sp_val*
+    +error : const char*
+  }
+
+  class ModelToolCall {
+    +id : const char*
+    +name : const char*
+    +arguments : sp_val*
+  }
+
+  enum stop_reason {
+    STOP_REASON_END_TURN
+    STOP_REASON_TOOL_USE
+    STOP_REASON_MAX_TOKENS
+    STOP_REASON_REFUSAL
+    STOP_REASON_ERROR
+    STOP_REASON_OTHER
+  }
+
+  class RawTurn {
+    +text : const char*
+    +calls : sp_val*
+    +finish_reason : const char*
+    +reasoning : const char*
+    +usage : sp_val*
+    +error : const char*
+    +metrics : sp_val*
+  }
+}
+
+ConversationMessage *--> "*" ContentBlock : content
+ContentBlock --> content_block_kind : kind
+TextBlock --|> ContentBlock
+ToolUseBlock --|> ContentBlock
+ToolResultBlock --|> ContentBlock
+ModelTurn *--> "*" ModelToolCall : tool_calls
+ModelTurn --> stop_reason
+ToolResultBlock ..> ToolUseBlock : tool_call_id = id
+@enduml

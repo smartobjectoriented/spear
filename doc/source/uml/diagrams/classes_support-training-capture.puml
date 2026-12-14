@@ -1,0 +1,104 @@
+@startuml
+!include style.iuml
+
+package "training: episode capture" as training_capture {
+  class TrainingRecorder {
+    +store : TrainingStore*
+    +task_id : const char*
+    +episode_id : const char*
+    +redaction_policy : TrainingRedactionPolicy*
+    +turns : Vec*
+    +open_turn : TrainingTurn*
+    +final_episode : TrainingEpisode*
+    +{static} create(TrainingStore*, task_id, session_id, objective, workspace, const training_recorder_opts*) : TrainingRecorder*
+    +begin_model_turn(system, const Vec*, const Vec*, role, purpose, ...) : int
+    +complete_model_turn(const ModelTurn*, model_action_id, int64_t) : int
+    +fail_model_turn(error, model_action_id, int64_t) : int
+    +record_tool_result(const ToolResultEnvelope*, int64_t, int64_t, const sp_val*) : int
+    +finalize(const WorkingState*, task_status, ...) : TrainingEpisode*
+  }
+  class training_recorder_opts <<struct>> {
+    +project : const char*
+    +data_origin : const char*
+    +model : const char*
+    +redaction_policy : TrainingRedactionPolicy*
+  }
+  class TrainingStore {
+    +root : const char*
+    +episodes : const char*
+    +drafts : const char*
+    +{static} create(root) : TrainingStore*
+    +save_draft(episode_id, const sp_val*) : const char*
+    +save_episode(const TrainingEpisode*) : const char*
+    +load_episode(episode_id) : TrainingEpisode*
+    +record_verdict(episode_id, verdict) : int
+    +record_correction(episode_id, text) : int
+    +iterate_metadata(eligibility) : Vec*
+  }
+  class TrainingEpisode {
+    +schema_version : int64_t
+    +episode_id : const char*
+    +task_id : const char*
+    +turns : Vec*
+    +outcome : sp_val*
+    +training_metadata : sp_val*
+    +to_val() : sp_val*
+    +{static} from_val(const sp_val*) : TrainingEpisode*
+  }
+  class TrainingTurn {
+    +turn_id : const char*
+    +turn_index : int64_t
+    +role : const char*
+    +messages : sp_val*
+    +assistant_output : const char*
+    +tool_calls : Vec*
+    +labels : Strv*
+    +mutation_generation_before : int64_t
+    +mutation_generation_after : int64_t
+    +to_val() : sp_val*
+  }
+  class TrainingToolCall {
+    +tool_call_id : const char*
+    +name : const char*
+    +arguments : sp_val*
+    +status : const char*
+    +to_val() : sp_val*
+  }
+  class TrainingRedactionPolicy {
+    +sensitive_values : Strv*
+    +{static} from_environment(const sp_val*) : TrainingRedactionPolicy*
+    +redact(const sp_val*, sp_val**) : sp_val*
+  }
+  class TrainingEligibilityPolicy {
+    +version : int64_t
+    +classify(const WorkingState*, task_status, ...) : training_eligibility
+  }
+  enum training_eligibility {
+    TRAINING_ELIGIBILITY_POSITIVE_CANDIDATE
+    TRAINING_ELIGIBILITY_FAILURE_TRAJECTORY
+    TRAINING_ELIGIBILITY_INCOMPLETE
+    TRAINING_ELIGIBILITY_EXCLUDED
+  }
+}
+
+package "other packages" as ext {
+  class WorkingState
+  class ModelTurn
+  class ToolResultEnvelope
+}
+
+TrainingRecorder --> TrainingStore : store
+TrainingRecorder ..> training_recorder_opts
+TrainingRecorder o-- "*" TrainingTurn : turns
+TrainingRecorder --> "0..1" TrainingEpisode : final_episode
+TrainingRecorder --> TrainingRedactionPolicy : redaction_policy
+TrainingRecorder ..> ModelTurn
+TrainingRecorder ..> ToolResultEnvelope
+TrainingRecorder ..> WorkingState
+TrainingRecorder ..> TrainingEligibilityPolicy : finalize()
+TrainingEligibilityPolicy ..> training_eligibility
+TrainingEligibilityPolicy ..> WorkingState
+TrainingEpisode *-- "*" TrainingTurn : turns
+TrainingTurn *-- "*" TrainingToolCall : tool_calls
+TrainingStore ..> TrainingEpisode : persists
+@enduml

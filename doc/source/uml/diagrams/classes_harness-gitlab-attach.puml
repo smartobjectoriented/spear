@@ -1,0 +1,82 @@
+@startuml
+!include style.iuml
+
+package "common" <<external>> {
+  class Object
+}
+
+package "harness" {
+  class GitlabMrClient {
+    + project : const char*
+    + token : const char*
+    + base : const char*
+    + transport : GitlabMrTransport*
+    + {static} create(project, token, base_url, GitlabMrTransport*) : GitlabMrClient*
+    + {static} from_env(env) : GitlabMrClient*
+    + status(iid, no_network) : sp_val*
+    + checks(iid, no_network) : sp_val*
+    + merge(iid, expected_sha, opts) : sp_val*
+    + merge_skip_ci(iid, expected_sha, opts) : sp_val*
+  }
+
+  class GitlabMrTransport {
+    + {static} create() : GitlabMrTransport*
+    + request(method, url, headers, body, timeout) : TransportReply*
+  }
+
+  class UrllibTransport {
+    + {static} create() : UrllibTransport*
+    + request(method, url, headers, body, timeout) : TransportReply*
+  }
+
+  class TransportReply {
+    + status : int64_t
+    + body : sp_bytes
+    + json() : sp_val*
+  }
+
+  struct gitlab_mr_client_merge_opts {
+    mode : const char*
+    operator_confirmed : bool
+    capability : bool
+    no_network : bool
+  }
+
+  struct gitlab_mr_client_merge_skip_ci_opts {
+    mode : const char*
+    operator_confirmed : bool
+    capability : bool
+    no_network : bool
+    cancel_pending_pipeline_id : const sp_val*
+  }
+
+  enum mode {
+    MODE_SAFE
+    MODE_ASK
+    MODE_AUTO
+  }
+
+  struct attach_control_signature {
+    ino : int64_t
+    ctime_ns : int64_t
+  }
+
+  struct attach_control_refresh_result {
+    written : const char*
+    why : const char*
+    check : PersistenceCheckVerification*
+  }
+}
+
+package "harness/safeguards" {
+  class PersistenceCheckVerification
+}
+
+Object <|-- GitlabMrTransport
+GitlabMrTransport <|-- UrllibTransport
+GitlabMrClient o-- GitlabMrTransport : transport
+GitlabMrTransport ..> TransportReply : returns
+GitlabMrClient ..> gitlab_mr_client_merge_opts
+GitlabMrClient ..> gitlab_mr_client_merge_skip_ci_opts
+attach_control_refresh_result --> "0..1" PersistenceCheckVerification : check
+@enduml

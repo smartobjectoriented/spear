@@ -1,0 +1,69 @@
+@startuml
+!include style.iuml
+
+package "training: SFT dataset" as sft {
+  class SftDatasetBuilder {
+    +store : TrainingStore*
+    +configuration : SftExportConfiguration*
+    +redaction_policy : TrainingRedactionPolicy*
+    +selection_policy : SftSelectionPolicy*
+    +build() : SftBuildResult*
+    +persist_episode_candidates(const TrainingEpisode*) : Strv*
+    +materialize(output_directory, bool, bool, const char**) : SftBuildResult*
+  }
+  class SftExportConfiguration {
+    +profile : const char*
+    +split : SplitConfiguration*
+    +allow_external_web : bool
+    +max_approximate_tokens : int64_t
+    +validate() : int
+  }
+  class SftSelectionPolicy {
+    +version : int64_t
+    +select(const TrainingEpisode*, const TrainingTurn*, bool, sft_sample_type*, Strv**) : int
+  }
+  class SftBuildResult {
+    +samples : Vec*
+    +all_samples : Vec*
+    +report : sp_val*
+  }
+  class SftSample {
+    +sample_id : const char*
+    +episode_id : const char*
+    +source_turn_id : const char*
+    +split_group_id : const char*
+    +messages : sp_val*
+    +target : sp_val*
+    +sample_type : const char*
+    +review_status : const char*
+    +fingerprint : const char*
+    +split : const char*
+    +trainer_record() : sp_val*
+  }
+}
+
+class SplitConfiguration {
+  +train : int64_t
+  +validation : int64_t
+  +test : int64_t
+  +assign(split_group_id) : const char*
+}
+
+package "training: episode capture" as cap_ref {
+  class TrainingStore
+  class TrainingEpisode
+  class TrainingTurn
+  class TrainingRedactionPolicy
+}
+
+SftDatasetBuilder --> TrainingStore
+SftDatasetBuilder --> TrainingRedactionPolicy
+SftDatasetBuilder o-- SftExportConfiguration
+SftDatasetBuilder o-- SftSelectionPolicy
+SftDatasetBuilder ..> SftBuildResult : build()
+SftBuildResult o-- "*" SftSample : samples
+SftExportConfiguration o-- SplitConfiguration : split
+SftSelectionPolicy ..> TrainingTurn
+SftSelectionPolicy ..> TrainingEpisode
+
+@enduml

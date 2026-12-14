@@ -1,0 +1,115 @@
+@startuml
+!include style.iuml
+left to right direction
+
+package "task" <<Frame>> {
+  class TaskController {
+    + runtime : AgentRuntime*
+    + registry : ToolRegistry*
+    + tool_executor : task_controller_tool_executor_fn
+    + child_session_factory : task_controller_child_session_factory_fn
+    + verification_runner : task_controller_verification_runner_fn
+    + diff_provider : task_controller_diff_provider_fn
+    + planning_policy : PlanningPolicy*
+    + exploration_policy : ExplorationPolicy*
+    + review_policy : ReviewPolicy*
+    + review_repair_policy : ReviewRepairPolicy*
+    + tool_exposure_policy : ToolExposurePolicy*
+    + {static} create(AgentRuntime*, ToolRegistry*, task_controller_tool_executor_fn, void*, const task_controller_opts*) : TaskController*
+    + run(TaskRequest*) : TaskResult*
+    + {static} result(TaskRequest*, task_status, AgentResult*, ...) : TaskResult*
+  }
+  class task_controller_opts <<struct>> {
+    + child_session_factory : task_controller_child_session_factory_fn
+    + verification_runner : task_controller_verification_runner_fn
+    + planning_policy : PlanningPolicy*
+    + review_policy : ReviewPolicy*
+    + training_store : TrainingStore*
+    + standard_store : StandardStore*
+  }
+  class TaskRequest {
+    + objective : const char*
+    + context : AgentContext*
+    + project_scope : Strv*
+    + enable_explorer : bool
+    + enable_reviewer : bool
+    + enable_planning : bool
+    + enable_compaction : bool
+    + coding_core : bool
+    + enable_review_repair : bool
+    + standard_binding : sp_val*
+    + {static} create(const char*, AgentContext*, const Strv*, const task_request_opts*) : TaskRequest*
+  }
+  class task_request_opts <<struct>> {
+    + project_rules : const Strv*
+    + enable_explorer : bool
+    + enable_reviewer : bool
+    + coding_core : bool
+    + standard_binding : sp_val*
+  }
+  class TaskResult {
+    + task_id : const char*
+    + status : task_status
+    + final_response : const char*
+    + terminal_reason : const char*
+    + warnings : Strv*
+    + {static} create() : TaskResult*
+  }
+  enum task_status {
+    TASK_STATUS_COMPLETED
+    TASK_STATUS_FAILED
+    TASK_STATUS_INTERRUPTED
+    TASK_STATUS_BLOCKED
+    TASK_STATUS_BUDGET_EXHAUSTED
+  }
+  class WorkingState
+}
+
+package "agent" <<Frame>> {
+  class AgentRuntime
+  class AgentContext
+  class AgentResult
+}
+package "harness" <<Frame>> {
+  class ToolRegistry
+  class ToolExposurePolicy
+}
+package "runtime" <<Frame>> {
+  class PlanningPolicy
+  class ExplorationPolicy
+  class ReviewPolicy
+  class ReviewRepairPolicy
+  class ReviewResult
+  class ExplorationReport
+}
+package "evidence" <<Frame>> {
+  class CompletionEvaluation
+}
+package "training" <<Frame>> {
+  class TrainingStore
+}
+package "standard" <<Frame>> {
+  class StandardStore
+}
+
+TaskController o--> "1" AgentRuntime : runtime
+TaskController o--> "1" ToolRegistry : registry
+TaskController o--> "0..1" PlanningPolicy
+TaskController o--> "0..1" ExplorationPolicy
+TaskController o--> "0..1" ReviewPolicy
+TaskController o--> "0..1" ReviewRepairPolicy
+TaskController o--> "0..1" ToolExposurePolicy
+TaskController o--> "0..1" TrainingStore
+TaskController o--> "0..1" StandardStore
+task_controller_opts ..> TaskController : configures
+task_request_opts ..> TaskRequest : configures
+TaskController ..> TaskRequest : run()
+TaskController ..> TaskResult : <<create>>
+TaskRequest o--> "1" AgentContext : context
+TaskResult --> task_status
+TaskResult --> "1" WorkingState : working_state
+TaskResult --> "0..1" AgentResult : agent_result
+TaskResult --> "0..1" CompletionEvaluation : verification
+TaskResult --> "0..1" ReviewResult : review
+TaskResult --> "0..1" ExplorationReport : exploration
+@enduml

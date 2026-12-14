@@ -1,0 +1,61 @@
+@startuml
+!include style.iuml
+skinparam linetype polyline
+
+actor "Operator" as op
+
+node "Developer workstation" as ws {
+  component "host terminal" as term
+  artifact "spear\n(scripts/docker/spear)" as launcher
+  component "ssh tunnel (ControlMaster)\n-L 8082:localhost:8010" as tunnel
+  component "spear-network-watch" as netw
+  folder "$HOME/.spear/state" as hstate
+  folder "working tree" as htree
+  node "Docker engine" as docker {
+    node "SPEAR container\n(--network host)" as ctr {
+      artifact "spear-chat\nentrypoint.sh" as chat
+      component "spear-rag-chat" as rag
+      component "spear-connect\nspear-bridge" as bridge
+      component "spear-corpus" as corpus
+      component "llama-server\n(serve-embed.sh, CPU)" as cemb
+      folder "/state" as cstate
+      folder "/corpora" as corpora
+      database "vector-store\n(volume spear-index-*)" as idx
+    }
+  }
+}
+
+node "Inference host (GPU)" as gpu {
+  component "llama-server, chat model\n(serve.sh, spear-inference.service)\n:8010" as llama
+  component "llama-server, embeddings\n(serve-embed.sh) :8011" as gemb
+  component "spear-embed-server\n(embed/run-worker.sh)" as worker
+}
+
+node "Image registries" as reg {
+  artifact "ghcr.io/smartobjectoriented\n(public images)" as ghcr
+  artifact "reds-gitlab.heig-vd.ch:5050\n(base, project)" as gitlab
+}
+node "GitHub\nsmartobjectoriented/spear" as github
+cloud "ChatGPT" as chatgpt
+
+op --> term
+term --> launcher : cd <tree> && spear
+launcher --> docker : docker run
+launcher --> tunnel : opens
+netw --> tunnel : checks, re-opens
+hstate --> cstate : bind mount
+htree --> corpora : bind mount
+chat --> rag
+rag --> idx
+rag --> cemb : /v1/embeddings
+rag --> tunnel : SPEAR_API_BASE
+tunnel --> llama : ssh
+bridge --> rag : SpearProcess
+bridge --> chatgpt : tunnel-client
+corpus --> idx : index
+corpus ..> worker : ssh, EmbedProtocol
+worker --> gemb : /v1/embeddings
+docker --> ghcr : docker pull
+docker --> gitlab : docker pull
+ws --> github : git clone
+@enduml

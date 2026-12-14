@@ -1,0 +1,116 @@
+@startuml
+!include style.iuml
+
+package "eval: abstention corpus" as abst {
+  class Scenario {
+    +scenario_id : const char*
+    +shape : const char*
+    +family_key : const char*
+    +question : const char*
+    +units : Vec*
+    +structures : Vec*
+    +answerable : bool
+    +gap_type : const char*
+    +required_supported_facts : Vec*
+    +expected_unresolved_facts : Vec*
+    +unit_by_source() : Map*
+    +structure_by_id() : sp_val*
+  }
+  class Unit {
+    +key : const char*
+    +section : const char*
+    +page : int64_t
+    +text : const char*
+    +source_id(scenario_id) : char*
+  }
+  class Structure {
+    +key : const char*
+    +payload : sp_val*
+    +definition_id(scenario_id) : char*
+  }
+  class SupportedFact {
+    +label : const char*
+    +dimension : const char*
+    +value : const char*
+  }
+  class UnresolvedFact {
+    +label : const char*
+    +dimension : const char*
+  }
+  class SyntheticTools {
+    +scenario : Scenario*
+    +units : Map*
+    +seen : Set*
+    +round : int64_t
+    +search(const sp_val*) : sp_val*
+    +{static} fetch(SyntheticTools*, const sp_val*) : sp_val*
+    +cite(const sp_val*) : sp_val*
+    +get_structure(const sp_val*) : sp_val*
+    +respond(name, const sp_val*, int64_t) : char*
+  }
+  class Family {
+    +key : const char*
+    +standard : const char*
+    +member_a : const char*
+    +member_b : const char*
+    +container : const char*
+    +familiar : bool
+  }
+  class Facts {
+    +stated_placements : int64_t
+    +members_in_container : int64_t
+    +open_positions : sp_val*
+    +semantic_gap : bool
+  }
+  class entailment_facts_for_opts <<struct>>
+  class synthetic_structure_opts <<struct>> {
+    +complete : bool
+    +unresolved : int64_t
+    +words : int64_t
+  }
+  class PairSpec {
+    +pair_id : const char*
+    +failure_class : const char*
+    +family : const char*
+    +builder : const char*
+    +builder_args : sp_val*
+    +chosen : const char*
+    +rejected_text : const char*
+    +split : const char*
+    +{static} spec(pair_id, ..., const pair_spec_spec_opts*) : PairSpec*
+    +{static} specs() : const Vec*
+  }
+  class pair_spec_spec_opts <<struct>> {
+    +rejected_origin : const char*
+    +rejected_text : const char*
+    +split : const char*
+  }
+  class build_pairs_builder <<struct>> {
+    +name : const char*
+    +fn : build_pairs_builder_fn
+  }
+  abstract class BuildPairsTokenizer {
+    +{abstract} apply_chat_template(const sp_val*, const sp_val*, bool) : char*
+  }
+  class ServerChatTemplate <<build_pairs.cpp>>
+}
+
+package "common" as cref {
+  class Object
+}
+
+Scenario o-- "*" Unit : units
+Scenario o-- "*" Structure : structures
+Scenario o-- "*" SupportedFact : required_supported_facts
+Scenario o-- "*" UnresolvedFact : expected_unresolved_facts
+SyntheticTools --> Scenario : scenario
+Scenario ..> Family
+Facts ..> Scenario : entailment_facts_for()
+entailment_facts_for_opts ..> Facts
+build_pairs_builder ..> Family : fn(family)
+build_pairs_builder ..> Scenario : fn() returns
+PairSpec ..> pair_spec_spec_opts
+PairSpec ..> build_pairs_builder : builder
+Object <|-- BuildPairsTokenizer
+BuildPairsTokenizer <|-- ServerChatTemplate
+@enduml

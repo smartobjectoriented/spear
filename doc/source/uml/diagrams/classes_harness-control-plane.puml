@@ -1,0 +1,80 @@
+@startuml
+!include style.iuml
+
+package "common" <<external>> {
+  class Object
+}
+
+package "agent" <<external>> {
+  class Host
+  class ToolRecord
+  class CommandOutcome
+}
+
+package "state" <<external>> {
+  class WorkspaceKnowledgeDoor
+}
+
+package "harness" {
+  abstract class ControlPlaneDoor {
+    + {abstract} run(command, text) : int64_t
+  }
+
+  class SpearHost {
+    + capabilities : ControlPlaneDoor*
+    + knowledge : ControlPlaneDoor*
+    + status : ControlPlaneDoor*
+    + state : spear_host_state*
+    + {static} create(const spear_host_opts*) : SpearHost*
+    + {static} from_host(Host*) : SpearHost*
+    + {static} execute_tool(...) : const char*
+    + authorize(name, arguments) : const char*
+    + resolve_read(path, refusal) : const char*
+    + resolve_write(path, refusal) : const char*
+    + resolve_workdir(path, refusal) : const char*
+    + {static} write_file(...) : const char*
+    + {static} delete_file(...) : const char*
+    + {static} web(...) : const char*
+    + {static} run_command(...) : CommandOutcome*
+    + {static} after_tool(SpearHost*, ToolRecord*)
+    # authorize_hook(name, arguments) : const char*
+    # run_command_hook(...) : CommandOutcome*
+    # execute_tool_hook(...) : const char*
+  }
+
+  struct spear_host_opts {
+    workspace_root : const char*
+    authorize : control_plane_authorize_fn
+    resolve : control_plane_resolve_fn
+    write : control_plane_write_fn
+    delete_ : control_plane_delete_fn
+    run : control_plane_run_fn
+    record : control_plane_record_fn
+    web : control_plane_web_fn
+    execute_tool : control_plane_execute_tool_fn
+    capabilities : ControlPlaneDoor*
+    knowledge : ControlPlaneDoor*
+    status : ControlPlaneDoor*
+  }
+
+  class RuntimeStatusDoor {
+    + facts : runtime_status_facts_fn
+    + ctx : void*
+    + {static} create(facts, ctx) : RuntimeStatusDoor*
+    + run(command, text) : int64_t
+  }
+
+  class Gateway
+}
+
+Object <|-- ControlPlaneDoor
+Object <|-- Host
+Host <|-- SpearHost
+ControlPlaneDoor <|-- RuntimeStatusDoor
+ControlPlaneDoor <|-- Gateway
+ControlPlaneDoor <|-- WorkspaceKnowledgeDoor
+SpearHost o-- "0..3" ControlPlaneDoor : doors
+SpearHost ..> spear_host_opts : built from
+SpearHost ..> ToolRecord
+SpearHost ..> CommandOutcome
+@enduml

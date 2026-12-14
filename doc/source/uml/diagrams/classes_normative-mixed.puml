@@ -1,0 +1,64 @@
+@startuml
+!include style.iuml
+
+package "normative/mixed (Mixed Orchestration)" {
+  class MixedOrchestrator {
+    +controller : TaskController*
+    +bindings : Vec*
+    +bound_instances : Map*
+    {static} +create(controller) : MixedOrchestrator*
+    +run(request, context) : TaskResult*
+    {static} +render(record, binding, answer) : char*
+  }
+  class MixedRecord {
+    +packet : NormativeConstraintSet*
+    +prepass : const char*
+    +statuses : Vec*
+    +checks : Vec*
+    +implementation : const char*
+    +normative : const char*
+    +verdict : const char*
+    +repaired : bool
+    +report : sp_val*
+    +check_runs : Vec*
+  }
+  struct mixed_record_check {
+    +statuses : Vec*
+    +fingerprint : const char*
+  }
+}
+
+package "normative (Normative Runtime)" {
+  class NormativeConstraintSet
+  class ConstraintStatus
+  class ConstraintCheckBinding
+  class ConstraintCheckEvidence
+}
+
+package "task (Task Controller)" {
+  class TaskController
+  class TaskRequest
+  class TaskResult
+}
+
+package "agent/integration (Coding Core)" {
+  class AgentContext
+}
+
+package "standard (Standards)" {
+  class StandardBinding
+}
+
+MixedOrchestrator o--> "controller" TaskController
+MixedOrchestrator o--> "bindings *" ConstraintCheckBinding
+MixedOrchestrator ..> TaskRequest
+MixedOrchestrator ..> TaskResult
+MixedOrchestrator ..> AgentContext
+MixedOrchestrator ..> MixedRecord : render
+MixedOrchestrator ..> StandardBinding : render
+MixedRecord o--> "packet 0..1" NormativeConstraintSet
+MixedRecord *--> "statuses *" ConstraintStatus
+MixedRecord *--> "checks *" mixed_record_check
+MixedRecord *--> "check_runs *" ConstraintCheckEvidence
+mixed_record_check *--> "statuses *" ConstraintStatus
+@enduml

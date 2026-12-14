@@ -1,0 +1,23 @@
+@startuml
+!include style.iuml
+
+package "src/tools" as tools <<speartools>> {
+  package "docker" as t_docker {
+  }
+  package "design" as t_design {
+  }
+}
+package "src/client" as client <<spearclient>> {
+}
+package "src/server" as server <<spearserver>> {
+  package "embed" as s_embed {
+  }
+}
+package "src/common" as common <<spearcommon>> {
+}
+
+t_docker ..> client : <<use>>
+tools ..> common : <<use>>
+client ..> common : <<use>>
+server ..> common : <<use>>
+@enduml

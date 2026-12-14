@@ -1,0 +1,35 @@
+@startuml
+!include style.iuml
+autonumber
+participant "rag_chat\n(model_turn)" as Chat
+participant "corpus_search" as Search
+participant "embedding" as Emb
+participant "embedding endpoint\n(llama-server, /v1)" as EP
+participant "VectorCollection" as Coll
+
+Chat -> Search : corpus_search_retrieve_context(corpora, query, top_k)
+Search -> Search : corpus_search_select_corpora(corpora, query)
+loop each selected corpus
+  Search -> Search : retrieve_one(collection, query, top_k)
+  Search -> Emb : embedding_embed_query(query,\nembedding_collection_model(collection))
+  Emb -> EP : endpoint_check_model(): GET models
+  Emb -> EP : embedding_endpoint_embed(): POST embeddings
+  EP --> Emb : one unit vector
+  Emb --> Search : qvec, dim
+  Search -> Coll : VectorCollection::query(n_results = 2 x top_k)
+  Coll --> Search : ids, documents, metadatas (dense list)
+  loop each term of corpus_search_ident_terms()
+    Search -> Coll : lex_candidates(collection, term)
+    Coll --> Search : candidates
+    Search -> Search : corpus_search_definition_score()
+  end
+  note right of Search : a corpus that raises is skipped;\nthe turn goes on
+end
+opt more than one ranked list
+  Search -> Search : corpus_search_rrf(lists, 60)
+end
+Search -> Search : reroot(); stop adding at\nCORPUS_SEARCH_MAX_CONTEXT_CHARS
+Search --> Chat : chunks joined by "---", files seen
+Chat -> Chat : retrieval_ctx = "## Retrieved Context ...";\nretrieval_source = "project_vector_index"
+Chat -> Chat : candidate "retrieval:corpus"\n(turn_context shared_candidates)
+@enduml

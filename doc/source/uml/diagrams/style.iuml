@@ -1,0 +1,18 @@
+' Shared look of the SPEAR UML diagrams.
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 12
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam linetype ortho
+skinparam ArrowColor #444444
+skinparam ClassBorderColor #2B5C8A
+skinparam ClassBackgroundColor #F4F8FC
+skinparam PackageBorderColor #7A8FA6
+skinparam ComponentBorderColor #2B5C8A
+skinparam ComponentBackgroundColor #F4F8FC
+skinparam NodeBackgroundColor #FAFAFA
+skinparam SequenceLifeLineBorderColor #7A8FA6
+skinparam ParticipantBackgroundColor #F4F8FC
+skinparam ParticipantBorderColor #2B5C8A
+hide empty members

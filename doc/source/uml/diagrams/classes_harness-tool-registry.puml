@@ -1,0 +1,127 @@
+@startuml
+!include style.iuml
+
+package "agent/integration" <<external>> {
+  class AgentRoleSpec
+  enum agent_role
+}
+
+package "common" <<external>> {
+  class Object
+}
+
+package "harness" {
+  class ToolRegistry {
+    + entries : Map*
+    + {static} create() : ToolRegistry*
+    + register_(ToolSpec*, handler, handler_ctx) : int
+    + get(name, toolset) : ToolSpec*
+    + handler(name, toolset, ...) : int
+    + list_specs(const tool_registry_list_specs_opts*) : Vec*
+    + definitions_for_model(role, names, toolset) : Vec*
+    + {static} coding_tool_specs() : Vec*
+    + {static} native_tool_specs() : Vec*
+  }
+
+  class ToolSpec {
+    + name : const char*
+    + input_schema : sp_val*
+    + category : tool_category
+    + mutability : tool_mutability
+    + required_capabilities : Strv*
+    + execution_modes : Strv*
+    + result_policy : ToolResultPolicy*
+    + roles : Set*
+    + model_visible : bool
+    + handler_key : const char*
+    + toolset : const char*
+    + {static} create(...) : ToolSpec*
+  }
+
+  class ToolResultPolicy {
+    + model_context_chars : int64_t
+    + store_large_results : bool
+    + preview_chars : int64_t
+  }
+
+  struct tool_spec_opts
+  struct tool_registry_list_specs_opts
+
+  enum tool_category {
+    TOOL_CATEGORY_COMMAND
+    TOOL_CATEGORY_FILE_READ
+    TOOL_CATEGORY_FILE_WRITE
+    TOOL_CATEGORY_RETRIEVAL
+    TOOL_CATEGORY_MEMORY
+    TOOL_CATEGORY_WEB
+    TOOL_CATEGORY_OTHER
+  }
+
+  enum tool_mutability {
+    TOOL_MUTABILITY_READ_ONLY
+    TOOL_MUTABILITY_MUTATING
+    TOOL_MUTABILITY_CONDITIONAL
+  }
+
+  class ToolExposurePolicy {
+    + {static} read_only_intent(objective) : bool
+    + {static} advisory_intent(objective) : bool
+    + {static} floor(agent_role, read_only, toolset) : Strv*
+    + select(ToolRegistry*, agent_role, const AgentRoleSpec*, opts) : ToolView*
+  }
+
+  struct tool_exposure_policy_select_opts {
+    objective : const char*
+    web_enabled : bool
+    memory_write_enabled : bool
+    toolset : const char*
+    gitlab_merge_enabled : bool
+  }
+
+  class ToolView {
+    + role : agent_role
+    + names : Strv*
+    + definitions : Vec*
+    + schema_token_estimate : int64_t
+    + read_only : bool
+    + advisory : bool
+    + reason : const char*
+  }
+
+  abstract class ToolSelector {
+    + {abstract} select(phase, view_names, coding, external) : ToolSelection*
+  }
+
+  class DeterministicToolSelector {
+    + {static} create() : DeterministicToolSelector*
+    + select(phase, view_names, coding, external) : ToolSelection*
+  }
+
+  class ToolSelection {
+    + phase : const char*
+    + family : const char*
+    + tools : Strv*
+    + families : Strv*
+    + external : Strv*
+    + reason : const char*
+    + {static} check_contract(definitions, ToolRegistry*, coding) : int
+    + {static} phase_of(task_class, mixed_phase) : const char*
+  }
+}
+
+ToolRegistry "1" *-- "*" ToolSpec : entries
+ToolSpec *-- "0..1" ToolResultPolicy
+ToolSpec --> tool_category
+ToolSpec --> tool_mutability
+ToolSpec ..> tool_spec_opts : created with
+ToolRegistry ..> tool_registry_list_specs_opts
+ToolExposurePolicy ..> ToolRegistry : reads
+ToolExposurePolicy ..> tool_exposure_policy_select_opts
+ToolExposurePolicy ..> ToolView : builds
+ToolExposurePolicy ..> AgentRoleSpec
+ToolView --> agent_role
+Object <|-- ToolSelector
+ToolSelector <|-- DeterministicToolSelector
+ToolSelector ..> ToolSelection : returns
+ToolSelection ..> ToolRegistry : check_contract
+@enduml

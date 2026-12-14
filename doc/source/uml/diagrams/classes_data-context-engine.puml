@@ -1,0 +1,115 @@
+@startuml
+!include style.iuml
+
+package "common" #EEEEEE {
+  class Object
+}
+
+package "task" #EEEEEE {
+  class WorkingState
+}
+
+package "context" {
+  abstract class TokenEstimator {
+    +approximate : bool
+    +chars_per_token : int64_t
+    +{abstract} estimate(const char*) : int64_t
+  }
+
+  class ApproximateTokenEstimator {
+    +{static} create() : ApproximateTokenEstimator*
+    +estimate(const char*) : int64_t
+  }
+
+  class ContextEngine {
+    +estimator : TokenEstimator*
+    +{static} create(TokenEstimator*) : ContextEngine*
+    +estimate_request_tokens(const ContextRequest*) : int64_t
+    +compose(const ContextRequest*) : ContextSnapshot*
+    +{static} working_state_context_item(const WorkingState*) : ContextItem*
+  }
+
+  class ContextRequest {
+    +items : Vec*
+    +context_limit : int64_t
+    +output_reserve : int64_t
+    +safety_margin : int64_t
+    +fixed_input_tokens : int64_t
+    +validate() : int
+  }
+
+  class ContextItem {
+    +item_id : const char*
+    +layer : context_layer
+    +source : const char*
+    +content : const char*
+    +priority : int64_t
+    +freshness : freshness
+    +protected_ : bool
+    +eviction_group : const char*
+    +truncatable : bool
+    +validate() : int
+  }
+
+  class ContextSnapshot {
+    +selected_items : Vec*
+    +excluded_items : Vec*
+    +layer_statistics : Map*
+    +truncation_decisions : Vec*
+    +estimated_input_tokens : int64_t
+    +available_input_tokens : int64_t
+    +overflow_tokens : int64_t
+    +within_budget() : bool
+  }
+
+  class ExcludedContextItem {
+    +item : ContextItem*
+    +reason : const char*
+  }
+
+  class TruncationDecision {
+    +item_id : const char*
+    +original_tokens : int64_t
+    +selected_tokens : int64_t
+    +reason : const char*
+  }
+
+  class LayerStatistics {
+    +included_items : int64_t
+    +excluded_items : int64_t
+    +estimated_tokens : int64_t
+  }
+
+  enum context_layer {
+    CONTEXT_LAYER_SYSTEM_RULES
+    CONTEXT_LAYER_PROJECT_RULES
+    CONTEXT_LAYER_DURABLE_MEMORY
+    CONTEXT_LAYER_TASK_WORKING_STATE
+    CONTEXT_LAYER_CONVERSATION_SUMMARY
+    CONTEXT_LAYER_RECENT_CONVERSATION
+    CONTEXT_LAYER_RETRIEVED_CONTEXT
+    CONTEXT_LAYER_TOOL_EVIDENCE
+  }
+
+  enum freshness {
+    FRESHNESS_STALE
+    FRESHNESS_RECENT
+    FRESHNESS_CURRENT
+  }
+}
+
+Object <|-- TokenEstimator
+TokenEstimator <|-- ApproximateTokenEstimator
+ContextEngine o-- "1" TokenEstimator : estimator
+ContextEngine ..> ContextRequest : compose()
+ContextEngine ..> ContextSnapshot : <<create>>
+ContextEngine ..> WorkingState
+ContextRequest o-- "*" ContextItem : items
+ContextSnapshot o-- "*" ContextItem : selected_items
+ContextSnapshot *-- "*" ExcludedContextItem : excluded_items
+ContextSnapshot *-- "*" LayerStatistics : layer_statistics
+ContextSnapshot *-- "*" TruncationDecision : truncation_decisions
+ExcludedContextItem --> "1" ContextItem : item
+ContextItem --> context_layer
+ContextItem --> freshness
+@enduml

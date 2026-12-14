@@ -1,0 +1,72 @@
+@startuml
+!include style.iuml
+
+package "standard (Standards): embedders, vector matrix, retrieval evaluation" {
+  abstract class StandardEmbedder {
+    +model_id : const char*
+    +model_revision : const char*
+    +target : const char*
+    {abstract} +embed_documents(texts) : standard_vector_index_rows*
+    {abstract} +embed_query(text, dimension) : double*
+    +compute_label() : char*
+  }
+  class SentenceTransformerStandardEmbedder {
+    +document_prefix : const char*
+    +query_prefix : const char*
+  }
+  class OffloadedStandardEmbedder {
+    +local : SentenceTransformerStandardEmbedder*
+  }
+  struct standard_vector_index_rows {
+    +values : double*
+    +count : size_t
+    +dimension : size_t
+  }
+  struct standard_vector_index_embedder_opts {
+    +model_id : const char*
+    +target : const char*
+    +allow_offload : bool
+  }
+  class VectorMatrix {
+    +data : const float*
+    +rows : size_t
+    +dimension : size_t
+    {static} +load(path) : VectorMatrix*
+    {static} +encode(rows, count, dimension) : sp_bytes
+  }
+
+  class StandardRetrievalEvaluationItem {
+    +query : const char*
+    +expected_source_ids : Strv*
+    +expected_section : const char*
+  }
+  class StandardRetrievalMetrics {
+    +recall_at_1 : double
+    +recall_at_5 : double
+    +mrr : double
+    +exact_section_hit_rate : double
+  }
+  class StandardRetrievalEvaluationReport {
+    +modes : Map*
+    +by_category : Map*
+    +embedding_model : const char*
+    +to_text() : char*
+  }
+
+}
+
+package "common" {
+  class Object
+}
+
+Object <|-- StandardEmbedder
+StandardEmbedder <|-- SentenceTransformerStandardEmbedder
+StandardEmbedder <|-- OffloadedStandardEmbedder
+OffloadedStandardEmbedder *--> "local" SentenceTransformerStandardEmbedder
+StandardEmbedder ..> standard_vector_index_rows
+standard_vector_index_embedder_opts ..> StandardEmbedder : selects
+StandardRetrievalEvaluationReport ..> StandardRetrievalMetrics
+StandardRetrievalEvaluationReport ..> StandardRetrievalEvaluationItem
+OffloadedStandardEmbedder -[hidden]down- standard_vector_index_embedder_opts
+StandardRetrievalEvaluationItem -[hidden]down- StandardRetrievalMetrics
+@enduml

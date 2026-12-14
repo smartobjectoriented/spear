@@ -1,0 +1,127 @@
+@startuml
+!include style.iuml
+
+package "runtime" <<Frame>> {
+  class CompactionService {
+    + {static} create(ContextEngine*, ConversationSummarizer*, CompactionPolicy*, TraceEmitter*) : CompactionService*
+    + will_compact(const CompactionRequest*) : bool
+    + compact(const CompactionRequest*) : compaction_result*
+    + apply_artifact(const ContextRequest*, const CompactionArtifact*) : ContextRequest*
+  }
+  class CompactionPolicy {
+    + mode : compaction_mode
+    + pressure_threshold : double
+    + recent_tail_groups : int64_t
+    + max_summary_chars : int64_t
+    + max_retries : int64_t
+    + triggered(int64_t, int64_t, int64_t) : bool
+  }
+  enum compaction_mode {
+    COMPACTION_MODE_MANUAL
+    COMPACTION_MODE_AUTOMATIC
+  }
+  class CompactionRequest {
+    + trigger_reason : const char*
+    + {static} create(WorkingState*, ContextRequest*, CompactionArtifact*, const char*) : CompactionRequest*
+  }
+  class compaction_result <<struct>> {
+    + attempted : bool
+    + succeeded : bool
+    + error_category : const char*
+    + retries : int64_t
+  }
+  class CompactionArtifact {
+    + compacted_item_ids : Set*
+    + tokens_before : int64_t
+    + tokens_after : int64_t
+    + trigger_reason : const char*
+    + summary_context_item() : ContextItem*
+  }
+  class ConversationSummary {
+    + generation : int64_t
+    + content : const char*
+    + token_estimate : int64_t
+    + summary_derived : bool
+  }
+  class StructuredCompactionState {
+    + schema_version : int64_t
+    + objective : const char*
+    + plan : Vec*
+    + important_actions : Vec*
+    + unresolved_failures : Vec*
+    + verifications : Vec*
+    + evidence : Vec*
+    + open_work : Strv*
+    + {static} from_working_state(const WorkingState*) : StructuredCompactionState*
+    + to_val() : sp_val*
+  }
+  abstract class ConversationSummarizer {
+    + {abstract} summarize(const StructuredCompactionState*, const char*, const char*, int64_t) : char*
+  }
+  class ExtractiveSummarizer {
+    + {static} create() : ExtractiveSummarizer*
+    + summarize(...) : char*
+  }
+  class ModelBackendSummarizer {
+    + provider : const char*
+    + model : const char*
+    + {static} create(ModelBackend*, TraceEmitter*, const char*, const char*, BudgetManager*) : ModelBackendSummarizer*
+    + summarize(...) : char*
+  }
+  class compact_plan_step <<struct>>
+  class compact_action <<struct>>
+  class compact_failure <<struct>>
+  class compact_verification <<struct>>
+  class evidence_reference <<struct>>
+  class compaction_validation_result <<struct>> {
+    + valid : bool
+    + errors : Strv*
+  }
+  class BudgetManager
+}
+
+package "context" <<Frame>> {
+  class ContextEngine
+  class ContextRequest
+  class ContextItem
+}
+package "models" <<Frame>> {
+  class ModelBackend
+}
+package "state" <<Frame>> {
+  class TraceEmitter
+}
+package "task" <<Frame>> {
+  class WorkingState
+}
+package "common" <<Frame>> {
+  class Object
+}
+
+CompactionService o--> "1" ContextEngine : engine
+CompactionService o--> "1" ConversationSummarizer : summarizer
+CompactionService o--> "1" CompactionPolicy : policy
+CompactionService o--> "0..1" TraceEmitter : trace
+CompactionService ..> CompactionRequest : compact()
+CompactionService ..> compaction_result : <<create>>
+CompactionPolicy --> compaction_mode
+CompactionRequest o--> "1" WorkingState : working_state
+CompactionRequest o--> "1" ContextRequest : context_request
+CompactionRequest o--> "0..1" CompactionArtifact : existing_artifact
+compaction_result *--> "0..1" CompactionArtifact : artifact
+CompactionArtifact *--> "1" StructuredCompactionState : structured_state
+CompactionArtifact *--> "1" ConversationSummary : conversation_summary
+CompactionArtifact ..> ContextItem : summary_context_item()
+StructuredCompactionState *--> "*" compact_plan_step : plan
+StructuredCompactionState *--> "*" compact_action : important_actions
+StructuredCompactionState *--> "*" compact_failure : unresolved_failures
+StructuredCompactionState *--> "*" compact_verification : verifications
+StructuredCompactionState *--> "*" evidence_reference : evidence
+StructuredCompactionState ..> WorkingState : from_working_state()
+compaction_validation_result ..> StructuredCompactionState : compaction_validate_compaction()
+Object <|-- ConversationSummarizer
+ConversationSummarizer <|-- ExtractiveSummarizer
+ConversationSummarizer <|-- ModelBackendSummarizer
+ModelBackendSummarizer o--> "1" ModelBackend : backend
+ModelBackendSummarizer o--> "0..1" BudgetManager : budget_manager
+@enduml

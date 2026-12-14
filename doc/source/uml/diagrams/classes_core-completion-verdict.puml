@@ -1,0 +1,89 @@
+@startuml
+!include style.iuml
+
+package "completion" {
+  class Verdict {
+    +state : const char*
+    +changed : Strv*
+    +reason : const char*
+    +{static} decide(const Vec*, const verdict_decide_opts*) : Verdict*
+    +{static} evidence(const ToolRecord*, verdict_label_fn, void*) : VerdictEvidence*
+    +{static} timeline(const Vec*, verdict_generated_fn, void*, const char*, ...) : int
+    +{static} verification_runs(const Vec*, const VerificationPolicy*) : Vec*
+    +{static} project_evidence(const Vec*, const ProjectCommands*, int64_t) : Vec*
+    +{static} write_targets(const char*, const char*) : Vec*
+    +{static} changed_files(const Vec*) : Strv*
+    +{static} qualify(const char*, const Verdict*) : const char*
+  }
+
+  struct verdict_decide_opts {
+    +project_runs : const Vec*
+    +project_evidence : const Vec*
+    +project_commands : const ProjectCommands*
+    +answer : const char*
+    +generated : verdict_generated_fn
+    +root : const char*
+  }
+
+  class VerdictEvidence {
+    +name : const char*
+    +changed : Strv*
+    +command : const char*
+    +exit_code : sp_val*
+    +refused : bool
+    +timed_out : bool
+    +output : const char*
+    +written : Vec*
+    +failed_effect : const char*
+  }
+
+  struct verdict_write_target {
+    +stage : int64_t
+    +path : const char*
+  }
+
+  class Check {
+    +command : const char*
+    +kind : const char*
+    +passed : bool
+    +epoch : int64_t
+    +index : int64_t
+    +stage : const char*
+  }
+
+  class ProjectValidationEvidence {
+    +status : const char*
+    +validation_kind : const char*
+    +source_epoch : int64_t
+    +command : const char*
+    +exit_code : sp_val*
+    +evidence : const char*
+    +origin : const char*
+  }
+}
+
+package "agent" as ext_agent #FFFFFF {
+  class ToolRecord
+}
+
+package "evidence" as ext_evidence #FFFFFF {
+  class ProjectCommands
+  class VerificationPolicy
+}
+
+note right of Verdict
+  state is VERDICT_PASSED,
+  VERDICT_FAILED or VERDICT_NOT_RUN
+end note
+
+Verdict ..> verdict_decide_opts : decide()
+Verdict ..> VerdictEvidence : evidence()
+Verdict ..> ToolRecord : reads
+Verdict ..> Check : timeline()
+Verdict ..> verdict_write_target : write_targets()
+Verdict ..> ProjectValidationEvidence : project_evidence()
+Verdict ..> VerificationPolicy : verification_runs()
+VerdictEvidence *--> "*" verdict_write_target : written
+verdict_decide_opts o--> ProjectCommands : project_commands
+verdict_decide_opts o--> "*" ProjectValidationEvidence : project_evidence
+@enduml

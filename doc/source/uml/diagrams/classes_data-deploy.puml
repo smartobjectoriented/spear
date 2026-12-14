@@ -1,0 +1,84 @@
+@startuml
+!include style.iuml
+left to right direction
+
+package "deploy" {
+  class Consolidate {
+    +{static} main(int, char**) : int
+  }
+  class CorpusCommand {
+    +{static} main(int, char**) : int
+    +{static} reindex(int, char**) : int
+  }
+  class CorpusCheck {
+    +{static} main(int, char**) : int
+  }
+  class CorpusWhere {
+    +{static} main(int, char**) : int
+  }
+  class MountTrees {
+    +{static} main(int, char**) : int
+  }
+  class IndexStatus {
+    +{static} main(int, char**) : int
+  }
+  class EmbedProbe {
+    +{static} main(int, char**) : int
+  }
+  class EmbedWorker {
+    +{static} main(int, char**) : int
+  }
+  class StandardCheck {
+    +{static} main(int, char**) : int
+  }
+  class SandboxProbe {
+    +{static} main(int, char**) : int
+  }
+  class SupervisorArchive {
+    +{static} main(int, char**) : int
+  }
+  class SupervisorWorker {
+    +{static} main(int, char**) : int
+  }
+}
+
+package "state" #EEEEEE {
+  class KnowledgeStore
+  class Outcome
+}
+
+package "retrieval" #EEEEEE {
+  class VectorStore
+  class VectorCollection
+  class VectorStoreVectors
+}
+
+package "cli" #EEEEEE {
+  class LayeredIndex
+}
+
+package "standard" #EEEEEE {
+  class StandardBinding
+  class StandardOperator
+  class StandardStoreRevision
+}
+
+package "harness" #EEEEEE {
+  class BubblewrapSandbox
+  class ToolResult
+}
+
+Consolidate ..> KnowledgeStore
+Consolidate ..> Outcome
+CorpusCheck ..> VectorCollection
+CorpusCheck ..> LayeredIndex
+IndexStatus ..> VectorStore
+IndexStatus ..> VectorCollection
+EmbedProbe ..> VectorStoreVectors
+EmbedWorker ..> VectorStoreVectors
+StandardCheck ..> StandardBinding
+StandardCheck ..> StandardOperator
+StandardCheck ..> StandardStoreRevision
+SandboxProbe ..> BubblewrapSandbox
+SandboxProbe ..> ToolResult
+@enduml

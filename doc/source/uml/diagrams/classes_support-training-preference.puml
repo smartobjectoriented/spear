@@ -1,0 +1,89 @@
+@startuml
+!include style.iuml
+
+package "training: preference dataset" as pref {
+  class PreferenceDatasetBuilder {
+    +store : TrainingStore*
+    +configuration : PreferenceConfiguration*
+    +redaction_policy : TrainingRedactionPolicy*
+    +outcome_policy : OutcomeLabelPolicy*
+    +index : DecisionContextIndex*
+    +build() : PreferenceBuildResult*
+    +index_episode(const TrainingEpisode*) : int
+    +materialize(output_directory, bool, bool, const char**) : PreferenceBuildResult*
+  }
+  class PreferenceConfiguration {
+    +profile : const char*
+    +split : SplitConfiguration*
+    +split_filters : Strv*
+    +validate() : int
+  }
+  class OutcomeLabelPolicy {
+    +version : int64_t
+    +verdicts : Map*
+    +label(const TrainingEpisode*, const TrainingTurn*, Strv**, evidence_strength*) : outcome_label
+  }
+  class DecisionContextIndex {
+    +root : const char*
+    +path : const char*
+    +load() : sp_val*
+    +update(const Vec*, bool) : int
+  }
+  class PreferenceBuildResult {
+    +paired : Vec*
+    +unpaired : Vec*
+    +observations : Vec*
+    +report : sp_val*
+  }
+  class TurnObservation {
+    +episode_id : const char*
+    +turn_id : const char*
+    +context_hash : const char*
+    +completion_hash : const char*
+    +label : const char*
+    +evidence_strength : const char*
+  }
+  class PreferenceCandidate {
+    +preference_id : const char*
+    +decision_context_hash : const char*
+    +chosen : sp_val*
+    +rejected : sp_val*
+    +comparison_status : const char*
+    +trainer_record() : sp_val*
+  }
+  class OutcomePreferenceSample {
+    +sample_id : const char*
+    +completion : sp_val*
+    +desirable : bool
+    +evidence_strength : const char*
+    +trainer_record() : sp_val*
+  }
+}
+
+class SplitConfiguration {
+  +train : int64_t
+  +validation : int64_t
+  +test : int64_t
+  +assign(split_group_id) : const char*
+}
+
+package "training: episode capture" as cap_ref {
+  class TrainingStore
+  class TrainingEpisode
+  class TrainingTurn
+  class TrainingRedactionPolicy
+}
+
+PreferenceDatasetBuilder --> TrainingStore
+PreferenceDatasetBuilder --> TrainingRedactionPolicy
+PreferenceDatasetBuilder o-- PreferenceConfiguration
+PreferenceDatasetBuilder o-- OutcomeLabelPolicy
+PreferenceDatasetBuilder *-- DecisionContextIndex : index
+PreferenceDatasetBuilder ..> PreferenceBuildResult : build()
+PreferenceBuildResult o-- "*" PreferenceCandidate : paired
+PreferenceBuildResult o-- "*" OutcomePreferenceSample : unpaired
+PreferenceBuildResult o-- "*" TurnObservation : observations
+PreferenceConfiguration o-- SplitConfiguration : split
+OutcomeLabelPolicy ..> TrainingTurn
+OutcomeLabelPolicy ..> TrainingEpisode
+@enduml

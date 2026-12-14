@@ -1,0 +1,109 @@
+@startuml
+!include style.iuml
+
+package "normative (Normative Runtime): claims, coverage, requirements" {
+  class EvidenceUnit {
+    +section : const char*
+    +source_id : const char*
+    +modality : const char*
+    +text : const char*
+    +level() : int64_t
+  }
+  class NormativeEvidence {
+    +units : Vec*
+    +provisions : ProvisionLedger*
+    +observe(payload) : NormativeEvidence*
+    +knows_anything() : bool
+    +states_a_bound() : bool
+    +cited_provisions(answer, resolved, ambiguous) : int
+    +level_for(citations) : int64_t
+    +states_bound_of(value) : bool
+  }
+
+  struct normative_precedence_guard_result {
+    +answer : const char*
+    +problems : sp_val*
+    +replaced : Strv*
+    +fired : bool
+  }
+
+  class Coverage {
+    +retrieved : Strv*
+    +entries : Vec*
+    +complete : bool
+    +incomplete_reason : const char*
+    +cited() : Vec*
+    +added() : Vec*
+  }
+  class CoverageEntry {
+    +origin : const char*
+    +coverage_reason : const char*
+    +source_relation : const char*
+    +instance() : const char*
+  }
+  class Universe {
+    +units : Map*
+    +tables : Map*
+    +sections : Map*
+    +group(record, parent, members) : const char*
+    +in_section(section) : Vec*
+    +resolve(identity) : Vec*
+  }
+  class Applicability {
+    +status : const char*
+    +basis : const char*
+    +advisory : const char*
+  }
+  struct normative_coverage_statement {
+    +status : const char*
+    +reason : const char*
+    +authority : const char*
+  }
+
+  enum disposition {
+    DISPOSITION_SATISFIED_ALREADY
+    DISPOSITION_CHANGE_PLANNED
+    DISPOSITION_CODE_CHANGED_AWAITING_VALIDATION
+    DISPOSITION_CHANGE_IMPLEMENTED
+    DISPOSITION_EXPLICITLY_OUT_OF_SCOPE
+    DISPOSITION_UNDETERMINED
+  }
+  class Requirement {
+    +key : const char*
+    +section : const char*
+    +force : const char*
+    +statement : const char*
+    +disposition : const char*
+    +stated : bool
+    +history : sp_val*
+    +required() : bool
+    +open() : bool
+  }
+  class RequirementSet {
+    +items : Vec*
+    +origin : const char*
+    {static} +publish(policy, answer, origin, limit) : RequirementSet*
+    +open_items() : Vec*
+    +excluded() : Vec*
+    +match(citation) : Requirement*
+    +dispose(key, disposition, note, by) : Requirement*
+    +matrix() : sp_val*
+  }
+
+  class ProvisionLedger
+  class ProvisionRecord
+}
+
+package "standard (Standards)" {
+  class StandardAnswerPolicy
+}
+
+NormativeEvidence *--> "units *" EvidenceUnit
+NormativeEvidence o--> "provisions" ProvisionLedger
+Coverage *--> "entries *" CoverageEntry
+CoverageEntry o--> "record" ProvisionRecord
+Universe ..> ProvisionRecord : groups
+RequirementSet *--> "items *" Requirement
+Requirement ..> disposition
+RequirementSet ..> StandardAnswerPolicy : publish
+@enduml

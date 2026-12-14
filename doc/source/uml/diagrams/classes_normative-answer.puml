@@ -1,0 +1,64 @@
+@startuml
+!include style.iuml
+
+package "standard (Standards): answer policy of a standards turn" {
+  class StandardAnswerPolicy {
+    +question : const char*
+    +standard_id : const char*
+    +revision : const char*
+    +evidence : EvidenceLedger*
+    +provenance : ProvenanceLedger*
+    +clauses : ClauseLedger*
+    +claim_evidence : NormativeEvidence*
+    +code : CodeReadLedger*
+    +code_evidence : CodeEvidenceLedger*
+    +progress : ProgressTracker*
+    +conformance_turn : bool
+    +guard_fired : bool
+    +conformance_fired : bool
+    +provenance_fired : bool
+    +precedence_fired : bool
+    +claims_fired : bool
+    +repair_outcome : const char*
+    +stopped_by : const char*
+    {static} +standard_tools() : const Strv*
+    +observe_tool_result(name, text, origin, structured) : sp_val*
+    +observe_code_read(name, arguments, text) : void
+    +close_round(round_index) : void
+    +opening() : Injection*
+    +answer_boundary(answer) : Injection*
+    +should_stop_for_exhaustion(answer) : bool
+    +finalize(answer, rounds, stopped_by) : char*
+    +trace() : sp_val*
+  }
+  class Injection {
+    +tool : const char*
+    +arguments : sp_val*
+    +origin : const char*
+  }
+}
+
+package "evidence (Verification & Evidence)" {
+  class EvidenceLedger
+  class ProvenanceLedger
+  class ClauseLedger
+  class CodeReadLedger
+  class CodeEvidenceLedger
+  class ProgressTracker
+}
+
+package "normative (Normative Runtime)" {
+  class NormativeEvidence
+  class RequirementSet
+}
+
+StandardAnswerPolicy ..> Injection : opening / answer_boundary
+StandardAnswerPolicy *--> "evidence" EvidenceLedger
+StandardAnswerPolicy *--> "provenance" ProvenanceLedger
+StandardAnswerPolicy *--> "clauses" ClauseLedger
+StandardAnswerPolicy *--> "code" CodeReadLedger
+StandardAnswerPolicy *--> "code_evidence" CodeEvidenceLedger
+StandardAnswerPolicy *--> "progress" ProgressTracker
+StandardAnswerPolicy *--> "claim_evidence" NormativeEvidence
+RequirementSet ..> StandardAnswerPolicy : publish
+@enduml

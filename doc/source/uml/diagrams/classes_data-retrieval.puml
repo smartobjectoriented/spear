@@ -1,0 +1,104 @@
+@startuml
+!include style.iuml
+left to right direction
+
+package "retrieval" {
+  class VectorStore {
+    +path : char*
+    +readonly : bool
+    +catalog : sqlite3*
+    +embed : vector_store_embed_fn
+    +collections : Map*
+    +{static} open(const char*) : VectorStore*
+    +{static} open_readonly(const char*) : VectorStore*
+    +{static} close(VectorStore*)
+    +set_embedding_function(vector_store_embed_fn, void*)
+    +create_collection(const char*, const sp_val*) : VectorCollection*
+    +{static} get_or_create_collection(VectorStore*, const char*, const sp_val*) : VectorCollection*
+    +{static} list_collections(VectorStore*) : Vec*
+    +{static} delete_collection(VectorStore*, const char*) : int
+    +{static} export_(const char*, const char*, const Strv*) : sp_val*
+  }
+
+  class VectorCollection {
+    +name : char*
+    +id : char*
+    +metadata : sp_val*
+    +space : vector_store_space
+    +dir : char*
+    +db : sqlite3*
+    +index : vindex*
+    +add(const Strv*, const Strv*, const sp_val*, const float*, size_t) : int
+    +upsert(const Strv*, const Strv*, const sp_val*, const float*, size_t) : int
+    +{static} get(VectorCollection*, const vector_store_get_opts*) : sp_val*
+    +{static} query(VectorCollection*, const vector_store_query_opts*) : sp_val*
+    +{static} delete_(VectorCollection*, const Strv*, const sp_val*, const sp_val*) : int
+    +{static} count(VectorCollection*) : int64_t
+  }
+
+  class VectorStoreVectors {
+    +data : const float*
+    +count : size_t
+    +dim : size_t
+    +{static} at(const VectorStoreVectors*, size_t) : const float*
+  }
+
+  struct vector_store_get_opts {
+    +ids : const Strv*
+    +where : const sp_val*
+    +where_document : const sp_val*
+    +limit : int64_t
+    +include : unsigned
+  }
+
+  struct vector_store_query_opts {
+    +query_embeddings : const float*
+    +query_texts : const Strv*
+    +n_results : int64_t
+    +where : const sp_val*
+    +include : unsigned
+  }
+
+  enum vector_store_space {
+    VECTOR_STORE_SPACE_L2
+    VECTOR_STORE_SPACE_COSINE
+    VECTOR_STORE_SPACE_IP
+  }
+
+  class EmbeddingModel {
+    +name : const char*
+    +document_prefix : const char*
+    +query_prefix : const char*
+    +trust_remote_code : bool
+    +{static} find(const char*) : const EmbeddingModel*
+  }
+
+  class IndexCorpusFile {
+    +path : const char*
+    +relpath : const char*
+    +{static} type(const char*) : const char*
+  }
+
+  struct index_dir_file {
+    +path : const char*
+    +relpath : const char*
+  }
+
+  struct index_dir_parse_args_result {
+    +root : const char*
+    +max_files : int64_t
+    +excludes : Strv*
+    +include_build : bool
+    +allow_partial : bool
+    +collection : const char*
+  }
+}
+
+VectorStore "1" o-- "*" VectorCollection : collections
+VectorCollection --> "1" VectorStore : store
+VectorCollection --> vector_store_space
+VectorCollection ..> vector_store_get_opts
+VectorCollection ..> vector_store_query_opts
+EmbeddingModel ..> VectorStoreVectors : embedding_embed_documents()
+EmbeddingModel ..> VectorCollection : embedding_create_collection()
+@enduml

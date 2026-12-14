@@ -1,0 +1,97 @@
+@startuml
+!include style.iuml
+
+package "common: text" as common_text {
+  class Re {
+    +pattern : const char*
+    +flags : int
+    +ngroups : size_t
+    +{static} compile(pattern, int) : Re*
+    +search(const char*) : Match*
+    +match(const char*) : Match*
+    +fullmatch(const char*) : Match*
+    +{static} findall(const Re*, s) : Strv*
+    +{static} finditer(const Re*, s) : Vec*
+    +sub(repl, s, int64_t) : char*
+    +{static} split(const Re*, s, int64_t) : Strv*
+    +{static} search_p(pattern, int, s) : Match*
+  }
+
+  class Match {
+    +re : const Re*
+    +string : const char*
+    +span : ssize_t*
+    +{static} group(const Match*, size_t) : const char*
+    +{static} named(const Match*, name) : const char*
+    +{static} groups(const Match*) : Strv*
+    +{static} groupdict(const Match*) : sp_val*
+    +{static} expand(const Match*, repl) : char*
+  }
+
+  class Matcher {
+    +text : bool
+    +autojunk : bool
+    +cps : cp_ids
+    +lines : Map*
+    +blocks : sp_matches*
+    +opcodes : sp_opcodes*
+    +{static} create(a, b) : Matcher*
+    +{static} new_lines(const Strv*, const Strv*, bool) : Matcher*
+    +find_longest_match(alo, ahi, blo, bhi) : sp_diff_match
+    +get_matching_blocks() : const sp_matches*
+    +get_opcodes() : const sp_opcodes*
+    +get_grouped_opcodes(int64_t) : sp_opcode_groups*
+    +ratio() : double
+  }
+
+  class cp_ids <<struct>>
+  class sp_diff_match <<struct>> {
+    +a, b, size : int64_t
+  }
+  class sp_matches <<struct>> {
+    +items : sp_diff_match*
+    +len : size_t
+  }
+  class sp_opcode <<struct>> {
+    +tag : sp_diff_tag
+    +i1, i2, j1, j2 : int64_t
+  }
+  class sp_opcodes <<struct>> {
+    +items : sp_opcode*
+    +len : size_t
+  }
+  class sp_opcode_groups <<struct>> {
+    +items : sp_opcodes*
+    +len : size_t
+  }
+
+  class sp_text_wrap_opts <<struct>> {
+    +width : int64_t
+    +initial_indent : const char*
+    +break_long_words : bool
+    +max_lines : int64_t
+  }
+
+}
+
+package "common: core" as core_ext {
+  class Strv
+  class Vec
+  class Map
+  class sp_val
+}
+
+Re ..> Match : creates
+Match --> "1" Re : re
+Matcher *-- cp_ids : cps
+Matcher *-- "0..1" sp_matches : blocks
+Matcher *-- "0..1" sp_opcodes : opcodes
+sp_matches *-- "*" sp_diff_match
+sp_opcodes *-- "*" sp_opcode
+sp_opcode_groups *-- "*" sp_opcodes
+Matcher ..> sp_opcode_groups : creates
+Matcher o-- Map : lines
+Re ..> Strv
+Re ..> Vec
+Match ..> sp_val
+@enduml

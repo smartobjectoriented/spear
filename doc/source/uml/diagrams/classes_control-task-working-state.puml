@@ -1,0 +1,145 @@
+@startuml
+!include style.iuml
+left to right direction
+
+package "task" <<Frame>> {
+  class WorkingState {
+    + task_id : const char*
+    + objective : const char*
+    + plan_steps : Map*
+    + modified_files : Set*
+    + current_round : int64_t
+    + mutation_generation : int64_t
+    + budget_reached : bool
+    + terminal_status : terminal_status
+    + events : Vec*
+    + {static} start(const char*, const char*, const sp_val*, const sp_val*) : WorkingState*
+    + apply(StateEvent*) : int
+    + current_step() : PlanStep*
+    + unresolved_failures() : Vec*
+    + verification_outcome() : verification_outcome
+    + current_review_accepted() : bool
+    + to_json() : char*
+    + {static} replay_state(const char*, const Vec*) : WorkingState*
+  }
+  class StateEvent {
+    + event_type : state_event_type
+    + task_id : const char*
+    + source : state_source
+    + data : sp_val*
+    + event_id : const char*
+    + monotonic_ns : int64_t
+    + {static} create(state_event_type, const char*, state_source, const sp_val*) : StateEvent*
+    + to_val() : sp_val*
+    + {static} from_val(const sp_val*) : StateEvent*
+  }
+  class PlanStep {
+    + step_id : const char*
+    + status : plan_step_status
+    + dependencies : Strv*
+    + requires_evidence : bool
+  }
+  class PlanRevision {
+    + step_id : const char*
+    + revised_description : const char*
+    + reason : const char*
+  }
+  class Discovery {
+    + summary : const char*
+    + file_path : const char*
+  }
+  class WorkingStateDecision {
+    + summary : const char*
+    + rationale : const char*
+  }
+  class ActionRecord {
+    + action_id : const char*
+    + kind : action_kind
+    + name : const char*
+    + status : action_status
+    + exit_code : sp_val*
+  }
+  class FailureRecord {
+    + failure_id : const char*
+    + category : const char*
+    + resolved : bool
+  }
+  class VerificationRecord {
+    + verification_id : const char*
+    + executed : bool
+    + outcome : verification_outcome
+    + mutation_generation : int64_t
+    + project_bench : bool
+  }
+  class ReviewRecord {
+    + review_id : const char*
+    + mutation_generation : int64_t
+    + verdict : const char*
+    + blocking_count : int64_t
+  }
+  enum state_event_type {
+    STATE_EVENT_TYPE_TASK_STARTED
+    STATE_EVENT_TYPE_PLAN_STEP_ADDED
+    STATE_EVENT_TYPE_FILE_MODIFIED
+    STATE_EVENT_TYPE_ACTION_FAILED
+    STATE_EVENT_TYPE_VERIFICATION_RECORDED
+    STATE_EVENT_TYPE_REVIEW_RECORDED
+    STATE_EVENT_TYPE_TASK_COMPLETED
+    ..
+    (31 values)
+  }
+  enum state_source {
+    STATE_SOURCE_USER
+    STATE_SOURCE_HARNESS
+    STATE_SOURCE_TOOL_RUNTIME
+    STATE_SOURCE_RETRIEVAL
+    STATE_SOURCE_MODEL
+  }
+  enum terminal_status {
+    TERMINAL_STATUS_RUNNING
+    TERMINAL_STATUS_COMPLETED
+    TERMINAL_STATUS_FAILED
+    TERMINAL_STATUS_INTERRUPTED
+    TERMINAL_STATUS_BUDGET_EXHAUSTED
+  }
+  enum plan_step_status {
+    PLAN_STEP_STATUS_PENDING
+    PLAN_STEP_STATUS_ACTIVE
+    PLAN_STEP_STATUS_COMPLETED
+    PLAN_STEP_STATUS_BLOCKED
+    PLAN_STEP_STATUS_SKIPPED
+  }
+  enum action_kind {
+    ACTION_KIND_MODEL
+    ACTION_KIND_TOOL
+    ACTION_KIND_COMMAND
+  }
+  enum action_status {
+    ACTION_STATUS_SUCCEEDED
+    ACTION_STATUS_FAILED
+    ACTION_STATUS_CANCELLED
+  }
+  enum verification_outcome {
+    VERIFICATION_OUTCOME_NOT_RUN
+    VERIFICATION_OUTCOME_PASSED
+    VERIFICATION_OUTCOME_FAILED
+  }
+}
+
+WorkingState *--> "*" StateEvent : events
+WorkingState *--> "*" PlanStep : plan_steps
+WorkingState *--> "*" PlanRevision : plan_revisions
+WorkingState *--> "*" Discovery : discoveries
+WorkingState *--> "*" WorkingStateDecision : decisions
+WorkingState *--> "*" ActionRecord : actions
+WorkingState *--> "*" FailureRecord : failures
+WorkingState *--> "*" VerificationRecord : verifications
+WorkingState *--> "*" ReviewRecord : reviews
+WorkingState --> terminal_status
+StateEvent --> state_event_type
+StateEvent --> state_source
+PlanStep --> plan_step_status
+ActionRecord --> action_kind
+ActionRecord --> action_status
+VerificationRecord --> verification_outcome
+@enduml

@@ -1,0 +1,111 @@
+@startuml
+!include style.iuml
+
+package "common" <<external>> {
+  class Object
+}
+
+package "state" <<external>> {
+  class TraceEmitter
+}
+
+package "harness" {
+  class ControlPlaneDoor
+
+  class Gateway {
+    + registry : Registry*
+    + providers : Strv*
+    + phase : const char*
+    + trace : TraceEmitter*
+    + confirm : capability_gateway_confirm_fn
+    + may_mutate : capability_gateway_may_mutate_fn
+    + read_only : bool
+    + mode : const char*
+    + described : Set*
+    + failed : Map*
+    + {static} create(Registry*, const Strv*) : Gateway*
+    + prepare() : char*
+    + notice() : char*
+    + run(command, text) : int64_t
+    + resolve(given) : CapabilitiesCapability*
+  }
+
+  class Registry {
+    + configs : Map*
+    + factory : capability_gateway_factory_fn
+    + cwd : const char*
+    + providers : Map*
+    + {static} create(configs, factory, factory_ctx, cwd) : Registry*
+    + provider(provider_id) : CapabilityProvider*
+    + close()
+  }
+
+  class ProviderConfig {
+    + id : const char*
+    + transport : const char*
+    + protocol : const char*
+    + command : Strv*
+    + scope : Strv*
+    + tasks : Set*
+    + enabled : bool
+    + read : Set*
+    + write : const char*
+    + timeout : double
+    + deny : Set*
+    + max_result_chars : int64_t
+    + digest() : char*
+  }
+
+  abstract class CapabilityProvider {
+    + id : const char*
+    + {abstract} list() : Vec*
+    + {abstract} invoke(name, arguments) : Invocation*
+    + {abstract} close()
+    + skipped_declarations() : const Strv*
+  }
+
+  class CapabilitiesCapability {
+    + id : const char*
+    + provider : const char*
+    + name : const char*
+    + summary : const char*
+    + action : const char*
+    + schema : sp_val*
+    + family : const char*
+    + provenance : const char*
+    + to_val() : sp_val*
+  }
+
+  class Invocation {
+    + text : const char*
+    + is_error : bool
+  }
+}
+
+package "harness/mcp" {
+  class McpProvider {
+    + config : const ProviderConfig*
+    + skipped : Strv*
+    + cwd : const char*
+    + io : mcp_provider_io*
+    + {static} create(const ProviderConfig*, cwd) : McpProvider*
+    + {static} provider_for(const ProviderConfig*, cwd) : CapabilityProvider*
+    + list() : Vec*
+    + invoke(name, arguments) : Invocation*
+    + close()
+    + skipped_declarations() : const Strv*
+  }
+}
+
+ControlPlaneDoor <|-- Gateway
+Object <|-- CapabilityProvider
+CapabilityProvider <|-- McpProvider
+Gateway --> Registry : registry
+Gateway --> TraceEmitter
+Gateway ..> CapabilitiesCapability : resolve
+Registry "1" *-- "*" ProviderConfig : configs
+Registry "1" o-- "*" CapabilityProvider : providers
+CapabilityProvider ..> CapabilitiesCapability : list
+CapabilityProvider ..> Invocation : invoke
+McpProvider --> ProviderConfig : config
+@enduml

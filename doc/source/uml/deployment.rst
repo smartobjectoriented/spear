@@ -1,0 +1,95 @@
+.. _uml_deployment:
+
+===============
+Deployment view
+===============
+
+Where the parts of SPEAR run, and the images they run from. The procedures
+behind these diagrams are in :ref:`container`, :ref:`container_run` and
+:ref:`inference_host`.
+
+.. _uml_deployment_nodes:
+
+Nodes and connections
+---------------------
+
+.. raw:: html
+
+   <div class="uml-diagram" style="overflow-x: auto; text-align: center">
+
+.. raw:: html
+   :file: svg/deployment-nodes.svg
+
+.. raw:: html
+
+   </div>
+
+.. only:: latex
+
+   .. image:: /uml/svg/deployment-nodes.svg
+
+.. rst-class:: center
+
+*SPEAR deployed: workstation, container, inference host, registries*
+
+The operator runs the launcher ``scripts/docker/spear`` (``spear`` on the
+PATH) from a host terminal in the tree to work on. It runs the container with
+``--network host``, binds ``$HOME/.spear/state`` at ``/state`` and the tree
+under ``/corpora``, and keeps the image's index in a named volume
+``spear-index-*`` so that it is not copied at every start. Inside,
+``spear-chat`` goes through ``docker/entrypoint.sh``, which starts a CPU
+``llama-server`` for query embeddings (``docker/embed-endpoint.sh``, which
+runs ``server/scripts/serve-embed.sh``) before it execs ``spear-rag-chat``.
+Notice that the chat model is never in the container: ``SPEAR_API_BASE``
+points at the launcher's ssh ControlMaster tunnel (local port 8082 by
+default), which ``spear-network-watch`` checks and re-opens, towards the
+``llama-server`` that ``server/inference/serve.sh`` runs on the inference
+host. Corpus indexing can be offloaded too: ``spear-corpus`` sends batches
+over ssh in the ``EmbedProtocol`` format to ``spear-embed-server``
+(``embed/run-worker.sh``), which relays them to the host's own embedding
+endpoint. ``spear-connect`` starts ``spear-bridge`` and the OpenAI
+``tunnel-client`` that lets ChatGPT drive a session. Images are pulled from
+the ``reds-gitlab.heig-vd.ch:5050`` registry that ``scripts/docker/push.sh``
+sends private bases and projects to (the launcher's default is the release's
+base image there, when the checkout names that registry), or from
+``ghcr.io`` for a public image; the source comes from GitHub.
+
+.. _uml_deployment_images:
+
+Image tiers
+-----------
+
+.. raw:: html
+
+   <div class="uml-diagram" style="overflow-x: auto; text-align: center">
+
+.. raw:: html
+   :file: svg/deployment-images.svg
+
+.. raw:: html
+
+   </div>
+
+.. only:: latex
+
+   .. image:: /uml/svg/deployment-images.svg
+
+.. rst-class:: center
+
+*The image tiers and what each layer carries*
+
+``scripts/docker/build-tiered.sh`` builds the chain harness, base,
+project. ``docker/Dockerfile.harness`` gives four targets: ``runtime`` (the
+system libraries, the sandbox tools, ``llama-server`` and the embedding
+models), ``tools`` (``tunnel-client``), ``code`` (the programs of
+``/opt/spear/bin``, the client data files, the entrypoint and the in-container
+commands) and ``harness``, the three together, the only redistributable
+image. ``docker/Dockerfile.base`` and ``docker/Dockerfile.project`` build
+*content* images (``<tag>-content``) from contexts staged by the
+``spear-tools stage-*`` programs, and ``docker/Dockerfile.code`` lays the
+``tools`` and ``code`` images on each as the last layers. Notice the
+order: the code, which changes often and weighs a few MB, sits above tens of
+GB of content, so a new harness is one new layer to push and pull, and the
+launcher keeps its index volume, keyed on the ``spear.content`` label.
+``docker/Dockerfile.claude`` (``scripts/docker/add-claude.sh``) optionally
+adds Claude Code on top of any of these images.

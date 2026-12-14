@@ -1,0 +1,58 @@
+@startuml
+!include style.iuml
+
+package "evidence (Verification & Evidence): task contract" {
+  enum check_status {
+    CHECK_STATUS_VERIFIED
+    CHECK_STATUS_UNVERIFIED
+    CHECK_STATUS_STALE
+    CHECK_STATUS_FAILED
+    CHECK_STATUS_BLOCKED
+  }
+  enum contract_outcome {
+    CONTRACT_OUTCOME_VERIFIED
+    CONTRACT_OUTCOME_UNVERIFIED
+    CONTRACT_OUTCOME_FAILED
+    CONTRACT_OUTCOME_BLOCKED_EXTERNAL
+  }
+  class TaskContract {
+    +contract_id : const char*
+    +checks : Vec*
+    +required_checks() : Vec*
+    +spec_for(check_id) : CheckSpec*
+    +evaluate(observations, current_generation) : ContractEvaluation*
+  }
+  class CheckSpec {
+    +check_id : const char*
+    +required : bool
+    +scope : const char*
+  }
+  class TaskContractObservation {
+    +check_id : const char*
+    +exit_code : sp_val*
+    +generation : int64_t
+    +blocked_reason : const char*
+  }
+  class CheckResult {
+    +check_id : const char*
+    +status : check_status
+    +detail : const char*
+    +observation : TaskContractObservation*
+  }
+  class ContractEvaluation {
+    +outcome : contract_outcome
+    +results : Vec*
+    +failed() : Vec*
+    +stale() : Vec*
+    +verified() : Vec*
+  }
+}
+
+TaskContract *--> "checks *" CheckSpec
+TaskContract ..> TaskContractObservation : evaluate
+TaskContract ..> ContractEvaluation : creates
+ContractEvaluation *--> "results *" CheckResult
+ContractEvaluation ..> contract_outcome
+CheckResult ..> check_status
+CheckResult o--> "observation 0..1" TaskContractObservation
+@enduml

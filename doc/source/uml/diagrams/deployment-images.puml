@@ -1,0 +1,82 @@
+@startuml
+!include style.iuml
+skinparam linetype polyline
+
+artifact "ubuntu:24.04" as ubuntu
+
+package "Dockerfile.harness" as dh {
+  artifact runtime [
+    **spear:<v>-runtime**
+    --
+    system libraries, bubblewrap, slirp4netns
+    llama-server, embedding models (GGUF)
+    empty /corpora, /opt/spear/state, rules.d, skills
+  ]
+  artifact tools [
+    **spear:<v>-tools**
+    --
+    tunnel-client, cloudflared
+  ]
+  artifact code [
+    **spear:<v>-code**
+    --
+    /opt/spear/bin (spear-rag-chat, ...)
+    client data files, entrypoint.sh
+    spear-chat, spear-connect, ... launcher spear
+  ]
+  artifact harness [
+    **spear:<v>-harness**
+    --
+    runtime + tools + code, redistributable
+  ]
+}
+
+artifact "staged build contexts\n(spear-tools stage-index, stage-content,\nstage-corpora, stage-standards,\nstage-knowledge, gen-registry)" as stage
+
+artifact basec [
+  **spear:<v>-base-content** (Dockerfile.base)
+  --
+  vector-store (index of the commons)
+  rules.d, skills, benches, projects.json
+  baked /corpora, /opt/spear/common (standards, knowledge)
+  base-manifest.json
+]
+artifact projc [
+  **spear:<v>-project[-<name>]-content** (Dockerfile.project)
+  --
+  project rules.d, skills, benches
+  vector-store-project, project /corpora
+  appended standards, project-manifest.json
+]
+artifact base [
+  **spear:<v>-base** (Dockerfile.code)
+  --
+  base content + tools + code
+]
+artifact project [
+  **spear:<v>-project[-<name>]** (Dockerfile.code)
+  --
+  project content + tools + code
+]
+artifact claude [
+  **Dockerfile.claude** (add-claude.sh)
+  --
+  Claude Code, optional layer
+]
+
+runtime ..> ubuntu : <<FROM>>
+harness ..> runtime : <<FROM>>
+harness ..> tools
+harness ..> code
+basec ..> runtime : <<FROM>>
+projc ..> basec : <<FROM>>
+basec ..> stage
+projc ..> stage
+base ..> basec : <<FROM>>
+base ..> tools
+base ..> code
+project ..> projc : <<FROM>>
+project ..> tools
+project ..> code
+claude ..> base : <<FROM>> any image
+@enduml

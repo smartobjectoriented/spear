@@ -1,0 +1,93 @@
+@startuml
+!include style.iuml
+
+package "standard (Standards): retrieval over a bound standard" {
+  class StandardRetrieval {
+    +store : StandardStore*
+    +embedder : StandardEmbedder*
+    +policy : StandardRetrievalPolicy*
+    +last_response : StandardSearchResponse*
+    +completion : Completion*
+    {static} +tokenize(text) : Strv*
+    {static} +rebuild_lexical_index(store, ...) : StandardIndexManifest*
+    +search(..., query, opts) : Vec*
+    +search_response(..., query, opts) : StandardSearchResponse*
+    +fetch(..., source_id, ...) : sp_val*
+    +cite(..., source_id) : StandardCitation*
+  }
+  class StandardRetrievalPolicy {
+    +lexical_candidate_count : int64_t
+    +vector_candidate_count : int64_t
+    +final_top_k : int64_t
+    +rrf_constant : int64_t
+    +cross_reference_expansion_limit : int64_t
+    +fingerprint() : char*
+  }
+  class StandardSearchResponse {
+    +results : Vec*
+    +retrieval_mode_requested : const char*
+    +retrieval_mode_used : const char*
+    +retrieval_fingerprint : const char*
+    +evidence_completion : const char*
+  }
+  class StandardSearchResult {
+    +source_id : const char*
+    +section : const char*
+    +modality : const char*
+    +score : double
+    +rank : int64_t
+    +lexical_rank : sp_val*
+    +vector_rank : sp_val*
+    +fused_rank : sp_val*
+    +match_reason : const char*
+  }
+  struct standard_retrieval_search_opts {
+    +section : const char*
+    +limit : sp_val*
+    +mode : const char*
+    +expand_cross_references : sp_val*
+  }
+  struct standard_retrieval_rebuild_lexical_index_opts
+
+  class Completion {
+    +graph : RelationGraph*
+    +scorer : Bm25*
+    +candidates(query, primary) : sp_val*
+    +complete(query, primary, budget) : sp_val*
+  }
+  class RelationGraph {
+    +records : Map*
+    +siblings : Map*
+    +neighbours(source_id) : Vec*
+  }
+  struct relation_graph_neighbour {
+    +relation : const char*
+    +target : const char*
+  }
+  class Bm25 {
+    +average : double
+    +score(query_terms, index) : double
+  }
+
+  class StandardEmbedder
+  class StandardStore
+  class StandardCitation
+  class StandardIndexManifest
+}
+
+StandardRetrieval o--> "store" StandardStore
+StandardRetrieval o--> "embedder" StandardEmbedder
+StandardRetrieval *--> "policy" StandardRetrievalPolicy
+StandardRetrieval *--> "last_response" StandardSearchResponse
+StandardRetrieval *--> "completion" Completion
+StandardRetrieval ..> standard_retrieval_search_opts
+StandardRetrieval ..> standard_retrieval_rebuild_lexical_index_opts
+StandardRetrieval ..> StandardIndexManifest
+StandardStore -[hidden]down- StandardCitation
+StandardEmbedder -[hidden]down- StandardIndexManifest
+StandardRetrieval ..> StandardCitation : cite
+StandardSearchResponse *--> "results *" StandardSearchResult
+Completion *--> "graph" RelationGraph
+Completion *--> "scorer" Bm25
+RelationGraph ..> relation_graph_neighbour : neighbours
+@enduml

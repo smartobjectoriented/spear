@@ -1,0 +1,118 @@
+@startuml
+!include style.iuml
+
+package "evidence (Verification & Evidence): ledgers behind the answer guards" {
+  class EvidenceLedger {
+    +established : sp_val*
+    +unresolved : sp_val*
+    +word_widths : sp_val*
+    +incomplete : bool
+    +fetch_facts : Vec*
+    +observe(payload) : EvidenceLedger*
+    +observe_fetch(payload) : EvidenceLedger*
+    +observe_cells(cells) : EvidenceLedger*
+    +knows_anything() : bool
+  }
+  struct evidence_guard_guard_result {
+    +answer : const char*
+    +violations : sp_val*
+    +replaced : bool
+  }
+  class NormativeFact {
+    +fact_class : const char*
+    +label : const char*
+    +source_id : const char*
+    +section : const char*
+    +statement : const char*
+    +msb : sp_val*
+    +lsb : sp_val*
+    +key() : char*
+    +provenance() : sp_val*
+  }
+  class EvidenceFetchOrigin {
+    +source_id : const char*
+    +section : const char*
+    +page : sp_val*
+  }
+  class Table {
+    +caption : sp_val*
+    +rows : sp_val*
+    +section() : const char*
+    +keys() : Vec*
+    +row_for(key) : sp_val*
+  }
+  class Member {
+    +label : const char*
+    +offset : sp_val*
+    +length : sp_val*
+  }
+  class Proof {
+    +entailed : bool
+    +low : sp_val*
+    +high : sp_val*
+    +reason : const char*
+    +interval(low, high) : bool
+  }
+  class ProgressTracker {
+    +seen : Set*
+    +consecutive_no_progress : int64_t
+    +evidence_rounds : int64_t
+    +observe_round(round_index, results, ledger) : bool
+    +exhausted() : bool
+  }
+
+  class ClauseLedger {
+    +sections : Set*
+    +provisions : ProvisionLedger*
+    +observe(payload, text) : ClauseLedger*
+    +covers_provision(key) : bool
+    +covers(section) : bool
+  }
+  struct conformance_guard_guard_result {
+    +answer : const char*
+    +findings : sp_val*
+    +replaced : Strv*
+    +fired : bool
+  }
+  class ProvenanceLedger {
+    +source_ids : Set*
+    +urls : Set*
+    +paths : Set*
+    +observe(text) : ProvenanceLedger*
+    +knows(value) : bool
+  }
+  class CodeReadLedger {
+    +tools : sp_val*
+    +files : Set*
+    +observe(name, arguments, text) : CodeReadLedger*
+    +read_anything() : bool
+  }
+  class CodeEvidenceLedger {
+    +seen : Map*
+    +located : Set*
+    +observe(name, text) : CodeEvidenceLedger*
+    +knows(token) : bool
+    +provenance() : sp_val*
+  }
+  class CodeIdentifier {
+    +form : const char*
+    +files : Set*
+    +tools : Set*
+  }
+}
+
+package "normative (Normative Runtime)" {
+  class ProvisionLedger
+  class ProvisionKey
+}
+
+EvidenceLedger *--> "fetch_facts *" NormativeFact
+NormativeFact ..> EvidenceFetchOrigin : fetched from
+EvidenceLedger ..> evidence_guard_guard_result : checked by the guard
+ProgressTracker ..> EvidenceLedger : observe_round
+Member ..> Proof : unique placement
+ClauseLedger o--> "provisions" ProvisionLedger
+ClauseLedger ..> ProvisionKey
+ClauseLedger ..> conformance_guard_guard_result : checked by the guard
+CodeEvidenceLedger *--> "seen *" CodeIdentifier
+@enduml

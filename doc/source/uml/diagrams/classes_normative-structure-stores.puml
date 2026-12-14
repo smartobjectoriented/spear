@@ -1,0 +1,78 @@
+@startuml
+!include style.iuml
+
+package "standard (Standards): structure store, review and access" {
+  class StandardStructureStore {
+    +store : StandardStore*
+    {static} +build_manifest(structures, standard_id, revision, ...) : StandardStructureManifest*
+    +save(manifest, structures) : char*
+    +load_manifest(standard_id, revision) : StandardStructureManifest*
+    +load(standard_id, revision, manifest, structures) : int
+    +state(standard_id, revision) : char*
+  }
+  class StandardStructureManifest {
+    +standard_id : const char*
+    +revision : const char*
+    +corpus_fingerprint : const char*
+    +layout_fingerprint : const char*
+    +table_count : int64_t
+    +bitfield_count : int64_t
+    +needs_review : int64_t
+    +rejected_geometry : int64_t
+    +structure_fingerprint : const char*
+  }
+  class StandardStructureReview {
+    +store : StandardStore*
+    +reviewer : const char*
+    +structures_store : StandardStructureStore*
+    +manifest : StandardStructureManifest*
+    +verdicts : sp_val*
+    +links : Map*
+    +structures : standard_commands_load_structure_set_result*
+    {static} +review_dimensions() : const Strv*
+    +record(table_id, verdict, dimensions) : int
+    +recommend(table_id) : sp_val*
+    +selection(opts) : Strv*
+    +run_review(ids, in, out) : int64_t
+  }
+  struct standard_structure_review_selection_opts {
+    +only_unreviewed : bool
+    +sample : bool
+    +bitfields : bool
+    +provenance_sufficient : bool
+  }
+  class StandardStructureAccess {
+    +store : StandardStore*
+    +semantics : StandardSemanticStore*
+    +approvals : StandardApprovalStore*
+    +structures : StandardStructureStore*
+    +index(standard_id, revision) : sp_val*
+    +get(standard_id, revision, opts) : sp_val*
+  }
+  struct standard_structure_access_get_opts {
+    +definition_id : const char*
+    +source_candidate_id : const char*
+    +require_structurally_complete : bool
+    +word_width : int64_t
+  }
+
+  class StandardStore
+  class StandardStructureSet
+  class StandardSemanticStore
+  class StandardApprovalStore
+  struct standard_commands_load_structure_set_result
+}
+
+StandardStructureStore o--> "store" StandardStore
+StandardStructureStore ..> StandardStructureManifest : build_manifest
+StandardStructureStore ..> StandardStructureSet : save / load
+StandardStructureReview o--> "structures_store" StandardStructureStore
+StandardStructureReview o--> "manifest" StandardStructureManifest
+StandardStructureReview *--> "structures" standard_commands_load_structure_set_result
+StandardStructureReview ..> standard_structure_review_selection_opts : selection
+StandardStructureAccess o--> "store" StandardStore
+StandardStructureAccess *--> "structures" StandardStructureStore
+StandardStructureAccess *--> "semantics" StandardSemanticStore
+StandardStructureAccess *--> "approvals" StandardApprovalStore
+StandardStructureAccess ..> standard_structure_access_get_opts : get
+@enduml

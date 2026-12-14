@@ -1,0 +1,126 @@
+@startuml
+!include style.iuml
+
+package "runtime" <<Frame>> {
+  class ReviewService {
+    + runtime : AgentRuntime*
+    + role : AgentRoleSpec*
+    + active_cancellation : CancellationSource*
+    + {static} create(AgentRuntime*, AgentRoleSpec*, reviewer_child_session_factory_fn, void*, ...) : ReviewService*
+    + cancel_active(const char*) : bool
+    + review(const ReviewRequest*, AgentContext*, const Vec*, reviewer_tool_executor_fn, void*, BudgetManager*) : ReviewResult*
+    + {static} ingest(AgentContext*, const ReviewResult*) : int
+  }
+  class ReviewPolicy {
+    + {static} create() : ReviewPolicy*
+    + decide(const WorkingState*) : review_decision*
+    + completion_allowed(const WorkingState*, const CompletionEvaluation*) : bool
+  }
+  class review_decision <<struct>> {
+    + should_review : bool
+    + reason : const char*
+  }
+  class ReviewRepairPolicy {
+    + maximum_cycles : int64_t
+    + {static} create(int64_t) : ReviewRepairPolicy*
+    + allows(int64_t, const ReviewResult*) : bool
+  }
+  class ReviewRequest {
+    + parent_task_id : const char*
+    + original_objective : const char*
+    + mutation_generation : int64_t
+    + diff : DiffEvidence*
+    + acceptance_criteria : Strv*
+    + verification_status : const char*
+    + review_id : const char*
+    + {static} create(const char*, const char*, int64_t, DiffEvidence*, const review_request_opts*) : ReviewRequest*
+    + changed_files() : Strv*
+    + context_payload() : sp_val*
+  }
+  class review_request_opts <<struct>> {
+    + user_constraints : const Strv*
+    + acceptance_criteria : const Strv*
+    + project_rules : const Strv*
+    + verification_status : const char*
+    + max_model_turns : int64_t
+  }
+  class ReviewResult {
+    + review_id : const char*
+    + mutation_generation : int64_t
+    + status : review_execution_status
+    + verdict : review_verdict
+    + confidence : double
+    + blocking_findings : Vec*
+    + non_blocking_findings : Vec*
+    + recommended_repairs : Strv*
+    + to_val() : sp_val*
+    + repair_context_item() : ContextItem*
+  }
+  class ReviewFinding {
+    + severity : finding_severity
+    + category : finding_category
+    + description : const char*
+    + affected_path : const char*
+    + confidence : double
+    + blocking : bool
+    + suggested_remediation : const char*
+  }
+  enum review_verdict {
+    REVIEW_VERDICT_ACCEPT
+    REVIEW_VERDICT_REPAIR_REQUIRED
+    REVIEW_VERDICT_BLOCKED
+  }
+  enum review_execution_status {
+    REVIEW_EXECUTION_STATUS_COMPLETED
+    REVIEW_EXECUTION_STATUS_FAILED
+    REVIEW_EXECUTION_STATUS_CANCELLED
+    REVIEW_EXECUTION_STATUS_STALLED
+    REVIEW_EXECUTION_STATUS_BUDGET_EXHAUSTED
+  }
+  enum finding_severity {
+    FINDING_SEVERITY_CRITICAL
+    FINDING_SEVERITY_HIGH
+    FINDING_SEVERITY_MEDIUM
+    FINDING_SEVERITY_LOW
+  }
+  enum finding_category {
+    FINDING_CATEGORY_REQUIREMENT_MISSING
+    FINDING_CATEGORY_FUNCTIONAL_REGRESSION
+    FINDING_CATEGORY_VERIFICATION_GAP
+    FINDING_CATEGORY_UNSAFE_CHANGE
+    FINDING_CATEGORY_SECURITY_ISSUE
+    ..
+    (11 values)
+  }
+}
+
+package "agent" <<Frame>> {
+  class AgentRuntime
+  class AgentRoleSpec
+  class AgentContext
+}
+package "evidence" <<Frame>> {
+  class DiffEvidence
+  class CompletionEvaluation
+}
+package "task" <<Frame>> {
+  class WorkingState
+}
+
+ReviewService o--> "1" AgentRuntime : runtime
+ReviewService o--> "1" AgentRoleSpec : role
+ReviewService ..> ReviewRequest : review()
+ReviewService ..> ReviewResult : <<create>>
+ReviewService ..> AgentContext : ingest()
+review_request_opts ..> ReviewRequest : configures
+ReviewRequest o--> "1" DiffEvidence : diff
+ReviewResult *--> "*" ReviewFinding : blocking_findings, non_blocking_findings
+ReviewResult --> review_verdict
+ReviewResult --> review_execution_status
+ReviewFinding --> finding_severity
+ReviewFinding --> finding_category
+ReviewPolicy ..> review_decision : decide()
+ReviewPolicy ..> WorkingState
+ReviewPolicy ..> CompletionEvaluation
+ReviewRepairPolicy ..> ReviewResult : allows()
+@enduml

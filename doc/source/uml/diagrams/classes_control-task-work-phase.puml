@@ -1,0 +1,102 @@
+@startuml
+!include style.iuml
+left to right direction
+
+package "task" <<Frame>> {
+  class WorkPhaseLedger {
+    + engaged : bool
+    + phase : phase
+    + evidence : EvidenceState*
+    + requirements : RequirementSet*
+    + items : Vec*
+    + work_items : Vec*
+    + replans : Vec*
+    + writes : int64_t
+    + refusals : int64_t
+    + {static} create() : WorkPhaseLedger*
+    + engage(bool, bool, const char*, const Strv*, RequirementSet*) : bool
+    + observe_call(const Strv*, int64_t, const Strv*) : WorkPhaseLedger*
+    + investigation_complete() : bool
+    + record_plan(const sp_val*, const char*, const char*, const char*) : PlanAcceptance*
+    + may_write(const char*) : WriteDecision*
+    + invalidate(const char*, const char*, const char*) : WorkPhaseLedger*
+    + note_validation(const char*, const char*, const Strv*) : WorkPhaseLedger*
+    + validated() : bool
+    + force_synthesis() : phase
+    + begin_review() : WorkPhaseLedger*
+    + finish() : WorkPhaseLedger*
+  }
+  enum phase {
+    PHASE_INVESTIGATE
+    PHASE_PLAN
+    PHASE_EDIT
+    PHASE_TEST
+    PHASE_REVIEW
+    PHASE_DONE
+  }
+  class EvidenceState {
+    + authority_keys : Set*
+    + authority_units : int64_t
+    + implementation_files : Set*
+    + observe_authority(const Strv*, int64_t) : EvidenceState*
+    + observe_implementation(const Strv*) : EvidenceState*
+    + backs_requirement(const char*) : bool
+    + backs_implementation(const char*) : bool
+  }
+  class GapItem {
+    + requirement : const char*
+    + current_behaviour : const char*
+    + gap : const char*
+    + correction : const char*
+    + validation : const char*
+    + disposition : const char*
+    + {static} from_mapping(const sp_val*) : GapItem*
+    + missing() : Strv*
+  }
+  class WorkItem {
+    + key : const char*
+    + requirements : Set*
+    + paths : Set*
+    + depends_on : Set*
+    + closed : bool
+    + covers(const char*) : bool
+  }
+  class ItemVerdict {
+    + item : GapItem*
+    + accepted : bool
+    + reason : const char*
+  }
+  class PlanAcceptance {
+    + accepted : Vec*
+    + rejected : Vec*
+    + any_accepted() : bool
+    + report() : const char*
+  }
+  class WriteDecision {
+    + allowed : bool
+    + reason : const char*
+    + message : const char*
+  }
+  class Replan {
+    + reason : const char*
+    + invalidated : const char*
+    + evidence : const char*
+  }
+}
+
+package "normative" <<Frame>> {
+  class RequirementSet
+}
+
+WorkPhaseLedger --> phase
+WorkPhaseLedger *--> "1" EvidenceState : evidence
+WorkPhaseLedger o--> "0..1" RequirementSet : requirements
+WorkPhaseLedger *--> "*" GapItem : items
+WorkPhaseLedger *--> "*" WorkItem : work_items
+WorkPhaseLedger *--> "*" Replan : replans
+WorkPhaseLedger ..> PlanAcceptance : record_plan()
+WorkPhaseLedger ..> WriteDecision : may_write()
+PlanAcceptance *--> "*" ItemVerdict : accepted, rejected
+WorkPhaseLedger *--> "*" ItemVerdict : rejected
+ItemVerdict --> "1" GapItem : item
+@enduml

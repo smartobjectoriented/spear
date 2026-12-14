@@ -1,0 +1,123 @@
+@startuml
+!include style.iuml
+
+package "common" #EEEEEE {
+  class Object
+}
+
+package "task" #EEEEEE {
+  class WorkingState
+}
+
+package "models" #EEEEEE {
+  class ConversationMessage
+}
+
+package "runtime" #EEEEEE {
+  class CompactionArtifact
+}
+
+package "standard" #EEEEEE {
+  class StandardStore
+}
+
+package "context" #EEEEEE {
+  class ContextItem
+}
+
+package "state" {
+  abstract class SessionStore {
+    +{static} new_session_id() : char*
+    +{abstract} append(const SessionEvent*) : int
+    +{abstract} events(const char*, int64_t) : Vec*
+    +{abstract} save_snapshot(const SessionSnapshot*) : int
+    +{abstract} load_snapshot(const char*) : SessionSnapshot*
+    +restore_session(const char*, SessionConfiguration*, StandardStore*, ...) : int
+  }
+
+  class FileSessionStore {
+    +root : const char*
+    +last_sequence : Map*
+    +{static} create(const char*) : FileSessionStore*
+  }
+
+  class SessionHandle {
+    +store : SessionStore*
+    +session_id : const char*
+    +configuration : SessionConfiguration*
+    +sequence : int64_t
+    +append(session_event_type, const char*, const sp_val*) : SessionEvent*
+    +save(const SessionSnapshot*) : int
+    +assert_compatible(const SessionConfiguration*) : int
+  }
+
+  class SessionConfiguration {
+    +workspace : const char*
+    +project : const char*
+    +execution_mode : const char*
+    +context_policy_version : const char*
+    +tool_registry_version : const char*
+    +provider : const char*
+    +model : const char*
+    +compatible_with(const SessionConfiguration*) : bool
+  }
+
+  class SessionEvent {
+    +event_type : session_event_type
+    +session_id : const char*
+    +task_id : const char*
+    +sequence : int64_t
+    +payload : sp_val*
+    +event_id : const char*
+    +timestamp : const char*
+    +schema_version : int64_t
+  }
+
+  class SessionSnapshot {
+    +session_id : const char*
+    +task_id : const char*
+    +sequence : int64_t
+    +configuration : SessionConfiguration*
+    +working_state : WorkingState*
+    +conversation : Vec*
+    +context_items : Vec*
+    +compaction_artifact : CompactionArtifact*
+    +result_references : Strv*
+    +in_flight : InFlightOperation*
+    +checkpoint_id : const char*
+    +progress_state : sp_val*
+    +standard_binding : sp_val*
+    +schema_version : int64_t
+  }
+
+  class InFlightOperation {
+    +kind : const char*
+    +operation_id : const char*
+    +name : const char*
+    +mutating : bool
+  }
+
+  enum session_event_type {
+    SESSION_EVENT_TYPE_SESSION_STARTED
+    SESSION_EVENT_TYPE_TASK_STARTED
+    SESSION_EVENT_TYPE_TOOL_ACTION_COMPLETED
+    SESSION_EVENT_TYPE_TASK_COMPLETED
+    SESSION_EVENT_TYPE_SESSION_CLOSED
+    ...
+  }
+}
+
+Object <|-- SessionStore
+SessionStore <|-- FileSessionStore
+SessionHandle --> "1" SessionStore : store
+SessionHandle --> "1" SessionConfiguration : configuration
+SessionStore ..> SessionEvent
+SessionStore ..> StandardStore : restore_session()
+SessionEvent --> session_event_type
+SessionSnapshot *-- "1" SessionConfiguration : configuration
+SessionSnapshot *-- "0..1" InFlightOperation : in_flight
+SessionSnapshot o-- "1" WorkingState : working_state
+SessionSnapshot o-- "*" ConversationMessage : conversation
+SessionSnapshot o-- "*" ContextItem : context_items
+SessionSnapshot o-- "0..1" CompactionArtifact : compaction_artifact
+@enduml

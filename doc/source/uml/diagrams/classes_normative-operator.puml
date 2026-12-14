@@ -1,0 +1,90 @@
+@startuml
+!include style.iuml
+
+package "standard (Standards): /standard actions and tools" {
+  class StandardOperator {
+    +store : StandardStore*
+    +active_path : const char*
+    +progress : standard_progress_fn
+    +selected_this_session : bool
+    +active_binding() : StandardBinding*
+    +use(standard_id, revision) : StandardBinding*
+    +add_companion(standard_id, revision) : StandardBinding*
+    +drop_companion(standard_id) : bool
+    +companion_bindings() : Vec*
+    +candidate_report(standard_id, revision, candidate_id) : char*
+    +unbind() : int
+    +bound_names() : Vec*
+  }
+  struct standard_operator_bound_name {
+    +standard_id : const char*
+    +revision : const char*
+  }
+  struct standard_commands_action {
+    +name : const char*
+    +arguments : const char*
+    +summary : const char*
+    +help : const char*
+  }
+  struct standard_commands_load_structure_set_result {
+    +manifest : StandardStructureManifest*
+    +structures : StandardStructureSet*
+    +corpus : StandardIngestionManifest*
+    +layout : sp_val*
+  }
+  class TerminalProgress {
+    +stream : FILE*
+    +label : const char*
+    +phase : int64_t
+    +call(label, done, total) : void
+    {static} +callback(ctx, label, done, total) : void
+    +finish() : void
+  }
+
+  class StandardToolService {
+    +store : StandardStore*
+    +retrieval : StandardRetrieval*
+    +structures : StandardStructureAccess*
+    {static} +create(store, embedder) : StandardToolService*
+    {static} +search(self, context, arguments) : ToolHandlerResult*
+    {static} +fetch(self, context, arguments) : ToolHandlerResult*
+    {static} +cite(self, context, arguments) : ToolHandlerResult*
+    {static} +get_structure(self, context, arguments) : ToolHandlerResult*
+    +register_(registry) : int
+  }
+
+  class StandardStore
+  class StandardBinding
+  class StandardRetrieval
+  class StandardStructureAccess
+  class StandardStructureManifest
+  class StandardStructureSet
+  class StandardIngestionManifest
+  class StandardEmbedder
+}
+
+package "harness (Tool Execution Host)" {
+  class ToolRegistry
+  class ToolHandlerResult
+  class ToolExecutionContext
+}
+
+StandardOperator o--> "store" StandardStore
+StandardOperator ..> StandardBinding : use / add_companion
+StandardOperator ..> standard_operator_bound_name : bound_names
+StandardOperator ..> TerminalProgress : progress
+standard_commands_load_structure_set_result o--> "manifest" StandardStructureManifest
+standard_commands_load_structure_set_result o--> "structures" StandardStructureSet
+standard_commands_load_structure_set_result o--> "corpus" StandardIngestionManifest
+
+StandardToolService o--> "store" StandardStore
+StandardToolService *--> "retrieval" StandardRetrieval
+StandardToolService *--> "structures" StandardStructureAccess
+StandardToolService ..> StandardEmbedder : create
+StandardToolService ..> ToolRegistry : register_
+StandardToolService ..> ToolHandlerResult
+StandardToolService ..> ToolExecutionContext
+
+StandardOperator -[hidden]down- standard_commands_action
+standard_commands_action -[hidden]down- standard_commands_load_structure_set_result
+@enduml

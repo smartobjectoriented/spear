@@ -1,0 +1,70 @@
+@startuml
+!include style.iuml
+
+package "evidence (Verification & Evidence): implementation evidence" {
+  class ProjectCommands {
+    +build : const char*
+    +test : const char*
+    +source : const char*
+    +requires_ : Strv*
+    +verifies() : Strv*
+    +missing(root) : Strv*
+    +configured() : bool
+    +origin(command) : const char*
+  }
+  struct project_build_commands_opts {
+    +spec : const sp_val*
+    +cache_dir : const char*
+    +refresh : bool
+    +infer_unittest : bool
+  }
+  struct agent_verification_run {
+    +command : const char*
+    +passed : bool
+  }
+  struct agent_verification_project_run {
+    +command : const char*
+    +status : const char*
+    +output : const char*
+  }
+  class DiffEvidenceService {
+    +result_store : ResultStore*
+    +model_context_chars : int64_t
+    +from_git(task_id, provider, ctx, changed_paths) : DiffEvidence*
+    +from_checkpoint(manager, checkpoint) : DiffEvidence*
+    +unavailable(changed_paths, reason) : DiffEvidence*
+  }
+  class DiffEvidence {
+    +source : const char*
+    +changed_paths : Strv*
+    +preview : const char*
+    +byte_count : int64_t
+    +truncated : bool
+    +result_reference : const char*
+    +limitation : const char*
+    +to_val(include_preview) : sp_val*
+  }
+  struct line_references_correction {
+    +name : const char*
+    +old_line : int64_t
+    +new_line : int64_t
+    +symbol : const char*
+  }
+}
+
+package "state (Persistent State)" {
+  class ResultStore
+}
+
+package "harness (Tool Execution Host)" {
+  class CheckpointManager
+  class Checkpoint
+}
+
+project_build_commands_opts ..> ProjectCommands : configures
+agent_verification_project_run ..> ProjectCommands : runs a command of
+DiffEvidenceService o--> "result_store" ResultStore
+DiffEvidenceService ..> DiffEvidence : creates
+DiffEvidenceService ..> CheckpointManager
+DiffEvidenceService ..> Checkpoint
+@enduml

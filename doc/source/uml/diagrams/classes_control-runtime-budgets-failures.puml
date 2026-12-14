@@ -1,0 +1,85 @@
+@startuml
+!include style.iuml
+left to right direction
+
+package "runtime" <<Frame>> {
+  class BudgetManager {
+    + component : const char*
+    + limits : Map*
+    + consumed : sp_val*
+    + children : Map*
+    + parent : BudgetManager*
+    + {static} create(const char*, Map*) : BudgetManager*
+    + consume(budget_kind, int64_t, bool) : int
+    + refund(budget_kind, int64_t) : void
+    + ensure_available(budget_kind, int64_t) : int
+    + remaining(budget_kind) : sp_val*
+    + allocate_child(const char*, const char*, Map*) : BudgetManager*
+    + check_wall_time() : int
+    + metrics() : sp_val*
+  }
+  class BudgetLimit {
+    + amount : int64_t
+    + approximate : bool
+    + {static} create(int64_t, bool) : BudgetLimit*
+  }
+  enum budget_kind {
+    BUDGET_KIND_PRIMARY_MODEL_CALLS
+    BUDGET_KIND_AUXILIARY_MODEL_CALLS
+    BUDGET_KIND_MODEL_TURNS
+    BUDGET_KIND_TOOL_CALLS
+    BUDGET_KIND_COMMAND_EXECUTIONS
+    BUDGET_KIND_INPUT_TOKENS
+    BUDGET_KIND_OUTPUT_TOKENS
+    BUDGET_KIND_CHILD_AGENT_CALLS
+    BUDGET_KIND_CHILD_MODEL_TURNS
+    BUDGET_KIND_WALL_TIME_MS
+  }
+  class RetryPolicy {
+    + maximum_attempts : sp_val*
+    + {static} create(sp_val*) : RetryPolicy*
+    + decide(const Failure*, int64_t) : RetryDecision*
+  }
+  class Failure {
+    + kind : failure_kind
+    + summary : const char*
+    + action_id : const char*
+    + retryable : sp_val*
+    + {static} create(failure_kind, const char*, const char*, sp_val*) : Failure*
+    + {static} policy_classify_tool_failure(const char*, const char*, const sp_val*) : failure_kind
+  }
+  class RetryDecision {
+    + action : retry_action
+    + attempt : int64_t
+    + maximum_attempts : int64_t
+    + reason : const char*
+    + should_retry() : bool
+  }
+  enum failure_kind {
+    FAILURE_KIND_MODEL_ERROR
+    FAILURE_KIND_INVALID_TOOL_ARGUMENTS
+    FAILURE_KIND_COMMAND_FAILED
+    FAILURE_KIND_TIMEOUT
+    FAILURE_KIND_CONTEXT_OVERFLOW
+    FAILURE_KIND_VERIFICATION_FAILED
+    FAILURE_KIND_BUDGET_EXHAUSTED
+    FAILURE_KIND_STALLED
+    ..
+    (16 values)
+  }
+  enum retry_action {
+    RETRY_ACTION_RETRY
+    RETRY_ACTION_REPROMPT
+    RETRY_ACTION_DO_NOT_RETRY
+    RETRY_ACTION_TERMINATE
+  }
+}
+
+BudgetManager *--> "*" BudgetLimit : limits
+BudgetManager *--> "*" BudgetManager : children
+BudgetManager ..> budget_kind
+RetryPolicy ..> Failure : decide()
+RetryPolicy ..> RetryDecision : <<create>>
+Failure --> failure_kind
+RetryDecision --> retry_action
+@enduml

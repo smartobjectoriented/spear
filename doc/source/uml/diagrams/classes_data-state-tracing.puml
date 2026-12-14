@@ -1,0 +1,95 @@
+@startuml
+!include style.iuml
+
+package "common" #EEEEEE {
+  class Object
+}
+
+package "state" {
+  abstract class TraceRecorder {
+    +{abstract} record(const TraceEvent*)
+  }
+
+  class NullTraceRecorder {
+    +{static} create() : NullTraceRecorder*
+    +record(const TraceEvent*)
+  }
+
+  class JsonlTraceRecorder {
+    +path : const char*
+    +failure_count : int64_t
+    +last_error : const char*
+    +{static} create(const char*) : JsonlTraceRecorder*
+    +record(const TraceEvent*)
+  }
+
+  class TraceEmitter {
+    +recorder : TraceRecorder*
+    +enabled : bool
+    +{static} create(TraceRecorder*) : TraceEmitter*
+    +emit(event_type, const char*, const trace_fields*) : TraceEvent*
+    +start_span(event_type, event_type, event_type, const char*, const trace_fields*) : TraceSpan*
+  }
+
+  class TraceSpan {
+    +emitter : TraceEmitter*
+    +started : TraceEvent*
+    +finished_type : event_type
+    +failed_type : event_type
+    +started_ns : int64_t
+    +closed : bool
+    +finish(const trace_fields*) : TraceEvent*
+    +fail(const sp_exc_type*, const char*, const trace_fields*) : TraceEvent*
+  }
+
+  class NullTraceSpan {
+    +{static} create() : NullTraceSpan*
+  }
+
+  class TraceEvent {
+    +event_type : event_type
+    +task_id : const char*
+    +event_id : const char*
+    +timestamp : const char*
+    +monotonic_ns : int64_t
+    +session_id : const char*
+    +parent_event_id : const char*
+    +status : event_status
+    +tool_name : const char*
+    +duration_ms : sp_val*
+    +input_tokens : sp_val*
+    +output_tokens : sp_val*
+    +error_category : const char*
+    +metadata : sp_val*
+    +to_val() : sp_val*
+  }
+
+  struct trace_fields {
+    +session_id : const char*
+    +parent_event_id : const char*
+    +status : event_status
+    +provider : const char*
+    +model : const char*
+    +tool_name : const char*
+    +duration_ms : sp_val*
+    +error_summary : const char*
+    +metadata : sp_val*
+  }
+
+  enum event_type
+  enum event_status
+}
+
+Object <|-- TraceRecorder
+TraceRecorder <|-- NullTraceRecorder
+TraceRecorder <|-- JsonlTraceRecorder
+TraceSpan <|-- NullTraceSpan
+TraceEmitter o-- "1" TraceRecorder : recorder
+TraceEmitter ..> TraceSpan : start_span()
+TraceSpan --> "1" TraceEmitter : emitter
+TraceSpan *-- "1" TraceEvent : started
+TraceEmitter ..> TraceEvent : <<create>>
+TraceEmitter ..> trace_fields
+TraceEvent --> event_type
+TraceEvent --> event_status
+@enduml

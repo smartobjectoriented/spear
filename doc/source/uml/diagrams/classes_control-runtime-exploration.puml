@@ -1,0 +1,79 @@
+@startuml
+!include style.iuml
+
+package "runtime" <<Frame>> {
+  class ExplorationService {
+    + runtime : AgentRuntime*
+    + role : AgentRoleSpec*
+    + active_cancellation : CancellationSource*
+    + {static} create(AgentRuntime*, AgentRoleSpec*, orchestration_child_session_factory_fn, void*, ...) : ExplorationService*
+    + cancel_active(const char*) : bool
+    + explore(const ExplorationRequest*, AgentContext*, const Vec*, orchestration_tool_executor_fn, void*, BudgetManager*) : ExplorationReport*
+    + {static} ingest(AgentContext*, const ExplorationReport*) : int
+  }
+  class ExplorationPolicy {
+    + {static} create() : ExplorationPolicy*
+    + decide(const char*, const Strv*, const sp_val*) : exploration_decision*
+  }
+  class exploration_decision <<struct>> {
+    + should_explore : bool
+    + reason : const char*
+  }
+  class ExplorationRequest {
+    + parent_task_id : const char*
+    + objective : const char*
+    + known_files : Strv*
+    + questions : Strv*
+    + deduplication_key : const char*
+    + {static} create(const char*, const char*, const exploration_request_opts*) : ExplorationRequest*
+  }
+  class exploration_request_opts <<struct>> {
+    + scope : const Strv*
+    + known_files : const Strv*
+    + questions : const Strv*
+    + deduplication_key : const char*
+  }
+  class ExplorationReport {
+    + exploration_id : const char*
+    + status : exploration_status
+    + summary : const char*
+    + key_findings : Strv*
+    + relevant_files : Strv*
+    + uncertainties : Strv*
+    + to_val() : sp_val*
+    + context_item() : ContextItem*
+  }
+  enum exploration_status {
+    EXPLORATION_STATUS_COMPLETED
+    EXPLORATION_STATUS_PARTIAL
+    EXPLORATION_STATUS_BLOCKED
+    EXPLORATION_STATUS_FAILED
+    EXPLORATION_STATUS_CANCELLED
+    EXPLORATION_STATUS_STALLED
+    EXPLORATION_STATUS_BUDGET_EXHAUSTED
+  }
+  class CancellationSource
+  class BudgetManager
+}
+
+package "agent" <<Frame>> {
+  class AgentRuntime
+  class AgentRoleSpec
+  class AgentContext
+}
+package "context" <<Frame>> {
+  class ContextItem
+}
+
+ExplorationService o--> "1" AgentRuntime : runtime
+ExplorationService o--> "1" AgentRoleSpec : role
+ExplorationService o--> "0..1" CancellationSource : active_cancellation
+ExplorationService ..> ExplorationRequest : explore()
+ExplorationService ..> ExplorationReport : <<create>>
+ExplorationService ..> BudgetManager
+ExplorationService ..> AgentContext : ingest()
+ExplorationPolicy ..> exploration_decision : decide()
+exploration_request_opts ..> ExplorationRequest : configures
+ExplorationReport --> exploration_status
+ExplorationReport ..> ContextItem : context_item()
+@enduml

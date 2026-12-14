@@ -1,0 +1,129 @@
+@startuml
+!include style.iuml
+
+package "common: programs" as common_app {
+  class "sp_app.h" as sp_app_h <<(H,#E8E8E8) header>> {
+    +sp_app_init(argc, argv)
+    +sp_app_run(argc, argv, entry) : int
+    +sp_app_run_commands(argc, argv, const sp_command*) : int
+    +sp_app_root() : const char*
+  }
+  class sp_command <<struct>> {
+    +name : const char*
+    {field} +entry : int (*)(int, char**)
+    +summary : const char*
+    +whole : bool
+  }
+
+  class Args {
+    +prog : const char*
+    +actions : Vec*
+    +option_actions : Map*
+    +defaults : sp_val*
+    +positionals : ArgsGroup*
+    +optionals : ArgsGroup*
+    +subparsers : ArgsGroup*
+    +{static} create(const sp_args_parser_opt*) : Args*
+    +add(names, const sp_args_opt*) : sp_args_arg*
+    +add_group(title, description) : ArgsGroup*
+    +add_mutex(bool) : ArgsGroup*
+    +{static} add_subparsers(Args*, const sp_args_sub_opt*) : sp_args_arg*
+    +{static} add_parser(sp_args_arg*, name, const sp_args_parser_opt*) : Args*
+    +parse_argv(argc, argv) : sp_val*
+    +{static} get_str(const sp_val*, dest) : const char*
+    +format_help() : char*
+  }
+  class ArgsGroup {
+    +parser : Args*
+    +container : ArgsGroup*
+    +title : const char*
+    +mutex : bool
+    +add(names, const sp_args_opt*) : sp_args_arg*
+    +add_mutex(bool) : ArgsGroup*
+  }
+  class sp_args_parser_opt <<struct>> {
+    +prog : const char*
+    +description : const char*
+    +aliases : const Strv*
+  }
+  class sp_args_opt <<struct>> {
+    +action : sp_args_action
+    +nargs : int
+    +dflt : sp_val*
+    +type : const sp_args_type*
+    +choices : sp_val*
+    +dest : const char*
+  }
+  class sp_args_sub_opt <<struct>> {
+    +title : const char*
+    +dest : const char*
+    +required : bool
+  }
+  class sp_args_type <<struct>> {
+    +name : const char*
+    +fn : sp_args_type_fn
+  }
+  class sp_args_arg <<struct>>
+}
+
+package "common: logging and terminal" as common_term {
+  class "sp_log.h" as sp_log_h <<(H,#E8E8E8) header>> {
+    +sp_log_get(name) : Logger*
+    +sp_log_basic_config(int)
+    +sp_log_set_sink(sp_log_sink_fn, ctx)
+  }
+  class Logger {
+    +name : const char*
+    +level : int
+    +is_root : bool
+    +set_level(int)
+    +effective_level() : int
+    +log(int, fmt, ...)
+    +info(fmt, ...)
+    +warning(fmt, ...)
+    +error(fmt, ...)
+  }
+  class "sp_term.h" as sp_term_h <<(H,#E8E8E8) header>> {
+    +sp_term_input(prompt) : char*
+    +sp_term_read_key(int, double, TermKey*) : int
+    +sp_term_status_show(text)
+    +sp_term_write(text)
+  }
+  class TermKey {
+    +code : sp_term_key_code
+    +cp : uint32_t
+    +ctrl : bool
+    +alt : bool
+    +{static} decode(buf, size_t, bool, TermKey*) : size_t
+    +name() : char*
+  }
+  class TermTicker {
+    +interval : double
+    +frame : sp_term_frame_fn
+    +{static} start(double, sp_term_frame_fn, ctx) : TermTicker*
+    +{static} get_stop(TermTicker*, double)
+  }
+  class TermSpinner {
+    +ticker : TermTicker*
+    +label : const char*
+    +{static} start(label) : TermSpinner*
+    +{static} update(TermSpinner*, label)
+    +{static} stop(TermSpinner*, final_text)
+  }
+}
+
+sp_app_h ..> sp_command : dispatches on
+Args *-- "3" ArgsGroup : positionals, optionals, subparsers
+ArgsGroup --> Args : parser
+ArgsGroup --> "0..1" ArgsGroup : container
+Args o-- "*" sp_args_arg : actions
+Args ..> sp_args_parser_opt
+Args ..> sp_args_opt
+Args ..> sp_args_sub_opt
+sp_args_opt --> "0..1" sp_args_type : type
+
+sp_log_h ..> Logger : returns
+sp_term_h ..> TermKey
+TermSpinner *-- TermTicker : ticker
+common_app -[hidden]down- common_term
+@enduml

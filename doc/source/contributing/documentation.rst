@@ -25,6 +25,11 @@ Layout
      design/generate_diagrams.[ch]  deterministic renderer and freshness check
      design/check_docs.[ch]         the offline preflight (spear-tools check-docs)
      requirements.txt               the Sphinx toolchain (local and CI)
+     Doxyfile                       the class reference, built into api/
+     utils/uml.py                   renders the UML chapter's diagrams
+     utils/plantuml.jar             PlantUML, which uml.py runs
+     source/uml/diagrams/*.puml     the UML chapter's diagrams
+     source/uml/svg/*.svg           their renders, versioned with them
      source/conf.py                 Sphinx configuration
      source/rstFlatTable.py         the ``flat-table`` directive
 
@@ -148,3 +153,32 @@ When a component is added, renamed or moved, update the source architecture
 map, the overview's directory labels and the Directory layout chapter in
 the same change. The offline preflight checks that the overview and package
 map name exactly the same nonempty source directories.
+
+UML diagrams
+************
+
+The UML chapter (:ref:`part_uml`) is written in PlantUML: one file per
+diagram under ``doc/source/uml/diagrams/``, which starts with
+``!include style.iuml`` for the shared look.  ``doc/utils/uml.py`` renders
+them all in one PlantUML run (Java and graphviz's ``dot``), into
+``doc/source/uml/svg/``, and adds to every class, struct and enum a link to
+its page in the class reference; the pages embed those files, so Sphinx
+itself runs no PlantUML and the links work:
+
+.. code-block:: console
+
+   $ doc/utils/uml.py            # after changing a diagram
+   $ doc/utils/uml.py --check    # what CI runs: is every render current?
+
+A diagram names classes, members and files as the code does, so a change
+that renames or moves one updates the diagram, and its render, in the same
+change.  The page shows it with three ``raw`` blocks, as the existing
+ones do, and an image for the PDF.
+
+The class reference is Doxygen's (``doc/Doxyfile``), from the comments every
+function and class already carries.  CI builds it into ``api/`` next to the
+manual; locally:
+
+.. code-block:: console
+
+   $ doxygen doc/Doxyfile        # -> doc/build/html/api/index.html

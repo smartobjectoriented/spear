@@ -1,0 +1,74 @@
+@startuml
+!include style.iuml
+
+package "models" {
+  class SshRemoteProbe {
+    +configuration : const TrainingExecutionConfiguration*
+    +environment : RemoteTrainingEnvironment*
+    +runner : TrainingLauncherCommandRunner*
+    +timeout : int64_t
+    +diagnose_ssh(sp_val**) : ssh_diagnosis
+    +inspect() : RemoteReadinessReport*
+  }
+
+  class RemoteTrainingEnvironment {
+    +host : const char*
+    +remote_root : const char*
+    +interpreter_executable : const char*
+    +axolotl_executable : const char*
+    +cuda_visible_devices : const char*
+    +{static} from_configuration(const TrainingExecutionConfiguration*) : RemoteTrainingEnvironment*
+  }
+
+  class RemoteReadinessReport {
+    +state : const char*
+    +reasons : Strv*
+    +checks : sp_val*
+    +host : const char*
+    +checked_at : const char*
+    +to_val() : sp_val*
+    +{static} from_val(const sp_val*) : RemoteReadinessReport*
+  }
+
+  class LocalDoctorReport {
+    +checks : sp_val*
+    +state : const char*
+    +reasons : Strv*
+    +to_val() : sp_val*
+  }
+
+  enum remote_readiness_state {
+    REMOTE_READINESS_STATE_UNKNOWN
+    REMOTE_READINESS_STATE_READY
+    REMOTE_READINESS_STATE_WARNING
+    REMOTE_READINESS_STATE_BLOCKED
+  }
+
+  enum ssh_diagnosis {
+    SSH_DIAGNOSIS_OK
+    SSH_DIAGNOSIS_ALIAS_MISSING
+    SSH_DIAGNOSIS_CONNECTIVITY_FAILURE
+    SSH_DIAGNOSIS_HOST_KEY_FAILURE
+    SSH_DIAGNOSIS_AUTHENTICATION_FAILURE
+    SSH_DIAGNOSIS_REMOTE_SHELL_FAILURE
+    SSH_DIAGNOSIS_TIMEOUT
+    SSH_DIAGNOSIS_CONFIGURATION_FAILURE
+  }
+}
+
+package "training" as ext_training #FFFFFF {
+  class TrainingExecutionConfiguration
+  class TrainingLauncherCommandRunner
+  class TrainingStore
+}
+
+SshRemoteProbe *--> "1" RemoteTrainingEnvironment : environment
+SshRemoteProbe o--> TrainingExecutionConfiguration
+SshRemoteProbe o--> TrainingLauncherCommandRunner
+SshRemoteProbe ..> RemoteReadinessReport : inspect()
+SshRemoteProbe ..> ssh_diagnosis
+RemoteReadinessReport ..> remote_readiness_state : state text
+LocalDoctorReport ..> remote_readiness_state : state text
+LocalDoctorReport ..> TrainingStore : remote_readiness_local_doctor()
+RemoteReadinessReport ..> TrainingStore : cached by
+@enduml

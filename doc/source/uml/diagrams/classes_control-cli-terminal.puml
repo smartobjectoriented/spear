@@ -1,0 +1,106 @@
+@startuml
+!include style.iuml
+
+package "cli" <<Frame>> {
+  class CliRuntimeObserver {
+    + {static} create() : CliRuntimeObserver*
+    + model_activity(const char*) : runtime_observer_activity*
+    + model_activity_end(runtime_observer_activity*) : void
+    + intermediate_text(const char*) : void
+    + notice(const char*, const sp_val*) : void
+  }
+  class StatusLine {
+    + pending : bool
+    + writing : bool
+    + turn_t0 : sp_val*
+    + begin_turn() : void
+    + end_turn() : void
+    + show(const char*) : void
+    + clear() : void
+  }
+  class Spinner {
+    + label : const char*
+    + tokens : int64_t
+    + {static} create(const char*) : Spinner*
+    + enter() : Spinner*
+    + exit() : void
+  }
+  class SpinnerProgress {
+    + label : const char*
+    + phase : int64_t
+    + {static} create(Spinner*) : SpinnerProgress*
+    + {static} call(void*, const char*, sp_val*, sp_val*) : void
+    + finish() : void
+  }
+  class Liveness {
+    + at : double
+    + until : double
+    + step_allowance : double
+    + touch() : void
+    + bounded_enter(double) : void
+    + {static} harness_step_enter(Liveness*, const char*, sp_val*, const char*) : liveness_step*
+    + {static} harness_step_exit(Liveness*, liveness_step*) : void
+    + {static} overrun(Liveness*, sp_val*) : liveness_overrun_result*
+    + {static} watchdog(Liveness*, CancellationSource*, int64_t, sp_val*) : liveness_watchdog_result*
+    + {static} silent_for(Liveness*, sp_val*) : double
+  }
+  class liveness_step <<struct>> {
+    + name : const char*
+    + deadline : double
+    + task_id : const char*
+
+  }
+  class liveness_overrun_result <<struct>> {
+    + name : const char*
+    + seconds : double
+    + task_id : const char*
+  }
+  class liveness_watchdog_result <<struct>> {
+    + kind : liveness_watchdog_kind
+    + name : const char*
+    + elapsed : double
+    + threshold : int64_t
+  }
+  enum liveness_watchdog_kind {
+    LIVENESS_WATCHDOG_OVERRUN
+    LIVENESS_WATCHDOG_SILENT
+  }
+  class TerminalUiInterruptible {
+    + installed : bool
+    + restored : volatile bool
+    + outer_fd : int
+    + {static} exit(TerminalUiInterruptible*) : void
+  }
+  class TerminalUiOperatorPrompt {
+    + prompt : const char*
+    + styled : bool
+    + {static} enter(const char*) : TerminalUiOperatorPrompt*
+    + {static} exit(TerminalUiOperatorPrompt*) : void
+  }
+}
+
+package "agent" <<Frame>> {
+  abstract class RuntimeObserver
+}
+package "runtime" <<Frame>> {
+  class CancellationSource
+}
+package "common" <<Frame>> {
+  class Thread
+}
+
+RuntimeObserver <|-- CliRuntimeObserver
+SpinnerProgress o--> "1" Spinner : spinner
+Liveness *--> "0..1" liveness_step : step
+liveness_step --> "0..1" liveness_step : previous
+Liveness ..> liveness_overrun_result
+Liveness ..> liveness_watchdog_result
+Liveness ..> CancellationSource : watchdog cancels
+liveness_watchdog_result --> liveness_watchdog_kind
+TerminalUiInterruptible o--> CancellationSource : source
+TerminalUiInterruptible *--> Thread : watcher
+CliRuntimeObserver -[hidden]down- StatusLine
+StatusLine -[hidden]down- TerminalUiOperatorPrompt
+TerminalUiOperatorPrompt -[hidden]down- TerminalUiInterruptible
+Spinner -[hidden]down- Liveness
+@enduml

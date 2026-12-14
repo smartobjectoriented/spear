@@ -1,0 +1,115 @@
+@startuml
+!include style.iuml
+
+package "standard (Standards): approvals, their history and the semantic store" {
+  class StandardApprovalStore {
+    +store : StandardStore*
+    +structures : StandardStructureStore*
+    +history : StandardApprovalHistory*
+    +load(standard_id, revision, accepted, refused) : int
+    +normative_links(standard_id, revision, candidate_id) : Map*
+    +approve(..., candidate_id, verdict, span_roles, opts) : StandardBitfieldApproval*
+    +migrate_history(standard_id, revision, dry_run) : sp_val*
+  }
+  struct standard_approval_store_approve_opts {
+    +reviewer : const char*
+    +packet_identity : const char*
+    +accept_links : const Strv*
+    +decline_links : const Strv*
+    +link_roles : const Map*
+  }
+  class StandardBitfieldApproval {
+    +candidate_id : const char*
+    +verdict : const char*
+    +reviewer : const char*
+    +structure_fingerprint : const char*
+    +span_roles : Strv*
+    +reviewed_links : Vec*
+    +review_evidence_fingerprint : const char*
+    +event_id : const char*
+    +supersedes : const char*
+    +approves() : bool
+    +accepted_links() : Vec*
+    +reviewed(cell_id) : StandardReviewedLink*
+  }
+  enum span_role {
+    SPAN_ROLE_FIELD
+    SPAN_ROLE_RESERVED
+    SPAN_ROLE_STRUCTURAL_LABEL
+    SPAN_ROLE_ROW_LABEL
+    SPAN_ROLE_IGNORE
+    SPAN_ROLE_UNKNOWN
+  }
+
+  class StandardApprovalHistory {
+    +store : StandardStore*
+    +structures : StandardStructureStore*
+    {static} +event_for(approval, ..., event_type, supersedes) : StandardApprovalEvent*
+    +events(standard_id, revision, candidate_id) : Vec*
+    +tip(standard_id, revision, candidate_id) : StandardApprovalEvent*
+    +chain(standard_id, revision, candidate_id) : Vec*
+    +append(standard_id, revision, events) : int
+    +verify(standard_id, revision, approvals) : sp_val*
+  }
+  class StandardApprovalEvent {
+    +candidate_id : const char*
+    +verdict : const char*
+    +reviewer : const char*
+    +event_type : approval_event_type
+    +supersedes : const char*
+    +event_id : const char*
+    +recorded_at : const char*
+    +evidence_status() : evidence_status
+    +sealed(recorded_at) : StandardApprovalEvent*
+  }
+  enum approval_event_type {
+    APPROVAL_EVENT_TYPE_INITIAL_APPROVAL
+    APPROVAL_EVENT_TYPE_REAPPROVAL
+    APPROVAL_EVENT_TYPE_MIGRATED_INITIAL_APPROVAL
+  }
+  enum evidence_status {
+    EVIDENCE_STATUS_BOUND
+    EVIDENCE_STATUS_PREDATES_EVIDENCE_BINDING
+  }
+
+  class StandardSemanticStore {
+    +store : StandardStore*
+    +structures : StandardStructureStore*
+    {static} +packed_slots(store, ..., bitfield, table) : Map*
+    {static} +build_semantic_manifest(semantics, ...) : StandardSemanticManifest*
+    +save(manifest, semantics) : char*
+    +load(standard_id, revision, manifest, payload) : int
+    +state(standard_id, revision) : char*
+  }
+  class StandardSemanticManifest {
+    +structure_fingerprint : const char*
+    +semantic_model_version : const char*
+    +approved_candidate_count : int64_t
+    +bitfield_definition_count : int64_t
+    +blocked_count : int64_t
+    +semantic_fingerprint : const char*
+  }
+
+  class StandardStore
+  class StandardStructureStore
+  class StandardReviewedLink
+  class StandardSemanticSet
+}
+
+StandardApprovalStore o--> "store" StandardStore
+StandardApprovalStore o--> "structures" StandardStructureStore
+StandardApprovalStore *--> "history" StandardApprovalHistory
+StandardApprovalStore ..> StandardBitfieldApproval : approve
+StandardApprovalStore ..> standard_approval_store_approve_opts
+StandardBitfieldApproval *--> "reviewed_links *" StandardReviewedLink
+StandardBitfieldApproval ..> span_role : span_roles
+StandardApprovalHistory o--> "store" StandardStore
+StandardApprovalHistory ..> StandardApprovalEvent : chain of
+StandardApprovalHistory ..> StandardBitfieldApproval : event_for
+StandardApprovalEvent ..> approval_event_type
+StandardApprovalEvent ..> evidence_status
+StandardSemanticStore o--> "store" StandardStore
+StandardSemanticStore o--> "structures" StandardStructureStore
+StandardSemanticStore ..> StandardSemanticManifest
+StandardSemanticStore ..> StandardSemanticSet : save
+@enduml

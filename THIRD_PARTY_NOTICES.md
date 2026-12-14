@@ -67,6 +67,17 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## PlantUML
+
+- Upstream: https://plantuml.com (source: https://github.com/plantuml/plantuml)
+- Version: 1.2024.7, unmodified, as `doc/utils/plantuml.jar`
+- License: GPL-3.0-or-later; Copyright (C) 2009-2024 Arnaud Roques
+
+A build tool of the documentation, distributed beside SPEAR and not part of
+it: Sphinx runs it to draw the UML chapter. `java -jar doc/utils/plantuml.jar
+-license` prints its notice; the corresponding source is at the upstream
+repository under the tag `v1.2024.7`.
+
 ## AnythingLLM
 
 Inspected (https://github.com/Mintplex-Labs/anything-llm, commit 0713f551,

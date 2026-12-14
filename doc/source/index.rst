@@ -12,6 +12,7 @@
 
    start/index
    overview/index
+   uml/index
    using/index
    reasoning/index
    harness/harness
@@ -55,6 +56,13 @@ Overview
 ********
 
 - :ref:`Overview <part_overview>`: :ref:`Introduction <introduction>`, :ref:`Architecture <architecture>`, :ref:`Glossary <glossary>`
+
+.. rst-class:: left
+
+UML model
+*********
+
+- :ref:`UML model <part_uml>`: :ref:`Reading the diagrams <uml_conventions>`, :ref:`Deployment <uml_deployment>`, :ref:`Packages and components <uml_components>`, :ref:`Control plane <uml_classes_control>`, :ref:`Coding core and models <uml_classes_core>`, :ref:`Confined execution path <uml_classes_harness>`, :ref:`Retrieval, context and state <uml_classes_data>`, :ref:`Standards, norms and evidence <uml_classes_normative>`, :ref:`Common library and tools <uml_classes_support>`, :ref:`Interactions <uml_sequences>`, :ref:`States and activities <uml_states>`
 
 .. rst-class:: left
 

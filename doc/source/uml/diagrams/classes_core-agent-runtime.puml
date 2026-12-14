@@ -1,0 +1,137 @@
+@startuml
+!include style.iuml
+
+package "agent (integration)" {
+  class AgentRuntime {
+    +run(AgentContext*, bool) : AgentResult*
+    +run_core(AgentContext*, bool) : AgentResult*
+    +complete_model_turn(AgentContext*, bool, const model_turn_mixin_complete_model_turn_opts*) : ModelTurn*
+    +complete_with_retry(...) : ModelTurn*
+    +compose_context(...) : int
+    +complete_task(AgentContext*, AgentResult*) : AgentResult*
+    +enter_finalizing(AgentContext*, const char*, bool) : void
+    +finalized(AgentContext*, ModelTurn*) : ModelTurn*
+    +repair_ask(AgentContext*, const char*) : const char*
+    +{static} write_redirect_limit() : int64_t
+  }
+
+  class AgentContext {
+    +working_state : WorkingState*
+    +backend : ModelBackend*
+    +context_engine : ContextEngine*
+    +trace : TraceEmitter*
+    +system_prompt : const char*
+    +conversation : Vec*
+    +tools : Vec*
+    +max_model_rounds : int64_t
+    +max_tool_actions : int64_t
+    +execution_core : const char*
+    +coding_host : agent_context_coding_host_fn
+    +core_verdict : Verdict*
+    +finalization : Finalization*
+    +observer : RuntimeObserver*
+    +session : SessionHandle*
+    +verification_policy : VerificationPolicy*
+    +read_only : bool
+    +role : const char*
+    +{static} from_session_snapshot(...) : AgentContext*
+    +apply_state_event(...) : StateEvent*
+    +rollback_checkpoint() : RollbackResult*
+  }
+
+  struct agent_context_from_session_snapshot_opts {
+    +output_reserve : sp_val*
+    +observer : RuntimeObserver*
+    +compaction_policy : CompactionPolicy*
+    +verification_policy : VerificationPolicy*
+    +checkpoint_manager : CheckpointManager*
+  }
+
+  class AgentResult {
+    +task_id : const char*
+    +terminal_status : terminal_status
+    +terminal_reason : runtime_terminal_reason
+    +final_response : const char*
+    +rounds_consumed : int64_t
+    +tool_actions : int64_t
+    +verification_outcome : verification_outcome
+    +did_modify : bool
+    +changed_paths : Strv*
+  }
+
+  enum runtime_terminal_reason {
+    RUNTIME_TERMINAL_REASON_COMPLETED
+    RUNTIME_TERMINAL_REASON_REFUSAL
+    RUNTIME_TERMINAL_REASON_MODEL_FAILURE
+    RUNTIME_TERMINAL_REASON_INVALID_TURN
+    RUNTIME_TERMINAL_REASON_ROUND_BUDGET_EXHAUSTED
+    RUNTIME_TERMINAL_REASON_TOOL_BUDGET_EXHAUSTED
+    RUNTIME_TERMINAL_REASON_INTERRUPTED
+    RUNTIME_TERMINAL_REASON_RUNTIME_FAILURE
+    RUNTIME_TERMINAL_REASON_STALLED
+    RUNTIME_TERMINAL_REASON_BUDGET_EXHAUSTED
+  }
+
+  abstract class RuntimeObserver {
+    +{abstract} model_activity(const char*) : runtime_observer_activity*
+    +{abstract} model_activity_end(runtime_observer_activity*) : void
+    +{abstract} intermediate_text(const char*) : void
+    +{abstract} notice(const char*, const sp_val*) : void
+  }
+
+  class NullRuntimeObserver
+
+  struct runtime_observer_activity {
+    +tick : agent_context_tick_fn
+    +state : void*
+  }
+
+  struct model_turn_mixin_complete_model_turn_opts {
+    +conversation : const Vec*
+    +only_tools : const Strv*
+    +grace : bool
+    +purpose : const char*
+  }
+
+  class Host
+}
+
+package "models" as ext_models #FFFFFF {
+  class ModelBackend
+  class ModelTurn
+}
+
+package "completion" as ext_completion #FFFFFF {
+  class Finalization
+  class Verdict
+}
+
+package "task / context / state / evidence / cli" as ext_other #FFFFFF {
+  class WorkingState
+  class ContextEngine
+  class TraceEmitter
+  class SessionHandle
+  class VerificationPolicy
+  class CliRuntimeObserver
+}
+
+AgentRuntime ..> AgentContext : runs
+AgentRuntime ..> AgentResult : returns
+AgentRuntime ..> model_turn_mixin_complete_model_turn_opts
+AgentRuntime ..> ModelTurn
+AgentContext o--> "1" ModelBackend : backend
+AgentContext o--> "0..1" Verdict : core_verdict
+AgentContext *--> "0..1" Finalization : finalization
+AgentContext o--> "1" RuntimeObserver : observer
+AgentContext o--> WorkingState
+AgentContext o--> ContextEngine
+AgentContext o--> TraceEmitter
+AgentContext o--> SessionHandle
+AgentContext o--> VerificationPolicy
+AgentContext ..> Host : coding_host()
+AgentContext ..> agent_context_from_session_snapshot_opts
+AgentResult --> runtime_terminal_reason
+NullRuntimeObserver --|> RuntimeObserver
+CliRuntimeObserver --|> RuntimeObserver
+RuntimeObserver ..> runtime_observer_activity
+@enduml

@@ -1,0 +1,56 @@
+@startuml
+!include style.iuml
+left to right direction
+
+package "agent" {
+  struct prompt_build_opts {
+    +project_rules : const char*
+    +retrieved_context : const char*
+    +reasoning_guidance : const char*
+    +now : const Datetime*
+  }
+
+  struct tools_search_opts {
+    +target : const char*
+    +file_glob : const char*
+    +limit : const sp_val*
+    +offset : const sp_val*
+    +output_mode : const char*
+    +context : const sp_val*
+  }
+
+  struct tools_parse_session_result {
+    +code : int64_t
+    +size : int64_t
+    +cwd : const char*
+    +exports : const char*
+    +output : const char*
+  }
+
+}
+
+package "agent (hermes)" {
+  struct fuzzy_match_fuzzy_find_and_replace_result {
+    +new_content : const char*
+    +match_count : int64_t
+    +strategy : const char*
+    +error : const char*
+  }
+
+  struct fuzzy_match_span {
+    +start : int64_t
+    +end : int64_t
+  }
+}
+
+note "prompt_build(cwd, tool_names, model, opts):\nprompt_identity(), prompt_coding_block(),\nthen rules, context and guidance" as NP
+note "tools_search(): the search_files tool" as NS
+note "tools_parse_session() reads back the shell\nsession tools_session_script() wrapped\naround a terminal command;\ntools_terminal_from_outcome() turns the\nHost's CommandOutcome into the tool result" as NT
+note "patch_guard_find_and_replace() refuses fuzzy\nmatches on unified diffs, then calls\nfuzzy_match_fuzzy_find_and_replace(),\nwhich tries each fuzzy_match_strategy_*" as NF
+
+prompt_build_opts .. NP
+tools_search_opts .. NS
+tools_parse_session_result .. NT
+fuzzy_match_fuzzy_find_and_replace_result .. NF
+fuzzy_match_fuzzy_find_and_replace_result ..> fuzzy_match_span : located by strategies
+@enduml

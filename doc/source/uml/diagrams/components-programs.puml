@@ -1,0 +1,73 @@
+@startuml
+!include style.iuml
+skinparam linetype polyline
+left to right direction
+
+component "spear-rag-chat" as rag
+component "spear-claude" as claude
+component "spear-network-watch" as netw
+component "spear-setup" as setup
+component "spear-corpus" as corpus
+component "spear-embed-probe" as probe
+component "spear-standard" as std
+component "spear-supervisor" as sup
+component "spear-bridge" as brg
+component "spear-training" as trn
+component "spear-eval" as evl
+component "spear-acceptance-child" as acc
+component "spear-embed-server" as emb
+component "spear-tools" as tls
+
+package "src/client" {
+  package "cli" as p_cli {
+  }
+  package "deploy" as p_deploy {
+  }
+  package "retrieval" as p_retrieval {
+  }
+  package "standard" as p_standard {
+  }
+  package "supervisor" as p_supervisor {
+  }
+  package "bridge" as p_bridge {
+  }
+  package "training" as p_training {
+  }
+  package "eval" as p_eval {
+  }
+  package "benchmarks" as p_benchmarks {
+  }
+}
+package "src/server" {
+  package "embed" as p_embed {
+  }
+}
+package "src/tools" {
+  package "docker" as p_tdocker {
+  }
+  package "design" as p_tdesign {
+  }
+}
+
+rag ..> p_cli
+claude ..> p_cli
+netw ..> p_cli
+setup ..> p_cli
+setup ..> p_deploy
+corpus ..> p_cli
+corpus ..> p_deploy
+corpus ..> p_retrieval
+probe ..> p_deploy
+std ..> p_deploy
+std ..> p_standard
+sup ..> p_deploy
+sup ..> p_supervisor
+brg ..> p_bridge
+trn ..> p_training
+evl ..> p_eval
+evl ..> p_benchmarks
+acc ..> p_benchmarks
+emb ..> p_embed
+tls ..> p_tdocker
+tls ..> p_tdesign
+@enduml

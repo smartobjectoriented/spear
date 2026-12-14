@@ -1,0 +1,40 @@
+@startuml
+!include style.iuml
+skinparam linetype polyline
+
+actor "ChatGPT" as chatgpt
+
+component "spear-supervisor" as sup
+component "spear-bridge" as brg
+component "spear-rag-chat" as rag
+component "spear-corpus" as corpus
+component "spear-embed-server" as emb
+component "spear-embed-probe" as probe
+component "llama-server\n(chat model)" as llama_chat
+component "llama-server\n(embedding models)" as llama_emb
+
+interface "MCP over HTTP\n/mcp" as i_bridge
+interface "MCP over stdio\n(list_corpora, search_corpus)" as i_corpus
+interface "OpenAI chat\n/chat/completions" as i_chat
+interface "Anthropic\n/v1/messages" as i_msg
+interface "/v1/embeddings" as i_emb
+interface "EmbedProtocol\n(stdin/stdout over ssh)" as i_proto
+
+brg - i_bridge
+chatgpt ..> i_bridge
+sup ..> i_bridge : BridgeClient
+brg ..> rag : SpearProcess
+
+corpus -up- i_corpus
+llama_chat - i_chat
+rag ..> i_chat : OpenaiClient
+rag ..> i_msg : AnthropicClient
+rag ..> i_emb
+llama_emb - i_emb
+
+corpus ..> i_proto : offloaded index
+corpus ..> i_emb : local index
+probe ..> i_proto
+emb - i_proto
+emb ..> i_emb : EmbedServer
+@enduml

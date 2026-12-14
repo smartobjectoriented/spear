@@ -1,0 +1,45 @@
+@startuml
+!include style.iuml
+skinparam linetype polyline
+hide empty description
+state "policy_gate()" as Gate {
+  state "checking" as Checking : cancellation, registry->get(),\nroles, read_only, scope,\ncommand_refusal(), write_gate,\nexecution_modes, validate_arguments()
+}
+state "suppressed repeat check" as Repeat
+state "run_handler()" as Handler : hooks->before_tool()\nhandler(...)
+state "normalize_handler_result()" as Norm
+state OK
+state CACHED
+state FAILED
+state TIMEOUT
+state CANCELLED
+state DENIED
+state UNKNOWN_TOOL
+state INVALID_ARGUMENTS
+
+[*] --> Checking : ToolRouter::execute()
+Checking --> CANCELLED : [token cancelled]
+Checking --> UNKNOWN_TOOL : [no ToolSpec]
+Checking --> DENIED : [role, read-only, scope,\nwrite gate or mode refused]
+Checking --> INVALID_ARGUMENTS : [schema violated]
+Checking --> Repeat : [passed]
+Repeat --> DENIED : suppressed_repeat()
+Repeat --> Handler : [new action]
+Handler --> DENIED : [no command_executor]
+Handler --> FAILED : [handler raised]
+Handler --> CANCELLED : [interrupted]
+Handler --> Norm : [text returned]
+Norm --> CANCELLED : "CANCELLED..."
+Norm --> TIMEOUT : "ERROR ... timed out"
+Norm --> FAILED : "ERROR...", or exit code != 0
+Norm --> CACHED : "(ALREADY EXECUTED..."
+Norm --> OK : [otherwise]
+OK --> [*] : success
+CACHED --> [*] : success
+FAILED --> [*] : on_tool_failure
+TIMEOUT --> [*] : on_tool_failure
+CANCELLED --> [*] : on_tool_failure
+DENIED --> [*] : early_failure
+UNKNOWN_TOOL --> [*] : early_failure
+INVALID_ARGUMENTS --> [*] : early_failure
+@enduml

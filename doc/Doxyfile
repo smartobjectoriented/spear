@@ -1,0 +1,40 @@
+# The class reference the UML diagrams link to: one page per class, with its
+# members, comments and source. The documentation workflow builds it into
+# doc/build/html/api, next to the Sphinx manual.
+
+PROJECT_NAME           = SPEAR
+OUTPUT_DIRECTORY       = doc/build
+HTML_OUTPUT            = html/api
+GENERATE_LATEX         = NO
+INPUT                  = src/include src
+FILE_PATTERNS          = *.h *.cpp
+RECURSIVE              = YES
+EXCLUDE                = src/client/tests src/server/tests
+EXTRACT_ALL            = YES
+EXTRACT_STATIC         = YES
+EXTRACT_PRIVATE        = YES
+EXTRACT_LOCAL_CLASSES  = YES
+CASE_SENSE_NAMES       = YES
+SHORT_NAMES            = NO
+FULL_PATH_NAMES        = YES
+STRIP_FROM_PATH        = .
+STRIP_FROM_INC_PATH    = src/include
+SOURCE_BROWSER         = YES
+REFERENCED_BY_RELATION = NO
+REFERENCES_RELATION    = NO
+HAVE_DOT               = YES
+DOT_IMAGE_FORMAT       = svg
+INTERACTIVE_SVG        = YES
+CLASS_GRAPH            = YES
+COLLABORATION_GRAPH    = YES
+INCLUDE_GRAPH          = NO
+INCLUDED_BY_GRAPH      = NO
+CALL_GRAPH             = NO
+CALLER_GRAPH           = NO
+DOT_NUM_THREADS        = 0
+NUM_PROC_THREADS       = 0
+GENERATE_TREEVIEW      = YES
+SEARCHENGINE           = YES
+QUIET                  = YES
+WARNINGS               = NO
+WARN_IF_UNDOCUMENTED   = NO

@@ -1,0 +1,98 @@
+@startuml
+!include style.iuml
+
+package "models" {
+  abstract class ModelBackend {
+    +{abstract} complete(const char*, const Vec*, const Vec*, bool, model_backend_token_fn, void*) : ModelTurn*
+    +complete_messages(const sp_val*, const sp_val*, int64_t, ..., model_backend_stop_fn, void*) : RawTurn*
+    +discover_model_name() : const char*
+    +attr(const char*) : sp_val*
+    +kind() : const char*
+    +{static} canonical_tools_from_openai(const sp_val*) : Vec*
+    +{static} anthropic_credentials_available() : bool
+  }
+
+  class OpenaiCompatibleBackend {
+    +client : OpenaiClient*
+    +model : const char*
+    +temperature : double
+    +max_tokens : int64_t
+    +thinking : ThinkingPolicy*
+    +thinking_label : const char*
+    +streams_cancellably : bool
+    +{static} create(OpenaiClient*, const openai_compatible_backend_opts*) : OpenaiCompatibleBackend*
+  }
+
+  class AnthropicBackend {
+    +client : AnthropicClient*
+    +model : const char*
+    +max_tokens : int64_t
+    +thinking_label : const char*
+    +previous_system : const char*
+    +previous_tools : sp_val*
+    +canonical_names : Map*
+    +{static} create(AnthropicClient*, const anthropic_backend_opts*) : AnthropicBackend*
+  }
+
+  struct openai_compatible_backend_opts {
+    +model : const char*
+    +temperature : const sp_val*
+    +max_tokens : const sp_val*
+    +sleep_fn : model_backend_sleep_fn
+    +thinking : ThinkingPolicy*
+  }
+
+  struct anthropic_backend_opts {
+    +model : const char*
+    +max_tokens : const sp_val*
+    +api_key : const char*
+  }
+
+  struct model_backend_complete_raw_messages_opts {
+    +on_token : model_backend_token_fn
+    +timeout : double
+    +attempts : int64_t
+    +thinking : const ThinkingPolicy*
+    +stop : model_backend_stop_fn
+  }
+
+  class ThinkingPolicy {
+    +profile : const char*
+    +budget : sp_val*
+    +{static} from_env(const sp_val*) : ThinkingPolicy*
+    +request_fields() : sp_val*
+    +reached(const sp_val*) : sp_val*
+    +describe() : char*
+    +as_metadata() : sp_val*
+  }
+
+  class OpenaiClient
+  class AnthropicClient
+  class ModelTurn
+  class RawTurn
+}
+
+package "state" as ext_state #FFFFFF {
+  class RecordingBackend
+  class ReplayBackend
+}
+
+OpenaiCompatibleBackend --|> ModelBackend
+AnthropicBackend --|> ModelBackend
+RecordingBackend --|> ModelBackend
+ReplayBackend --|> ModelBackend
+OpenaiCompatibleBackend o--> "1" OpenaiClient : client
+AnthropicBackend o--> "1" AnthropicClient : client
+OpenaiCompatibleBackend o--> "0..1" ThinkingPolicy : thinking
+OpenaiCompatibleBackend ..> openai_compatible_backend_opts : create()
+AnthropicBackend ..> anthropic_backend_opts : create()
+model_backend_complete_raw_messages_opts --> ThinkingPolicy : thinking
+ModelBackend ..> ModelTurn : complete()
+ModelBackend ..> RawTurn : complete_messages()
+
+note bottom of model_backend_complete_raw_messages_opts
+  model_backend_complete_raw_messages(OpenaiClient*, ...)
+  streams one chat completion with retries;
+  the OpenAI-compatible complete_messages() uses it.
+end note
+@enduml

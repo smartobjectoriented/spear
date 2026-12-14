@@ -1,0 +1,120 @@
+@startuml
+!include style.iuml
+
+package "standard (Standards): bit ranges stated in tables and prose" {
+  class StandardStatedBitRange {
+    +raw_source_cell_id : const char*
+    +normative_label : const char*
+    +range_text : const char*
+    +high_bit : int64_t
+    +low_bit : int64_t
+    +width : int64_t
+    +syntax_kind : syntax_kind
+    +stated_order : stated_order
+    +domain : range_domain
+    +ruler_agreement : ruler_agreement
+    +geometry_agreement : geometry_agreement
+    +status : range_status
+    +positional() : bool
+    +promotable() : bool
+  }
+  class ParsedBitRange {
+    +range_text : const char*
+    +high_bit : int64_t
+    +low_bit : int64_t
+    +syntax_kind : syntax_kind
+    +domain : range_domain
+    +status : range_status
+  }
+  class RangeContext {
+    +in_bitfield_region : bool
+    +ruler_labels : sp_val*
+    +bit_terminology : bool
+    +word_width : int64_t
+    +bitfield_like() : bool
+  }
+  class Syntax {
+    +kind : syntax_kind
+    +pattern : const char*
+    +keyword : bool
+    {static} +kind_str(kind) : const char*
+  }
+  enum syntax_kind
+  enum stated_order
+  enum range_domain {
+    RANGE_DOMAIN_WORD_LOCAL
+    RANGE_DOMAIN_EXCEEDS_WORD_WIDTH
+  }
+  enum range_status {
+    RANGE_STATUS_ACCEPTED
+    RANGE_STATUS_REJECTED
+  }
+  enum ruler_agreement {
+    RULER_AGREEMENT_INSIDE_RULER
+    RULER_AGREEMENT_OUTSIDE_RULER
+    RULER_AGREEMENT_NO_RULER
+    RULER_AGREEMENT_RULER_UNTRUSTED
+  }
+  enum geometry_agreement {
+    GEOMETRY_AGREEMENT_AGREES
+    GEOMETRY_AGREEMENT_PARTIAL_OVERLAP
+    GEOMETRY_AGREEMENT_CONTRADICTS
+    GEOMETRY_AGREEMENT_GEOMETRY_NOT_MEANINGFUL
+  }
+
+  class StandardNormativeRangeLink {
+    +candidate_id : const char*
+    +target_cell_id : const char*
+    +requirement_source_id : const char*
+    +statement_index : int64_t
+    +range_text : const char*
+    +high_bit : int64_t
+    +low_bit : int64_t
+    +match_method : match_method
+    +status : link_status
+    +link_fingerprint : const char*
+    +usable() : bool
+  }
+  class ProseFieldTarget {
+    +cell_id : const char*
+    +label : const char*
+    +word_index : sp_val*
+    +source_ids : Strv*
+  }
+  struct standard_prose_range_statement {
+    +index : int64_t
+    +text : const char*
+  }
+  class StandardReviewedLink {
+    +link_fingerprint : const char*
+    +target_cell_id : const char*
+    +normative_source_id : const char*
+    +accepted : bool
+    +role : const char*
+    {static} +of(link, accepted, role) : StandardReviewedLink*
+    +matches(link) : bool
+  }
+  enum match_method {
+    MATCH_METHOD_EXACT_NORMALIZED_NAME
+  }
+  enum link_status {
+    LINK_STATUS_LINKED
+    LINK_STATUS_REJECTED
+  }
+}
+
+ParsedBitRange ..> StandardStatedBitRange : bound to a cell as
+Syntax ..> ParsedBitRange : recognises
+RangeContext ..> ParsedBitRange : qualifies
+StandardStatedBitRange ..> syntax_kind
+StandardStatedBitRange ..> stated_order
+StandardStatedBitRange ..> range_domain
+StandardStatedBitRange ..> range_status
+StandardStatedBitRange ..> ruler_agreement
+StandardStatedBitRange ..> geometry_agreement
+StandardNormativeRangeLink ..> standard_prose_range_statement : statement_index
+StandardNormativeRangeLink ..> ProseFieldTarget : target_cell_id
+StandardNormativeRangeLink ..> match_method
+StandardNormativeRangeLink ..> link_status
+StandardReviewedLink ..> StandardNormativeRangeLink : of / matches
+@enduml

@@ -1,0 +1,65 @@
+@startuml
+!include style.iuml
+
+package "runtime" <<Frame>> {
+  class CancellationSource {
+    + token : CancellationToken*
+    + {static} create() : CancellationSource*
+    + cancel(const char*, cancellation_scope) : bool
+  }
+  class CancellationToken {
+    + parent : const CancellationToken*
+    + local : const CancellationToken*
+    + {static} create() : CancellationToken*
+    + {static} is_cancelled(const CancellationToken*) : bool
+    + {static} reason(const CancellationToken*) : const char*
+    + {static} scope(const CancellationToken*) : cancellation_scope
+    + raise_if_cancelled() : int
+  }
+  class LinkedCancellationToken {
+    + token : CancellationToken
+    + {static} create(const CancellationToken*, const CancellationToken*) : LinkedCancellationToken*
+    + {static} is_cancelled(const LinkedCancellationToken*) : bool
+  }
+  enum cancellation_scope {
+    CANCELLATION_SCOPE_NONE
+    CANCELLATION_SCOPE_OPERATION
+    CANCELLATION_SCOPE_TASK
+  }
+  class HookManager {
+    + hooks : Vec*
+    + failures : Vec*
+    + {static} create(const Vec*) : HookManager*
+    + before_tool(const ToolHookEvent*) : void
+    + after_tool(const ToolHookEvent*) : void
+    + on_tool_failure(const ToolHookEvent*) : void
+  }
+  class ToolLifecycleHook {
+    + before_tool(const ToolHookEvent*) : void
+    + after_tool(const ToolHookEvent*) : void
+    + on_tool_failure(const ToolHookEvent*) : void
+  }
+  class ToolHookEvent {
+    + phase : const char*
+    + task_id : const char*
+    + action_id : const char*
+    + tool_name : const char*
+    + category : const char*
+    + success : sp_val*
+    + duration_seconds : sp_val*
+  }
+}
+
+package "common" <<Frame>> {
+  class Object
+}
+
+CancellationSource *--> "1" CancellationToken : token
+CancellationToken --> "0..1" CancellationToken : parent, local
+LinkedCancellationToken *--> "1" CancellationToken : token
+CancellationToken ..> cancellation_scope
+Object <|-- ToolLifecycleHook
+HookManager o--> "*" ToolLifecycleHook : hooks
+HookManager ..> ToolHookEvent
+ToolLifecycleHook ..> ToolHookEvent
+@enduml

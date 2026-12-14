@@ -1,0 +1,64 @@
+@startuml
+!include style.iuml
+autonumber
+participant "loop_run /\nrun_calls" as Loop
+participant "ToolCallGuardrailController" as Guard
+participant "dispatch" as Disp
+participant "SpearHost" as Host
+participant "tool_routing ports\n(coding_turn)" as Ports
+participant "ToolRouter" as Router
+participant "session_workspace" as WS
+participant "CommandPolicy" as Policy
+participant "ToolRuntimeCommandRunner /\nBubblewrapSandbox" as Box
+participant "agent_core_turn\n(record, judge)" as Core
+
+Loop -> Guard : before_call(name, arguments)
+alt decision blocks execution
+  Guard --> Loop : ToolGuardrailDecision (block / halt)
+  Loop -> Host : after_tool(record [refused])
+else allowed
+  Loop -> Disp : dispatch_execute(host, state, id, name, arguments)
+  Disp -> Host : authorize(name, arguments)
+  Host -> Ports : port_authorize(name, filtered, cwd)
+  Ports -> Router : authorize(context, name, arguments, "coding")
+  Router -> Router : policy_gate(): registry, role,\nread_only, scope, write_gate,\nexecution mode, validate_arguments
+  Router --> Ports : refusal text, or none
+  Ports -> Ports : observation_ledger_observations()
+  Ports --> Host : refusal, or none
+  Host --> Disp : refusal, or none
+  alt refused
+    Disp -> Disp : refused() -> ToolRecord [refused]
+  else authorized: dispatch_terminal()
+    Disp -> Host : resolve_workdir(); run_command(command, ...)
+    Host -> Ports : port_run(command, script, timeout, ...)
+    Ports -> WS : session_workspace_run_cmd_result(command, opts)
+    WS -> Policy : classify() / classify_script()
+    Policy --> WS : CommandAssessment
+    WS -> Policy : authorize(assessment, mode, ...)
+    Policy --> WS : AuthorizationResult
+    alt not allowed
+      WS --> Ports : ToolResult "denied" (audited)
+    else allowed
+      WS -> WS : write_protection_command_files();\nexecution_profile_from_capabilities()
+      WS -> Box : ensure_sandbox(); run_sandboxed(workspace, argv, profile)
+      Box -> Box : BubblewrapSandbox::run()
+      Box --> WS : ToolResult (ok / failed / timeout / cancelled)
+      WS -> WS : audit("command", ...)
+      WS --> Ports : ToolResult
+    end
+    Ports --> Host : CommandOutcome
+    Host --> Disp : CommandOutcome ("denied" -> short_refusal)
+    Disp -> Disp : tools_terminal_from_outcome()
+  end
+  Disp -> Host : after_tool(record)
+  Host -> Ports : port_record(record)
+  Ports -> Core : record(record)
+  Core -> Core : Verdict::evidence(record);\ncore_evidence->push()
+  Disp --> Loop : result text, ToolRecord
+  Loop -> Guard : after_call() (guardrails())
+end
+Loop -> Loop : tool_message() appended to messages
+... when the loop ends ...
+Core -> Core : judge(): Verdict::timeline(),\nVerdict::decide(core_evidence)
+note right of Core : VERIFIED | UNVERIFIED | NO_CHANGE
+@enduml

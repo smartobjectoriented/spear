@@ -1,0 +1,87 @@
+@startuml
+!include style.iuml
+
+package "benchmarks" as bm {
+  class BenchmarkTask {
+    +task_id : const char*
+    +task_class : const char*
+    +objective : const char*
+    +files : sp_val*
+    +expected : sp_val*
+    +forbidden_paths : Strv*
+    +required_reads : Strv*
+    +acceptance : sp_val*
+    +memories : Vec*
+    +expected_answer : sp_val*
+    +requires_agent_verification : bool
+    +{static} create(task_id, task_class, objective, sp_val*) : BenchmarkTask*
+    +oracles() : Strv*
+  }
+  class MemoryFixture {
+    +content : const char*
+    +scope : memory_scope
+    +supersedes_previous : bool
+    +{static} create(content) : MemoryFixture*
+  }
+  class AblationConfig {
+    +name : const char*
+    +explorer : bool
+    +reviewer : bool
+    +planning : bool
+    +compaction : bool
+    +selected_memory : bool
+    +role_aware_tools : bool
+    +review_repair : bool
+    +to_val() : sp_val*
+  }
+  class TaskScore {
+    +task_success : bool
+    +functionally_correct : bool
+    +acceptance_tests_passed : sp_val*
+    +expected_files_ok : bool
+    +answer_ok : bool
+    +changed_files : Strv*
+    +failure_reason : const char*
+    +to_val() : sp_val*
+  }
+  class "tasks.h" as tasks_h <<(H,#E8E8E8) header>> {
+    +tasks_tasks() : const Vec*
+    +tasks_get_tasks(const Strv*) : const Vec*
+    +tasks_create_fixture(const BenchmarkTask*, root) : sp_val*
+  }
+  class "config.h" as config_h <<(H,#E8E8E8) header>> {
+    +config_configurations() : const Map*
+    +config_get_configuration(name) : const AblationConfig*
+  }
+  class "runner.h" as runner_h <<(H,#E8E8E8) header>> {
+    +runner_run_one(const BenchmarkTask*, const AblationConfig*, output, ...) : sp_val*
+    +runner_main(argc, argv) : int
+  }
+  class "scoring.h" as scoring_h <<(H,#E8E8E8) header>> {
+    +scoring_score_task(const BenchmarkTask*, root, ...) : TaskScore*
+    +scoring_summarize_trace(path) : sp_val*
+  }
+  class "acceptance.h" as acceptance_h <<(H,#E8E8E8) header>> {
+    +acceptance_run_acceptance_tests(root, const sp_val*, int64_t, ...) : bool
+  }
+  class "reporting.h" as reporting_h <<(H,#E8E8E8) header>> {
+    +reporting_aggregate(sp_val*) : sp_val*
+    +reporting_write_report(sp_val*, output, ...) : int
+  }
+}
+
+package "state" as st {
+  enum memory_scope
+}
+
+BenchmarkTask o-- "*" MemoryFixture : memories
+MemoryFixture --> memory_scope : scope
+tasks_h ..> "*" BenchmarkTask : defines
+config_h ..> "*" AblationConfig : defines
+runner_h ..> tasks_h
+runner_h ..> config_h
+runner_h ..> scoring_h
+runner_h ..> reporting_h
+scoring_h ..> TaskScore : returns
+scoring_h ..> acceptance_h
+@enduml

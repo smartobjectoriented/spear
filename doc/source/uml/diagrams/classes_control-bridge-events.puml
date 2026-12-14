@@ -1,0 +1,85 @@
+@startuml
+!include style.iuml
+
+package "bridge" <<Frame>> {
+  class EventService {
+    + groups : Set*
+    + principal : const char*
+    + callback_hosts : Strv*
+    + subscriptions : sp_val*
+    + delivered : int64_t
+    + abandoned : int64_t
+    + {static} create(const Set*, const char*, const char*, const event_service_opts*) : EventService*
+    + attach(bridge_subscriptions_session_group_fn, void*) : void
+    + capabilities() : sp_val*
+    + handle(const char*, const sp_val*, const char*) : sp_val*
+    + subscribe(const sp_val*, const char*) : sp_val*
+    + unsubscribe(const sp_val*, const char*) : sp_val*
+    + publish(const sp_val*) : bool
+    + status() : sp_val*
+    + close(double) : void
+  }
+  class event_service_opts <<struct>> {
+    + transport : BridgeWebhooksTransport*
+    + dispatcher : Dispatcher*
+    + backoff : const double*
+    + callback_hosts : const Strv*
+  }
+  class BridgeWebhooksTransport {
+    + allow_private : bool
+    + ca_file : const char*
+    + timeout : double
+    + hosts : Strv*
+    + resolve(const char*, int64_t) : char*
+    + post(const char*, const sp_bytes*, const sp_val*) : bridge_webhooks_post_result*
+    + {static} create(const bridge_webhooks_transport_opts*) : BridgeWebhooksTransport*
+  }
+  class bridge_webhooks_transport_opts <<struct>> {
+    + allow_private : bool
+    + ca_file : const char*
+    + timeout : double
+    + resolver : bridge_webhooks_resolver_fn
+    + hosts : const Strv*
+  }
+  class bridge_webhooks_post_result <<struct>> {
+    + status : int64_t
+    + answer : sp_bytes
+  }
+  class bridge_webhooks_url <<struct>> {
+    + scheme : const char*
+    + hostname : const char*
+    + port : int64_t
+    + path : const char*
+  }
+  class Dispatcher {
+    + heap : Vec*
+    + limit : int64_t
+    + running : int64_t
+    + dropped : int64_t
+    + failed : int64_t
+    + {static} create(int64_t, int64_t, const char*) : Dispatcher*
+    + schedule(bridge_webhooks_task_fn, void*, double) : bool
+    + pending() : int64_t
+    + idle(double) : bool
+    + close(double) : void
+  }
+  class Bridge
+  class TurnTracker
+}
+
+package "common" <<Frame>> {
+  class Object
+  class Cond
+}
+
+Object <|-- BridgeWebhooksTransport
+EventService o--> "1" BridgeWebhooksTransport : transport
+EventService o--> "1" Dispatcher : dispatcher
+event_service_opts ..> EventService : configures
+bridge_webhooks_transport_opts ..> BridgeWebhooksTransport : configures
+BridgeWebhooksTransport ..> bridge_webhooks_post_result : post()
+EventService ..> bridge_webhooks_url : bridge_webhooks_check_callback_url()
+Dispatcher *--> "1" Cond : lock
+Bridge o--> "0..1" EventService : event_service
+TurnTracker ..> EventService : turn events via sink → publish()
+@enduml

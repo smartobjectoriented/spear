@@ -21,12 +21,14 @@ Only these differ from the shared configuration:
   * requirements.txt: sphinxcontrib-plantuml added (conf.py loads it;
     the sibling projects get it from their CI image), sphinxcontrib-pdfembed
     dropped (not on PyPI, so the GitHub runner cannot install it);
-  * doc/utils/plantuml.jar (22 MB) is not versioned: conf.py loads the
-    plantuml extension as the siblings do, but no page uses the `uml`
-    directive. The day one does, copy the jar from a sibling's doc/utils/
-    (it is gitignored here) and decide how CI gets it;
   * CI is .github/workflows/docs.yml (GitHub Pages) instead of
-    doc/.gitlab-ci.yml, with the same `sphinx-build -W --keep-going` line.
+    doc/.gitlab-ci.yml, with the same `sphinx-build -W --keep-going` line,
+    and it builds the class reference (doc/Doxyfile) into api/.
+
+The UML chapter (source/uml/) does not use the `uml` directive: its pages
+embed SVG files that doc/utils/uml.py renders from source/uml/diagrams in one
+PlantUML run, with doc/utils/plantuml.jar (the sibling projects' copy), so
+that every class links to its page in the class reference.
 
 When the shared configuration changes, copy the file over and re-apply
 the differences above. Do not add project-specific styling or options.

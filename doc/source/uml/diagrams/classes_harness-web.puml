@@ -1,0 +1,59 @@
+@startuml
+!include style.iuml
+
+package "common" <<external>> {
+  class Object
+}
+
+package "harness/web" {
+  class FetchResult {
+    + url : const char*
+    + final_url : const char*
+    + content_type : const char*
+    + text : const char*
+    + truncated : bool
+    + note : const char*
+    + next_pages : const char*
+    + {static} create() : FetchResult*
+    + render() : char*
+  }
+
+  abstract class WebFetchResponse {
+    + status_code : int64_t
+    + headers : const sp_val*
+    + encoding : const char*
+    + {abstract} read(buf, cap) : ssize_t
+    + close()
+  }
+
+  class BufferedWebFetchResponse {
+    + data : const char*
+    + len : size_t
+    + pos : size_t
+    + read(buf, cap) : ssize_t
+  }
+
+  struct web_fetch_fetch_opts {
+    max_chars : int64_t
+    pages : const char*
+    get : web_fetch_get_fn
+    resolve : web_fetch_resolve_fn
+  }
+
+  struct web_fetch_download_opts {
+    get : web_fetch_get_fn
+    resolve : web_fetch_resolve_fn
+  }
+
+  struct web_fetch_download_result {
+    data : sp_bytes
+    content_type : const char*
+    final_url : const char*
+  }
+}
+
+Object <|-- WebFetchResponse
+WebFetchResponse <|-- BufferedWebFetchResponse
+web_fetch_fetch_opts ..> WebFetchResponse : get returns
+web_fetch_download_opts ..> WebFetchResponse : get returns
+@enduml

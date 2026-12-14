@@ -1,0 +1,72 @@
+@startuml
+!include style.iuml
+
+class "spear-tools.cpp" as spear_tools <<(H,#E8E8E8) program>> {
+  +commands : sp_command[]
+  +main(argc, argv) : int
+}
+
+package "tools/design" as design {
+  class CheckDocs {
+    +{static} target_path(root, page, target, suffix) : char*
+    +{static} main(argc, argv) : int
+  }
+  class GenerateDiagrams {
+    +{static} palette(kind) : const generate_diagrams_colours*
+    +{static} layout(const sp_val*) : generate_diagrams_layout
+    +{static} endpoints(const generate_diagrams_box*, const generate_diagrams_box*, double[4]) : int
+    +{static} validate(const sp_val*) : int
+    +{static} render_svg(const sp_val*) : char*
+    +{static} drawio(const sp_val*) : char*
+    +{static} main(argc, argv) : int
+  }
+  class generate_diagrams_colours <<struct>> {
+    +kind : const char*
+    +bg : const char*
+    +stroke : const char*
+    +ink : const char*
+  }
+  class generate_diagrams_layout <<struct>> {
+    +width : int64_t
+    +bottom : int64_t
+    +boxes : Map*
+  }
+  class generate_diagrams_box <<struct>> {
+    +x : double
+    +y : int64_t
+  }
+  class RenderIllustration {
+    +{static} palette(kind) : const render_illustration_colours*
+    +{static} box(key, int64_t, int64_t, title, body, kind, bool) : Strv*
+    +{static} group(label, int64_t, int64_t, int64_t, int64_t, const Strv*) : Strv*
+    +{static} render(const sp_val*) : char*
+    +{static} main(argc, argv) : int
+  }
+  class render_illustration_colours <<struct>>
+  class GenIdentity {
+    +{static} mark_lined() : const char*
+    +{static} wordmark(fill, double, double, double, double*) : char*
+    +{static} svg(double, double, body, label, title) : char*
+    +{static} main(argc, argv) : int
+  }
+  class IdentityProof {
+    +{static} html() : const char*
+    +{static} main(argc, argv) : int
+  }
+}
+
+package "common" as cref {
+  class sp_command
+}
+
+spear_tools *-- "11" sp_command : commands
+spear_tools ..> CheckDocs : check-docs
+spear_tools ..> GenerateDiagrams : generate-diagrams
+spear_tools ..> RenderIllustration : render-illustration
+spear_tools ..> GenIdentity : gen-identity
+spear_tools ..> IdentityProof : logo-proof
+GenerateDiagrams ..> generate_diagrams_colours
+GenerateDiagrams ..> generate_diagrams_layout
+generate_diagrams_layout o-- "*" generate_diagrams_box : boxes
+RenderIllustration ..> render_illustration_colours
+@enduml

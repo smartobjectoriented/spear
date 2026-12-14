@@ -1,0 +1,68 @@
+@startuml
+!include style.iuml
+
+package "agent (integration)" {
+  enum agent_role {
+    AGENT_ROLE_MAIN
+    AGENT_ROLE_EXPLORER
+    AGENT_ROLE_REVIEWER
+    AGENT_ROLE_PLANNING
+  }
+
+  class AgentRoleSpec {
+    +role : agent_role
+    +prompt_addition : const char*
+    +allowed_tool_names : Set*
+    +execution_mode : const char*
+    +max_model_turns : int64_t
+    +max_tool_calls : int64_t
+    +context_limit : int64_t
+    +can_write_memory : bool
+    +web_access : bool
+    +checkpoint_access : bool
+    +recursive_delegation : bool
+    +model_override : const char*
+    +{static} create(agent_role, ..., const agent_role_spec_opts*) : AgentRoleSpec*
+    +validate_registry(ToolRegistry*) : int
+  }
+
+  struct agent_role_spec_opts {
+    +can_write_memory : bool
+    +web_access : bool
+    +checkpoint_access : bool
+    +recursive_delegation : bool
+    +model_override : const char*
+  }
+
+  struct agent_roles_explorer_role_opts {
+    +max_model_turns : int64_t
+    +max_tool_calls : int64_t
+    +context_limit : int64_t
+    +model_override : const char*
+  }
+
+  struct agent_roles_reviewer_role_opts {
+    +max_model_turns : int64_t
+    +max_tool_calls : int64_t
+    +context_limit : int64_t
+    +model_override : const char*
+  }
+
+  struct agent_roles_planning_role_opts {
+    +max_model_turns : int64_t
+    +max_tool_calls : int64_t
+    +context_limit : int64_t
+  }
+}
+
+package "harness" as ext_harness #FFFFFF {
+  class ToolRegistry
+}
+
+AgentRoleSpec --> agent_role : role
+AgentRoleSpec ..> agent_role_spec_opts : create()
+AgentRoleSpec ..> ToolRegistry : validate_registry()
+agent_roles_explorer_role_opts ..> AgentRoleSpec : agent_roles_explorer_role()
+agent_roles_reviewer_role_opts ..> AgentRoleSpec : agent_roles_reviewer_role()
+agent_roles_planning_role_opts ..> AgentRoleSpec : agent_roles_planning_role()
+@enduml

@@ -1,0 +1,23 @@
+@startuml
+!include style.iuml
+skinparam linetype polyline
+hide empty description
+state PROPOSED
+state ACTIVE
+state STALE
+state REVOKED
+
+[*] --> PROPOSED : add()\n[provenance not USER_CONFIRMED\nnor PROJECT_SOURCE]
+[*] --> ACTIVE : add()\n[USER_CONFIRMED, or PROJECT_SOURCE\nwith a file digest]
+PROPOSED --> ACTIVE : accept()
+PROPOSED --> ACTIVE : amend()
+STALE --> ACTIVE : amend()
+ACTIVE --> ACTIVE : amend()
+ACTIVE --> STALE : validate()\n[a source file changed or is gone]
+STALE --> ACTIVE : revalidate()\n[the quoted evidence is found again]
+PROPOSED --> REVOKED : revoke()
+ACTIVE --> REVOKED : revoke()
+STALE --> REVOKED : revoke()
+REVOKED --> [*] : purge(workspace)
+note bottom of REVOKED : amend() of a REVOKED record\nraises KnowledgeError
+@enduml

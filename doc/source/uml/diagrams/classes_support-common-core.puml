@@ -1,0 +1,131 @@
+@startuml
+!include style.iuml
+
+package "common: core" as common_core {
+  class Object {
+    +{static} operator new(size_t) : void*
+    +{static} operator delete(void*)
+    +~Object()
+  }
+
+  class sp_exc_type <<struct>> {
+    +name : const char*
+    +base : const sp_exc_type*
+  }
+
+  class "sp_core.h" as sp_core_h <<(H,#E8E8E8) header>> {
+    +sp_alloc(size_t) : void*
+    +sp_raise(const sp_exc_type*, fmt, ...) : void*
+    +sp_raise_with(type, sp_val*, fmt, ...) : void*
+    +sp_raise_errno(int, path) : void*
+    +sp_err() : bool
+    +sp_err_is(const sp_exc_type*) : bool
+    +sp_err_payload() : sp_val*
+    +sp_err_clear()
+    +sp_exc_issubclass(type, base) : bool
+  }
+
+  class Strv {
+    +items : const char**
+    +len : size_t
+    +{static} create() : Strv*
+    +{static} of(first, ...) : Strv*
+    +push(const char*)
+    +extend(const Strv*)
+    +contains(const char*) : bool
+    +sorted() : Strv*
+    +{static} unique(const Strv*) : Strv*
+  }
+
+  class Buf {
+    +data : char*
+    +len : size_t
+    +{static} create() : Buf*
+    +add(const char*)
+    +addf(fmt, ...)
+    +str() : char*
+  }
+
+  class sp_bytes <<struct>> {
+    +data : const uint8_t*
+    +len : size_t
+  }
+
+  class Vec {
+    +items : void**
+    +len : size_t
+    +{static} create() : Vec*
+    +push(void*)
+    +{static} at(const Vec*, int64_t) : void*
+    +sort(sp_cmp_fn, void*)
+  }
+
+  class Map {
+    +entries : sp_map_entry*
+    +len : size_t
+    +{static} create() : Map*
+    +set(key, void*)
+    +get(key) : void*
+    +has(key) : bool
+    +{static} keys(const Map*) : Strv*
+    +{static} values(const Map*) : Vec*
+  }
+
+  class sp_map_entry <<struct>> {
+    +key : const char*
+    +value : void*
+    +hash : uint64_t
+  }
+
+  class Set {
+    +map : Map
+    +{static} create() : Set*
+    +{static} add(Set*, item) : bool
+    +{static} has(const Set*, item) : bool
+    +union_(const Set*) : Set*
+    +intersection(const Set*) : Set*
+    +difference(const Set*) : Set*
+  }
+
+  enum spv_kind {
+    SPV_NONE
+    SPV_BOOL
+    SPV_INT
+    SPV_FLOAT
+    SPV_STR
+    SPV_LIST
+    SPV_DICT
+    SPV_PTR
+  }
+
+  class sp_val <<struct>> {
+    +kind : spv_kind
+    +u.list : Vec*
+    +u.dict : Map*
+    +tag : const char*
+  }
+
+  class "sp_val.h" as sp_val_h <<(H,#E8E8E8) header>> {
+    +spv_dict() / spv_list() / spv_str(s) : sp_val*
+    +spv_get(d, key) : sp_val*
+    +spv_set(d, key, sp_val*)
+    +spv_append(list, sp_val*)
+    +spv_from_strv(const Strv*) : sp_val*
+    +spv_to_strv(list) : Strv*
+    +sp_json_loads(text) : sp_val*
+    +sp_json_dumps(const sp_val*) : char*
+  }
+}
+
+sp_exc_type --> "0..1" sp_exc_type : base
+sp_core_h ..> sp_exc_type : raises
+sp_core_h ..> sp_val : payload
+Map *-- "*" sp_map_entry
+Set *-- Map : map
+sp_val --> spv_kind
+sp_val o-- "0..1" Vec : u.list
+sp_val o-- "0..1" Map : u.dict
+sp_val_h ..> sp_val : builds / reads
+sp_val_h ..> Strv
+Map ..> Strv : keys()
+@enduml

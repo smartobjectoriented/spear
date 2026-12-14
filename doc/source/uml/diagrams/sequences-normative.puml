@@ -1,0 +1,53 @@
+@startuml
+!include style.iuml
+autonumber
+participant "TaskController" as Ctl
+participant "AgentRuntime\n(legacy_loop)" as RT
+participant "StandardAnswerPolicy" as Pol
+participant "tool_executor\n(route_call -> ToolRouter)" as Router
+participant "StandardToolService" as Std
+participant "ModelBackend" as MB
+participant "Finalization\n(agent_finalization)" as Fin
+participant "answer guards" as Guards
+
+Ctl -> Ctl : pin_standard(): recheck_binding();\npinned_rule("standard:binding")
+Ctl -> RT : run(context, defer_completion)
+RT -> Pol : agent_notes_standard_policy_for(context)
+RT -> RT : work_phase->engage(bound, write, root, ...)
+RT -> Pol : opening()
+Pol --> RT : Injection (evidence_bootstrap_route)
+RT -> Router : inject_evidence_call(): tool_executor(...)
+Router -> Std : search() / fetch() / get_structure() / cite()
+Std --> Router : units with source_id
+Router --> RT : ToolResultEnvelope
+RT -> Pol : observe_tool_result(tool, content)
+loop rounds until the model answers, stalls or a budget runs out
+  RT -> MB : complete_model_turn() -> complete()
+  MB --> RT : ModelTurn
+  alt tool calls
+    RT -> Router : run_call(): tool_executor(call)
+    Router -> Std : standard.search / fetch / ...
+    Std --> Router : evidence
+    Router --> RT : envelope
+    RT -> Pol : observe_tool_result() / observe_code_read()
+    RT -> Pol : close_round(round)
+  else answer
+    RT -> Pol : answer_boundary(text)
+    opt Injection (zero-tool bootstrap or empty-structure recovery)
+      RT -> Router : inject_evidence_call()
+      RT -> RT : continue
+    end
+  end
+end
+RT -> Fin : Finalization::mixin_result()
+Fin -> Pol : finalize_by_policy() -> finalize(response, rounds, stopped_by)
+Pol -> Guards : evidence_guard_guard(text, evidence)
+Pol -> Guards : conformance_guard_guard();\nnormative_precedence_guard() (rule_guards)
+Pol -> Guards : normative_claims_guard()
+Pol -> Guards : provenance_guard_guard()
+Guards --> Pol : answer with unsupported claims\nand unearned verdicts replaced
+Pol --> Fin : final answer (or withheld_note())
+Fin --> RT : AgentResult
+RT --> Ctl : AgentResult
+Ctl -> Ctl : TaskController::result(task_status)
+@enduml

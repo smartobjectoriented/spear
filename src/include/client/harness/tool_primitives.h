@@ -98,13 +98,19 @@ enum tool_primitives_capability {
 	TOOL_PRIMITIVES_CAPABILITY_NETWORK,
 	TOOL_PRIMITIVES_CAPABILITY_GPU,
 	TOOL_PRIMITIVES_CAPABILITY_SSH,
+
+	/**
+	 * Writing to a remote over the network: any git push outside the
+	 * narrow git:publish form, a curl POST or similar. Confirmable in
+	 * ASK and granted in AUTO, like the network grant it rides on.
+	 */
+
 	TOOL_PRIMITIVES_CAPABILITY_REMOTE_WRITE,
 
 	/**
 	 * Publishing a branch to the remote the workspace's own `origin`
-	 * names. Kept apart from remote:write, which is refused in every mode:
-	 * this one is confirmable in ASK and granted in AUTO, and only the
-	 * exact push form the policy validates carries it.
+	 * names. The exact push form the policy validates carries it; every
+	 * other write to a remote carries remote:write instead.
 	 */
 
 	TOOL_PRIMITIVES_CAPABILITY_GIT_PUBLISH,
@@ -217,9 +223,9 @@ public:
 	/**
 	 * @brief The same policy with the network taken out of every mode.
 	 *
-	 * git:publish, git:fetch-verify and gitlab:merge go with the network they
-	 * work over: a session with no network must not publish a branch, verify a
-	 * remote's main or merge either.
+	 * git:publish, remote:write, git:fetch-verify and gitlab:merge go with the
+	 * network they work over: a session with no network must not publish a
+	 * branch, push a change, verify a remote's main or merge either.
 	 *
 	 * @return A new policy; @p self is left as it was.
 	 */
@@ -232,8 +238,8 @@ public:
  *
  * SAFE grants filesystem:read, host:read and shell:complex: what makes SAFE
  * safe is the read-only mount, not the classifier. ASK and AUTO add
- * workspace:write, network, git:publish, git:fetch-verify and gitlab:merge;
- * AUTO is ASK without the prompt, so it never grants less.
+ * workspace:write, network, remote:write, git:publish, git:fetch-verify and
+ * gitlab:merge; AUTO is ASK without the prompt, so it never grants less.
  *
  * @return The shared default policy: do not modify it.
  */

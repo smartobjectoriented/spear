@@ -714,8 +714,8 @@ static Strv *host_read_argv(const ExecutionProfile *profile)
 }
 
 /**
- * @brief Lets the validated push and the one verification fetch use the
- *        launcher's ssh agent, and nothing else.
+ * @brief Lets the validated push, a general remote write and the one
+ *        verification fetch use the launcher's ssh agent, and nothing else.
  *
  * They get the agent socket and its known_hosts, never a key. Host keys are
  * checked strictly against that file, and the repository's own hooks and ssh
@@ -723,12 +723,13 @@ static Strv *host_read_argv(const ExecutionProfile *profile)
  * chained command never gets the agent: a complex shell can run anything.
  *
  * @param profile  Execution contract, or NULL.
- * @return The bwrap options; empty when the agent is not granted or absent.
+ * @return The bwrap options; empty when the command is complex, no grant is
+ *         held, or the agent socket and known_hosts are not usable.
  */
 
 static Strv *git_publish_argv(const ExecutionProfile *profile)
 {
-	const char *publish, *fetch, *agent;
+	const char *publish, *fetch, *write, *agent;
 	char *known_hosts, *ssh;
 	struct sp_stat st;
 
@@ -737,9 +738,11 @@ static Strv *git_publish_argv(const ExecutionProfile *profile)
 
 	publish = tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GIT_PUBLISH);
 	fetch = tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GIT_FETCH_VERIFY);
+	write = tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_REMOTE_WRITE);
 
 	if (!Set::has(profile->capabilities, publish) &&
-	    !Set::has(profile->capabilities, fetch))
+	    !Set::has(profile->capabilities, fetch) &&
+	    !Set::has(profile->capabilities, write))
 		return Strv::create();
 
 	agent = sp_env_get("SSH_AUTH_SOCK", "");

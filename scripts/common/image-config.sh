@@ -6,7 +6,7 @@
 # regenerates the rest. The project ones go in the project's own
 # spear-private/local.conf, found from the current directory.
 
-IMAGE_CONFIG_KEYS="commons bake knowledge entity project-name registry entity-registry"
+IMAGE_CONFIG_KEYS="commons bake knowledge entity project-name registry entity-registry image"
 
 image_config_usage() {
     cat <<'EOF'
@@ -23,6 +23,7 @@ Keys:
   entity           SPEAR_ENTITY          who the base is built for (reds)      machine
   registry         SPEAR_REGISTRY_IMAGE  repository get/publish/update use     machine
   entity-registry  SPEAR_<ENTITY>_REGISTRY  host a private image may go to     machine
+  image            SPEAR_IMAGE           the image the spear launcher runs     machine
   bake             SPEAR_BAKE            the project's corpora                 project
   project-name     SPEAR_PROJECT_NAME    tag suffix and licensee of a project  project
 
@@ -41,6 +42,7 @@ image_config_var() {
         entity) echo SPEAR_ENTITY ;;
         project-name) echo SPEAR_PROJECT_NAME ;;
         registry) echo SPEAR_REGISTRY_IMAGE ;;
+        image) echo SPEAR_IMAGE ;;
         entity-registry)
             local e="${SPEAR_ENTITY:-local}"
             [ "$e" != local ] || die "entity-registry needs an entity: spear-image config entity NAME"
@@ -123,6 +125,10 @@ image_config_check() {
             case "$2" in
                 *://*|*[[:space:]]*|"") die "registry is a repository path, such as host:5050/group/spear" ;;
                 */*:*) die "registry takes no tag: the version is added to it" ;;
+            esac ;;
+        image)
+            case "$2" in
+                *://*|*[[:space:]]*|"") die "image is a reference, such as spear:0.5.0-project" ;;
             esac ;;
         entity-registry)
             case "$2" in

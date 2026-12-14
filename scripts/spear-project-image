@@ -1,0 +1,67 @@
+#!/bin/bash
+# Rebuild and publish a project's image, from the project's own spear-private.
+#
+#     spear-project-image [--reindex] [--no-publish]
+#
+# spear-init installs it in spear-private/scripts/, so whoever maintains the
+# project updates its image from the project tree. The build itself is
+# SPEAR's (spear-image build project): it needs a SPEAR checkout with its
+# programs built, the base content image and an index of the project's
+# corpora, so it runs on the maintainer's build host. A workstation that only
+# runs the image updates it with `spear --pull`.
+#
+# The SPEAR checkout is SPEAR_SOURCE (environment, or the launcher's
+# ~/.config/spear/local.conf), else the one whose spear-image is on PATH.
+#
+#   --reindex     rebuild the index of the project's corpora (SPEAR_BAKE) first
+#   --no-publish  build only; do not push to the registry
+set -euo pipefail
+
+die() { echo "spear-project-image: $*" >&2; exit 1; }
+
+REINDEX=0
+PUBLISH=1
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --reindex) REINDEX=1; shift ;;
+        --no-publish) PUBLISH=0; shift ;;
+        -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) die "unknown option: $1" ;;
+    esac
+done
+
+# The project root is the directory holding spear-private/local.conf.
+
+ROOT="$(pwd -P)"
+while [ "$ROOT" != / ] && [ ! -f "$ROOT/spear-private/local.conf" ]; do
+    ROOT="$(dirname "$ROOT")"
+done
+[ "$ROOT" != / ] || die "run it inside a project (a tree with spear-private/local.conf)"
+
+SOURCE="${SPEAR_SOURCE:-}"
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/spear/local.conf"
+if [ -z "$SOURCE" ] && [ -r "$CONF" ]; then
+    SOURCE="$(. "$CONF" >/dev/null 2>&1; printf '%s' "${SPEAR_SOURCE:-}")"
+fi
+if [ -z "$SOURCE" ] && command -v spear-image >/dev/null; then
+    SOURCE="$(cd "$(dirname "$(readlink -f "$(command -v spear-image)")")/.." && pwd)"
+fi
+[ -n "$SOURCE" ] && [ -x "$SOURCE/scripts/spear-image" ] || die \
+    "no SPEAR checkout: set SPEAR_SOURCE to one (git clone github.com/smartobjectoriented/spear, then build it). To only refresh the image here, run: spear --pull"
+
+cd "$ROOT"
+BAKE="$(. spear-private/local.conf >/dev/null 2>&1; printf '%s' "${SPEAR_BAKE:-}")"
+[ -n "$BAKE" ] || die "spear-private/local.conf names no corpus: spear-image config bake a,b,c"
+
+if [ "$REINDEX" = 1 ]; then
+    echo "== reindexing ${BAKE//,/ }"
+    "$SOURCE/bin/spear-corpus" reindex ${BAKE//,/ }
+fi
+
+echo "== building the project image of $ROOT"
+"$SOURCE/scripts/spear-image" build project
+
+if [ "$PUBLISH" = 1 ]; then
+    echo "== publishing it"
+    "$SOURCE/scripts/spear-image" publish project
+fi

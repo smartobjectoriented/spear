@@ -100,6 +100,13 @@ for name in spear; do
     fi
 done
 install_managed "$HERE/docker/spear" "$PRIVATE/scripts/spear" 755
+# What a colleague needs without a SPEAR checkout (preparing a workstation,
+# publishing knowledge), and what the maintainer runs to rebuild and publish
+# the project's image.
+
+install_managed "$HERE/spear-client-setup.sh" "$PRIVATE/scripts/spear-client-setup.sh" 755
+install_managed "$HERE/spear-project-image" "$PRIVATE/scripts/spear-project-image" 755
+install_managed "$HERE/spear-knowledge-publish" "$PRIVATE/scripts/spear-knowledge-publish" 755
 # The launcher's tunnel watcher, a program of the harness's build: the
 # launcher looks for it beside itself.
 . "$HERE/common/spear-bin.sh"

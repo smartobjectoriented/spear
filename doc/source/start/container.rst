@@ -117,10 +117,11 @@ nobody edits ``local.conf`` by hand:
    spear-image config commons --add soo-ng-linux
    spear-image config registry reds-gitlab.heig-vd.ch:5050/reds-general/spear/spear
    spear-image config entity-registry reds-gitlab.heig-vd.ch:5050
+   spear-image config image spear:0.5.0-project   # what the spear launcher runs
    cd opencn-ng && spear-image config bake opencn-ng,opencn-ng-linux,opencn-usr
 
-``commons``, ``knowledge``, ``entity``, ``registry`` and ``entity-registry``
-are machine settings, written in ``client/local.conf`` below the
+``commons``, ``knowledge``, ``entity``, ``registry``, ``entity-registry`` and
+``image`` are machine settings, written in ``client/local.conf`` below the
 local-additions marker, which ``spear-configure`` keeps when it regenerates
 the file.  ``bake`` and ``project-name`` belong to the project and go in its
 ``spear-private/local.conf``.  A corpus must be registered
@@ -143,7 +144,10 @@ project root, the maintainer runs:
 The alias ``spear-image init-project`` accepts the same options. The
 initializer creates ``spear-private`` with ``local.conf``, content
 directories, ``env.sh``, the standalone ``scripts/spear`` launcher, its
-``scripts/spear-network-watch`` and generated ``image.env``. Existing
+``scripts/spear-network-watch``, generated ``image.env``, and three scripts
+for the people of the project: ``spear-client-setup.sh`` (prepare a
+workstation), ``spear-knowledge-publish`` (share knowledge) and
+``spear-project-image`` (rebuild and publish the image). Existing
 configuration and content are preserved. ``--refresh`` updates the
 generated launch files and migrates the former flat script layout;
 conflicting copies are refused. The environment entry point stays at
@@ -159,11 +163,52 @@ and inference endpoint, not the SPEAR source checkout:
    . spear-private/env.sh
    spear --pull
 
-Subsequent ``spear`` starts use the local image alias. Personal inference
+On a new workstation, ``spear-private/scripts/spear-client-setup.sh
+spear-private/workstation.conf`` trusts the registry, logs in and pulls the
+image first.  Subsequent ``spear`` starts use the local image alias.  A ``spear`` launcher
+installed from a SPEAR checkout, run inside the project, hands over to
+``spear-private/scripts/spear`` and so runs the project's image
+(``SPEAR_NO_PROJECT_LAUNCHER=1`` keeps it general). Personal inference
 settings remain in ``~/.config/spear/local.conf``. The first corpus in
 ``SPEAR_BAKE`` identifies the project root; override it with
 ``SPEAR_PROJECT_TREE`` if needed. ``--image`` overrides the generated
 image selection.
+
+Sharing what a project learned
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The rules, skills and benches of ``spear-private`` reach a colleague's
+container with the project checkout: it lays them over the image's at start.
+Workspace knowledge travels the same way, through
+``spear-private/knowledge.sqlite3``:
+
+.. code-block:: sh
+
+   spear-knowledge-publish            # what would be published
+   spear-knowledge-publish --apply    # merge it into spear-private/
+   git add spear-private/knowledge.sqlite3 && git commit
+
+Only the active records of the project's corpora (``SPEAR_BAKE``) are
+merged, from the state directory the launcher mounts; proposals stay with
+their author.  The merge is the image's ``spear-setup consolidate``, so
+Docker is enough.  A container started on a tree holding that file merges it
+over the image's common knowledge, in a session-local common state, without
+a new image.
+
+Updating the project image
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+From the project tree, on a build host with a SPEAR checkout
+(``SPEAR_SOURCE``, or ``spear-image`` on the PATH):
+
+.. code-block:: sh
+
+   spear-project-image                # build and publish the project image
+   spear-project-image --reindex      # re-embed the project's corpora first
+   spear-project-image --no-publish   # build only
+
+A workstation without the build tools takes the published image with
+``spear --pull``.
 
 Starting a new project without a SPEAR checkout
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

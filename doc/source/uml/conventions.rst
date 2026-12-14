@@ -59,6 +59,6 @@ their directory under ``src/client`` (``agent``, ``harness/sandbox``…), or
 ``common`` for ``src/common``.
 
 A class, struct or enum in a diagram is a link: it opens its page in the
-`class reference <../api/index.html>`_, with all its members, their comments,
+`class reference <https://smartobjectoriented.github.io/spear/api/>`_, with all its members, their comments,
 its inheritance and the source.  How the diagrams are made is in
 :ref:`documentation`.

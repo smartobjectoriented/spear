@@ -32,6 +32,13 @@ endif()
 
 if(SPEAR_BUILD_TESTS)
   enable_testing()
+
+  # The project-content overlay and the source-backed session start are shell,
+  # with no C++ to compile; the test drives both with temporary fixtures.
+
+  add_test(NAME shell_project_content
+    COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/src/client/tests/test_project_content.sh
+            ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 
 # Every program lands in bin/ at the top of the checkout, whatever the build

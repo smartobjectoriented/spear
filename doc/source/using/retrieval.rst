@@ -212,6 +212,11 @@ indexing *is* embedding.  Only the compute moves — chunking and the vector-sto
 writes stay local, so there is no source tree to mirror and no index to copy
 back.
 
+Each batch is one ssh session, kept alive by ``ServerAliveInterval``.  If the
+laptop sleeps mid-batch, the host drops the session, ssh notices within a
+minute of waking, and the batch is sent again, up to three times: the worker
+keeps no state, so the index loses nothing but that batch's time.
+
 Queries are never offloaded: one sentence per turn embeds in 44 ms here
 against 58 ms there plus the round trip, so the laptop wins.
 

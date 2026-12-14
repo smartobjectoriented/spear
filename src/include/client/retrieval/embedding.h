@@ -277,6 +277,15 @@ const char *embedding_remote_target(void);
 Strv *embedding_remote_ssh_opts(void);
 
 /**
+ * @brief Gives the ssh command line that reaches the offload host.
+ *
+ * @param target  user@host of the offload.
+ * @return ssh, its options with a keepalive, then the target.
+ */
+
+Strv *embedding_remote_ssh(const char *target);
+
+/**
  * @brief Gives the worker command to run on the remote host.
  *
  * SPEAR_EMBED_REMOTE_CMD, else the lines of embedding_remote_cmd_conf()

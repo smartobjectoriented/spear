@@ -947,8 +947,8 @@ static bool add_spec(Vec *specs, const char *name, const char *description,
  * @brief Declares the production tool set, independently of provider syntax.
  *
  * In order: bash, edit_file, write_file, append_file, delete_file, remember,
- * plan_change, search_corpus, search_internet, fetch_url, gitlab_mr_status
- * and gitlab_mr_merge.
+ * plan_change, search_corpus, search_internet, fetch_url, gitlab_mr_status,
+ * gitlab_mr_merge, github_mr_status and github_mr_merge.
  *
  * @return A new vector of ToolSpec *; NULL with a pending error.
  */
@@ -1304,6 +1304,58 @@ Vec *ToolRegistry::native_tool_specs()
 		      required_object(properties, required),
 		      TOOL_CATEGORY_WEB, TOOL_MUTABILITY_MUTATING,
 		      Strv::of("gitlab:merge", NULL),
+		      Strv::of("ask", "auto", NULL), &opts))
+		return NULL;
+
+	/* github_mr_status */
+
+	properties = spv_dict();
+	spv_set(properties, "number",
+		spv_dict_of("type", spv_str("integer"), "description",
+			    spv_str("the pull request number, e.g. 42"), NULL));
+	required = spv_from_strv(Strv::of("number", NULL));
+	opts = (struct tool_spec_opts){ 0 };
+	opts.handler_key = "github_mr_status";
+
+	if (!add_spec(specs, "github_mr_status",
+		      "Read the current state of ONE pull request of the repository this "
+		      "session is configured for: state, head/base branch and repository, "
+		      "head SHA, mergeable state and whether it was merged. `number` is the "
+		      "pull request's number. Read-only; no other repository or endpoint is "
+		      "reachable.",
+		      required_object(properties, required),
+		      TOOL_CATEGORY_WEB, TOOL_MUTABILITY_READ_ONLY,
+		      NULL,
+		      NULL, &opts))
+		return NULL;
+
+	/* github_mr_merge */
+
+	properties = spv_dict();
+	spv_set(properties, "number",
+		spv_dict_of("type", spv_str("integer"), "description",
+			    spv_str("the pull request number, e.g. 42"), NULL));
+	spv_set(properties, "expected_sha",
+		spv_dict_of("type", spv_str("string"), "description",
+			    spv_str("the full 40-hex head SHA the just-verified status read "
+				    "reported"), NULL));
+	required = spv_from_strv(Strv::of("number", "expected_sha", NULL));
+	opts = (struct tool_spec_opts){ 0 };
+	opts.handler_key = "github_mr_merge";
+
+	if (!add_spec(specs, "github_mr_merge",
+		      "Merge ONE pull request of the configured repository after re-reading "
+		      "it. `expected_sha` is the full 40-hex head SHA just verified with "
+		      "github_mr_status -- the merge is refused if the head moved. The harness "
+		      "requires the pull request to be open, non-draft, from a "
+		      "feature/fix/feat branch into main, in the configured repository, with "
+		      "every CI check green for that exact SHA and an explicitly clean, "
+		      "mergeable status; CI is never bypassed. The result reports the pull "
+		      "request's verified state after the API call: accepted-but-unverified "
+		      "is not a merge.",
+		      required_object(properties, required),
+		      TOOL_CATEGORY_WEB, TOOL_MUTABILITY_MUTATING,
+		      Strv::of("github:merge", NULL),
 		      Strv::of("ask", "auto", NULL), &opts))
 		return NULL;
 

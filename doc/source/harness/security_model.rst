@@ -178,8 +178,10 @@ or interactive flag — and ``merge --ff-only`` of one named ref. Every other
 
 One publication is allowed as well, and keeps its records: the exact form
 ``git push [--dry-run] origin HEAD:refs/heads/fix/<name>`` -- also
-``feature/`` and ``feat/`` -- of a plain branch name, with no force, no
-delete, no other remote or refspec. It carries the separate ``git:publish``
+``feature/`` and ``feat/`` -- of a plain branch name, and the same branch
+named directly, ``git push [-u] origin fix/<name>``: no force, no delete, no
+``--all``, no tags, no other flag, remote or refspec. It carries the separate
+``git:publish``
 capability (confirmed in ASK, granted in AUTO, taken away with the network
 by ``--no-network``); every other ``push`` form and any other write to a
 remote (a ``curl`` POST included) carries ``remote:write``: confirmed in
@@ -231,6 +233,7 @@ Capabilities
        "git:publish",
        "git:fetch-verify",
        "gitlab:merge",
+       "github:merge",
        "container-runtime",
        "secrets",
    };

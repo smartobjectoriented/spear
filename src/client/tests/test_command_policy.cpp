@@ -73,7 +73,57 @@ static void test_classify(void)
 	check(p->classify("git push origin HEAD:refs/heads/fix/x"), "read_only",
 	      "",
 	      "filesystem:read,git:publish,network,workspace:write");
+	check(p->classify("git push origin fix/x"), "read_only",
+	      "",
+	      "filesystem:read,git:publish,network,workspace:write");
+	check(p->classify("git push -u origin feature/x"), "read_only",
+	      "",
+	      "filesystem:read,git:publish,network,workspace:write");
+	check(p->classify("git push origin feat/x"), "read_only",
+	      "",
+	      "filesystem:read,git:publish,network,workspace:write");
+	check(p->classify("git push -u origin feat/x"), "read_only",
+	      "",
+	      "filesystem:read,git:publish,network,workspace:write");
+	check(p->classify("git push origin extra fix/x"), "read_only",
+	      "",
+	      "filesystem:read,network,remote:write");
+	check(p->classify("git push --dry-run -o merge_request.create origin "
+			  "HEAD:refs/heads/feature/x"),
+	      "read_only",
+	      "",
+	      "filesystem:read,git:publish,network,workspace:write");
 	check(p->classify("git push --force origin main"), "read_only",
+	      "",
+	      "filesystem:read,network,remote:write");
+	check(p->classify("git push --force origin fix/x"), "read_only",
+	      "",
+	      "filesystem:read,network,remote:write");
+	check(p->classify("git push origin main"), "read_only",
+	      "",
+	      "filesystem:read,network,remote:write");
+	check(p->classify("git push upstream fix/x"), "read_only",
+	      "",
+	      "filesystem:read,network,remote:write");
+	check(p->classify("git push -u origin fix/x extra"), "read_only",
+	      "",
+	      "filesystem:read,network,remote:write");
+	check(p->classify("git push origin :fix/x"), "read_only",
+	      "",
+	      "filesystem:read,network,remote:write");
+	check(p->classify("git push --all origin"), "read_only",
+	      "",
+	      "filesystem:read,network,remote:write");
+	check(p->classify("git push origin fix/x y/z"), "read_only",
+	      "",
+	      "filesystem:read,network,remote:write");
+	check(p->classify("git push origin fix/-x"), "read_only",
+	      "",
+	      "filesystem:read,network,remote:write");
+	check(p->classify("git push origin fix/-x..y"), "read_only",
+	      "",
+	      "filesystem:read,network,remote:write");
+	check(p->classify("git push -v origin fix/x"), "read_only",
 	      "",
 	      "filesystem:read,network,remote:write");
 	check(p->classify("curl -X POST http://x"), "read_only",
@@ -330,6 +380,10 @@ static void test_readers(void)
 
 	SP_EXPECT(p->git_writes("GIT_DIR=x git add f") == NULL);
 	SP_EXPECT(p->git_writes("git add -p") == NULL);
+	SP_EXPECT(p->writes_git("git push origin fix/x"));
+	SP_EXPECT(!p->writes_git("git push --force origin main"));
+	plan = p->git_writes("git push -u origin feat/x");
+	SP_EXPECT(plan && plan->len == 1);
 	SP_EXPECT(p->builds("make -j4 2>&1 | tee build.log"));
 	SP_EXPECT(!p->builds("make > generated/x"));
 	SP_EXPECT(!p->builds("ls"));
@@ -399,14 +453,23 @@ static void test_authorize(void)
 	AuthorizationResult *r;
 	const char *prompt = NULL;
 
+	/*
+	 * The push-form hint sits between the capability names and the
+	 * mode hint; a denial names the forms the policy accepts.
+	 */
+
 	r = p->authorize(push, EXECUTION_MODE_SAFE, refuse, &prompt);
 	SP_EXPECT(!r->allowed());
-	SP_EXPECT_STR(r->result->summary,
-		      "required capabilities are not allowed: git:publish, network, "
-		      "workspace:write Granted in --ask or --auto mode, which is the user's call "
-		      "at launch — say what you need it for instead of retrying. To READ a web "
-		      "page or a document, use the fetch_url tool instead: it is a native tool, "
-		      "needs no shell capability, and works in every mode.");
+	SP_EXPECT(sp_contains(r->result->summary,
+			      "required capabilities are not allowed: git:publish, network, "
+			      "workspace:write"));
+	SP_EXPECT(sp_contains(r->result->summary,
+			      "The narrow git:publish forms are "
+			      "git push origin HEAD:refs/heads/{fix,feature,feat}/<name> and "
+			      "git push [-u] origin {fix,feature,feat}/<name>"));
+	SP_EXPECT(sp_contains(r->result->summary,
+			      "Granted in --ask or --auto mode, which is the user's call at "
+			      "launch"));
 	SP_EXPECT(prompt == NULL);
 
 	r = p->authorize(push, EXECUTION_MODE_ASK, refuse, &prompt);

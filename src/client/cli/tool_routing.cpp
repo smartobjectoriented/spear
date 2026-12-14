@@ -1213,6 +1213,8 @@ static void native_handler(const char *name, tool_registry_handler_fn *handler, 
 		{ "fetch_url", { tool_handlers_registered_fetch_url } },
 		{ "gitlab_mr_status", { tool_handlers_registered_gitlab_mr_status } },
 		{ "gitlab_mr_merge", { tool_handlers_registered_gitlab_mr_merge } },
+		{ "github_mr_status", { tool_handlers_registered_github_mr_status } },
+		{ "github_mr_merge", { tool_handlers_registered_github_mr_merge } },
 	};
 	size_t i;
 

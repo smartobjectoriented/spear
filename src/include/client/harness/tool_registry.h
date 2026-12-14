@@ -301,8 +301,8 @@ public:
 	 * @brief Declares the production tool set, independently of provider syntax.
 	 *
 	 * In order: bash, edit_file, write_file, append_file, delete_file, remember,
-	 * plan_change, search_corpus, search_internet, fetch_url, gitlab_mr_status
-	 * and gitlab_mr_merge.
+	 * plan_change, search_corpus, search_internet, fetch_url, gitlab_mr_status,
+	 * gitlab_mr_merge, github_mr_status and github_mr_merge.
 	 *
 	 * @return A new vector of ToolSpec *; NULL with a pending error.
 	 */

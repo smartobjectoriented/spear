@@ -227,6 +227,7 @@ struct tool_exposure_policy_select_opts {
 	const char *toolset;         /**< "coding" for the coding view; NULL otherwise. */
 	bool retrieval_unavailable;  /**< No index is attached: search_corpus is withheld. */
 	bool gitlab_merge_enabled;   /**< The operator configured a GitLab project. */
+	bool github_merge_enabled;   /**< The operator configured a GitHub repository. */
 };
 
 #endif

@@ -326,6 +326,9 @@ static bool selects(const ToolSpec *tool, enum agent_role role,
 	if (sp_streq(tool->name, "gitlab_mr_merge") && !opts->gitlab_merge_enabled)
 		return false;
 
+	if (sp_streq(tool->name, "github_mr_merge") && !opts->github_merge_enabled)
+		return false;
+
 	if (sp_streq(tool->name, "search_corpus") && opts->retrieval_unavailable)
 		return false;
 

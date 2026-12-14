@@ -1,0 +1,69 @@
+#!/bin/bash
+# Publish what SPEAR learned on this project to the colleagues working on it.
+#
+#     spear-knowledge-publish [--apply] [--state DIR] [--image IMAGE]
+#
+# Merges the active knowledge records of your own state (the one the spear
+# launcher mounts, ~/.spear/state by default) on the project's corpora into
+# spear-private/knowledge.sqlite3. Without --apply it only reports what would
+# change. Then commit that file: a colleague's container merges it over the
+# image's knowledge at its next start, after a git pull, without a new image.
+#
+# The merge is the image's own (spear-setup consolidate): only docker is
+# needed, not a SPEAR checkout.
+set -euo pipefail
+
+die() { echo "spear-knowledge-publish: $*" >&2; exit 1; }
+
+APPLY=()
+STATE=""
+IMAGE=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --apply) APPLY=(--apply); shift ;;
+        --state) [ $# -ge 2 ] || die "--state needs a directory"; STATE="$2"; shift 2 ;;
+        --image) [ $# -ge 2 ] || die "--image needs an image"; IMAGE="$2"; shift 2 ;;
+        -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) die "unknown option: $1" ;;
+    esac
+done
+
+ROOT="$(pwd -P)"
+while [ "$ROOT" != / ] && [ ! -f "$ROOT/spear-private/local.conf" ]; do
+    ROOT="$(dirname "$ROOT")"
+done
+[ "$ROOT" != / ] || die "run it inside a project (a tree with spear-private/local.conf)"
+PRIVATE="$ROOT/spear-private"
+
+# The launcher's configuration names the state directory and the image.
+
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/spear/local.conf"
+if [ -z "$STATE" ]; then
+    STATE="$( [ -r "$CONF" ] && . "$CONF" >/dev/null 2>&1; printf '%s' "${SPEAR_STATE_DIR:-}")"
+    STATE="${STATE:-$HOME/.spear/state}"
+fi
+[ -f "$STATE/knowledge.sqlite3" ] || die "no knowledge in $STATE (--state names another directory)"
+
+if [ -z "$IMAGE" ]; then
+    IMAGE="$(. "$PRIVATE/image.env" 2>/dev/null; printf '%s' "${SPEAR_PROJECT_LOCAL_IMAGE:-}")"
+fi
+[ -n "$IMAGE" ] || die "no image: run spear-init, or pass --image"
+docker image inspect "$IMAGE" >/dev/null 2>&1 || die "$IMAGE is not here: spear --pull"
+
+WORKSPACES="$(. "$PRIVATE/local.conf" >/dev/null 2>&1; printf '%s' "${SPEAR_BAKE:-}")"
+[ -n "$WORKSPACES" ] || die "spear-private/local.conf names no corpus (SPEAR_BAKE)"
+
+docker run --rm --user "$(id -u):$(id -g)" \
+    -v "$STATE:/state:ro" -v "$PRIVATE:/private" \
+    -e SPEAR_APP_DIR=/opt/spear/client \
+    --entrypoint /opt/spear/bin/spear-setup "$IMAGE" \
+    consolidate --into /private/knowledge.sqlite3 --workspaces "$WORKSPACES" \
+    "${APPLY[@]}" /state/knowledge.sqlite3
+
+if [ "${#APPLY[@]}" -gt 0 ]; then
+    echo
+    echo "Now commit it: git add spear-private/knowledge.sqlite3 && git commit"
+else
+    echo
+    echo "Nothing written. Run again with --apply to publish."
+fi

@@ -1,3 +1,21 @@
+v0.5.1 (14 dec 2026)
+
+The images of 0.5.0 are found again, and SPEAR has a UML model.
+
+	•	"Running the images" and the spear launcher named <version>-reds
+		images that no release since 0.3.0 has produced. The page now
+		names the base and project images on reds-gitlab and the project
+		path (a clone, spear-private/scripts/spear-client-setup.sh,
+		env.sh, spear); the launcher, with no image configured, runs the
+		release's base image.
+
+	•	A UML chapter draws SPEAR from its source: deployment, package
+		dependencies, the classes of every functional block, the main
+		interactions, and the lifecycles. Every class links to its page
+		in a Doxygen class reference, published at api/ next to the
+		manual. The diagrams are rendered once by doc/utils/uml.py, so
+		the documentation still builds in seconds.
+
 v0.5.0 (14 dec 2026)
 
 The harness is C++, and the image toolchain is driven by commands.

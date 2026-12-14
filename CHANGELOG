@@ -30,6 +30,16 @@ The harness is C++, and the image toolchain is driven by commands.
 		repository's corpora/ directory; refresh-musl-headers.sh is in
 		scripts/.
 
+	•	A project's spear-private carries what its people need without a
+		SPEAR checkout: spear-client-setup.sh prepares a workstation,
+		spear-knowledge-publish merges one's knowledge on the project into
+		spear-private/knowledge.sqlite3, which every colleague's container
+		merges over the image's at start, and spear-project-image rebuilds
+		and publishes the project image from the project tree.
+
+	•	The spear launcher started inside a project hands over to the
+		project's own, and so runs the project's image.
+
 	•	spear-init writes the bake list without escaped commas.
 
 v0.4.0 (7 dec 2026)

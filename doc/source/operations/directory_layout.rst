@@ -48,7 +48,8 @@ Top level
        `The server component`_).
    * - ``scripts/``
      - Release, configuration and image scripts (``spear-configure``,
-       ``spear-image``, ``spear-consolidate``, ``spearversion.sh``) and the
+       ``spear-image``, ``spear-consolidate``, ``spearversion.sh``,
+       ``refresh-musl-headers.sh``) and the
        inference host's ``bootstrap-runtime.sh``.  ``scripts/docker/`` builds
        the image (``build.sh``, ``push.sh`` and the staging helpers) and runs
        it (``spear-docker.sh``).
@@ -69,11 +70,6 @@ Top level
    * - ``llama.cpp-next/``
      - The ``llama.cpp`` checkout and build providing ``llama-server``, when
        built locally.  Not tracked.
-   * - ``corpora/``
-     - Small trees indexed as their own corpora (``musl-headers``,
-       ``posix-api``) — they answer questions no product tree contains.  Only
-       ``refresh-musl-headers.sh``, which snapshots a toolchain's headers into
-       ``musl-headers/``, is tracked; the trees themselves are not.
    * - ``env.sh``
      - ``. ./env.sh`` from the tree's root puts ``scripts/`` on ``PATH``
        (``spear-configure``, ``spear-image``).

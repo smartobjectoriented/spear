@@ -30,13 +30,11 @@ COPY --from=rules . $APP/rules.d/
 COPY --from=skills . $APP/skills/
 COPY --from=benches . $APP/benches/
 
-# The commons registry, and the repo's own corpora -- the API references and the
-# shared notes. A bind mount on /corpora/spear shadows these for a host that has
-# the spear checkout.
+# The commons registry, and the shared notes. A bind mount on /corpora/spear
+# shadows them for a host that has the spear checkout.
 
 COPY --from=repo docker/projects.docker.json $APP/projects.json
 COPY --from=notes . /corpora/spear/claude/
-COPY --from=repo corpora/ /corpora/spear/corpora/
 
 # The baked common corpora, the build system among them, writable so
 # the assistant can build them. Shadowed by a bind mount when the host has them.

@@ -101,7 +101,7 @@ extern const char *const stage_corpora_from_repo[];
  * @brief Number of entries of stage_corpora_from_repo.
  */
 
-#define STAGE_CORPORA_FROM_REPO_LEN 2
+#define STAGE_CORPORA_FROM_REPO_LEN 1
 
 /**
  * @brief Reads the host registry and the image registry.

@@ -149,7 +149,6 @@ COPY --from=repo docker/projects.docker.json $APP/projects.json
 # A bind mount on /corpora/spear shadows all of this, which is the intended
 # behaviour: someone who HAS the repo works from their own copy.
 COPY --from=notes . /corpora/spear/claude/
-COPY --from=repo corpora/ /corpora/spear/corpora/
 
 # The trees a build chose to bake, at the paths the generated registry already
 # resolves them to. Empty unless --bake named some, and shadowed by a bind

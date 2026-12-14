@@ -1,1 +1,0 @@
-"""SPEAR bridge package."""

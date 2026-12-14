@@ -1,1 +1,0 @@
-"""SPEAR mixed package."""

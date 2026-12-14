@@ -62,9 +62,6 @@ Top level
    * - ``CMakeLists.txt``, ``Makefile``, ``cmake/``
      - The build: ``make`` is a thin front end to CMake
        (:ref:`installation`).
-   * - ``archive/``
-     - The former Python implementation, kept for reference only; nothing
-       runs from it but the documentation generator.
    * - ``models/``
      - Model weights, when a model is served locally.  Not tracked.
    * - ``llama.cpp-next/``

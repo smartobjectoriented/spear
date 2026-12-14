@@ -1,1 +1,0 @@
-"""SPEAR mcp package."""

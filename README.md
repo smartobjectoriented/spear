@@ -103,7 +103,7 @@ lists the packages and the rest.
 The documentation builds locally too:
 
 ```sh
-make -C doc html          # doc/build/html/index.html, through archive/doc/build-docs.sh
+make -C doc html          # doc/build/html/index.html (pip install -r doc/requirements.txt)
 ```
 
 ## What is here
@@ -113,7 +113,6 @@ make -C doc html          # doc/build/html/index.html, through archive/doc/build
 | `client/` | the client: chat, the coding core and its control plane, the normative runtime, retrieval, and the execution harness |
 | `server/` | the generic inference server component (llama.cpp launcher, model fetch, embedding worker) |
 | `support/` | the C support library every program links |
-| `archive/` | the former Python implementation, for reference only, and the Sphinx configuration the documentation build uses |
 | `doc/` | the Sphinx documentation published at the link above |
 | `docker/`, `scripts/` | the container image and the release, configuration and image scripts |
 

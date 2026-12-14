@@ -72,7 +72,7 @@ them — a hand-placed offset goes wrong silently the first time either moves.
 
 ## Where it is wired in
 
-- `archive/doc/source/conf.py`: `html_logo` is `spear-mark.svg`, `html_favicon` is
+- `doc/source/conf.py`: `html_logo` is `spear-mark.svg`, `html_favicon` is
   `spear-favicon.svg`.
 - `doc/source/_static/theme_overrides.css`: the light card behind the sidebar
   mark, the same treatment the sibling projects give theirs, because teal on

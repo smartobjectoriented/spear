@@ -17,7 +17,8 @@ imported, installed or called.
 SPEAR is written in C. Each destination below is the C translation, function
 by function, of the file SPEAR first copied or adapted from the upstream
 Python; the "Use" column records how that copy was made. The copies
-themselves are kept under `archive/client/`.
+themselves were kept under `archive/client/` and remain in the repository's
+history (git show f48c3cf:archive/client/).
 
 | Upstream path | Use | SPEAR destination |
 |---|---|---|

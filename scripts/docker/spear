@@ -127,7 +127,7 @@ if [ -n "$PROJECT_PRIVATE" ]; then
     PROJECT_REGISTRY_IMAGE="$SPEAR_PROJECT_REGISTRY_IMAGE"
 fi
 
-VERSION="$("$HERE/../spearversion.sh" 2>/dev/null || echo 0.4.0)"
+VERSION="$("$HERE/../spearversion.sh" 2>/dev/null || echo 0.5.0)"
 IMAGE="${SPEAR_IMAGE:-${PROJECT_REGISTRY_IMAGE:-${PROJECT_LOCAL_IMAGE:-ghcr.io/smartobjectoriented/spear-reds:$VERSION-reds}}}"
 IMAGE_EXPLICIT=0
 REDS_HOST="${REDS_HOST:-}"

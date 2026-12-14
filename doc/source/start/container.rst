@@ -351,11 +351,12 @@ What is baked, and what is not
    * - rules, skills, benches, notes corpus
      - image *if present*
      - a deployment's own content; see below
-   * - ``corpora/``
+   * - common corpora
      - image
-     - cross-cutting API references the host generated (such as the musl
-       header snapshot of ``corpora/refresh-musl-headers.sh``), attached to
-       every session without duplicating them into each project index
+     - the base's corpora, cross-cutting API references among them (such as
+       the musl header snapshot of ``scripts/refresh-musl-headers.sh``),
+       attached to every session without duplicating them into each project
+       index
    * - source trees
      - **mounted**
      - working copies that change daily; an image would be stale the next

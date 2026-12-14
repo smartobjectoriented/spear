@@ -438,9 +438,7 @@ char *standard_vector_index_remote_model_revision(const char *model_id, const ch
 	char *slug, *out;
 
 	slug = sp_cat("models--", sp_replace(model_id, "/", "--"), NULL);
-	command = Strv::of("ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", NULL);
-	command->extend(embedding_remote_ssh_opts());
-	command->push(target);
+	command = embedding_remote_ssh(target);
 	command->push(sp_fmt("cat ~/.cache/huggingface/hub/%s/refs/main", slug));
 
 	opts.capture_output = true;

@@ -16,6 +16,7 @@
 #include <common/sp_http.h>
 #include <common/sp_proc.h>
 #include <common/sp_shlex.h>
+#include <common/sp_time.h>
 
 SP_EXC_DEFINE(RemoteEmbeddingError, RuntimeError);
 SP_EXC_DEFINE(EmbeddingEndpointError, RuntimeError);
@@ -36,6 +37,12 @@ static bool gpu_pinned;
 /* Endpoint requests wait this long, enough for a server loading its model. */
 
 #define ENDPOINT_TIMEOUT 600.0
+
+/* ssh's exit status for its own failures, and how often a batch survives one. */
+
+#define SSH_FAILED		255
+#define REMOTE_ATTEMPTS		3
+#define REMOTE_RETRY_PAUSE	10.0
 
 /**
  * @brief Gives the registry of embedders.
@@ -804,6 +811,29 @@ Strv *embedding_remote_ssh_opts(void)
 }
 
 /**
+ * @brief Gives the ssh command line that reaches the offload host.
+ *
+ * The keepalive matters when this machine sleeps mid-batch: the host drops
+ * the session, and without it ssh would wait for a peer that is gone, past
+ * the batch's timeout, whose clock stops during the sleep.
+ *
+ * @param target  user@host of the offload.
+ * @return ssh, its options, then the target: the remote command is the
+ *         caller's to push.
+ */
+
+Strv *embedding_remote_ssh(const char *target)
+{
+	Strv *ssh = Strv::of("ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15",
+			     "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4", NULL);
+
+	ssh->extend(embedding_remote_ssh_opts());
+	ssh->push(target);
+
+	return ssh;
+}
+
+/**
  * @brief Gives the worker command to run on the remote host.
  *
  * SPEAR_EMBED_REMOTE_CMD, else the lines of embedding_remote_cmd_conf()
@@ -1093,6 +1123,7 @@ VectorStoreVectors *embedding_embed_remote(const Strv *texts,
 	VectorStoreVectors *out = SP_NEW(VectorStoreVectors);
 	float *data = NULL;
 	size_t i, j, n = texts->len;
+	int attempt;
 
 	if (!argv) {
 		if (sp_err())
@@ -1108,9 +1139,7 @@ VectorStoreVectors *embedding_embed_remote(const Strv *texts,
 	for (i = 0; i < argv->len; i++)
 		words->push(remote_word(argv->items[i]));
 
-	ssh = Strv::of("ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", NULL);
-	ssh->extend(embedding_remote_ssh_opts());
-	ssh->push(target);
+	ssh = embedding_remote_ssh(target);
 	ssh->push(sp_join(" ", words));
 
 	/*
@@ -1141,7 +1170,24 @@ VectorStoreVectors *embedding_embed_remote(const Strv *texts,
 		opts.input_len = payload.len;
 		opts.capture_output = true;
 		opts.timeout = 1800;
-		res = sp_proc_run(ssh, &opts);
+
+		/*
+		 * Exit 255 is ssh's own failure, such as a connection lost while this
+		 * machine slept; the worker keeps no state, so the batch is sent again.
+		 */
+
+		for (attempt = 1;; attempt++) {
+			res = sp_proc_run(ssh, &opts);
+			if (!res || res->timed_out || res->returncode != SSH_FAILED ||
+			    attempt == REMOTE_ATTEMPTS)
+				break;
+
+			fprintf(stderr, "  ssh to %s failed (%s); sending the batch again\n",
+				target, worker_diagnosis(res));
+			if (sp_sleep(REMOTE_RETRY_PAUSE) < 0)
+				return NULL;
+		}
+
 		if (res && res->timed_out) {
 			sp_proc_raise_timeout(res);
 			res = NULL;

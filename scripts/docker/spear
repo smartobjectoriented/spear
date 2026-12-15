@@ -17,7 +17,6 @@
 #           [--tree NAME | --corpus PATH]
 #           [--mount HOST_DIR:PATH]... [--toolchains DIR]... [--state DIR]
 #           [--import-file HOST_FILE]...
-#           [--browser-socket HOST_SOCKET]
 #           [--build TAG]
 #           [-- harness args, e.g. --ask, --auto, --fresh]
 #
@@ -42,9 +41,6 @@
 #   --import-file  expose one explicitly selected host file read-only at
 #               /imports/<basename> in the container. Repeatable; no host
 #               shell or home-directory mount is granted.
-#   --browser-socket  opt in to an existing SPEAR Chrome host gateway.
-#               A private Unix socket is mounted only for the controller.
-#               Without it the browser tools stay unavailable.
 #   --toolchains  a directory of cross compilers on this machine, bound
 #               read-only at the same path, its compilers' bin directories
 #               first on the PATH. Repeatable, and added to /opt/toolchains,
@@ -181,7 +177,6 @@ INSTALL=0
 BUILD=""
 MOUNTS=()
 IMPORT_FILES=()
-BROWSER_SOCKET="${SPEAR_CHROME_SOCKET:-}"
 TOOLCHAINS=()
 ARGS=()
 
@@ -204,9 +199,6 @@ while [ $# -gt 0 ]; do
         --import-file)
             [ $# -ge 2 ] || die "--import-file requires an existing host file"
             IMPORT_FILES+=("$2"); shift 2 ;;
-        --browser-socket)
-            [ $# -ge 2 ] || die "--browser-socket requires a host socket path"
-            BROWSER_SOCKET="$2"; shift 2 ;;
         --toolchains) TOOLCHAINS+=("$2"); shift 2 ;;
         --state)    STATE="$2"; shift 2 ;;
         --list)     LIST=1; shift ;;
@@ -776,41 +768,6 @@ for dir in "${TOOLCHAINS[@]}"; do
     done < <(find "$dir" -maxdepth 6 -type f -name '*-gcc' -path '*/bin/*' \
                  -printf '%h\n' 2>/dev/null | sort -u)
 done
-
-# Opt-in browser connection. The relay code is shipped in the image, never
-# executed from the model-writable checkout. Only the socket is bound.
-if [ -n "$BROWSER_SOCKET" ]; then
-    if [ ! -S "$BROWSER_SOCKET" ] || [ -L "$BROWSER_SOCKET" ]; then
-        echo "spear: browser gateway unavailable; browser tools disabled" >&2
-    else
-        browser_socket="$(readlink -f -- "$BROWSER_SOCKET")"
-        browser_dir="$(dirname -- "$browser_socket")"
-        [ "$(stat -c '%u:%a' -- "$browser_dir")" = "$(id -u):700" ] &&
-            [ "$(stat -c '%u:%a' -- "$browser_socket")" = "$(id -u):600" ] ||
-            die "browser socket requires an operator-owned 0700 directory and 0600 socket"
-        case "$browser_socket" in *,*) die "browser socket path contains a comma" ;; esac
-        # Prevent another Docker bind from making this same socket visible
-        # under a workspace, state or toolchain alias.
-        browser_check_bind() {
-            local source
-            source="$(realpath -m -- "$1")" || die "invalid bind source"
-            [ "$source" != / ] || die "browser socket must be outside all other mounted trees"
-            case "$browser_socket" in
-                "$source"|"$source"/*) die "browser socket must be outside all other mounted trees" ;;
-            esac
-        }
-        browser_check_bind "$STATE"
-        for ((i=0; i<${#BINDS[@]}; i+=2)); do
-            spec="${BINDS[i+1]}"
-            case "${BINDS[i]}" in
-                -v) browser_check_bind "${spec%%:*}" ;;
-                --mount) source="${spec#*source=}"
-                         browser_check_bind "${source%%,target=*}" ;;
-            esac
-        done
-        BINDS+=(--mount "type=bind,source=$browser_socket,target=/run/spear-browser/browser.sock,readonly")
-    fi
-fi
 
 ENVS=()
 

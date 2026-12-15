@@ -59,8 +59,6 @@ static bool network_enabled;
 
 /* The browser relay is controller-owned and never a shell capability. */
 #define BROWSER_RELAY_DIR "/run/spear-browser"
-#define BROWSER_RELAY_SCRIPT BROWSER_RELAY_DIR "/relay.py"
-#define BROWSER_RELAY_SOCKET BROWSER_RELAY_DIR "/browser.sock"
 #define BROWSER_CONTROLLER_SCRIPT BROWSER_RELAY_DIR "/controller.py"
 #define BROWSER_NODE BROWSER_RELAY_DIR "/node"
 #define BROWSER_MCP_CLI BROWSER_RELAY_DIR "/playwright-core/cli.js"
@@ -74,11 +72,14 @@ static bool browser_image_file(const char *path)
 		st.st_uid == 0 && !(st.st_mode & 0022);
 }
 
-static bool browser_embedded_present(void)
-{
-	struct stat st;
-	return lstat(BROWSER_CONTROLLER_SCRIPT, &st) == 0;
-}
+/**
+ * @brief Tells whether the image's embedded browser is intact.
+ *
+ * Every file is the image's own (root-owned, not writable by others), and
+ * the pairing requests directory is the sticky one the image made.
+ *
+ * @return true when the controller can run.
+ */
 
 static bool browser_embedded_available(void)
 {
@@ -109,19 +110,8 @@ bool tool_handlers_browser_enabled(void)
 		tool_handlers_network_enabled() &&
 		Set::has(session_workspace_capability_policy()->for_mode(mode),
 			 tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_BROWSER)) &&
-		lstat(BROWSER_RELAY_DIR, &st) == 0 && S_ISDIR(st.st_mode);
-
-	/* Prefer the source-built embedded backend. A broken embedded
-	 * installation fails closed, never falls back to a host connection.
-	 * Retain the proven legacy path only on older images during migration. */
-	if (enabled && browser_embedded_present())
-		enabled = browser_embedded_available();
-	else if (enabled)
-		enabled = lstat(BROWSER_RELAY_SOCKET, &st) == 0 &&
-			S_ISSOCK(st.st_mode) && st.st_uid == geteuid() &&
-			(st.st_mode & 0777) == 0600 &&
-			lstat(BROWSER_RELAY_SCRIPT, &st) == 0 &&
-			S_ISREG(st.st_mode) && !(st.st_mode & 0022);
+		lstat(BROWSER_RELAY_DIR, &st) == 0 && S_ISDIR(st.st_mode) &&
+		browser_embedded_available();
 
 	if (!enabled)
 		close_browser_provider();
@@ -135,21 +125,17 @@ static McpProvider *browser_provider_for(void)
 		return NULL;
 	if (!browser_provider) {
 		ProviderConfig *config = ProviderConfig::create("browser", "stdio");
-		if (browser_embedded_present()) {
-			config->command = Strv::of("/usr/bin/python3", "-I",
-						   BROWSER_CONTROLLER_SCRIPT, NULL);
-			/* The bridge records its PTY. Never send pairing secrets to it,
-			 * even when both of its file descriptors are terminals. */
-			if (terminal_ui_interactive_chat())
-				spv_append(config->env, spv_list_of(2,
-					spv_str("SPEAR_CHROME_OPERATOR_TTY"), spv_str("1")));
-		} else
-			config->command = Strv::of("/usr/bin/python3", "-I",
-						   BROWSER_RELAY_SCRIPT, BROWSER_RELAY_SOCKET, NULL);
+		config->command = Strv::of("/usr/bin/python3", "-I",
+					   BROWSER_CONTROLLER_SCRIPT, NULL);
+		/* The bridge records its PTY. Never send pairing secrets to it,
+		 * even when both of its file descriptors are terminals. */
+		if (terminal_ui_interactive_chat())
+			spv_append(config->env, spv_list_of(2,
+				spv_str("SPEAR_CHROME_OPERATOR_TTY"), spv_str("1")));
 		config->read = Set::of("browser_snapshot", "browser_history",
 				       "browser_downloads", NULL);
 		config->write = CAPABILITIES_WRITE_CONFIRM;
-		config->timeout = browser_embedded_present() ? 360.0 : 135.0;
+		config->timeout = 360.0;
 		browser_provider = McpProvider::create(config, NULL);
 		if (!registered) {
 			atexit(close_browser_provider);

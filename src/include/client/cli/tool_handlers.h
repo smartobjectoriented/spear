@@ -447,6 +447,36 @@ tool_handlers_registered_github_mr_status(ToolExecutionContext *context,
 ToolHandlerResult *tool_handlers_operator_github_checks(int64_t number);
 
 /**
+ * @brief Handles browser_list: the browser tools this session admits.
+ *
+ * The names and schemas come from the trusted relay's own declaration,
+ * filtered to what the session's mode and the controller's socket allow;
+ * nothing is declared in SPEAR that the relay does not list.
+ *
+ * @param context  Execution context of the call; NULL outside a turn.
+ * @param args     An empty object.
+ * @return The result; NULL with a pending error.
+ */
+
+ToolHandlerResult *tool_handlers_registered_browser_list(ToolExecutionContext *context,
+							 const sp_val *args);
+
+/**
+ * @brief Handles browser_call: one admitted browser tool, with its arguments.
+ *
+ * The name must be one the listing admits, the arguments are checked against
+ * that declaration, the call crosses the session's capability gate, and the
+ * answer comes back framed as untrusted external content.
+ *
+ * @param context  Execution context of the call; NULL outside a turn.
+ * @param args     name, arguments.
+ * @return The result; NULL with a pending error.
+ */
+
+ToolHandlerResult *tool_handlers_registered_browser_call(ToolExecutionContext *context,
+							 const sp_val *args);
+
+/**
  * @brief Handles github_mr_merge: merges a pull request at an exact commit.
  *
  * Refused on a restricted turn and without the merge capability; confirmed by
@@ -500,6 +530,9 @@ tool_handlers_registered_fetch_url(ToolExecutionContext *context, const sp_val *
  */
 
 bool tool_handlers_network_enabled(void);
+
+/** Browser capability granted and the private relay available. */
+bool tool_handlers_browser_enabled(void);
 
 /**
  * @brief Overrides what tool_handlers_network_enabled() answers.

@@ -158,6 +158,40 @@ RUN set -e; \
     ln -s /opt/tunnel-client/tunnel-client /out/usr/local/bin/tunnel-client; \
     /out/opt/tunnel-client/tunnel-client --version | grep -q "^$TUNNEL_CLIENT_VERSION+"
 
+# Embedded browser: both MCP and the Chrome extension are built from the
+# same reviewed source tree. No browser or npm download at session launch.
+# Kept as an independent target until the container-to-Chrome POC passes.
+FROM node:22-bookworm-slim AS browser-build
+RUN apt-get update && apt-get install -y --no-install-recommends python3 ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+COPY --from=repo src/client/browser/playwright/ /playwright/
+COPY --from=repo spear-chrome/playwright/prepare_embedded.py /prepare-embedded.py
+COPY --from=repo spear-chrome/extension/upstream.json /extension-key.json
+WORKDIR /playwright
+RUN python3 /prepare-embedded.py /playwright /extension-key.json \
+    && npm ci --ignore-scripts --no-audit --no-fund \
+    && npm run build
+RUN set -e; \
+    out=/out/run/spear-browser; \
+    mkdir -p "$out/playwright-core" "$out/extension" "$out/requests" /tmp/pw-pack; \
+    chmod 1777 "$out/requests"; \
+    cp /usr/local/bin/node "$out/node"; \
+    if [ -f /usr/local/LICENSE ]; then cp /usr/local/LICENSE "$out/NODE-LICENSE"; fi; \
+    cd packages/playwright-core; \
+    npm pack --ignore-scripts --pack-destination /tmp/pw-pack; \
+    tar -xf /tmp/pw-pack/playwright-core-1.66.0.tgz -C "$out/playwright-core" --strip-components=1; \
+    cd /playwright; \
+    cp LICENSE NOTICE "$out/playwright-core/"; \
+    cp -a packages/extension/dist/. "$out/extension/"; \
+    cp LICENSE NOTICE "$out/extension/"; \
+    cp LICENSE NOTICE SPEAR-UPSTREAM-REVISION "$out/"; \
+    printf '%s\n' 'Derived from Microsoft Playwright v1.66.0 (Apache-2.0).' \
+        'SPEAR modifies extension branding, manual pairing and loopback transport.' \
+        > "$out/extension/SPEAR-ORIGIN.txt"; \
+    test -f "$out/extension/connect.html"; \
+    "$out/node" "$out/playwright-core/cli.js" mcp --help >/dev/null
+
 FROM scratch AS tools
 COPY --from=tunnel-fetch /out/ /
 
@@ -196,6 +230,8 @@ COPY --chmod=0755 --from=repo docker/entrypoint.sh /opt/spear/entrypoint.sh
 COPY --from=repo docker/project-content.sh /opt/spear/project-content.sh
 COPY --from=repo docker/embed-endpoint.sh /opt/spear/embed-endpoint.sh
 COPY --chmod=0755 --from=repo docker/spear-mcp /usr/local/bin/spear-mcp
+# Trusted relay code; only the Unix socket is supplied by the host launcher.
+COPY --chmod=0555 --from=repo spear-chrome/host/relay.py /run/spear-browser/relay.py
 COPY --chmod=0755 --from=repo docker/spear-claude-export /usr/local/bin/spear-claude-export
 
 # What a shell in the container offers: SPEAR, and Claude Code prepared for
@@ -209,6 +245,18 @@ COPY --chmod=0755 --from=repo docker/spear-shell docker/spear-chat docker/spear-
 COPY --chmod=0755 --from=repo docker/spear-claude-context /opt/spear/libexec/spear-claude-context
 COPY --from=repo docker/claude-managed-settings.json /etc/claude-code/managed-settings.json
 COPY --chmod=0755 --from=repo docker/claude-launcher /usr/local/bin/claude
+
+# Transitional build targets: keep the known-good legacy image available.
+# The project image can consume browser-code instead of code after review.
+FROM code AS browser-code
+COPY --from=browser-build /out/ /
+COPY --chmod=0444 --from=repo spear-chrome/playwright/controller.py /run/spear-browser/controller.py
+COPY --chmod=0444 --from=repo spear-chrome/playwright/show_pairing.py /run/spear-browser/show_pairing.py
+COPY --chmod=0444 --from=repo spear-chrome/host/gateway.py /run/spear-browser/filter.py
+
+FROM runtime AS browser-harness
+COPY --from=tools / /
+COPY --from=browser-code / /
 
 FROM runtime AS harness
 COPY --from=tools / /

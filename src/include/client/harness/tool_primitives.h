@@ -138,6 +138,8 @@ enum tool_primitives_capability {
 	 */
 
 	TOOL_PRIMITIVES_CAPABILITY_GITHUB_MERGE,
+	/** Browser control through the controller's private MCP connection. */
+	TOOL_PRIMITIVES_CAPABILITY_BROWSER,
 	TOOL_PRIMITIVES_CAPABILITY_CONTAINER_RUNTIME,
 	TOOL_PRIMITIVES_CAPABILITY_SECRETS,
 };

@@ -160,6 +160,7 @@ public:
 	bool retrieval_available;	/**< a corpus index is attached */
 	bool gitlab_merge_enabled;	/**< the operator configured a GitLab project */
 	bool github_merge_enabled;	/**< the operator configured a GitHub repository */
+	bool browser_enabled;		/**< the session may reach the controller's browser */
 	bool enable_review_repair;
 	sp_val *standard_binding;	/**< dict, or NULL when the task binds none */
 
@@ -203,6 +204,7 @@ struct task_request_opts {
 	bool retrieval_available;
 	bool gitlab_merge_enabled;
 	bool github_merge_enabled;
+	bool browser_enabled;
 	bool enable_review_repair;
 	sp_val *standard_binding;	/**< dict, or NULL */
 };

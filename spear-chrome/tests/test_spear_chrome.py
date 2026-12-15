@@ -17,6 +17,7 @@ import socket
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -442,6 +443,35 @@ class TestRelayFraming(unittest.TestCase):
                 worker.join(timeout=1.0)
                 client.close()
             self.assertFalse(worker.is_alive())
+
+
+class TestPrivateBackendDirectory(unittest.TestCase):
+    def test_private_session_directory_and_cleanup(self):
+        with tempfile.TemporaryDirectory() as runtime:
+            gateway = gw.Gateway(os.path.join(runtime, "browser.sock"),
+                                 spawn=mock.Mock())
+            with mock.patch.object(gw, "check_backend_pair"), \
+                    mock.patch.object(gw, "BackendSession") as backend:
+                gateway._start_backend()
+                cwd = gateway.spawn.call_args.kwargs["cwd"]
+                try:
+                    self.assertEqual(os.path.dirname(cwd), runtime)
+                    self.assertEqual(os.stat(cwd).st_mode & 0o777, 0o700)
+                    os.mkdir(os.path.join(cwd, ".playwright-mcp"))
+                finally:
+                    gateway._teardown_backend()
+                backend.return_value.close.assert_called_once()
+                self.assertFalse(os.path.exists(cwd))
+
+    def test_spawn_failure_cleans_session_directory(self):
+        with tempfile.TemporaryDirectory() as runtime:
+            gateway = gw.Gateway(os.path.join(runtime, "browser.sock"),
+                                 spawn=mock.Mock(side_effect=OSError("spawn failed")))
+            with mock.patch.object(gw, "check_backend_pair"):
+                with self.assertRaises(gw.GatewayError):
+                    gateway._start_backend()
+            self.assertEqual(os.listdir(runtime), [])
+            self.assertIsNone(gateway._backend_dir)
 
 
 class TestPythonSyntax(unittest.TestCase):

@@ -29,6 +29,7 @@ import stat as stat_module
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 from urllib.parse import urlsplit
 
@@ -188,6 +189,10 @@ ALLOWED_TOOLS = {
         "props": {"deltaX": N, "deltaY": N},
         "required": ("deltaX", "deltaY"),
     },
+    "browser_history": {
+        "props": {"query": S, "maxResults": N},
+        "required": (),
+    },
     "browser_wait_for": {
         # First slice: only the time form, bounded 0..30 seconds.
         "props": {"time": N},
@@ -278,6 +283,11 @@ def validate_arguments(name, arguments):
             err = _bounded_text(value, 64, "key")
         elif name == "browser_type" and key == "text":
             err = _bounded_text(value, MAX_TEXT, "text")
+        elif name == "browser_history" and key == "query":
+            err = _bounded_text(value, 200, "query")
+        elif name == "browser_history" and key == "maxResults":
+            if not 1 <= value <= 100:
+                err = "maxResults out of bounds (1..100)"
         elif name == "browser_wait_for" and key == "time":
             if not 0.0 <= value <= MAX_WAIT:
                 err = "time out of bounds (0..%g)" % MAX_WAIT
@@ -365,7 +375,7 @@ def backend_env():
     return env
 
 
-def default_spawn(argv):
+def default_spawn(argv, cwd):
     """Spawn the backend: stdio pipes, stderr discarded, no shell.
 
     Unbuffered binary pipes: the session reader must be able to bound a
@@ -376,7 +386,7 @@ def default_spawn(argv):
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
-        cwd=HOST_DIR,
+        cwd=cwd,
         env=backend_env(),
         bufsize=0,
     )
@@ -514,6 +524,9 @@ def check_socket_path(path):
         raise GatewayError("runtime directory does not exist: %s" % directory)
     if os.path.islink(directory):
         raise GatewayError("runtime directory must not be a symlink")
+    checkout = os.path.realpath(os.path.join(HOST_DIR, "..", ".."))
+    if os.path.commonpath((checkout, os.path.realpath(directory))) == checkout:
+        raise GatewayError("runtime directory must be outside the SPEAR checkout")
     st = os.stat(directory)
     if st.st_uid != os.geteuid():
         raise GatewayError("runtime directory not owned by this uid")
@@ -555,6 +568,7 @@ class Gateway:
         self.spawn = spawn
         self.backend_cli = backend_cli or BACKEND_CLI
         self.backend = None
+        self._backend_dir = None
         self._initialized = False
         self._initialize_replied = False
         self._stop = False
@@ -798,14 +812,20 @@ class Gateway:
         if self._initialized and self.backend is not None:
             return
         check_backend_pair()
-        proc = self.spawn(backend_argv(self.backend_cli))
-        self.backend = BackendSession(proc)
         try:
+            # The validated socket parent is private (0700) and outside the
+            # checkout. Keep any automatic Playwright artifacts there, never
+            # in HOST_DIR. TemporaryDirectory creates a 0700 session directory.
+            self._backend_dir = tempfile.TemporaryDirectory(
+                prefix="playwright-session-",
+                dir=os.path.dirname(os.path.abspath(self.socket_path)))
+            proc = self.spawn(backend_argv(self.backend_cli),
+                              cwd=self._backend_dir.name)
+            self.backend = BackendSession(proc)
             self.backend.initialize()
-        except GatewayError:
-            self.backend.close()
-            self.backend = None
-            raise
+        except (OSError, GatewayError):
+            self._teardown_backend()
+            raise GatewayError("browser backend could not initialize") from None
 
     def serve_session(self, conn):
         """Serve one client connection to completion (or failure)."""
@@ -839,12 +859,17 @@ class Gateway:
             self._teardown_backend()
 
     def _teardown_backend(self):
-        if self.backend is not None:
-            self.backend.close()
+        try:
+            if self.backend is not None:
+                self.backend.close()
+        finally:
             self.backend = None
-        self._initialized = False
-        self._initialize_replied = False
-        self._admitted = set()
+            if self._backend_dir is not None:
+                self._backend_dir.cleanup()
+                self._backend_dir = None
+            self._initialized = False
+            self._initialize_replied = False
+            self._admitted = set()
 
     # -- main loop --------------------------------------------------------
 

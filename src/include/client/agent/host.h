@@ -206,6 +206,9 @@ public:
 
 	const char *web(const char *name, sp_val *arguments, const char **status);
 
+	/** Browser calls cross a distinct host port, never the read-only web port. */
+	const char *browser(const char *name, sp_val *arguments, const char **status);
+
 	/**
 	 * @brief Tells the host what one completed call did.
 	 *
@@ -339,6 +342,7 @@ protected:
 	 */
 
 	virtual const char *web_hook(const char *name, sp_val *arguments, const char **status);
+	virtual const char *browser_hook(const char *name, sp_val *arguments, const char **status);
 
 	/**
 	 * @brief Audit and evidence for one completed call; nothing by default.

@@ -3,3 +3,5 @@
 *.pyc
 /extension/dist/
 /extension/.upstream/
+.playwright-mcp/
+/playwright/.vendor.*/

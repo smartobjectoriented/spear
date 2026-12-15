@@ -17,7 +17,9 @@
 #include <client/cli/terminal_ui.h>
 #include <client/exploration/progress_monitor.h>
 #include <client/harness/gitlab_mr.h>
+#include <client/harness/capability_gateway.h>
 #include <client/harness/github_mr.h>
+#include <client/harness/mcp/mcp_provider.h>
 #include <client/harness/provenance.h>
 #include <client/harness/safeguards/command_policy.h>
 #include <client/harness/safeguards/control_overrides.h>
@@ -28,6 +30,8 @@
 #include <client/harness/tool_registry.h>
 #include <client/harness/web/web_fetch.h>
 #include <client/harness/web/web_search.h>
+#include <sys/stat.h>
+#include <cstdlib>
 #include <client/normative/requirement_set.h>
 #include <client/state/tracing.h>
 #include <client/task/classification/request_scope.h>
@@ -52,6 +56,107 @@ static GithubMrClient *github_client_cache;
 static GithubMrClient *github_client_override;
 static bool network_ready;
 static bool network_enabled;
+
+/* The browser relay is controller-owned and never a shell capability. */
+#define BROWSER_RELAY_DIR "/run/spear-browser"
+#define BROWSER_RELAY_SCRIPT BROWSER_RELAY_DIR "/relay.py"
+#define BROWSER_RELAY_SOCKET BROWSER_RELAY_DIR "/browser.sock"
+#define BROWSER_CONTROLLER_SCRIPT BROWSER_RELAY_DIR "/controller.py"
+#define BROWSER_NODE BROWSER_RELAY_DIR "/node"
+#define BROWSER_MCP_CLI BROWSER_RELAY_DIR "/playwright-core/cli.js"
+#define BROWSER_FILTER BROWSER_RELAY_DIR "/filter.py"
+#define BROWSER_REQUESTS BROWSER_RELAY_DIR "/requests"
+
+static bool browser_image_file(const char *path)
+{
+	struct stat st;
+	return lstat(path, &st) == 0 && S_ISREG(st.st_mode) &&
+		st.st_uid == 0 && !(st.st_mode & 0022);
+}
+
+static bool browser_embedded_present(void)
+{
+	struct stat st;
+	return lstat(BROWSER_CONTROLLER_SCRIPT, &st) == 0;
+}
+
+static bool browser_embedded_available(void)
+{
+	struct stat st;
+	return browser_image_file(BROWSER_CONTROLLER_SCRIPT) &&
+		browser_image_file(BROWSER_NODE) &&
+		browser_image_file(BROWSER_MCP_CLI) &&
+		browser_image_file(BROWSER_FILTER) &&
+		lstat(BROWSER_REQUESTS, &st) == 0 && S_ISDIR(st.st_mode) &&
+		st.st_uid == 0 && (st.st_mode & 01777) == 01777;
+}
+
+static McpProvider *browser_provider;
+
+static void close_browser_provider(void)
+{
+	if (browser_provider) {
+		browser_provider->close();
+		browser_provider = NULL;
+	}
+}
+
+bool tool_handlers_browser_enabled(void)
+{
+	struct stat st;
+	enum execution_mode mode = session_workspace_execution_mode();
+	bool enabled = mode != EXECUTION_MODE_SAFE &&
+		tool_handlers_network_enabled() &&
+		Set::has(session_workspace_capability_policy()->for_mode(mode),
+			 tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_BROWSER)) &&
+		lstat(BROWSER_RELAY_DIR, &st) == 0 && S_ISDIR(st.st_mode);
+
+	/* Prefer the source-built embedded backend. A broken embedded
+	 * installation fails closed, never falls back to a host connection.
+	 * Retain the proven legacy path only on older images during migration. */
+	if (enabled && browser_embedded_present())
+		enabled = browser_embedded_available();
+	else if (enabled)
+		enabled = lstat(BROWSER_RELAY_SOCKET, &st) == 0 &&
+			S_ISSOCK(st.st_mode) && st.st_uid == geteuid() &&
+			(st.st_mode & 0777) == 0600 &&
+			lstat(BROWSER_RELAY_SCRIPT, &st) == 0 &&
+			S_ISREG(st.st_mode) && !(st.st_mode & 0022);
+
+	if (!enabled)
+		close_browser_provider();
+	return enabled;
+}
+
+static McpProvider *browser_provider_for(void)
+{
+	static bool registered;
+	if (!tool_handlers_browser_enabled())
+		return NULL;
+	if (!browser_provider) {
+		ProviderConfig *config = ProviderConfig::create("browser", "stdio");
+		if (browser_embedded_present()) {
+			config->command = Strv::of("/usr/bin/python3", "-I",
+						   BROWSER_CONTROLLER_SCRIPT, NULL);
+			/* The bridge records its PTY. Never send pairing secrets to it,
+			 * even when both of its file descriptors are terminals. */
+			if (terminal_ui_interactive_chat())
+				spv_append(config->env, spv_list_of(2,
+					spv_str("SPEAR_CHROME_OPERATOR_TTY"), spv_str("1")));
+		} else
+			config->command = Strv::of("/usr/bin/python3", "-I",
+						   BROWSER_RELAY_SCRIPT, BROWSER_RELAY_SOCKET, NULL);
+		config->read = Set::of("browser_snapshot", NULL);
+		config->write = CAPABILITIES_WRITE_CONFIRM;
+		config->timeout = browser_embedded_present() ? 360.0 : 135.0;
+		browser_provider = McpProvider::create(config, NULL);
+		if (!registered) {
+			atexit(close_browser_provider);
+			registered = true;
+		}
+	}
+	return browser_provider;
+}
 
 /**
  * @brief Searches the web through the harness provider and formats the hits.
@@ -3311,6 +3416,137 @@ tool_handlers_registered_github_mr_merge(ToolExecutionContext *context,
 					 const sp_val *args)
 {
 	return github_merge(context, args);
+}
+
+ToolHandlerResult *tool_handlers_registered_browser_list(ToolExecutionContext *context,
+							 const sp_val *args)
+{
+	if (context && context->role && !sp_streq(context->role, "main"))
+		return classified_status("ERROR browser_list: restricted role",
+					 TOOL_RESULT_STATUS_DENIED);
+	McpProvider *provider = browser_provider_for();
+	if (!provider)
+		return classified_status("ERROR browser_list: browser not granted or relay unavailable",
+					 TOOL_RESULT_STATUS_DENIED);
+
+	Vec *listing = provider->list();
+	if (!listing) {
+		sp_err_clear();
+		close_browser_provider();
+		return classified_status("ERROR browser_list: host browser unavailable",
+					 TOOL_RESULT_STATUS_FAILED);
+	}
+
+	Strv *entries = Strv::create();
+	for (size_t i = 0; i < listing->len; i++) {
+		CapabilitiesCapability *item = SP_VEC_AT(CapabilitiesCapability, listing, i);
+		entries->push(sp_fmt("%s: %s\n%s", item->name,
+				     sp_or(item->summary, ""), sp_json_dumps(item->schema)));
+	}
+
+	return classified_status(sp_fmt("[browser tool declarations, untrusted external data]\n%s\n"
+					"[end of external content]", sp_join("\n\n", entries)),
+				 TOOL_RESULT_STATUS_OK);
+}
+
+/**
+ * @brief Handles browser_call: one admitted browser tool, with its arguments.
+ *
+ * Every gate stands before the relay is reached: the turn's restriction, the
+ * session's browser capability, the controller's socket, the listing's own
+ * declaration, the arguments checked against it, and — for a call that
+ * changes browser state — the operator's confirmation in ask mode. The
+ * answer comes back framed as untrusted external content, and no backend
+ * error body is written to the session's log.
+ *
+ * @param context  Execution context of the call.
+ * @param args     name, arguments.
+ * @return The result; NULL with a pending error.
+ */
+
+ToolHandlerResult *tool_handlers_registered_browser_call(ToolExecutionContext *context,
+							 const sp_val *args)
+{
+	const char *name = arg_text(args, "name");
+	const sp_val *arguments = spv_get(args, "arguments");
+	bool write = !sp_streq(name, "browser_snapshot");
+	const char *kind = "", *reason = "";
+
+	if (sp_empty(name) || !spv_is_dict(arguments))
+		return classified_status("ERROR browser_call: name and object arguments are required",
+					 TOOL_RESULT_STATUS_INVALID_ARGUMENTS);
+	if (context && context->role && !sp_streq(context->role, "main"))
+		return classified_status("ERROR browser_call: restricted role",
+					 TOOL_RESULT_STATUS_DENIED);
+	if (write && context) {
+		if (tool_handlers_turn_restriction(context, &kind, &reason) < 0)
+			return NULL;
+		if (*kind)
+			return classified_status(sp_fmt("ERROR browser_call: refused: %s", reason),
+						 TOOL_RESULT_STATUS_DENIED);
+	}
+
+	McpProvider *provider = browser_provider_for();
+	if (!provider)
+		return classified_status("ERROR browser_call: browser not granted or relay unavailable",
+					 TOOL_RESULT_STATUS_DENIED);
+	Vec *listing = provider->list();
+	if (!listing) {
+		sp_err_clear();
+		close_browser_provider();
+		return classified_status("ERROR browser_call: host browser unavailable",
+					 TOOL_RESULT_STATUS_FAILED);
+	}
+
+	CapabilitiesCapability *item = NULL;
+	for (size_t i = 0; i < listing->len; i++) {
+		CapabilitiesCapability *candidate = SP_VEC_AT(CapabilitiesCapability, listing, i);
+		if (sp_streq(candidate->name, name)) {
+			item = candidate;
+			break;
+		}
+	}
+	if (!item)
+		return classified_status("ERROR browser_call: tool not admitted by host",
+					 TOOL_RESULT_STATUS_INVALID_ARGUMENTS);
+	const char *contract = capability_gateway_contract(item, arguments);
+	if (*contract)
+		return classified_status(sp_fmt("ERROR browser_call: %s", contract),
+					 TOOL_RESULT_STATUS_INVALID_ARGUMENTS);
+
+	if (write && session_workspace_execution_mode() == EXECUTION_MODE_ASK) {
+		ToolResult *blocked = session_workspace_authorize_mutation(
+			sp_fmt("Run browser tool %s?", name), "browser_call", NULL, name);
+		if (blocked) {
+			session_workspace_audit_denied_mutation("browser_call", blocked->summary, NULL);
+			return classified_status(blocked->to_legacy_text(), TOOL_RESULT_STATUS_DENIED);
+		}
+		if (sp_err())
+			return NULL;
+	}
+
+	if (!tool_handlers_browser_enabled())
+		return classified_status("ERROR browser_call: browser no longer granted or available",
+					 TOOL_RESULT_STATUS_DENIED);
+
+	Invocation *result = provider->invoke(name, arguments);
+	if (!result) {
+		sp_err_clear();
+		close_browser_provider();
+		return classified_status("ERROR browser_call: host browser call failed (not retried)",
+					 TOOL_RESULT_STATUS_FAILED);
+	}
+
+	const char *text = capability_gateway_framed(item, result);
+	if (write)
+		session_workspace_audit_mutation_result("browser_call",
+			result->is_error ? "ERROR: browser reported failure" : "OK: browser tool called",
+			NULL, name);
+	struct tool_handlers_classified_opts opts = { 0 };
+	opts.has_status = true;
+	opts.status = result->is_error ? TOOL_RESULT_STATUS_FAILED : TOOL_RESULT_STATUS_OK;
+	opts.mutation = write && !result->is_error;
+	return tool_handlers_classified_handler_result(text, &opts);
 }
 
 /**

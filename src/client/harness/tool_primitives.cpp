@@ -30,6 +30,7 @@ static const char *const capability_values[] = {
 	"git:fetch-verify",
 	"gitlab:merge",
 	"github:merge",
+	"browser",
 	"container-runtime",
 	"secrets",
 };
@@ -252,7 +253,8 @@ CapabilityPolicy *CapabilityPolicy::without_network() const
 		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GIT_PUBLISH),
 		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GIT_FETCH_VERIFY),
 		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GITLAB_MERGE),
-		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GITHUB_MERGE), NULL);
+		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GITHUB_MERGE),
+		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_BROWSER), NULL);
 	CapabilityPolicy *out = SP_NEW(CapabilityPolicy);
 
 	out->safe = this->safe->difference(dropped);
@@ -291,14 +293,14 @@ const CapabilityPolicy *tool_primitives_default_capability_policy(void)
 		built->ask = Set::of("filesystem:read", "host:read", "workspace:write",
 				       "shell:complex", "network", "remote:write",
 				       "git:publish", "git:fetch-verify", "gitlab:merge",
-				       "github:merge", NULL);
+				       "github:merge", "browser", NULL);
 
 		/* AUTO is ASK without the prompt, so it cannot grant less than ASK. */
 
 		built->auto_ = Set::of("filesystem:read", "host:read", "workspace:write",
 					 "shell:complex", "network", "remote:write",
 					 "git:publish", "git:fetch-verify", "gitlab:merge",
-					 "github:merge", NULL);
+					 "github:merge", "browser", NULL);
 		policy = built;
 	}
 

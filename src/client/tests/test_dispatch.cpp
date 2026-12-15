@@ -285,6 +285,60 @@ static void test_contract(void)
 	SP_EXPECT_INT(dispatch_check_contract(spv_list()), 0);
 }
 
+class BrowserHost : public FakeHost {
+public:
+	int calls = 0;
+	const char *last_name = NULL;
+	sp_val *last_arguments = NULL;
+	bool deny = false;
+
+protected:
+	const char *browser_hook(const char *name, sp_val *arguments,
+				 const char **status) override
+	{
+		calls++;
+		last_name = name;
+		last_arguments = spv_copy(arguments);
+		*status = deny ? "denied" : "ok";
+		return deny ? "ERROR: browser not granted" : "browser result";
+	}
+};
+
+static void test_browser_dispatch(void)
+{
+	struct fake f = { 0 };
+	BrowserHost *host = new BrowserHost();
+	host->f = &f;
+	host->workspace_root = "/tmp";
+	sp_val *state = tools_new_state();
+	Strv *available = Strv::of("browser_list", "browser_call", NULL);
+	ToolRecord *record;
+
+	SP_EXPECT_STR(dispatch_execute(host, state, "list", "browser_list",
+					spv_dict(), available, &record), "browser result");
+	SP_EXPECT(record->ok && !record->refused);
+	SP_EXPECT_STR(host->last_name, "browser_list");
+	sp_val *args = sp_json_loads("{\"name\":\"browser_click\",\"arguments\":{\"target\":\"e1\"}}");
+	SP_EXPECT_STR(dispatch_execute(host, state, "call", "browser_call",
+					args, available, &record), "browser result");
+	SP_EXPECT_STR(host->last_name, "browser_call");
+	SP_EXPECT_STR(sp_json_dumps(host->last_arguments), sp_json_dumps(args));
+	SP_EXPECT_INT(host->calls, 2);
+
+	dispatch_execute(host, state, "invalid", "browser_call",
+			 sp_json_loads("{\"name\":\"browser_click\",\"arguments\":[]}"),
+			 available, &record);
+	SP_EXPECT(record->refused && !record->ok);
+	SP_EXPECT_INT(host->calls, 2);
+
+	host->deny = true;
+	SP_EXPECT_STR(dispatch_execute(host, state, "denied", "browser_call",
+					args, available, &record), "ERROR: browser not granted");
+	SP_EXPECT(record->refused && !record->ok);
+	SP_EXPECT_INT(host->calls, 3);
+	SP_EXPECT_INT(f.records, 4);
+}
+
 /**
  * @brief Runs every test of this file.
  *
@@ -298,6 +352,7 @@ int main(void)
 	SP_RUN(test_delete);
 	SP_RUN(test_terminal);
 	SP_RUN(test_contract);
+	SP_RUN(test_browser_dispatch);
 
 	return sp_test_report();
 }

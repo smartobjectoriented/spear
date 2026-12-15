@@ -188,6 +188,18 @@ const char *Host::web(const char *name, sp_val *arguments, const char **status)
 	return this->web_hook(name, arguments, status);
 }
 
+const char *Host::browser(const char *name, sp_val *arguments, const char **status)
+{
+	*status = NULL;
+	return this->browser_hook(name, arguments, status);
+}
+
+const char *Host::browser_hook(const char *name, sp_val *arguments, const char **status)
+{
+	*status = "denied";
+	return "ERROR: browser access unavailable in this host";
+}
+
 /**
  * @brief Tells the host what one completed call did.
  *

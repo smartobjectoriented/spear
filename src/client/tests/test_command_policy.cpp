@@ -537,6 +537,19 @@ static void test_authorize(void)
  * @return 0 when every check passed.
  */
 
+static void test_browser_policy(void)
+{
+	const CapabilityPolicy *policy = tool_primitives_default_capability_policy();
+	const CapabilityPolicy *offline = policy->without_network();
+	SP_EXPECT(!Set::has(policy->for_mode(EXECUTION_MODE_SAFE), "browser"));
+	SP_EXPECT(Set::has(policy->for_mode(EXECUTION_MODE_ASK), "browser"));
+	SP_EXPECT(Set::has(policy->for_mode(EXECUTION_MODE_AUTO), "browser"));
+	SP_EXPECT(!Set::has(offline->for_mode(EXECUTION_MODE_ASK), "browser"));
+	SP_EXPECT(!Set::has(offline->for_mode(EXECUTION_MODE_AUTO), "browser"));
+	SP_EXPECT(CommandPolicy::holds_credentials("/run/spear-browser/browser.sock"));
+	SP_EXPECT(CommandPolicy::holds_credentials("/run/spear-browser/relay.py"));
+}
+
 int main(void)
 {
 	sp_init();
@@ -544,6 +557,7 @@ int main(void)
 	SP_RUN(test_classify);
 	SP_RUN(test_readers);
 	SP_RUN(test_authorize);
+	SP_RUN(test_browser_policy);
 
 	return sp_test_report();
 }

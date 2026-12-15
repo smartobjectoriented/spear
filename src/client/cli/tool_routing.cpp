@@ -968,6 +968,47 @@ static const char *port_web(void *ctx, const char *name, sp_val *arguments, cons
 }
 
 /**
+ * @brief Executes browser calls through the registered controller handlers.
+ * The coding core's normal authorization precedes this port; the handlers
+ * retain their own browser grant, turn restrictions and ASK confirmation.
+ */
+static const char *port_browser(void *ctx, const char *name, sp_val *arguments,
+				 const char **status)
+{
+	struct coding_turn *turn = static_cast<struct coding_turn*>(ctx);
+	ToolExecutionContext *context;
+	ToolHandlerResult *result = NULL;
+	struct liveness_step *step;
+
+	if (!tool_handlers_browser_enabled() ||
+	    (!sp_streq(name, "browser_list") && !sp_streq(name, "browser_call"))) {
+		*status = "denied";
+		return "ERROR: browser unavailable or not granted";
+	}
+
+	/* The operator may take five minutes to approve the extension.
+	 * Give this step its own allowance; do not relax the other tools. */
+	step = Liveness::harness_step_enter(terminal_ui_liveness(), "browser",
+					   spv_float(420.0),
+					   turn->agent_context ? turn->agent_context->task_id() : NULL);
+	if (!step)
+		return NULL;
+
+	context = turn_context(turn);
+	if (context)
+		result = sp_streq(name, "browser_list") ?
+			tool_handlers_registered_browser_list(context, spv_copy(arguments)) :
+			tool_handlers_registered_browser_call(context, spv_copy(arguments));
+	step_exit(step);
+
+	if (!result)
+		return NULL;
+
+	*status = tool_result_status_str(result->status);
+	return sp_or(result->text, "None");
+}
+
+/**
  * @brief The authorization state: the session's mode and the turn's own limit.
  *
  * @param ctx  The turn's state.
@@ -1119,6 +1160,8 @@ SpearHost *tool_routing_coding_host(AgentContext *agent_context, sp_val *cache,
 	opts.collation_locale = SandboxSpec::create()->locale;
 	opts.web = port_web;
 	opts.web_ctx = turn;
+	opts.browser = port_browser;
+	opts.browser_ctx = turn;
 
 	if (gateway) {
 		opts.capabilities = gateway;
@@ -1215,6 +1258,8 @@ static void native_handler(const char *name, tool_registry_handler_fn *handler, 
 		{ "gitlab_mr_merge", { tool_handlers_registered_gitlab_mr_merge } },
 		{ "github_mr_status", { tool_handlers_registered_github_mr_status } },
 		{ "github_mr_merge", { tool_handlers_registered_github_mr_merge } },
+		{ "browser_list", { tool_handlers_registered_browser_list } },
+		{ "browser_call", { tool_handlers_registered_browser_call } },
 	};
 	size_t i;
 

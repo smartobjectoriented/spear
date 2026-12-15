@@ -343,6 +343,7 @@ static void test_unimplemented_capabilities(void)
 		{ TOOL_PRIMITIVES_CAPABILITY_SSH, "ssh" },
 		{ TOOL_PRIMITIVES_CAPABILITY_CONTAINER_RUNTIME, "container-runtime" },
 		{ TOOL_PRIMITIVES_CAPABILITY_SECRETS, "secrets" },
+		{ TOOL_PRIMITIVES_CAPABILITY_BROWSER, "browser" },
 	};
 	struct fixture fx = fixture();
 	BubblewrapSandbox *sb = sandbox(stand_in(&fx, "bwrap", "", 0755), NULL);

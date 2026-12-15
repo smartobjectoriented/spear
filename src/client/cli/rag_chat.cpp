@@ -2947,6 +2947,7 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 		Set::has(session_workspace_capability_policy()->for_mode(
 					      session_workspace_execution_mode()),
 			 tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GITHUB_MERGE));
+	request_opts.browser_enabled = tool_handlers_browser_enabled();
 	request_opts.enable_explorer = benchmark_toggle("explorer", false);
 	request_opts.enable_reviewer = benchmark_toggle("reviewer", false);
 	request_opts.enable_planning = benchmark_toggle("planning", true);

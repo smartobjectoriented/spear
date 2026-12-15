@@ -630,9 +630,54 @@ const char *dispatch_fetch_url(Host *host, sp_val *state, const char *call_id,
 	return web(host, call_id, "fetch_url", args, record);
 }
 
+/*
+ * Browser actions belong to the controller, including its capability,
+ * turn restriction, confirmation and MCP allowlist checks.
+ */
+static const char *browser(Host *host, const char *call_id, const char *name,
+			   sp_val *args, ToolRecord **record)
+{
+	bool list = sp_streq(name, "browser_list");
+	sp_val *tool = spv_is_dict(args) ? spv_get(args, "name") : NULL;
+	const char *text, *status;
+
+	if (!spv_is_dict(args) ||
+	    (list ? spv_len(args) != 0 :
+		    (spv_len(args) != 2 || !spv_is_str(tool) ||
+		     !*sp_strip(spv_as_str(tool)) ||
+		     !spv_is_dict(spv_get(args, "arguments")))))
+		return refused(name, args, call_id, "invalid browser arguments", record);
+
+	text = host->browser(name, args, &status);
+	if (!text)
+		return NULL;
+
+	status = sp_or(status, "");
+	*record = ToolRecord::create(call_id, name, args, text, sp_streq(status, "ok"));
+	(*record)->refused = sp_streq(status, "denied");
+	(*record)->timed_out = sp_streq(status, "timeout");
+	(*record)->metadata = spv_dict_of("source", spv_str("external_browser"),
+					  "browser_status", spv_str(status), NULL);
+	return text;
+}
+
+static const char *dispatch_browser_list(Host *host, sp_val *state, const char *call_id,
+					sp_val *args, ToolRecord **record)
+{
+	return browser(host, call_id, "browser_list", args, record);
+}
+
+static const char *dispatch_browser_call(Host *host, sp_val *state, const char *call_id,
+					sp_val *args, ToolRecord **record)
+{
+	return browser(host, call_id, "browser_call", args, record);
+}
+
 static const struct dispatch_handler handlers[] = {
 	{ "search_internet", dispatch_search_internet },
 	{ "fetch_url", dispatch_fetch_url },
+	{ "browser_list", dispatch_browser_list },
+	{ "browser_call", dispatch_browser_call },
 	{ "read_file", dispatch_read_file },
 	{ "search_files", dispatch_search_files },
 	{ "patch", dispatch_patch },
@@ -696,6 +741,8 @@ static void arguments_init(void)
 	m->set("terminal", Set::of("command", "timeout", "workdir", NULL));
 	m->set("search_internet", Set::of("query", NULL));
 	m->set("fetch_url", Set::of("url", "pages", NULL));
+	m->set("browser_list", Set::create());
+	m->set("browser_call", Set::of("name", "arguments", NULL));
 	arguments_map = m;
 }
 

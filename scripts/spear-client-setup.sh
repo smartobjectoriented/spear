@@ -40,8 +40,11 @@ esac
 
 CA="$(dirname "$SITE_CONF")/registry-ca.crt"
 if [ -n "$REG" ] && [ -r "$CA" ]; then
-    sudo mkdir -p "/etc/docker/certs.d/$REG"
-    sudo cp "$CA" "/etc/docker/certs.d/$REG/ca.crt"
+    sudo install -D -m 644 "$CA" "/etc/docker/certs.d/$REG/ca.crt"
+
+    # Kept for the launcher, which trusts it again when run outside the clone.
+
+    install -D -m 644 "$CA" "${XDG_CONFIG_HOME:-$HOME/.config}/spear/registry-ca.crt"
 fi
 
 if [ -n "$REG" ]; then

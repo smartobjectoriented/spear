@@ -896,6 +896,36 @@ mount_index "$(printf '%s\n' "$IMAGE_ENV" | sed -n 's/^SPEAR_PROJECT_DB_PATH=//p
 
 TUN=(); [ -c /dev/net/tun ] && TUN=(--device /dev/net/tun)
 
+# SPEAR Chrome and its pairing host come from the image, never from a tree
+# the container can write: the checkout and the project are mounted there.
+# They are refreshed whenever the image changes; Chrome does not reload an
+# unpacked extension by itself, so a change is announced.
+
+CHROME_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/spear-chrome"
+if mkdir -p "$CHROME_DIR" 2>/dev/null && chmod 700 "$CHROME_DIR"; then
+    _id="$(docker image inspect -f '{{.Id}}' "$IMAGE")"
+    if [ "$(cat "$CHROME_DIR/.image" 2>/dev/null)" != "$_id" ] &&
+            _c="$(docker create "$IMAGE" 2>/dev/null)"; then
+        _tmp="$(mktemp -d "$CHROME_DIR/.new.XXXXXX")"
+        if docker cp -q "$_c:/run/spear-browser/extension/." "$_tmp/extension" 2>/dev/null &&
+                docker cp -q "$_c:/run/spear-browser/native_messaging.py" "$_tmp/native_messaging.py" 2>/dev/null; then
+            if ! diff -rq "$_tmp/extension" "$CHROME_DIR/extension" >/dev/null 2>&1; then
+                if [ -d "$CHROME_DIR/extension" ]; then
+                    echo "spear: SPEAR Chrome changed: reload it in chrome://extensions ($CHROME_DIR/extension)" >&2
+                else
+                    echo "spear: load SPEAR Chrome once, unpacked, from $CHROME_DIR/extension (chrome://extensions)" >&2
+                fi
+                rm -rf "$CHROME_DIR/extension" && mv "$_tmp/extension" "$CHROME_DIR/extension"
+            fi
+            mv -f "$_tmp/native_messaging.py" "$CHROME_DIR/native_messaging.py"
+        fi
+        rm -rf "$_tmp"
+        docker rm "$_c" >/dev/null 2>&1 || true
+        echo "$_id" > "$CHROME_DIR/.image"
+    fi
+    unset _id _c _tmp
+fi
+
 # Automatic browser pairing is an optional operator-side transport. The
 # native host is temporary, and its registry never enters a container bind.
 NATIVE_SESSION=""
@@ -913,8 +943,8 @@ native_cleanup() {
 }
 
 # The host requires only the system Python and the existing Docker CLI.
-# No automatic registration for a headless host or without the checkout.
-NATIVE_SOURCE="${SOURCE:+$SOURCE/spear-chrome/host/native_messaging.py}"
+# No automatic registration for a headless host or an image without SPEAR Chrome.
+NATIVE_SOURCE="$CHROME_DIR/native_messaging.py"
 if [ -n "$NATIVE_SOURCE" ] && [ -r "$NATIVE_SOURCE" ] &&
         [ -x /usr/bin/python3 ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
     native_binds=("$STATE")
@@ -926,6 +956,21 @@ if [ -n "$NATIVE_SOURCE" ] && [ -r "$NATIVE_SOURCE" ] &&
                      native_binds+=("${source%%,target=*}") ;;
         esac
     done
+    # SPEAR Chrome must stay out of the container's reach, or the model
+    # could change what Chrome loads.
+    _real="$(readlink -f "$CHROME_DIR")"
+    for _bind in "${native_binds[@]}"; do
+        _bind="$(readlink -f "$_bind" 2>/dev/null)" || continue
+        case "$_real/" in
+            "$_bind"/*) echo "spear: $CHROME_DIR is inside a mounted tree ($_bind); SPEAR Chrome is not updated or paired" >&2
+                        NATIVE_SOURCE="" ;;
+        esac
+    done
+    unset _real _bind
+else
+    NATIVE_SOURCE=""
+fi
+if [ -n "$NATIVE_SOURCE" ]; then
     trap native_cleanup EXIT
     trap 'exit 130' INT
     trap 'exit 143' TERM

@@ -167,6 +167,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 ca-cert
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 COPY --from=repo src/client/browser/playwright/ /playwright/
 COPY --from=repo spear-chrome/playwright/prepare_embedded.py /prepare-embedded.py
+COPY --from=repo spear-chrome/playwright/overlay/ /overlay/
 COPY --from=repo spear-chrome/extension/upstream.json /extension-key.json
 WORKDIR /playwright
 RUN python3 /prepare-embedded.py /playwright /extension-key.json \
@@ -252,6 +253,7 @@ FROM code AS browser-code
 COPY --from=browser-build /out/ /
 COPY --chmod=0444 --from=repo spear-chrome/playwright/controller.py /run/spear-browser/controller.py
 COPY --chmod=0444 --from=repo spear-chrome/playwright/show_pairing.py /run/spear-browser/show_pairing.py
+COPY --chmod=0444 --from=repo spear-chrome/host/native_messaging.py /run/spear-browser/native_messaging.py
 COPY --chmod=0444 --from=repo spear-chrome/host/gateway.py /run/spear-browser/filter.py
 
 FROM runtime AS browser-harness

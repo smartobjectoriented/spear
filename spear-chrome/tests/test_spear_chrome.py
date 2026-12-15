@@ -249,7 +249,8 @@ class TestAllowlist(unittest.TestCase):
             self.assertIsNotNone(gw.validate_arguments(name, {}))
 
     def test_read_classification_conservative(self):
-        self.assertEqual(set(gw.READ_ONLY_TOOLS), {"browser_snapshot"})
+        self.assertEqual(set(gw.READ_ONLY_TOOLS),
+                         {"browser_snapshot", "browser_history", "browser_downloads"})
 
 
 class TestFilteredSchema(unittest.TestCase):

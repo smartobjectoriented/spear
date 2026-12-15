@@ -16,19 +16,25 @@ function drawCursor({ x, y, moveMs }: { x: number, y: number, moveMs: number }) 
     const ns = 'http://www.w3.org/2000/svg';
     cursor = document.createElement('div');
     cursor.id = id;
-    cursor.style.cssText = 'position:fixed;left:0;top:0;width:28px;height:28px;z-index:2147483647;' +
-      'pointer-events:none;transform:translate(-40px,-40px);filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))';
+    cursor.style.cssText = 'position:fixed;left:0;top:0;display:flex;align-items:flex-start;' +
+      'z-index:2147483647;pointer-events:none;transform:translate(-80px,-40px);' +
+      'filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))';
     const svg = document.createElementNS(ns, 'svg');
     svg.setAttribute('width', '28');
     svg.setAttribute('height', '28');
     svg.setAttribute('viewBox', '0 0 24 24');
     const path = document.createElementNS(ns, 'path');
     path.setAttribute('d', 'M3 2l7 19 2.5-7.5L20 11z');
-    path.setAttribute('fill', '#e8462e');
+    path.setAttribute('fill', '#1e9e4a');
     path.setAttribute('stroke', 'white');
     path.setAttribute('stroke-width', '1.5');
     svg.appendChild(path);
     cursor.appendChild(svg);
+    const label = document.createElement('span');
+    label.textContent = 'SPEAR';
+    label.style.cssText = 'margin:18px 0 0 -6px;padding:1px 6px;border-radius:4px;background:#1e9e4a;' +
+      'color:white;font:600 11px/16px system-ui,sans-serif;letter-spacing:.04em';
+    cursor.appendChild(label);
     document.documentElement.appendChild(cursor);
     // Lay out the start position first, or the first move would jump.
     cursor.getBoundingClientRect();

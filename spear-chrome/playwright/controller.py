@@ -121,6 +121,8 @@ class EmbeddedBrowser(policy.Gateway):
                 "--extension", "--no-webmcp", "--codegen", "none",
                 "--session-name", "SPEAR", "--caps", "vision",
                 "--cdp-timeout", "300000", "--ignore-roots",
+                # The visible cursor's pause comes out of each action's time.
+                "--timeout-action", "20000",
             ]
             proc = subprocess.Popen(
                 argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,

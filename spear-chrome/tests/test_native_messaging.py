@@ -142,6 +142,14 @@ class TestNativeRegistry(unittest.TestCase):
             self.assertEqual(argv[-1], nm.ORIGIN + "connect.html?request=" + route)
             self.assertNotIn("ws://", " ".join(argv))
         with mock.patch.object(nm, "browser_process", return_value=None), \
+                mock.patch.dict(nm.os.environ, {"DISPLAY": ":0"}), \
+                mock.patch.object(nm.shutil, "which", return_value="/usr/bin/google-chrome"), \
+                mock.patch.object(nm.subprocess, "Popen") as popen:
+            self.assertTrue(nm.open_request(route))
+            self.assertEqual(popen.call_args.args[0],
+                             ["/usr/bin/google-chrome", nm.ORIGIN + "connect.html?request=" + route])
+        with mock.patch.object(nm, "browser_process", return_value=None), \
+                mock.patch.dict(nm.os.environ, {}, clear=True), \
                 mock.patch.object(nm.subprocess, "Popen") as popen:
             self.assertFalse(nm.open_request(route))
             popen.assert_not_called()

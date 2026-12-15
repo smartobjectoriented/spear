@@ -230,8 +230,8 @@ def docker_request(cid, *args):
 
 
 def browser_process():
-    # Never start a browser as a discovery mechanism. Only look at running
-    # Chrome/Chromium browser processes owned by the launcher user.
+    # Only running Chrome/Chromium browser processes owned by the launcher
+    # user; start_browser starts one when there is none.
     if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
         return None
     candidates = []
@@ -256,16 +256,34 @@ def browser_process():
     return sorted(candidates)[0]
 
 
+def start_browser(url):
+    # SPEAR needs the user's Chrome: start it on their display when it is
+    # not running, with their default profile and its SPEAR Chrome.
+    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        return False
+    for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"):
+        exe = shutil.which(name)
+        if not exe:
+            continue
+        try:
+            subprocess.Popen([exe, url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+            return True
+        except OSError:
+            continue
+    return False
+
+
 def open_request(route):
-    browser = browser_process()
-    if browser is None:
-        return False
-    _, pid, exe, flags, start = browser
-    if not start or proc_start(pid) != start:
-        return False
     # This URL contains routing metadata only. No WebSocket address/token
     # is passed to Chrome in its argv, URL history or desktop launcher.
     url = ORIGIN + "connect.html?request=" + route
+    browser = browser_process()
+    if browser is None:
+        return start_browser(url)
+    _, pid, exe, flags, start = browser
+    if not start or proc_start(pid) != start:
+        return False
     try:
         child = subprocess.Popen([exe, *flags, url], stdin=subprocess.DEVNULL,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

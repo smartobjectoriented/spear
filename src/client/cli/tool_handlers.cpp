@@ -146,7 +146,8 @@ static McpProvider *browser_provider_for(void)
 		} else
 			config->command = Strv::of("/usr/bin/python3", "-I",
 						   BROWSER_RELAY_SCRIPT, BROWSER_RELAY_SOCKET, NULL);
-		config->read = Set::of("browser_snapshot", NULL);
+		config->read = Set::of("browser_snapshot", "browser_history",
+				       "browser_downloads", NULL);
 		config->write = CAPABILITIES_WRITE_CONFIRM;
 		config->timeout = browser_embedded_present() ? 360.0 : 135.0;
 		browser_provider = McpProvider::create(config, NULL);
@@ -3450,6 +3451,36 @@ ToolHandlerResult *tool_handlers_registered_browser_list(ToolExecutionContext *c
 }
 
 /**
+ * @brief Tells whether a browser call only reads.
+ *
+ * A read runs under a turn that must not change anything, and needs no
+ * confirmation in ASK. The browser-wide tools read or change by action.
+ *
+ * @param name       The browser tool.
+ * @param arguments  Its arguments.
+ * @return true for a call that changes nothing in the browser.
+ */
+
+static bool browser_call_reads(const char *name, const sp_val *arguments)
+{
+	const sp_val *value = spv_is_dict(arguments) ? spv_get(arguments, "action") : NULL;
+	const char *action = spv_is_str(value) ? spv_as_str(value) : "list";
+
+	if (sp_streq(name, "browser_snapshot") || sp_streq(name, "browser_history") ||
+	    sp_streq(name, "browser_downloads"))
+		return true;
+	if (sp_streq(name, "browser_chrome_tabs"))
+		return sp_streq(action, "list");
+	if (sp_streq(name, "browser_bookmarks"))
+		return sp_streq(action, "list") || sp_streq(action, "search");
+	if (sp_streq(name, "browser_privacy"))
+		return sp_streq(action, "list") || sp_streq(action, "get");
+	if (sp_streq(name, "browser_site_settings"))
+		return sp_streq(action, "get");
+	return false;
+}
+
+/**
  * @brief Handles browser_call: one admitted browser tool, with its arguments.
  *
  * Every gate stands before the relay is reached: the turn's restriction, the
@@ -3469,7 +3500,7 @@ ToolHandlerResult *tool_handlers_registered_browser_call(ToolExecutionContext *c
 {
 	const char *name = arg_text(args, "name");
 	const sp_val *arguments = spv_get(args, "arguments");
-	bool write = !sp_streq(name, "browser_snapshot");
+	bool write = !browser_call_reads(name, arguments);
 	const char *kind = "", *reason = "";
 
 	if (sp_empty(name) || !spv_is_dict(arguments))

@@ -204,57 +204,18 @@ def patch_manage(text):
     text = once(text, "<PageHeader />", "<PageHeader />\n      <a href='connect.html'>Connect to SPEAR</a>")
     return once(text, "      <AuthTokenSection />\n", "")
 
-HISTORY_TOOL = """import * as z from 'zod';
-import { defineTabTool } from './tool';
-
-// SPEAR: Chrome forbids the debugger on chrome:// pages, so the extension
-// answers this custom command with the chrome.history API instead.
-const history = defineTabTool({
-  capability: 'core',
-  schema: {
-    name: 'browser_history',
-    title: 'Browser history',
-    description: "Read the user's Chrome browsing history, most recent first, and open chrome://history in a new tab for the user to see. Use it for any question about the history: chrome:// pages cannot be navigated or snapshotted.",
-    inputSchema: z.object({
-      query: z.string().optional().describe('Text to find in titles and URLs; omit for the latest entries'),
-      maxResults: z.number().optional().describe('Entries to return, 1 to 100; 25 when omitted'),
-    }),
-    type: 'readOnly',
-  },
-
-  handle: async (tab, params, response) => {
-    const page = tab.page as any;
-    const impl = page._connection?.toImpl?.(page);
-    const session = impl?.delegate?._mainFrameSession?._client;
-    if (!session)
-      throw new Error('The browser history is only available through SPEAR Chrome');
-    const maxResults = Math.max(1, Math.min(100, Math.floor(params.maxResults ?? 25)));
-    const { entries } = await session.send('SPEAR.history', { query: params.query ?? '', maxResults });
-    const lines = entries.map((entry: any, i: number) =>
-      `${i + 1}. ${entry.visited}  ${entry.title || '(untitled)'}  ${entry.url}`);
-    response.addTextResult(lines.length ? lines.join('\\n') : 'No matching history entry.');
-  },
-});
-
-export default [history];
-"""
-
-HISTORY_COMMAND = """    if (method === 'SPEAR.history') {
-      const query = typeof params?.query === 'string' ? params.query.slice(0, 200) : '';
-      const maxResults = Math.max(1, Math.min(100, Math.floor(Number(params?.maxResults) || 25)));
-      const items = await chrome.history.search({ text: query, startTime: 0, maxResults });
-      await chrome.tabs.create({ url: 'chrome://history/' + (query ? '?q=' + encodeURIComponent(query) : ''), active: true });
-      return { entries: items.map(item => ({ title: item.title ?? '', url: item.url ?? '', visited: new Date(item.lastVisitTime ?? 0).toLocaleString() })) };
-    }
-"""
+OVERLAY = Path(__file__).resolve().parent / "overlay"
 
 def patch_session(text):
+    text = once(text, "import { checkCdpMethod } from './cdpPolicy';",
+                "import { checkCdpMethod } from './cdpPolicy';\nimport { isSpearCommand, runSpearCommand } from './spearCommands';")
     return once(text, "    checkCdpMethod(method);\n    const target = this._targetForSession(method, sessionId);",
-                HISTORY_COMMAND + "    checkCdpMethod(method);\n    const target = this._targetForSession(method, sessionId);")
+                "    if (isSpearCommand(method))\n      return await runSpearCommand(method, params);\n"
+                "    checkCdpMethod(method);\n    const target = this._targetForSession(method, sessionId);")
 
 def patch_tools(text):
-    text = once(text, "import webstorage from './webstorage';", "import webstorage from './webstorage';\nimport spearHistory from './spearHistory';")
-    return once(text, "  ...webstorage,\n];", "  ...webstorage,\n  ...spearHistory,\n];")
+    text = once(text, "import webstorage from './webstorage';", "import webstorage from './webstorage';\nimport spearTools from './spearTools';")
+    return once(text, "  ...webstorage,\n];", "  ...webstorage,\n  ...spearTools,\n];")
 
 def patch_build(text):
     # The upstream full build installs a separate test runner solely for
@@ -278,7 +239,8 @@ def main():
         raise SystemExit("Unexpected extension pin")
     data.update(name="SPEAR Chrome", description="SPEAR browser automation", key=old_pin["publicKey"])
     data["action"]["default_title"] = "SPEAR Chrome"
-    for permission in ("nativeMessaging", "history"):
+    for permission in ("nativeMessaging", "history", "bookmarks", "downloads",
+                       "browsingData", "contentSettings", "privacy"):
         if permission not in data["permissions"]:
             data["permissions"].append(permission)
     chromium = root / "packages/playwright-core/src/server/chromium"
@@ -299,7 +261,8 @@ def main():
     outputs = {file: transform(file.read_text()) for file, transform in changes.items()}
     for file, contents in outputs.items():
         file.write_text(contents)
-    (backend / "spearHistory.ts").write_text(HISTORY_TOOL)
+    (backend / "spearTools.ts").write_text((OVERLAY / "spearTools.ts").read_text())
+    (root / "packages/extension/src/spearCommands.ts").write_text((OVERLAY / "spearCommands.ts").read_text())
     manifest.write_text(json.dumps(data, indent=2) + "\n")
     print("Prepared SPEAR Chrome from Playwright " + VERSION)
 

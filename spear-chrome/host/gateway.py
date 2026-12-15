@@ -193,6 +193,31 @@ ALLOWED_TOOLS = {
         "props": {"query": S, "maxResults": N},
         "required": (),
     },
+    "browser_chrome_tabs": {
+        "props": {"action": S, "url": S, "tabIds": A, "title": S},
+        "required": (),
+    },
+    "browser_bookmarks": {
+        "props": {"action": S, "query": S, "title": S, "url": S,
+                  "parentId": S, "id": S},
+        "required": (),
+    },
+    "browser_downloads": {
+        "props": {"query": S, "maxResults": N},
+        "required": (),
+    },
+    "browser_clear_data": {
+        "props": {"types": A, "sinceMinutes": N},
+        "required": ("types",),
+    },
+    "browser_site_settings": {
+        "props": {"action": S, "setting": S, "url": S, "value": S},
+        "required": ("action", "setting", "url"),
+    },
+    "browser_privacy": {
+        "props": {"action": S, "key": S, "value": B},
+        "required": (),
+    },
     "browser_wait_for": {
         # First slice: only the time form, bounded 0..30 seconds.
         "props": {"time": N},
@@ -202,7 +227,7 @@ ALLOWED_TOOLS = {
 
 # Conservative read/write classification: only snapshot reads. Everything
 # else is annotated as potentially mutating regardless of actual semantics.
-READ_ONLY_TOOLS = frozenset({"browser_snapshot"})
+READ_ONLY_TOOLS = frozenset({"browser_snapshot", "browser_history", "browser_downloads"})
 
 
 def _bounded_text(value, limit, label):
@@ -283,6 +308,18 @@ def validate_arguments(name, arguments):
             err = _bounded_text(value, 64, "key")
         elif name == "browser_type" and key == "text":
             err = _bounded_text(value, MAX_TEXT, "text")
+        elif key == "tabIds":
+            if len(value) > 100 or not all(_type_ok(v, I) for v in value):
+                err = "tabIds must be up to 100 integers"
+        elif key == "types":
+            if len(value) > 8 or not all(isinstance(v, str) and len(v) <= 32 for v in value):
+                err = "types must be up to 8 short strings"
+        elif key in ("action", "setting", "value", "key", "parentId", "id") and isinstance(value, str):
+            err = _bounded_text(value, 64, key)
+        elif key in ("query", "title"):
+            err = _bounded_text(value, 200, key)
+        elif key == "url" and name != "browser_navigate":
+            err = _bounded_text(value, MAX_URL, "url")
         elif name == "browser_history" and key == "query":
             err = _bounded_text(value, 200, "query")
         elif name == "browser_history" and key == "maxResults":

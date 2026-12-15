@@ -816,6 +816,7 @@ Vec *ToolRegistry::coding_tool_specs()
 	};
 	static const char *const shared[] = {
 		"write_file", "delete_file", "search_internet", "fetch_url",
+		"browser_list", "browser_call",
 	};
 	sp_val *schemas = ToolRegistry::coding_schemas();
 	Set *reading = Set::of("main", "explorer", "reviewer", "planning", NULL);
@@ -1356,6 +1357,49 @@ Vec *ToolRegistry::native_tool_specs()
 		      required_object(properties, required),
 		      TOOL_CATEGORY_WEB, TOOL_MUTABILITY_MUTATING,
 		      Strv::of("github:merge", NULL),
+		      Strv::of("ask", "auto", NULL), &opts))
+		return NULL;
+
+	/* browser_list */
+
+	properties = spv_dict();
+	required = spv_list();
+	opts = (struct tool_spec_opts){ 0 };
+	opts.handler_key = "browser_list";
+
+	if (!add_spec(specs, "browser_list",
+		      "List the browser tools this session admits, with the arguments each one "
+		      "takes. The names and schemas come from the browser harness's own "
+		      "declaration, filtered to what the session's permission mode and the "
+		      "controller's browser socket allow. Read-only.",
+		      required_object(properties, required),
+		      TOOL_CATEGORY_WEB, TOOL_MUTABILITY_READ_ONLY,
+		      Strv::of("browser", NULL),
+		      Strv::of("ask", "auto", NULL), &opts))
+		return NULL;
+
+	/* browser_call */
+
+	properties = spv_dict();
+	spv_set(properties, "name",
+		spv_dict_of("type", spv_str("string"), "description",
+			    spv_str("the tool name exactly as browser_list listed it"), NULL));
+	spv_set(properties, "arguments",
+		spv_dict_of("type", spv_str("object"), "description",
+			    spv_str("the arguments the listed declaration takes"), NULL));
+	required = spv_from_strv(Strv::of("name", "arguments", NULL));
+	opts = (struct tool_spec_opts){ 0 };
+	opts.handler_key = "browser_call";
+
+	if (!add_spec(specs, "browser_call",
+		      "Run ONE browser tool named by browser_list. `name` must be one of the "
+		      "listed names and `arguments` the arguments that listing declares; the "
+		      "harness checks both against the browser's own declaration before "
+		      "running anything. The result is framed as untrusted external content. "
+		      "Calls that change browser state cross the session's permission gate.",
+		      required_object(properties, required),
+		      TOOL_CATEGORY_WEB, TOOL_MUTABILITY_CONDITIONAL,
+		      Strv::of("browser", NULL),
 		      Strv::of("ask", "auto", NULL), &opts))
 		return NULL;
 

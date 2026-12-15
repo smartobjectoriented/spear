@@ -356,6 +356,9 @@ Strv *CommandPolicy::credential_paths()
 	char *resolved;
 	int i, j;
 
+	/* A controller socket is a privileged channel, even with a read-only bind. */
+	found->push("/run/spear-browser");
+
 	for (i = 0; i < 4; i++) {
 		const char *base = i < 2 ? states[i] : homes[i - 2];
 		const char *const *names = i < 2 ? state_credentials : home_credentials;

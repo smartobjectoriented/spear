@@ -138,6 +138,10 @@ typedef sp_val *(*control_plane_authorization_state_fn)(void *ctx);
 typedef const char *(*control_plane_web_fn)(void *ctx, const char *name, sp_val *arguments,
 					    const char **status);
 
+/** Port: browser discovery or a controller-authorized browser action. */
+typedef const char *(*control_plane_browser_fn)(void *ctx, const char *name,
+						sp_val *arguments, const char **status);
+
 /**
  * @brief Port: one whole call, executed by the port.
  *
@@ -451,6 +455,7 @@ protected:
 	CommandOutcome *run_command_hook(const char *command, const char *script,
 					 int64_t timeout, int64_t output_chars) override;
 	const char *web_hook(const char *name, sp_val *arguments, const char **status) override;
+	const char *browser_hook(const char *name, sp_val *arguments, const char **status) override;
 	void after_tool_hook(ToolRecord *record) override;
 	const char *execute_tool_hook(sp_val *state, const char *call_id, const char *name,
 				      sp_val *arguments, const Strv *available,
@@ -493,6 +498,10 @@ struct spear_host_opts {
 
 	control_plane_web_fn web;
 	void *web_ctx;
+
+	/** NULL: browser access is unavailable in this host. */
+	control_plane_browser_fn browser;
+	void *browser_ctx;
 
 	/**
 	 * NULL: the host does not execute tools itself, and the core keeps its

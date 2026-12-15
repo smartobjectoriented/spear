@@ -501,6 +501,17 @@ const char *SpearHost::web_hook(const char *name, sp_val *arguments, const char 
 	return SpearHost::web(this, name, arguments, status);
 }
 
+const char *SpearHost::browser_hook(const char *name, sp_val *arguments, const char **status)
+{
+	const struct spear_host_opts *ports = &this->state->ports;
+	if (!ports->browser ||
+	    (!sp_streq(name, "browser_list") && !sp_streq(name, "browser_call"))) {
+		*status = "denied";
+		return "ERROR: browser access unavailable in this host";
+	}
+	return ports->browser(ports->browser_ctx, name, arguments, status);
+}
+
 /**
  * @brief Host adapter of SpearHost::after_tool().
  */

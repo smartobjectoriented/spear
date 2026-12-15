@@ -190,6 +190,7 @@ static int validate_profile(const ExecutionProfile *profile, enum network_backen
 		TOOL_PRIMITIVES_CAPABILITY_SSH,
 		TOOL_PRIMITIVES_CAPABILITY_CONTAINER_RUNTIME,
 		TOOL_PRIMITIVES_CAPABILITY_SECRETS,
+		TOOL_PRIMITIVES_CAPABILITY_BROWSER,
 	};
 	Strv *unsupported = Strv::create();
 	size_t i;
@@ -987,6 +988,26 @@ Strv *BubblewrapSandbox::build_argv(const Workspace *workspace, const Strv *comm
 	}
 
 	argv->extend(git_publish_argv(profile));
+
+	/*
+	 * The browser socket is a controller capability, not a filesystem
+	 * read. Refuse any bind of it or its enclosing tree, even under an
+	 * alias and even read-only. Check after all mount sources are known.
+	 */
+	for (i = 0; i + 2 < argv->len; i++) {
+		const char *flag = argv->items[i];
+		if (sp_streq(flag, "--bind") || sp_streq(flag, "--ro-bind") ||
+		    sp_streq(flag, "--bind-try") || sp_streq(flag, "--ro-bind-try")) {
+			const char *source = real(argv->items[i + 1]);
+			const char *private_dir = "/run/spear-browser";
+			if (sp_streq(source, private_dir) ||
+			    sp_path_is_relative_to(source, private_dir) ||
+			    sp_path_is_relative_to(private_dir, source))
+				return static_cast<Strv*>(sp_raise(&ValueError,
+					"browser controller directory may not be bound into a terminal sandbox"));
+			i += 2;
+		}
+	}
 
 	/* Everything under /etc is placed, network files included: seal it. */
 

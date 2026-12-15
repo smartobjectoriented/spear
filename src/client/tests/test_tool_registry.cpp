@@ -3,6 +3,7 @@
 
 #include <client/harness/tool_registry.h>
 #include <client/harness/tool_selection.h>
+#include <client/harness/tool_exposure.h>
 #include <common/sp_hash.h>
 #include <common/sp_test.h>
 
@@ -69,7 +70,7 @@ static void test_native_definitions(void)
 	SP_EXPECT_STR(sp_sha256_hex(sp_json_dumps_ex(
 			      registry->openai_definitions_for_model("main", NULL, NULL),
 			      SP_JSON_UNICODE, -1)),
-		      "be75e8f9407ae4cebb41a403b09f30ece748201192d8f0ce796b68932a44a6ab");
+		      "a037caaabc73a22d1015d8131f1bbe8456f1033520e0e2283a49948d02d10ae1");
 	SP_EXPECT_INT(spv_len(registry->openai_definitions_for_model("explorer", NULL,
 									 NULL)),
 		      2);
@@ -101,6 +102,49 @@ static void test_selection(void)
 	SP_EXPECT_STR(ToolSelection::phase_of("MIXED", "MIXED_POSTCHECK"), "MIXED_POSTCHECK");
 }
 
+/** The actual coding exposure must be executable by the agent core. */
+static void test_browser_coding_contract(void)
+{
+	ToolRegistry *registry = ToolRegistry::create();
+	Vec *specs = ToolRegistry::native_tool_specs();
+	SP_EXPECT(specs != NULL);
+	if (!specs)
+		return;
+	for (size_t i = 0; i < specs->len; i++)
+		SP_EXPECT_INT(registry->register_(SP_VEC_AT(ToolSpec, specs, i), no_handler, NULL), 0);
+
+	specs = ToolRegistry::coding_tool_specs();
+	SP_EXPECT(specs != NULL);
+	if (!specs)
+		return;
+	for (size_t i = 0; i < specs->len; i++)
+		SP_EXPECT_INT(registry->register_(SP_VEC_AT(ToolSpec, specs, i), no_handler, NULL), 0);
+
+	struct tool_exposure_policy_select_opts opts = { 0 };
+	opts.objective = "Use the browser to interact with the selected tab";
+	opts.toolset = "coding";
+	opts.web_enabled = true;
+	opts.browser_enabled = true;
+	ToolExposurePolicy *policy = ToolExposurePolicy::create();
+	ToolView *view = policy->select(registry, AGENT_ROLE_MAIN, NULL, &opts);
+	SP_EXPECT(view != NULL);
+	if (!view)
+		return;
+	SP_EXPECT(view->names->contains("browser_list"));
+	SP_EXPECT(view->names->contains("browser_call"));
+	/* This invokes dispatch_check_contract on every actually exposed schema. */
+	SP_EXPECT_INT(ToolSelection::check_contract(view->definitions, registry, true), 0);
+
+	opts.browser_enabled = false;
+	view = policy->select(registry, AGENT_ROLE_MAIN, NULL, &opts);
+	SP_EXPECT(view != NULL);
+	if (!view)
+		return;
+	SP_EXPECT(!view->names->contains("browser_list"));
+	SP_EXPECT(!view->names->contains("browser_call"));
+	SP_EXPECT_INT(ToolSelection::check_contract(view->definitions, registry, true), 0);
+}
+
 /**
  * @brief Runs every test.
  *
@@ -113,6 +157,7 @@ int main(void)
 	SP_RUN(test_spec_checks);
 	SP_RUN(test_native_definitions);
 	SP_RUN(test_selection);
+	SP_RUN(test_browser_coding_contract);
 
 	return sp_test_report();
 }

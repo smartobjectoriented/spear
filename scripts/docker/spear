@@ -17,6 +17,7 @@
 #           [--tree NAME | --corpus PATH]
 #           [--mount HOST_DIR:PATH]... [--toolchains DIR]... [--state DIR]
 #           [--import-file HOST_FILE]...
+#           [--browser-socket HOST_SOCKET]
 #           [--build TAG]
 #           [-- harness args, e.g. --ask, --auto, --fresh]
 #
@@ -41,6 +42,9 @@
 #   --import-file  expose one explicitly selected host file read-only at
 #               /imports/<basename> in the container. Repeatable; no host
 #               shell or home-directory mount is granted.
+#   --browser-socket  opt in to an existing SPEAR Chrome host gateway.
+#               A private Unix socket is mounted only for the controller.
+#               Without it the browser tools stay unavailable.
 #   --toolchains  a directory of cross compilers on this machine, bound
 #               read-only at the same path, its compilers' bin directories
 #               first on the PATH. Repeatable, and added to /opt/toolchains,
@@ -98,18 +102,27 @@ elif [ "$(basename "$HERE")" = spear-private ] &&
     PROJECT_PRIVATE="$HERE"
 fi
 # The general launcher run inside a project hands over to the project's own,
-# which knows the project's image.
+# which knows the project's image. From a SPEAR checkout, a project copy that
+# differs from this launcher is out of date: this launcher takes the project's
+# configuration itself, so the checkout's features are not lost.
 
 if [ -z "$PROJECT_PRIVATE" ] && [ -z "${SPEAR_NO_PROJECT_LAUNCHER:-}" ]; then
     _dir="$(pwd -P)"
     while [ "$_dir" != / ] && [ ! -f "$_dir/spear-private/image.env" ]; do
         _dir="$(dirname "$_dir")"
     done
-    if [ "$_dir" != / ] && [ -x "$_dir/spear-private/scripts/spear" ] &&
-            [ "$(readlink -f "$_dir/spear-private/scripts/spear")" != "$(readlink -f "$0")" ]; then
-        exec "$_dir/spear-private/scripts/spear" "$@"
+    _copy="$_dir/spear-private/scripts/spear"
+    if [ "$_dir" != / ] && [ -x "$_copy" ] &&
+            [ "$(readlink -f "$_copy")" != "$(readlink -f "$0")" ]; then
+        if [ -x "$(dirname "$(readlink -f "$0")")/../spear-init" ] && [ -r "$_dir/spear-private/local.conf" ] &&
+                ! cmp -s "$_copy" "$(readlink -f "$0")"; then
+            echo "spear: $_copy is out of date (spear-init --refresh updates it); using $(readlink -f "$0")" >&2
+            PROJECT_PRIVATE="$_dir/spear-private"
+        else
+            exec "$_copy" "$@"
+        fi
     fi
-    unset _dir
+    unset _dir _copy
 fi
 
 CONFIGS=()
@@ -168,6 +181,7 @@ INSTALL=0
 BUILD=""
 MOUNTS=()
 IMPORT_FILES=()
+BROWSER_SOCKET="${SPEAR_CHROME_SOCKET:-}"
 TOOLCHAINS=()
 ARGS=()
 
@@ -190,6 +204,9 @@ while [ $# -gt 0 ]; do
         --import-file)
             [ $# -ge 2 ] || die "--import-file requires an existing host file"
             IMPORT_FILES+=("$2"); shift 2 ;;
+        --browser-socket)
+            [ $# -ge 2 ] || die "--browser-socket requires a host socket path"
+            BROWSER_SOCKET="$2"; shift 2 ;;
         --toolchains) TOOLCHAINS+=("$2"); shift 2 ;;
         --state)    STATE="$2"; shift 2 ;;
         --list)     LIST=1; shift ;;
@@ -760,6 +777,41 @@ for dir in "${TOOLCHAINS[@]}"; do
                  -printf '%h\n' 2>/dev/null | sort -u)
 done
 
+# Opt-in browser connection. The relay code is shipped in the image, never
+# executed from the model-writable checkout. Only the socket is bound.
+if [ -n "$BROWSER_SOCKET" ]; then
+    if [ ! -S "$BROWSER_SOCKET" ] || [ -L "$BROWSER_SOCKET" ]; then
+        echo "spear: browser gateway unavailable; browser tools disabled" >&2
+    else
+        browser_socket="$(readlink -f -- "$BROWSER_SOCKET")"
+        browser_dir="$(dirname -- "$browser_socket")"
+        [ "$(stat -c '%u:%a' -- "$browser_dir")" = "$(id -u):700" ] &&
+            [ "$(stat -c '%u:%a' -- "$browser_socket")" = "$(id -u):600" ] ||
+            die "browser socket requires an operator-owned 0700 directory and 0600 socket"
+        case "$browser_socket" in *,*) die "browser socket path contains a comma" ;; esac
+        # Prevent another Docker bind from making this same socket visible
+        # under a workspace, state or toolchain alias.
+        browser_check_bind() {
+            local source
+            source="$(realpath -m -- "$1")" || die "invalid bind source"
+            [ "$source" != / ] || die "browser socket must be outside all other mounted trees"
+            case "$browser_socket" in
+                "$source"|"$source"/*) die "browser socket must be outside all other mounted trees" ;;
+            esac
+        }
+        browser_check_bind "$STATE"
+        for ((i=0; i<${#BINDS[@]}; i+=2)); do
+            spec="${BINDS[i+1]}"
+            case "${BINDS[i]}" in
+                -v) browser_check_bind "${spec%%:*}" ;;
+                --mount) source="${spec#*source=}"
+                         browser_check_bind "${source%%,target=*}" ;;
+            esac
+        done
+        BINDS+=(--mount "type=bind,source=$browser_socket,target=/run/spear-browser/browser.sock,readonly")
+    fi
+fi
+
 ENVS=()
 
 # Local project resources are an overlay, not a replacement for the common
@@ -844,7 +896,52 @@ mount_index "$(printf '%s\n' "$IMAGE_ENV" | sed -n 's/^SPEAR_PROJECT_DB_PATH=//p
 
 TUN=(); [ -c /dev/net/tun ] && TUN=(--device /dev/net/tun)
 
-exec docker run --rm --name "$NAME" "${TTY[@]}" \
+# Automatic browser pairing is an optional operator-side transport. The
+# native host is temporary, and its registry never enters a container bind.
+NATIVE_SESSION=""
+NATIVE_WATCH_PID=""
+NATIVE_HOST=""
+NATIVE_ARGS=()
+native_cleanup() {
+    if [ -n "$NATIVE_WATCH_PID" ]; then
+        kill "$NATIVE_WATCH_PID" 2>/dev/null || true
+        wait "$NATIVE_WATCH_PID" 2>/dev/null || true
+    fi
+    if [ -n "$NATIVE_SESSION" ] && [ -x "$NATIVE_HOST" ]; then
+        "$NATIVE_HOST" cleanup "$NATIVE_SESSION" >/dev/null 2>&1 || true
+    fi
+}
+
+# The host requires only the system Python and the existing Docker CLI.
+# No automatic registration for a headless host or without the checkout.
+NATIVE_SOURCE="${SOURCE:+$SOURCE/spear-chrome/host/native_messaging.py}"
+if [ -n "$NATIVE_SOURCE" ] && [ -r "$NATIVE_SOURCE" ] &&
+        [ -x /usr/bin/python3 ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+    native_binds=("$STATE")
+    for ((i=0; i<${#BINDS[@]}; i+=2)); do
+        spec="${BINDS[i+1]}"
+        case "${BINDS[i]}" in
+            -v) native_binds+=("${spec%%:*}") ;;
+            --mount) source="${spec#*source=}"
+                     native_binds+=("${source%%,target=*}") ;;
+        esac
+    done
+    trap native_cleanup EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    trap 'exit 129' HUP
+    if NATIVE_SESSION="$(/usr/bin/python3 -I "$NATIVE_SOURCE" register "$$" "$NAME" "${native_binds[@]}" 2>/dev/null)"; then
+        NATIVE_HOST="${NATIVE_SESSION%/*}/native-host.py"
+        NATIVE_ARGS=(--cidfile "$NATIVE_SESSION/cid")
+        "$NATIVE_HOST" watch "$NATIVE_SESSION" </dev/null >/dev/null 2>&1 &
+        NATIVE_WATCH_PID=$!
+    else
+        echo "spear: automatic Chrome pairing unavailable; manual pairing retained" >&2
+        NATIVE_SESSION=""
+    fi
+fi
+
+docker run --rm --name "$NAME" "${NATIVE_ARGS[@]}" "${TTY[@]}" \
     "${TERMINAL_ENV[@]}" \
     --security-opt seccomp=unconfined \
     --security-opt apparmor=unconfined \

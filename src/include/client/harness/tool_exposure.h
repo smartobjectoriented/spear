@@ -228,6 +228,7 @@ struct tool_exposure_policy_select_opts {
 	bool retrieval_unavailable;  /**< No index is attached: search_corpus is withheld. */
 	bool gitlab_merge_enabled;   /**< The operator configured a GitLab project. */
 	bool github_merge_enabled;   /**< The operator configured a GitHub repository. */
+	bool browser_enabled;        /**< The session may reach the controller's browser. */
 };
 
 #endif

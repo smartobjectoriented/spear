@@ -74,6 +74,8 @@ const Strv *ToolSelection::web_coding_tools()
 
 		built->push("search_internet");
 		built->push("fetch_url");
+		built->push("browser_list");
+		built->push("browser_call");
 		tools = built;
 	}
 

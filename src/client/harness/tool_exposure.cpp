@@ -86,6 +86,15 @@ static const char *const write_floor[] = { "edit_file", "write_file" };
 static const char *const coding_read[] = { "read_file", "search_files", "terminal" };
 static const char *const coding_write[] = { "patch", "write_file", "delete_file" };
 
+/*
+ * The browser tools reach a controller-held browser, not the workspace or the
+ * network's endpoints, so they belong to a coding turn too. Which of the two
+ * a mutating call needs is decided by the handler at the call, never by a
+ * keyword in the request.
+ */
+
+static const char *const coding_browser[] = { "browser_list", "browser_call" };
+
 /**
  * @brief Builds a view with its required fields.
  *
@@ -329,6 +338,12 @@ static bool selects(const ToolSpec *tool, enum agent_role role,
 	if (sp_streq(tool->name, "github_mr_merge") && !opts->github_merge_enabled)
 		return false;
 
+	/* The browser tools are exposed by the session's configuration, never by wording. */
+
+	if ((sp_streq(tool->name, "browser_list") || sp_streq(tool->name, "browser_call")) &&
+	    !opts->browser_enabled)
+		return false;
+
 	if (sp_streq(tool->name, "search_corpus") && opts->retrieval_unavailable)
 		return false;
 
@@ -412,6 +427,8 @@ ToolView *ToolExposurePolicy::select(ToolRegistry *registry, enum agent_role rol
 		if (coding)
 			keep_it = in_table(coding_read, SP_ARRAY_LEN(coding_read), tool->name) ||
 				  in_table(coding_write, SP_ARRAY_LEN(coding_write), tool->name) ||
+				  in_table(coding_browser, SP_ARRAY_LEN(coding_browser),
+					   tool->name) ||
 				  sp_streq(tool->name, "search_internet") ||
 				  sp_streq(tool->name, "fetch_url");
 		else

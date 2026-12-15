@@ -1,0 +1,307 @@
+#!/usr/bin/env python3
+# SPEAR adaptations, applied only to a build copy of the pristine vendor tree.
+import json
+from pathlib import Path
+import sys
+
+REVISION = "3c14ce782706e0a5c474a7034e5eafbd4fe0b7a4"
+VERSION = "1.66.0"
+EXTENSION_VERSION = "0.7.0"
+EXTENSION_ID = "iphfnodckehefkbbogbehalibopiehml"
+UPSTREAM_ID = "mmlmfjhmonkocbjadbfplnigmagldckm"
+
+def once(text, old, new):
+    if text.count(old) != 1:
+        raise ValueError("Pinned Playwright source differs: " + old[:80])
+    return text.replace(old, new, 1)
+
+def section(text, start, end, replacement):
+    if text.count(start) != 1:
+        raise ValueError("Pinned Playwright section differs: " + start[:80])
+    a = text.index(start)
+    b = text.index(end, a + len(start))
+    return text[:a] + replacement + text[b:]
+
+def patch_transport(text):
+    text = once(text, "import { spawn } from 'child_process';",
+                "import { spawn } from 'child_process';\n"
+                "import { randomBytes } from 'crypto';\n"
+                "import { promises as fs } from 'fs';")
+    text = section(text,
+        "export async function connectToExtension(",
+        "// Accepts the one connection of the extension.",
+        """// SPEAR: the operator transfers a one-use endpoint to the extension.
+export async function connectToExtension(progress: Progress, _extensionURL: ExtensionURL, _headers: Record<string, string>): Promise<ExtensionTransport> {
+  const pairingFile = process.env.SPEAR_CHROME_PAIR_FILE;
+  if (!pairingFile || !path.isAbsolute(pairingFile))
+    throw new Error('SPEAR Chrome pairing is not available');
+  const server = new ExtensionServer();
+  const started = server.start();
+  let published = false;
+  try {
+    const endpoint = await progress.race(started);
+    // This file is in a controller-owned 0700 directory. Never put the
+    // endpoint in model-visible progress, MCP responses, argv or logs.
+    await fs.writeFile(pairingFile, endpoint + '\\n', { mode: 0o600, flag: 'wx' });
+    published = true;
+    progress.log('<extension> waiting for SPEAR Chrome approval');
+    return await progress.race(server.transport);
+  } catch (error) {
+    void started.catch(() => {}).then(() => server.stop());
+    if (error instanceof TimeoutError)
+      throw new TimeoutError('SPEAR Chrome pairing timed out; approve a new request.');
+    throw new Error('SPEAR Chrome connection failed');
+  } finally {
+    if (published)
+      await fs.unlink(pairingFile).catch(() => {});
+  }
+}
+
+""")
+    text = once(text, "private _path = " + chr(96) + "/extension/" + chr(36) + "{crypto.randomUUID()}" + chr(96) + ";",
+                "private _path = '/extension/' + randomBytes(32).toString('hex');")
+    text = once(text, "onUpgrade: () => undefined,",
+        """onUpgrade: request => {
+        if (this.transport.isDone() || request.url !== this._path ||
+            request.headers.origin !== 'chrome-extension://'+playwrightExtensionId)
+          return { error: 'HTTP/1.1 403 Forbidden\\r\\nConnection: close\\r\\n\\r\\n' };
+        return undefined;
+      },""")
+    text = once(text, "isAllowedPathname: pathname => pathname === this._path,",
+                "isAllowedPathname: pathname => !this.transport.isDone() && pathname === this._path,")
+    return once(text, "this._wsServer.listen(0, undefined, '')",
+                "this._wsServer.listen(0, '127.0.0.1', '')")
+
+def patch_connect(text):
+    text = once(text, "import { getOrCreateAuthToken } from './authToken';\n", "")
+    text = section(text, "// Version 2 clients send", "const ConnectApp:",
+        """// SPEAR: only the paired, source-matched CDP protocol, never URL-token auto-approval.
+const options: SessionOptions = {
+  protocolVersion: 3,
+  clientName: 'SPEAR',
+  tabGroup: { title: 'SPEAR' },
+  background: false,
+  closeTabsOnDisconnect: false,
+};
+
+function validEndpoint(value: string): boolean {
+  if (!/^ws:\\/\\/127\\.0\\.0\\.1:[1-9][0-9]{0,4}\\/extension\\/[0-9a-f]{64}$/.test(value))
+    return false;
+  try {
+    const url = new URL(value);
+    return Number(url.port) > 0 && Number(url.port) <= 65535;
+  } catch {
+    return false;
+  }
+}
+
+""")
+    text = once(text, "const [selection, setSelection] = useState<Selection>({});",
+                "const [selection, setSelection] = useState<Selection>({});\n"
+                "  const [endpoint, setEndpoint] = useState('');\n"
+                "  const [showEndpoint, setShowEndpoint] = useState(false);\n"
+                "  const [nativeRequest, setNativeRequest] = useState<string | null>(null);")
+    text = section(text, "  const connect = useCallback", "  useEffect(() => {",
+        """  const connect = useCallback(async (selection: Selection) => {
+    setCandidates(null);
+    setStatus({ type: 'connecting', message: 'Connecting to SPEAR.' });
+    try {
+      if (nativeRequest) {
+        // Only this explicit approval handler obtains the relay secret.
+        const response = await chrome.runtime.sendNativeMessage('ch.spear.chrome', {
+          action: 'claim', request: nativeRequest
+        });
+        if (typeof response?.address !== 'string' || !validEndpoint(response.address))
+          throw new Error('Pairing unavailable');
+        const reply = await chrome.runtime.sendMessage<PageMessage>({
+          type: 'connectionRequested', mcpRelayUrl: response.address
+        });
+        if (!reply?.success)
+          throw new Error('Pairing refused');
+      }
+      const response = await chrome.runtime.sendMessage<PageMessage>({ type: 'connect', options, selection });
+      if (!response?.success)
+        throw new Error('Connection refused');
+      setStatus({ type: 'connected', message: 'SPEAR connected.' });
+    } catch {
+      setNativeRequest(null);
+      setStatus({ type: 'error', message: 'SPEAR connection failed. Try the manual pairing address.' });
+    }
+  }, [nativeRequest]);
+
+""")
+    text = section(text, "  useEffect(() => {\n    const start = async () => {", "  const toggleGroup =",
+        """  const requestPairing = async () => {
+    const relayUrl = endpoint.replace(/\\s+/g, '');
+    setEndpoint('');
+    setNativeRequest(null);
+    if (!validEndpoint(relayUrl)) {
+      setStatus({ type: 'error', message: 'Enter a valid SPEAR pairing address.' });
+      return;
+    }
+    try {
+      // Reserve this page and fetch the list of candidate tabs. No socket
+      // connection is made until the user explicitly presses Allow.
+      const reply = await chrome.runtime.sendMessage<PageMessage>({ type: 'connectionRequested', mcpRelayUrl: relayUrl });
+      if (!reply?.success)
+        throw new Error('Pairing request refused');
+      setStatus({ type: 'connecting', message: 'SPEAR requests access to selected tabs.' });
+      setCandidates(await chrome.runtime.sendMessage<PageMessage>({ type: 'getCandidates' }));
+    } catch {
+      setStatus({ type: 'error', message: 'SPEAR pairing request failed.' });
+    }
+  };
+
+  useEffect(() => {
+    const request = new URLSearchParams(window.location.search).get('request');
+    if (request && /^session-[0-9a-f]{32}\\.pair-[a-z0-9_]{8}-[0-9a-f]{32}$/.test(request)) {
+      const prepare = async () => {
+        try {
+          const available = await chrome.runtime.sendMessage<PageMessage>({ type: 'getCandidates' });
+          const response = await chrome.runtime.sendNativeMessage('ch.spear.chrome', { action: 'ready', request });
+          if (!response?.ready)
+            throw new Error('Pairing unavailable');
+          setNativeRequest(request);
+          setStatus({ type: 'connecting', message: 'SPEAR requests access to selected tabs.' });
+          setCandidates(available);
+        } catch {
+          setStatus({ type: 'error', message: 'Automatic pairing unavailable. Enter the manual address.' });
+        }
+      };
+      void prepare();
+    }
+    const keepalive = setInterval(() => void chrome.runtime.sendMessage<PageMessage>({ type: 'keepalive' }).catch(() => {}), 20_000);
+    return () => clearInterval(keepalive);
+  }, []);
+
+""")
+    text = once(text, "{status && <StatusBanner status={status} />}",
+        """{status && <StatusBanner status={status} />}
+        {(!status || status.type === 'error') && (
+          <div className='card-body'>
+            <label htmlFor='spear-pairing'>One-use SPEAR pairing address</label>
+            <input id='spear-pairing' type={showEndpoint ? 'text' : 'password'} autoComplete='off' spellCheck={false}
+              value={endpoint} onChange={e => setEndpoint(e.target.value)} />
+            <label><input type='checkbox' checked={showEndpoint}
+              onChange={e => setShowEndpoint(e.target.checked)} /> Show address</label>
+            <Button variant='primary' onClick={() => void requestPairing()}>Select tabs</Button>
+          </div>
+        )}""")
+    text = section(text, "                Allowing this connection exposes", "\n              </div>",
+        """                SPEAR will control the selected tabs, including signed-in pages.
+                Review the selection before allowing the connection. A new connection
+                requires a fresh one-use pairing address and your approval.""")
+    return text
+
+def patch_broker(text):
+    # Closing a pending selection must not make a WebSocket connection.
+    text = once(text, "      const relayUrl = this._relayUrls.get(tabId);\n", "")
+    text = once(text, "      if (relayUrl)\n        void this._reject(relayUrl, 'User closed the connect page');\n", "")
+    return section(text, "  // The relay waits for the extension,", "  async request(", "")
+
+def patch_manage(text):
+    text = once(text, "import { AuthTokenSection } from './authToken';\n", "")
+    text = once(text, "<PageHeader />", "<PageHeader />\n      <a href='connect.html'>Connect to SPEAR</a>")
+    return once(text, "      <AuthTokenSection />\n", "")
+
+HISTORY_TOOL = """import * as z from 'zod';
+import { defineTabTool } from './tool';
+
+// SPEAR: Chrome forbids the debugger on chrome:// pages, so the extension
+// answers this custom command with the chrome.history API instead.
+const history = defineTabTool({
+  capability: 'core',
+  schema: {
+    name: 'browser_history',
+    title: 'Browser history',
+    description: "Read the user's Chrome browsing history, most recent first, and open chrome://history in a new tab for the user to see. Use it for any question about the history: chrome:// pages cannot be navigated or snapshotted.",
+    inputSchema: z.object({
+      query: z.string().optional().describe('Text to find in titles and URLs; omit for the latest entries'),
+      maxResults: z.number().optional().describe('Entries to return, 1 to 100; 25 when omitted'),
+    }),
+    type: 'readOnly',
+  },
+
+  handle: async (tab, params, response) => {
+    const page = tab.page as any;
+    const impl = page._connection?.toImpl?.(page);
+    const session = impl?.delegate?._mainFrameSession?._client;
+    if (!session)
+      throw new Error('The browser history is only available through SPEAR Chrome');
+    const maxResults = Math.max(1, Math.min(100, Math.floor(params.maxResults ?? 25)));
+    const { entries } = await session.send('SPEAR.history', { query: params.query ?? '', maxResults });
+    const lines = entries.map((entry: any, i: number) =>
+      `${i + 1}. ${entry.visited}  ${entry.title || '(untitled)'}  ${entry.url}`);
+    response.addTextResult(lines.length ? lines.join('\\n') : 'No matching history entry.');
+  },
+});
+
+export default [history];
+"""
+
+HISTORY_COMMAND = """    if (method === 'SPEAR.history') {
+      const query = typeof params?.query === 'string' ? params.query.slice(0, 200) : '';
+      const maxResults = Math.max(1, Math.min(100, Math.floor(Number(params?.maxResults) || 25)));
+      const items = await chrome.history.search({ text: query, startTime: 0, maxResults });
+      await chrome.tabs.create({ url: 'chrome://history/' + (query ? '?q=' + encodeURIComponent(query) : ''), active: true });
+      return { entries: items.map(item => ({ title: item.title ?? '', url: item.url ?? '', visited: new Date(item.lastVisitTime ?? 0).toLocaleString() })) };
+    }
+"""
+
+def patch_session(text):
+    return once(text, "    checkCdpMethod(method);\n    const target = this._targetForSession(method, sessionId);",
+                HISTORY_COMMAND + "    checkCdpMethod(method);\n    const target = this._targetForSession(method, sessionId);")
+
+def patch_tools(text):
+    text = once(text, "import webstorage from './webstorage';", "import webstorage from './webstorage';\nimport spearHistory from './spearHistory';")
+    return once(text, "  ...webstorage,\n];", "  ...webstorage,\n  ...spearHistory,\n];")
+
+def patch_build(text):
+    # The upstream full build installs a separate test runner solely for
+    # its regression suite. Our vendor tree intentionally omits that suite.
+    return section(text, "// Update test runner.", "// Build injected icons.",
+                   "// SPEAR: no separate upstream regression test runner.\n\n")
+
+def main():
+    root = Path(sys.argv[1]).resolve()
+    old_pin = json.loads(Path(sys.argv[2]).read_text())
+    if (root / "SPEAR-UPSTREAM-REVISION").read_text().strip() != REVISION:
+        raise SystemExit("Unexpected upstream revision")
+    for name in ("LICENSE", "NOTICE", "package-lock.json"):
+        if not (root / name).is_file():
+            raise SystemExit("Missing vendored " + name)
+    if json.loads((root / "package.json").read_text())["version"] != VERSION:
+        raise SystemExit("Unexpected Playwright version")
+    manifest = root / "packages/extension/manifest.json"
+    data = json.loads(manifest.read_text())
+    if data["version"] != EXTENSION_VERSION or old_pin["extensionId"] != EXTENSION_ID:
+        raise SystemExit("Unexpected extension pin")
+    data.update(name="SPEAR Chrome", description="SPEAR browser automation", key=old_pin["publicKey"])
+    data["action"]["default_title"] = "SPEAR Chrome"
+    for permission in ("nativeMessaging", "history"):
+        if permission not in data["permissions"]:
+            data["permissions"].append(permission)
+    chromium = root / "packages/playwright-core/src/server/chromium"
+    backend = root / "packages/playwright-core/src/tools/backend"
+    changes = {
+        root / "utils/build/build.js": patch_build,
+        chromium / "crExtensionTransport.ts": patch_transport,
+        chromium / "crExtensionProfile.ts": lambda text: once(text, "'" + UPSTREAM_ID + "'", "'" + EXTENSION_ID + "'"),
+        root / "packages/extension/src/ui/connect.tsx": patch_connect,
+        root / "packages/extension/src/connectionBroker.ts": patch_broker,
+        root / "packages/extension/src/ui/manage.tsx": patch_manage,
+        root / "packages/extension/src/clientSession.ts": patch_session,
+        root / "packages/extension/src/ui/connect.html":
+            lambda text: once(text, "<title>Connect to Playwright</title>", "<title>Connect to SPEAR</title>"),
+        backend / "tools.ts": patch_tools,
+    }
+    # Verify all anchors before modifying even the disposable build tree.
+    outputs = {file: transform(file.read_text()) for file, transform in changes.items()}
+    for file, contents in outputs.items():
+        file.write_text(contents)
+    (backend / "spearHistory.ts").write_text(HISTORY_TOOL)
+    manifest.write_text(json.dumps(data, indent=2) + "\n")
+    print("Prepared SPEAR Chrome from Playwright " + VERSION)
+
+if __name__ == "__main__":
+    main()

@@ -217,6 +217,28 @@ def patch_tools(text):
     text = once(text, "import webstorage from './webstorage';", "import webstorage from './webstorage';\nimport spearTools from './spearTools';")
     return once(text, "  ...webstorage,\n];", "  ...webstorage,\n  ...spearTools,\n];")
 
+def patch_tab(text):
+    text = once(text, "import { listWebMCPTools } from './webmcp';",
+                "import { listWebMCPTools } from './webmcp';\nimport { spearPoint } from './spearCursor';")
+    text = once(text, "    return Promise.all(params.map(async param => {\n      if (!param.target.match",
+                "    const targets = await Promise.all(params.map(async param => {\n      if (!param.target.match")
+    return once(text, "      }\n    }));\n  }\n\n  async waitForTimeout",
+                "      }\n    }));\n    for (const target of targets)\n      await spearPoint(this.page, target.locator);\n"
+                "    return targets;\n  }\n\n  async waitForTimeout")
+
+def patch_mouse(text):
+    text = once(text, "import { defineTabTool } from './tool';",
+                "import { defineTabTool } from './tool';\nimport { spearPointAt } from './spearCursor';")
+    return once(text, "    await tab.waitForCompletion(async () => {\n      await tab.page.mouse.click(params.x, params.y, options);",
+                "    await spearPointAt(tab.page, params.x, params.y);\n"
+                "    await tab.waitForCompletion(async () => {\n      await tab.page.mouse.click(params.x, params.y, options);")
+
+def patch_navigate(text):
+    text = once(text, "import { defineTool, defineTabTool } from './tool';",
+                "import { defineTool, defineTabTool } from './tool';\nimport { spearPause } from './spearCursor';")
+    return once(text, "    const url = await tab.checkUrlAndNavigate(params.url);\n\n    response.setIncludeSnapshot();",
+                "    const url = await tab.checkUrlAndNavigate(params.url);\n    await spearPause();\n\n    response.setIncludeSnapshot();")
+
 def patch_build(text):
     # The upstream full build installs a separate test runner solely for
     # its regression suite. Our vendor tree intentionally omits that suite.
@@ -256,12 +278,16 @@ def main():
         root / "packages/extension/src/ui/connect.html":
             lambda text: once(text, "<title>Connect to Playwright</title>", "<title>Connect to SPEAR</title>"),
         backend / "tools.ts": patch_tools,
+        backend / "tab.ts": patch_tab,
+        backend / "mouse.ts": patch_mouse,
+        backend / "navigate.ts": patch_navigate,
     }
     # Verify all anchors before modifying even the disposable build tree.
     outputs = {file: transform(file.read_text()) for file, transform in changes.items()}
     for file, contents in outputs.items():
         file.write_text(contents)
     (backend / "spearTools.ts").write_text((OVERLAY / "spearTools.ts").read_text())
+    (backend / "spearCursor.ts").write_text((OVERLAY / "spearCursor.ts").read_text())
     (root / "packages/extension/src/spearCommands.ts").write_text((OVERLAY / "spearCommands.ts").read_text())
     manifest.write_text(json.dumps(data, indent=2) + "\n")
     print("Prepared SPEAR Chrome from Playwright " + VERSION)

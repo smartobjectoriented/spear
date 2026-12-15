@@ -65,83 +65,126 @@ static bool network_enabled;
 #define BROWSER_FILTER BROWSER_RELAY_DIR "/filter.py"
 #define BROWSER_REQUESTS BROWSER_RELAY_DIR "/requests"
 
+/**
+ * @brief Tells whether a browser file is the image's own.
+ *
+ * @param path  Path of the file under /run/spear-browser.
+ * @return true for a regular file owned by root and writable by no one else.
+ */
+
 static bool browser_image_file(const char *path)
 {
 	struct stat st;
-	return lstat(path, &st) == 0 && S_ISREG(st.st_mode) &&
-		st.st_uid == 0 && !(st.st_mode & 0022);
+
+	if (lstat(path, &st) < 0 || !S_ISREG(st.st_mode))
+		return false;
+
+	return st.st_uid == 0 && !(st.st_mode & 0022);
 }
 
 /**
  * @brief Tells whether the image's embedded browser is intact.
  *
- * Every file is the image's own (root-owned, not writable by others), and
- * the pairing requests directory is the sticky one the image made.
+ * Every file is the image's own, and the pairing requests directory is the
+ * sticky one the image made: a container that could replace either could
+ * pair the user's Chrome with code of its own.
  *
  * @return true when the controller can run.
  */
 
 static bool browser_embedded_available(void)
 {
+	static const char *const files[] = {
+		BROWSER_CONTROLLER_SCRIPT, BROWSER_NODE, BROWSER_MCP_CLI, BROWSER_FILTER,
+	};
 	struct stat st;
-	return browser_image_file(BROWSER_CONTROLLER_SCRIPT) &&
-		browser_image_file(BROWSER_NODE) &&
-		browser_image_file(BROWSER_MCP_CLI) &&
-		browser_image_file(BROWSER_FILTER) &&
-		lstat(BROWSER_REQUESTS, &st) == 0 && S_ISDIR(st.st_mode) &&
-		st.st_uid == 0 && (st.st_mode & 01777) == 01777;
+	size_t i;
+
+	for (i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
+		if (!browser_image_file(files[i]))
+			return false;
+	}
+
+	if (lstat(BROWSER_REQUESTS, &st) < 0 || !S_ISDIR(st.st_mode))
+		return false;
+
+	return st.st_uid == 0 && (st.st_mode & 01777) == 01777;
 }
 
 static McpProvider *browser_provider;
 
+/**
+ * @brief Stops the browser controller, if one runs.
+ */
+
 static void close_browser_provider(void)
 {
-	if (browser_provider) {
-		browser_provider->close();
-		browser_provider = NULL;
-	}
+	if (!browser_provider)
+		return;
+
+	browser_provider->close();
+	browser_provider = NULL;
 }
 
 bool tool_handlers_browser_enabled(void)
 {
-	struct stat st;
 	enum execution_mode mode = session_workspace_execution_mode();
-	bool enabled = mode != EXECUTION_MODE_SAFE &&
-		tool_handlers_network_enabled() &&
-		Set::has(session_workspace_capability_policy()->for_mode(mode),
-			 tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_BROWSER)) &&
-		lstat(BROWSER_RELAY_DIR, &st) == 0 && S_ISDIR(st.st_mode) &&
-		browser_embedded_available();
+	const char *capability = tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_BROWSER);
+	bool enabled;
+
+	enabled = mode != EXECUTION_MODE_SAFE && tool_handlers_network_enabled();
+
+	if (enabled)
+		enabled = Set::has(session_workspace_capability_policy()->for_mode(mode), capability);
+
+	if (enabled)
+		enabled = browser_embedded_available();
 
 	if (!enabled)
 		close_browser_provider();
+
 	return enabled;
 }
+
+/**
+ * @brief Gives the browser controller, starting it on first use.
+ *
+ * @return The provider; NULL when the browser is not enabled.
+ */
 
 static McpProvider *browser_provider_for(void)
 {
 	static bool registered;
+	ProviderConfig *config;
+
 	if (!tool_handlers_browser_enabled())
 		return NULL;
-	if (!browser_provider) {
-		ProviderConfig *config = ProviderConfig::create("browser", "stdio");
-		config->command = Strv::of("/usr/bin/python3", "-I",
-					   BROWSER_CONTROLLER_SCRIPT, NULL);
-		/* The bridge records its PTY. Never send pairing secrets to it,
-		 * even when both of its file descriptors are terminals. */
-		if (terminal_ui_interactive_chat())
-			spv_append(config->env, spv_list_of(2,
-				spv_str("SPEAR_CHROME_OPERATOR_TTY"), spv_str("1")));
-		config->read = Set::of("browser_snapshot", "browser_history",
-				       "browser_downloads", NULL);
-		config->write = CAPABILITIES_WRITE_CONFIRM;
-		config->timeout = 360.0;
-		browser_provider = McpProvider::create(config, NULL);
-		if (!registered) {
-			atexit(close_browser_provider);
-			registered = true;
-		}
+
+	if (browser_provider)
+		return browser_provider;
+
+	config = ProviderConfig::create("browser", "stdio");
+	config->command = Strv::of("/usr/bin/python3", "-I", BROWSER_CONTROLLER_SCRIPT, NULL);
+
+	/*
+	 * The bridge records its PTY. Never send pairing secrets to it, even
+	 * when both of its file descriptors are terminals.
+	 */
+
+	if (terminal_ui_interactive_chat())
+		spv_append(config->env, spv_list_of(2, spv_str("SPEAR_CHROME_OPERATOR_TTY"),
+						    spv_str("1")));
+
+	config->read = Set::of("browser_snapshot", "browser_history", "browser_downloads", NULL);
+	config->write = CAPABILITIES_WRITE_CONFIRM;
+	config->timeout = 360.0;
+	browser_provider = McpProvider::create(config, NULL);
+
+	if (!registered) {
+		atexit(close_browser_provider);
+		registered = true;
 	}
+
 	return browser_provider;
 }
 
@@ -3452,17 +3495,24 @@ static bool browser_call_reads(const char *name, const sp_val *arguments)
 	const sp_val *value = spv_is_dict(arguments) ? spv_get(arguments, "action") : NULL;
 	const char *action = spv_is_str(value) ? spv_as_str(value) : "list";
 
-	if (sp_streq(name, "browser_snapshot") || sp_streq(name, "browser_history") ||
-	    sp_streq(name, "browser_downloads"))
+	if (sp_streq(name, "browser_snapshot") || sp_streq(name, "browser_history"))
 		return true;
+
+	if (sp_streq(name, "browser_downloads"))
+		return true;
+
 	if (sp_streq(name, "browser_chrome_tabs"))
 		return sp_streq(action, "list");
+
 	if (sp_streq(name, "browser_bookmarks"))
 		return sp_streq(action, "list") || sp_streq(action, "search");
+
 	if (sp_streq(name, "browser_privacy"))
 		return sp_streq(action, "list") || sp_streq(action, "get");
+
 	if (sp_streq(name, "browser_site_settings"))
 		return sp_streq(action, "get");
+
 	return false;
 }
 

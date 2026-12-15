@@ -531,7 +531,16 @@ tool_handlers_registered_fetch_url(ToolExecutionContext *context, const sp_val *
 
 bool tool_handlers_network_enabled(void);
 
-/** Browser capability granted and the private relay available. */
+/**
+ * @brief Tells whether this session may drive the user's Chrome.
+ *
+ * The browser needs a mode that allows it, the network, the browser
+ * capability and an intact embedded installation. A broken installation
+ * fails closed. When the answer turns to no, a running controller stops.
+ *
+ * @return true when the browser tools are offered.
+ */
+
 bool tool_handlers_browser_enabled(void);
 
 /**

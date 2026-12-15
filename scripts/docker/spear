@@ -287,7 +287,18 @@ if [ -n "$PROJECT_LOCAL_IMAGE" ] && [ -z "$PROJECT_IMAGE_OVERRIDE" ] && [ "$IMAG
     fi
 fi
 if [ "$PULL" = 1 ]; then
-    docker pull "$IMAGE"
+    # An image name without a registry host is a local tag: docker would look
+    # for it on Docker Hub, where SPEAR is not, and answer "access denied".
+
+    PULL_REGISTRY=""
+    case "${IMAGE%%/*}" in
+        *.*|*:*|localhost) [ "$IMAGE" != "${IMAGE%%/*}" ] && PULL_REGISTRY="${IMAGE%%/*}" ;;
+    esac
+    [ -n "$PULL_REGISTRY" ] || die "$IMAGE names no registry, so there is nothing to pull it from.
+Run spear from a project tree whose spear-private/image.env names one, or set
+SPEAR_IMAGE in ${XDG_CONFIG_HOME:-$HOME/.config}/spear/local.conf to a registry image
+(host/path:tag), or pass --image."
+    docker pull "$IMAGE" || die "could not pull $IMAGE; if the registry refused you: docker login $PULL_REGISTRY"
     [ -z "$PROJECT_PULL_ALIAS" ] || docker tag "$IMAGE" "$PROJECT_PULL_ALIAS"
 fi
 docker image inspect "$IMAGE" >/dev/null 2>&1 || die "no image $IMAGE here; add --pull, or docker login first"

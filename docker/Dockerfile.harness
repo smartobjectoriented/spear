@@ -200,7 +200,7 @@ COPY --from=tunnel-fetch /out/ /
 # a change to it replaces one small layer instead of every content layer
 # stacked above it. Dockerfile.code lays it on a content image.
 
-FROM scratch AS code
+FROM scratch AS code-core
 ARG APP=/opt/spear/client
 
 COPY --from=build /out/ /
@@ -231,8 +231,6 @@ COPY --chmod=0755 --from=repo docker/entrypoint.sh /opt/spear/entrypoint.sh
 COPY --from=repo docker/project-content.sh /opt/spear/project-content.sh
 COPY --from=repo docker/embed-endpoint.sh /opt/spear/embed-endpoint.sh
 COPY --chmod=0755 --from=repo docker/spear-mcp /usr/local/bin/spear-mcp
-# Trusted relay code; only the Unix socket is supplied by the host launcher.
-COPY --chmod=0555 --from=repo spear-chrome/host/relay.py /run/spear-browser/relay.py
 COPY --chmod=0755 --from=repo docker/spear-claude-export /usr/local/bin/spear-claude-export
 
 # What a shell in the container offers: SPEAR, and Claude Code prepared for
@@ -247,18 +245,14 @@ COPY --chmod=0755 --from=repo docker/spear-claude-context /opt/spear/libexec/spe
 COPY --from=repo docker/claude-managed-settings.json /etc/claude-code/managed-settings.json
 COPY --chmod=0755 --from=repo docker/claude-launcher /usr/local/bin/claude
 
-# Transitional build targets: keep the known-good legacy image available.
-# The project image can consume browser-code instead of code after review.
-FROM code AS browser-code
+# The code every image carries, SPEAR Chrome's embedded Playwright included.
+
+FROM code-core AS code
 COPY --from=browser-build /out/ /
 COPY --chmod=0444 --from=repo spear-chrome/playwright/controller.py /run/spear-browser/controller.py
 COPY --chmod=0444 --from=repo spear-chrome/playwright/show_pairing.py /run/spear-browser/show_pairing.py
 COPY --chmod=0444 --from=repo spear-chrome/host/native_messaging.py /run/spear-browser/native_messaging.py
 COPY --chmod=0444 --from=repo spear-chrome/host/gateway.py /run/spear-browser/filter.py
-
-FROM runtime AS browser-harness
-COPY --from=tools / /
-COPY --from=browser-code / /
 
 FROM runtime AS harness
 COPY --from=tools / /

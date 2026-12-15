@@ -22,7 +22,8 @@
 #
 #   --image     override the configured image (project image when installed
 #               in spear-private, otherwise the release default)
-#   --pull      docker pull it first
+#   --pull      docker pull it first; a registry image not here yet is
+#               pulled anyway, its registry trusted and logged in to on the way
 #   --reds      the inference host SPEAR talks to, as ssh names it; a tunnel
 #               is opened from this machine to its port (--port, default 8010)
 #               unless one is already up. --key names the ssh identity when
@@ -170,7 +171,7 @@ IMPORT_FILES=()
 TOOLCHAINS=()
 ARGS=()
 
-usage() { sed -n '2,78p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,83p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 die() { echo "spear: $*" >&2; exit 1; }
 
 while [ $# -gt 0 ]; do
@@ -286,22 +287,82 @@ if [ -n "$PROJECT_LOCAL_IMAGE" ] && [ -z "$PROJECT_IMAGE_OVERRIDE" ] && [ "$IMAG
         IMAGE="$PROJECT_LOCAL_IMAGE"
     fi
 fi
+# A registry image not here yet is pulled on the first start, so that a
+# colleague needs nothing but `spear`.
+
+image_registry() {
+    case "${1%%/*}" in
+        *.*|*:*|localhost) [ "$1" != "${1%%/*}" ] && echo "${1%%/*}" ;;
+    esac
+}
+if [ "$PULL" = 0 ] && [ -n "$(image_registry "$IMAGE")" ] &&
+        ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
+    PULL=1
+fi
+
+# A registry signed by a private authority, such as a lab's own CA, is
+# trusted from the registry-ca.crt the project ships in spear-private, or the
+# one spear-client-setup.sh left in ~/.config/spear. Docker reads certs.d on
+# each connection: no restart.
+
+registry_ca() {
+    local ca
+    for ca in ${PROJECT_PRIVATE:+"$PROJECT_PRIVATE/registry-ca.crt"} \
+            "${XDG_CONFIG_HOME:-$HOME/.config}/spear/registry-ca.crt"; do
+        [ -r "$ca" ] && { echo "$ca"; return; }
+    done
+}
+trust_registry() {
+    local ca dest="/etc/docker/certs.d/$1/ca.crt"
+    ca="$(registry_ca)"
+    [ -n "$ca" ] || return 1
+    [ "${2:-}" != force ] && [ -e "$dest" ] && return 0
+    cmp -s "$ca" "$dest" 2>/dev/null && return 1
+    echo "spear: trusting the certificate authority of $1 (sudo)" >&2
+    sudo install -D -m 644 "$ca" "$dest"
+}
+
+# Pulls once more after each fix it can make: the authority installed, then a
+# login asked on the terminal.
+
+pull_image() {
+    local reg="$1" err tries=0
+    trust_registry "$reg" || true
+    while :; do
+        { err="$(docker pull "$IMAGE" 2>&1 >&3)"; } 3>&1 && return 0
+        tries=$((tries + 1))
+        echo "$err" >&2
+        [ "$tries" -le 2 ] || break
+        case "$err" in
+            *x509*|*certificate*|*"CA cert"*)
+                trust_registry "$reg" force && continue
+                die "docker does not trust $reg. Ask for the certificate authority that signs it
+and put it in /etc/docker/certs.d/$reg/ca.crt, or as spear-private/registry-ca.crt
+in the project." ;;
+            *unauthorized*|*denied*|*forbidden*|*"authentication required"*|*"no basic auth"*)
+                [ -t 0 ] || break
+                echo "spear: log in to $reg (your account there; a token if it asks for one)" >&2
+                docker login "$reg" && continue
+                break ;;
+            *) break ;;
+        esac
+    done
+    die "could not pull $IMAGE from $reg"
+}
+
 if [ "$PULL" = 1 ]; then
     # An image name without a registry host is a local tag: docker would look
     # for it on Docker Hub, where SPEAR is not, and answer "access denied".
 
-    PULL_REGISTRY=""
-    case "${IMAGE%%/*}" in
-        *.*|*:*|localhost) [ "$IMAGE" != "${IMAGE%%/*}" ] && PULL_REGISTRY="${IMAGE%%/*}" ;;
-    esac
+    PULL_REGISTRY="$(image_registry "$IMAGE")"
     [ -n "$PULL_REGISTRY" ] || die "$IMAGE names no registry, so there is nothing to pull it from.
 Run spear from a project tree whose spear-private/image.env names one, or set
 SPEAR_IMAGE in ${XDG_CONFIG_HOME:-$HOME/.config}/spear/local.conf to a registry image
 (host/path:tag), or pass --image."
-    docker pull "$IMAGE" || die "could not pull $IMAGE; if the registry refused you: docker login $PULL_REGISTRY"
+    pull_image "$PULL_REGISTRY"
     [ -z "$PROJECT_PULL_ALIAS" ] || docker tag "$IMAGE" "$PROJECT_PULL_ALIAS"
 fi
-docker image inspect "$IMAGE" >/dev/null 2>&1 || die "no image $IMAGE here; add --pull, or docker login first"
+docker image inspect "$IMAGE" >/dev/null 2>&1 || die "no image $IMAGE here; add --pull"
 
 if [ -n "$BUILD" ]; then
     [ -d "$STATE" ] || die "no state at $STATE: nothing to add to $IMAGE"

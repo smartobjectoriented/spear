@@ -34,6 +34,7 @@ die() { echo "spear-chat-source: $*" >&2; exit 1; }
 
 [ -d "$SRC/src/client/cli" ] || die "no SPEAR checkout at $SRC (set SPEAR_SOURCE)"
 [ -x "$SRC_BIN/spear-rag-chat" ] || die "no build of $SRC in $SRC_BIN: build it there (cmake --build build), or set SPEAR_SOURCE_BIN"
+[ -f "$SRC/docker/project-content.sh" ] || die "no $SRC/docker/project-content.sh: it travels with the snapshot"
 
 shopt -s nullglob
 cd "$SRC/client"
@@ -46,14 +47,18 @@ done
 # One snapshot per state of the code, named by the hash of what it holds and
 # renamed into place whole: sessions started together share it, and none
 # sees one half written. The programs travel in bin/, where the entrypoint
-# looks for them.
+# looks for them. The project-content overlay travels with the snapshot so
+# the launcher itself can source the checkout's exact copy; the snapshot's
+# hash covers its bytes, so a changed helper changes the snapshot.
 
 mkdir -p "$SNAPSHOTS"
 work="$(mktemp -d "$SNAPSHOTS/.new.XXXXXX")"
 mkdir "$work/bin"
 cp -p "$SRC_BIN"/spear-* "$work/bin/"
+cp "$SRC/docker/project-content.sh" "$work/project-content.sh"
+
 tar -cf "$work/code.tar" --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
-    --exclude='*.[ch]' --exclude=CMakeLists.txt "${members[@]}" -C "$work" bin
+    --exclude='*.[ch]' --exclude=CMakeLists.txt "${members[@]}" -C "$work" bin project-content.sh
 app="$SNAPSHOTS/$(sha256sum "$work/code.tar" | cut -c1-16)"
 
 if [ ! -d "$app" ]; then
@@ -77,6 +82,19 @@ if [ "${1:-}" = --snapshot ]; then
     exit 0
 fi
 
+# Apply the private overlay here, from the snapshot's own copy of the
+# helper, in the same APP/BIN environment the entrypoint would have built;
+# then consume SPEAR_PROJECT_PRIVATE so the image's entrypoint does not
+# overlay a second time. set -e stays on: a refused symlink aborts the launch.
+
 cd - >/dev/null
 export SPEAR_APP="$app"
+if [ -n "${SPEAR_PROJECT_PRIVATE:-}" ]; then
+    APP="$app"
+    BIN="$app/bin"
+    export SPEAR_APP_DIR="$APP" SPEAR_BIN_DIR="$BIN"
+    source "$app/project-content.sh"
+    unset SPEAR_PROJECT_PRIVATE
+fi
+
 exec spear-chat "$@"

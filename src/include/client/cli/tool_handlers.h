@@ -544,6 +544,16 @@ bool tool_handlers_network_enabled(void);
 bool tool_handlers_browser_enabled(void);
 
 /**
+ * @brief Gives the user's Chrome back at the end of a turn.
+ *
+ * The controller stops and the extension lets go of the tabs. The next
+ * browser call pairs again; the extension reconnects a session the user
+ * already approved without asking.
+ */
+
+void tool_handlers_browser_release(void);
+
+/**
  * @brief Overrides what tool_handlers_network_enabled() answers.
  *
  * @param enabled  The answer from now on.

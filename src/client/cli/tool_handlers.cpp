@@ -146,6 +146,11 @@ bool tool_handlers_browser_enabled(void)
 	return enabled;
 }
 
+void tool_handlers_browser_release(void)
+{
+	close_browser_provider();
+}
+
 /**
  * @brief Gives the browser controller, starting it on first use.
  *

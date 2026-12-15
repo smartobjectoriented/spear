@@ -3459,6 +3459,8 @@ static int chat_loop(struct session *s)
 
 		if (model_turn(s, user_input, turn_budget) < 0)
 			return -1;
+
+		tool_handlers_browser_release();
 	}
 
 	return 0;

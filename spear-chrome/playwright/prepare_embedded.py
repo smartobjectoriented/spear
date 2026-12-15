@@ -96,20 +96,22 @@ function validEndpoint(value: string): boolean {
 }
 
 """)
+    text = once(text, "const ConnectApp: React.FC = () => {", "const APPROVAL_KEY = 'spear-approval';\n\nfunction spearSession(request: string): string {\n  return request.split('.')[0];\n}\n\n// What a SPEAR session was given: the tabs it was allowed, or the connect\n// page itself when it was given a blank tab.\nasync function rememberApproval(request: string, selection: Selection): Promise<void> {\n  let tabIds = selection.tabIds ?? [];\n  if (selection.groupId === undefined && !tabIds.length) {\n    const self = await chrome.tabs.getCurrent();\n    tabIds = self?.id ? [self.id] : [];\n  }\n  localStorage.setItem(APPROVAL_KEY, JSON.stringify({ session: spearSession(request), tabIds }));\n}\n\nasync function approvedSelection(request: string): Promise<Selection | null> {\n  let approval: { session?: string, tabIds?: number[] };\n  try {\n    approval = JSON.parse(localStorage.getItem(APPROVAL_KEY) || '{}');\n  } catch {\n    return null;\n  }\n  if (approval.session !== spearSession(request))\n    return null;\n  const open = await Promise.all((approval.tabIds ?? []).map(id => chrome.tabs.get(id).then(() => id, () => 0)));\n  const tabIds = open.filter(id => id);\n  return tabIds.length ? { tabIds } : {};\n}\n\nconst ConnectApp: React.FC = () => {")
     text = once(text, "const [selection, setSelection] = useState<Selection>({});",
                 "const [selection, setSelection] = useState<Selection>({});\n"
                 "  const [endpoint, setEndpoint] = useState('');\n"
                 "  const [showEndpoint, setShowEndpoint] = useState(false);\n"
                 "  const [nativeRequest, setNativeRequest] = useState<string | null>(null);")
     text = section(text, "  const connect = useCallback", "  useEffect(() => {",
-        """  const connect = useCallback(async (selection: Selection) => {
+        """  const connect = useCallback(async (selection: Selection, request: string | null = nativeRequest) => {
     setCandidates(null);
     setStatus({ type: 'connecting', message: 'Connecting to SPEAR.' });
     try {
-      if (nativeRequest) {
-        // Only this explicit approval handler obtains the relay secret.
+      if (request) {
+        // Only an approval obtains the relay secret: the user's, or the one
+        // they already gave this SPEAR session.
         const response = await chrome.runtime.sendNativeMessage('ch.spear.chrome', {
-          action: 'claim', request: nativeRequest
+          action: 'claim', request
         });
         if (typeof response?.address !== 'string' || !validEndpoint(response.address))
           throw new Error('Pairing unavailable');
@@ -118,14 +120,18 @@ function validEndpoint(value: string): boolean {
         });
         if (!reply?.success)
           throw new Error('Pairing refused');
+        // Before connecting: given a blank tab, this page navigates away.
+        await rememberApproval(request, selection);
       }
       const response = await chrome.runtime.sendMessage<PageMessage>({ type: 'connect', options, selection });
       if (!response?.success)
         throw new Error('Connection refused');
       setStatus({ type: 'connected', message: 'SPEAR connected.' });
+      return true;
     } catch {
       setNativeRequest(null);
       setStatus({ type: 'error', message: 'SPEAR connection failed. Try the manual pairing address.' });
+      return false;
     }
   }, [nativeRequest]);
 
@@ -161,6 +167,17 @@ function validEndpoint(value: string): boolean {
           const response = await chrome.runtime.sendNativeMessage('ch.spear.chrome', { action: 'ready', request });
           if (!response?.ready)
             throw new Error('Pairing unavailable');
+          // SPEAR lets go of Chrome after each turn. The session the user
+          // approved comes back to its tabs without asking again.
+          const approved = await approvedSelection(request);
+          if (approved) {
+            const self = await chrome.tabs.getCurrent();
+            if (await connect(approved, request) && approved.tabIds?.length && self?.id) {
+              await chrome.tabs.update(approved.tabIds[0], { active: true });
+              await chrome.tabs.remove(self.id);
+            }
+            return;
+          }
           setNativeRequest(request);
           setStatus({ type: 'connecting', message: 'SPEAR requests access to selected tabs.' });
           setCandidates(available);

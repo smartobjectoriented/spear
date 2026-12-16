@@ -1,0 +1,283 @@
+{
+  "arm": "candidate_C",
+  "session": "bebf72605ae9",
+  "audit_session": "session_e7a0e7b212d94b0681aa12a7975a068f",
+  "snapshot": "c9b7600278560cce",
+  "tool_calls": 23,
+  "tools": {
+    "terminal": 1,
+    "search_files": 1,
+    "read_file": 21
+  },
+  "status": {
+    "ok": 21,
+    "failed": 2
+  },
+  "distinct_argument_signatures": 19,
+  "distinct_successful_nonempty_outputs": 17,
+  "repeated_successful_outputs": 4,
+  "max_novelty_streak_without_new_result": 4,
+  "model_calls": 10,
+  "completion_tokens": 8058,
+  "prompt_tokens_sum": 465353,
+  "stop": "completed",
+  "checkpoint_events": [
+    {
+      "status": "valid",
+      "decision": "CONTINUE",
+      "evidence_refs": [
+        "E14",
+        "E13",
+        "E11",
+        "E12",
+        "E7",
+        "E8",
+        "E9",
+        "E10"
+      ],
+      "proposed_tools": [
+        "read_file",
+        "read_file",
+        "read_file"
+      ],
+      "remaining_present": true,
+      "actions": 14,
+      "requested_at": 14,
+      "late": false,
+      "unsolicited": false,
+      "purpose": "integrated_checkpoint",
+      "advisory_only": true
+    },
+    {
+      "status": "valid",
+      "decision": "COMPLETE",
+      "evidence_refs": [
+        "E3",
+        "E4",
+        "E5",
+        "E7",
+        "E8",
+        "E9",
+        "E11",
+        "E12",
+        "E14",
+        "E15",
+        "E16",
+        "E17",
+        "E18",
+        "E19",
+        "E20",
+        "E22"
+      ],
+      "proposed_tools": [],
+      "remaining_present": false,
+      "actions": 23,
+      "requested_at": 14,
+      "late": false,
+      "unsolicited": true,
+      "purpose": "integrated_checkpoint",
+      "advisory_only": true
+    }
+  ],
+  "checkpoint_texts": [
+    {
+      "text": "SPEAR_CHECKPOINT {\"decision\":\"CONTINUE\",\"evidence\":[\"E14\",\"E13\",\"E11\",\"E12\",\"E7\",\"E8\",\"E9\",\"E10\"],\"remaining\":\"Need remainder of agent_core_turn.py (lines 501+), completion.py tail, verification.py, refusal_breaker.py, mutation_boundary.py, host.py, and tool_guardrails.py 501+ for findings 2,3,6,7,8.\",\"next\":\"Read agent_core_turn.py offset 501, completion.py offset 501, verification.py, refusal_breaker.py, mutation_boundary.py, host.py, tool_guardrails.py offset 501.\"}",
+      "calls": [
+        {
+          "name": "read_file",
+          "arguments": "{\"path\":\"/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/runtime/agent_core_turn.py\",\"offset\":501}"
+        },
+        {
+          "name": "read_file",
+          "arguments": "{\"path\":\"/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/evidence/completion.py\",\"offset\":501}"
+        },
+        {
+          "name": "read_file",
+          "arguments": "{\"path\":\"/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/evidence/verification.py\"}"
+        }
+      ]
+    },
+    {
+      "text": "SPEAR_CHECKPOINT {\"decision\":\"COMPLETE\",\"evidence\":[\"E3\",\"E4\",\"E5\",\"E7\",\"E8\",\"E9\",\"E11\",\"E12\",\"E14\",\"E15\",\"E16\",\"E17\",\"E18\",\"E19\",\"E20\",\"E22\"],\"remaining\":\"\",\"next\":\"\"}",
+      "calls": []
+    }
+  ],
+  "stall_events": [],
+  "model_header": {
+    "kind": "header",
+    "model": "qwen3",
+    "context_window": 1048576,
+    "response_cap": 49152,
+    "thinking_profile": "bounded",
+    "thinking_budget": 12288
+  },
+  "call_paths": [
+    {
+      "tool": "terminal",
+      "arguments": {
+        "command": "ls -la /opt/llm/spear/experiments/fixtures/EXPLORATION-03"
+      },
+      "status": "ok"
+    },
+    {
+      "tool": "search_files",
+      "arguments": {
+        "limit": 100,
+        "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03",
+        "pattern": "*",
+        "target": "files"
+      },
+      "status": "ok"
+    },
+    {
+      "tool": "read_file",
+      "arguments": {
+        "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/harness/exploration_monitor.py"
+      },
+      "status": "ok"
+    },
+    {
+      "tool": "read_file",
+      "arguments": {
+        "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/harness/repeat_breaker.py"
+      },
+      "status": "ok"
+    },
+    {
+      "tool": "read_file",
+      "arguments": {
+        "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/runtime/agent_core_turn.py"
+      },
+      "status": "ok"
+    },
+    {
+      "tool": "read_file",
+      "arguments": {
+        "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/agent/hermes/tool_guardrails.py"
+      },
+      "status": "ok"
+    },
+    {
+      "tool": "read_file",
+      "arguments": {
+        "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/harness/exploration_monitor.py"
+      },
+      "status": "ok"
+    },
+    {
+      "tool": "read_file",
+      "arguments": {
+        "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/harness/repeat_breaker.py"
+      },
+      "status": "ok"
+    },
+    {
+      "tool": "read_file",
+      "arguments": {
+        "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/agent/hermes/tool_guardrails.py"
+      },
+      "status": "ok"
+    },
+    {
+      "tool": "read_file",
+      "arguments": {
+        "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/runtime/agent_core_turn.py"
+      },
+      "status": "ok"
+    },
+    {
+      "tool": "read_file",
+      "arguments": {
+        "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/runtime/progress_review.py"
+      },
+      "status": "ok"
+    },
+    {
+      "tool": "read_file",
+      "arguments": {
+        "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/runtime/progress_monitor.py"
+      },
+      "status": "ok"
+    },
+    {
+      "tool": "read_file",
+      "arguments": {
+        "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/evidence/completion.py"
+      },
+      "status": "ok"
+    },
+    {
+      "tool": "read_file",
+      "arguments": {
+        "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/agent/loop.py"
+      },
+      "status": "ok"
+    },
+    {
+      "tool": "read_file",
+      "arguments": {
+        "offset": 501,
+        "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/runtime/agent_core_turn.py"
+      },
+      "status": "ok"
+    },
+    {
+      "tool": "read_file",
+      "arguments": {
+        "offset": 501,
+        "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/evidence/completion.py"
+      },
+      "status": "ok"
+    },
+    {
+      "tool": "read_file",
+      "arguments": {
+        "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/evidence/verification.py"
+      },
+      "status": "ok"
+    },
+    {
+      "tool": "read_file",
+      "arguments": {
+        "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/harness/refusal_breaker.py"
+      },
+      "status": "ok"
+    },
+    {
+      "tool": "read_file",
+      "arguments": {
+        "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/harness/mutation_boundary.py"
+      },
+      "status": "ok"
+    },
+    {
+      "tool": "read_file",
+      "arguments": {
+        "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/agent/host.py"
+      },
+      "status": "ok"
+    },
+    {
+      "tool": "read_file",
+      "arguments": {
+        "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/runtime/agent_verification.py"
+      },
+      "status": "failed"
+    },
+    {
+      "tool": "read_file",
+      "arguments": {
+        "offset": 501,
+        "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/agent/hermes/tool_guardrails.py"
+      },
+      "status": "ok"
+    },
+    {
+      "tool": "read_file",
+      "arguments": {
+        "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/runtime/tracing.py"
+      },
+      "status": "failed"
+    }
+  ]
+}

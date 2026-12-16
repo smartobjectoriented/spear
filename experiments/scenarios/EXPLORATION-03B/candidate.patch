@@ -1,0 +1,203 @@
+--- a/client/agent/loop.py
++++ b/client/agent/loop.py
+@@ -129,11 +129,83 @@
+     return result, halt
+ 
+ 
++_CHECKPOINT_PREFIX = "SPEAR_CHECKPOINT "
++
++
++def _checkpoint_prompt(reasons, count):
++    return (
++        "Objective checkpoint (" + ", ".join(reasons) + "). Use the existing "
++        "conversation and numbered observations; do not reread merely to prepare "
++        "this checkpoint. In your NEXT ordinary assistant response, put exactly "
++        "one compact JSON line before your normal tool calls or final answer:\n"
++        'SPEAR_CHECKPOINT {"decision":"CONTINUE","evidence":["E1"],'
++        '"remaining":"one unresolved fact","next":"one discriminating action"}\n'
++        "Choose CONTINUE or REORIENT with the actual next tool call(s), or "
++        "COMPLETE or BLOCKED with your normal final answer and no tool calls. "
++        "COMPLETE requires no remaining uncertainty relevant to the request; "
++        "BLOCKED requires a concrete unresolved blocker. For either final decision "
++        "use an empty next string. Cite the relevant actual observation IDs E1 through E"
++        + str(count) + "; keep remaining and next under 300 characters each. "
++        "Do not invent evidence. This is a brief checkpoint, not a second "
++        "investigation, and it does not change permissions or prove completion.")
++
++
++def _parse_checkpoint(content, calls, records):
++    """Validate a proposed decision, never the semantic truth of its evidence.
++
++    Return clean user text and a small audit event. Missing or invalid
++    checkpoints do not block, retry, or change tool execution.
++    """
++    first, sep, rest = content.partition("\n")
++    if not first.startswith(_CHECKPOINT_PREFIX):
++        return content, {"status": "missing"}
++    clean = rest.strip() if sep else ""
++    try:
++        obj = json.loads(first[len(_CHECKPOINT_PREFIX):])
++        if not isinstance(obj, dict) or set(obj) != {
++                "decision", "evidence", "remaining", "next"}:
++            raise ValueError("fields")
++        decision, refs = obj["decision"], obj["evidence"]
++        remaining, action = obj["remaining"], obj["next"]
++        if not isinstance(decision, str) or decision not in (
++                "CONTINUE", "REORIENT", "COMPLETE", "BLOCKED"):
++            raise ValueError("decision")
++        if (not isinstance(refs, list) or not refs
++                or any(not isinstance(x, str) for x in refs)
++                or len(set(refs)) != len(refs)):
++            raise ValueError("evidence")
++        known = {f"E{i+1}": r for i, r in enumerate(records)}
++        if any(x not in known for x in refs):
++            raise ValueError("unknown_evidence")
++        if any(not isinstance(x, str) or len(x) > 300
++               for x in (remaining, action)):
++            raise ValueError("length_or_type")
++        if decision in ("CONTINUE", "REORIENT"):
++            if not calls or not remaining.strip() or not action.strip():
++                raise ValueError("continuation_shape")
++        else:
++            if calls or action.strip() or not clean:
++                raise ValueError("final_shape")
++            if decision == "COMPLETE" and (remaining.strip() or not any(
++                    known[x].ok and not known[x].refused for x in refs)):
++                raise ValueError("completion_evidence")
++            if decision == "BLOCKED" and not remaining.strip():
++                raise ValueError("blocker")
++    except (ValueError, TypeError, RecursionError) as exc:
++        return clean, {"status": "invalid", "reason": (
++            str(exc) if type(exc) is ValueError else type(exc).__name__)[:80]}
++    return clean, {"status": "valid", "decision": decision,
++                   "evidence_refs": refs, "proposed_tools": [c["name"] for c in calls],
++                   "remaining_present": bool(remaining.strip())}
++
++
+ def run(*, model: Callable, host: Host, system: str, history: list, request: str,
+         tool_definitions: list, max_iterations: int, max_tool_calls: int,
+         context_window: int, max_tokens: int = MAX_TOKENS,
+         on_model: Callable | None = None, on_tool: Callable | None = None,
+         advisory: Callable[[ToolRecord], str | None] | None = None,
++        checkpoint: Callable[[], tuple[str, ...]] | None = None,
++        on_checkpoint: Callable[[dict], None] | None = None,
+         cancelled: Callable[[], bool] = lambda: False) -> CoreResult:
+     """Run one user turn to its answer.
+ 
+@@ -154,6 +226,7 @@
+     counters = {"length": 0, "truncated_call": 0, "dropped": 0, "invalid": 0,
+                 "continue": 0}
+     empty_nudged = after_tools = False
++    checkpoint_pending = False
+     compress_at = int((context_window - max_tokens) * 0.5) if context_window else 0
+ 
+     def finish(stop, final="", error=None):
+@@ -219,6 +292,16 @@
+                                  "content": text._DROPPED_TOOLCALL_NUDGE_CONTENT})
+                 continue
+ 
++        checkpoint_content = None
++        if checkpoint_pending:
++            original_content = content
++            content, assessment = _parse_checkpoint(content, calls, result.records)
++            checkpoint_pending = False
++            if assessment["status"] == "valid" and calls:
++                checkpoint_content = original_content
++            if on_checkpoint is not None:
++                on_checkpoint(dict(assessment, actions=len(result.records)))
++
+         if calls:
+             invalid = {}
+ 
+@@ -262,7 +345,7 @@
+                     unique.append(call)
+ 
+             calls = unique
+-            messages.append(_assistant(content, calls))
++            messages.append(_assistant(checkpoint_content or content, calls))
+             halt = None
+ 
+             for call in calls:
+@@ -298,6 +381,8 @@
+                 result.records.append(record)
+                 # Advisory is runtime guidance, not a tool observation. The
+                 # original record remains unchanged for audit and evidence.
++                if checkpoint is not None:
++                    output = f"[Observation E{len(result.records)}]\n" + output
+                 note = advisory(record) if advisory is not None else None
+                 if note:
+                     output += "\n\n[Harness advisory] " + note
+@@ -314,6 +399,15 @@
+                     "attempts. The last tool result explains the blocker; the next "
+                     "step is to change strategy instead of repeating the same call."))
+ 
++            if (checkpoint is not None and not cancelled()
++                    and result.iterations < max_iterations
++                    and len(result.records) < max_tool_calls):
++                reasons = checkpoint()
++                if reasons:
++                    messages[-1]["content"] += "\n\n[Harness advisory] " + _checkpoint_prompt(
++                        reasons, len(result.records))
++                    checkpoint_pending = True
++
+             continue
+ 
+         if not content and after_tools and not empty_nudged:
+--- a/client/runtime/agent_core_turn.py
++++ b/client/runtime/agent_core_turn.py
+@@ -445,6 +445,7 @@
+         learning = None
+         learning_store = None
+         pending_advisory = {}
++        checkpoint_reasons = set()
+ 
+         def take_advisory(item):
+             return pending_advisory.pop(item.call_id, None)
+@@ -536,6 +537,7 @@
+                 if (observation.stalled and observation.consecutive_without_progress
+                         == context.progress_monitor.stall_threshold - 1):
+                     stall_advised = True
++                    checkpoint_reasons.add("stall")
+                     count = observation.consecutive_without_progress
+                     note = (
+                         f"Progress review: {count} consecutive actions yielded no new "
+@@ -563,6 +565,7 @@
+                     changed=changed, verified=verified,
+                     ok=envelope.status == ToolResultStatus.OK, outside=outside_focus)
+                 if review is not None:
++                    checkpoint_reasons.add("periodic")
+                     if not stall_advised:
+                         advice = review.diagnostic(objective)
+                         previous = pending_advisory.get(item.call_id)
+@@ -881,15 +884,31 @@
+         max_tokens = (core_loop.MAX_TOKENS if not window or window > 2 * core_loop.MAX_TOKENS
+                       else window // 4)
+ 
++        def take_checkpoint():
++            reasons = tuple(sorted(checkpoint_reasons))
++            checkpoint_reasons.clear()
++            return reasons
++
++        def checkpoint_notice(metadata):
++            valid = metadata["status"] == "valid"
++            context.trace.emit(EventType.REVIEW_FINISHED if valid else EventType.REVIEW_FAILED,
++                               context.task_id,
++                               status=EventStatus.OK if valid else EventStatus.FAILED,
++                               metadata=dict(metadata, purpose="integrated_checkpoint",
++                                             advisory_only=True))
++
+         def run_pass(history, request, rounds, calls):
+             """One run of the core, and the reason it stopped. An interruption
+             propagates to the caller."""
++            checkpoint_reasons.clear()
+             core = core_loop.run(
+                 model=model, host=host, system=system, history=history,
+                 request=request, tool_definitions=definitions,
+                 max_iterations=rounds, max_tool_calls=calls,
+                 context_window=window, max_tokens=max_tokens,
+                 advisory=take_advisory,
++                checkpoint=take_checkpoint if not replayed else None,
++                on_checkpoint=checkpoint_notice if not replayed else None,
+                 cancelled=lambda: (context.cancellation.is_cancelled
+                                    or breaker.tripped is not None
+                                    or repeats.tripped is not None))

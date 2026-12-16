@@ -1,0 +1,133 @@
+{
+  "arm": "candidate_v2",
+  "session": "2d8803531999",
+  "audit_session": "session_7f79781e95bc4156a5ebf25c4095f5de",
+  "snapshot": "93d6aff9b784cb4e",
+  "tool_calls": 30,
+  "tools": {
+    "search_files": 18,
+    "read_file": 12
+  },
+  "status": {
+    "ok": 28,
+    "failed": 2
+  },
+  "distinct_argument_signatures": 27,
+  "distinct_successful_nonempty_outputs": 24,
+  "repeated_successful_outputs": 4,
+  "max_novelty_streak_without_new_result": 2,
+  "model_calls": 15,
+  "review_model_calls": 2,
+  "completion_tokens": 10806,
+  "prompt_tokens_sum": 554260,
+  "review_completion_tokens": 7681,
+  "stop": "completed",
+  "review_events": [
+    {
+      "review": 1,
+      "actions": 12,
+      "trigger": [
+        "periodic"
+      ],
+      "decision": "CONTINUE",
+      "evidence_refs": [
+        "E4",
+        "E5",
+        "E7",
+        "E10",
+        "E12",
+        "E1"
+      ],
+      "remaining_count": 3,
+      "purpose": "exploration_controller",
+      "advisory_only": true
+    },
+    {
+      "review": 2,
+      "actions": 25,
+      "trigger": [
+        "periodic"
+      ],
+      "decision": "CONTINUE",
+      "evidence_refs": [
+        "E4",
+        "E5",
+        "E7",
+        "E10",
+        "E12",
+        "E16",
+        "E17",
+        "E1"
+      ],
+      "remaining_count": 2,
+      "purpose": "exploration_controller",
+      "advisory_only": true
+    }
+  ],
+  "next_actions": [
+    {
+      "after": 12,
+      "next": [
+        {
+          "tool": "search_files",
+          "arguments": {
+            "path": "/opt/llm/spear/client/runtime",
+            "pattern": "progress_monitor"
+          },
+          "status": "ok"
+        },
+        {
+          "tool": "search_files",
+          "arguments": {
+            "path": "/opt/llm/spear/client/runtime",
+            "pattern": "observe_core_result"
+          },
+          "status": "ok"
+        },
+        {
+          "tool": "search_files",
+          "arguments": {
+            "path": "/opt/llm/spear/client",
+            "pattern": "stall_threshold"
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "after": 25,
+      "next": [
+        {
+          "tool": "read_file",
+          "arguments": {
+            "path": "/opt/llm/spear/client/runtime/agent_core_turn.py"
+          },
+          "status": "ok"
+        },
+        {
+          "tool": "read_file",
+          "arguments": {
+            "offset": 501,
+            "path": "/opt/llm/spear/client/runtime/agent_core_turn.py"
+          },
+          "status": "ok"
+        },
+        {
+          "tool": "search_files",
+          "arguments": {
+            "pattern": "ExplorationMonitor\\("
+          },
+          "status": "ok"
+        }
+      ]
+    }
+  ],
+  "model_header": {
+    "kind": "header",
+    "model": "qwen3",
+    "context_window": 1048576,
+    "response_cap": 49152,
+    "thinking_profile": "bounded",
+    "thinking_budget": 12288
+  }
+}

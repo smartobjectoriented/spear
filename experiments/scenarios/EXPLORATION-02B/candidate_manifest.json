@@ -1,0 +1,12 @@
+{
+  "original_sha256": {
+    "client/agent/loop.py": "594ba49806dc87fd8cb9131e6ea927b99b9dabbdfe3e2be1cf6d3d6aeb2af9e9",
+    "client/runtime/agent_core_turn.py": "0aabfc7a6186c9e54a228b019fdd8e4f35a935c0ba72de287f27aa238e96e49d"
+  },
+  "candidate_sha256": {
+    "client/agent/loop.py": "a5b349cdc8b85a2dac02e95e2b32c28169d6af04da48c28950defec60593045f",
+    "client/runtime/agent_core_turn.py": "d68d77c51b35aee3b2560689104a952cd4d823d804de6f6a27c17d80a6c95ab2",
+    "client/runtime/exploration_controller.py": "f4f42d27a5442787d02d52bd89d73fd20953f1a3026dc5405e07c8197945bce1"
+  },
+  "patch_sha256": "527516edd0947dbf19f38d2a2c23aa3e8073eabddbf2ed1d3740f2c4228b3b8c"
+}

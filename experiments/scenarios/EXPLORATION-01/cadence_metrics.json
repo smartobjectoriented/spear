@@ -1,0 +1,73 @@
+[
+  {
+    "arm": "C",
+    "session": "cee032155aea",
+    "audit_session": "session_ea7b572f773a4656bbc8d8f594c2aa46",
+    "interval": 12,
+    "tool_calls": 40,
+    "tools": {
+      "terminal": 1,
+      "search_files": 18,
+      "read_file": 21
+    },
+    "status": {
+      "ok": 39,
+      "failed": 1
+    },
+    "distinct_argument_signatures": 39,
+    "distinct_successful_nonempty_outputs": 38,
+    "repeated_successful_outputs": 1,
+    "max_novelty_streak_without_new_result": 1,
+    "model_calls": 28,
+    "completion_tokens": 10369,
+    "prompt_tokens_sum": 1805418,
+    "stop": "tool_budget_exhausted",
+    "review_events": [
+      "  ↪ objective review: 12 actions; reassessing evidence and remaining uncertainty",
+      "  ↪ objective review: 24 actions; reassessing evidence and remaining uncertainty",
+      "  ↪ objective review: 36 actions; reassessing evidence and remaining uncertainty"
+    ],
+    "model_header": {
+      "kind": "header",
+      "model": "qwen3",
+      "context_window": 1048576,
+      "response_cap": 49152,
+      "thinking_profile": "bounded",
+      "thinking_budget": 12288
+    }
+  },
+  {
+    "arm": "D",
+    "session": "47fd013a29ab",
+    "audit_session": "session_d787ea9723354fd5b04397856a7c6eae",
+    "interval": 32,
+    "tool_calls": 40,
+    "tools": {
+      "search_files": 15,
+      "read_file": 25
+    },
+    "status": {
+      "ok": 33,
+      "failed": 7
+    },
+    "distinct_argument_signatures": 36,
+    "distinct_successful_nonempty_outputs": 32,
+    "repeated_successful_outputs": 1,
+    "max_novelty_streak_without_new_result": 4,
+    "model_calls": 16,
+    "completion_tokens": 5340,
+    "prompt_tokens_sum": 602551,
+    "stop": "tool_budget_exhausted",
+    "review_events": [
+      "  ↪ objective review: 32 actions; reassessing evidence and remaining uncertainty"
+    ],
+    "model_header": {
+      "kind": "header",
+      "model": "qwen3",
+      "context_window": 1048576,
+      "response_cap": 49152,
+      "thinking_profile": "bounded",
+      "thinking_budget": 12288
+    }
+  }
+]

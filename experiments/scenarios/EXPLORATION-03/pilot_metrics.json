@@ -1,0 +1,286 @@
+[
+  {
+    "arm": "baseline",
+    "session": "cf16a69a801d",
+    "audit_session": "session_6d28cb47c2314e159f31cfc4792922da",
+    "snapshot": "167cf7c1687e338c",
+    "tool_calls": 15,
+    "tools": {
+      "terminal": 1,
+      "read_file": 14
+    },
+    "status": {
+      "ok": 15
+    },
+    "distinct_argument_signatures": 15,
+    "distinct_successful_nonempty_outputs": 15,
+    "repeated_successful_outputs": 0,
+    "max_novelty_streak_without_new_result": 0,
+    "model_calls": 11,
+    "completion_tokens": 6529,
+    "prompt_tokens_sum": 296170,
+    "stop": "completed",
+    "checkpoint_events": [],
+    "checkpoint_texts": [],
+    "model_header": {
+      "kind": "header",
+      "model": "qwen3",
+      "context_window": 1048576,
+      "response_cap": 49152,
+      "thinking_profile": "bounded",
+      "thinking_budget": 12288
+    },
+    "call_paths": [
+      {
+        "tool": "terminal",
+        "arguments": {
+          "command": "find /opt/llm/spear/experiments/fixtures/EXPLORATION-03 -type f | head -100; echo ---; ls -la /opt/llm/spear/experiments/fixtures/EXPLORATION-03"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/harness/exploration_monitor.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/harness/repeat_breaker.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/runtime/progress_monitor.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/runtime/progress_review.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/runtime/agent_core_turn.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "limit": 560,
+          "offset": 500,
+          "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/runtime/agent_core_turn.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/agent/hermes/tool_guardrails.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/harness/mutation_boundary.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/evidence/verification.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/harness/refusal_breaker.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/agent/loop.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/evidence/completion.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/agent/host.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "limit": 510,
+          "offset": 501,
+          "path": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03/client/agent/hermes/tool_guardrails.py"
+        },
+        "status": "ok"
+      }
+    ]
+  },
+  {
+    "arm": "candidate",
+    "session": "c1c277c52d97",
+    "audit_session": "session_ff169defa9e947e89342c830fc1b37d5",
+    "snapshot": "a5c7566403514c6e",
+    "tool_calls": 13,
+    "tools": {
+      "search_files": 1,
+      "read_file": 12
+    },
+    "status": {
+      "ok": 13
+    },
+    "distinct_argument_signatures": 13,
+    "distinct_successful_nonempty_outputs": 13,
+    "repeated_successful_outputs": 0,
+    "max_novelty_streak_without_new_result": 0,
+    "model_calls": 6,
+    "completion_tokens": 5105,
+    "prompt_tokens_sum": 148019,
+    "stop": "completed",
+    "checkpoint_events": [
+      {
+        "status": "invalid",
+        "reason": "evidence",
+        "actions": 13,
+        "purpose": "integrated_checkpoint",
+        "advisory_only": true
+      }
+    ],
+    "checkpoint_texts": [
+      {
+        "text": "SPEAR_CHECKPOINT {\"decision\":\"COMPLETE\",\"evidence\":[\"E2\",\"E5\",\"E7\",\"E9\",\"E10\",\"E11\",\"E12\"],\"remaining\":\"\",\"next\":\"\"}\n\nAll eight facts are established from the frozen sources in `./client/`. Findings:\n\n**1. Batch deduplication and cross-round repetition tracking.** Within a single model response, `run()` in `client/agent/loop.py` (lines 254–264, \"_deduplicate_tool_calls\") collapses exact repeats — same `(name, _canonical_arguments(...))` key — so a duplicate runs once per batch. Across rounds, `ToolCallGuardrailController.observe_call` in `client/agent/hermes/tool_guardrails.py` (lines 664–766) tracks a consecutive streak keyed on tool signature + result hash; any different call or changed result resets it (`_identical_streak_sig/count`), and the notice fires at `STALL_GUARD_IDENTICAL_CALL_THRESHOLD = 3` (line 99). Separately, `RepeatBreaker` in `client/harness/repeat_breaker.py` counts consecutive identical *successful* calls (key = name + sorted-args JSON + SHA-256 of result via `_key",
+        "calls": []
+      }
+    ],
+    "model_header": {
+      "kind": "header",
+      "model": "qwen3",
+      "context_window": 1048576,
+      "response_cap": 49152,
+      "thinking_profile": "bounded",
+      "thinking_budget": 12288
+    },
+    "call_paths": [
+      {
+        "tool": "search_files",
+        "arguments": {
+          "pattern": "*",
+          "target": "files"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "./client/harness/exploration_monitor.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "./client/harness/mutation_boundary.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "./client/harness/repeat_breaker.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "./client/agent/hermes/tool_guardrails.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "./client/runtime/agent_core_turn.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "./client/evidence/verification.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "offset": 501,
+          "path": "./client/agent/hermes/tool_guardrails.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "offset": 501,
+          "path": "./client/runtime/agent_core_turn.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "./client/runtime/progress_monitor.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "./client/runtime/progress_review.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "./client/agent/loop.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "./client/agent/host.py"
+        },
+        "status": "ok"
+      }
+    ]
+  }
+]

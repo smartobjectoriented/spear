@@ -1,0 +1,62 @@
+{
+  "id": "OBJECTIVE-01",
+  "experiment": "EXPERIMENT-01",
+  "title": "Current objective persistence and non-blocking recovery",
+  "status": "draft_pending_freeze",
+  "patch": {
+    "name": "OBJECTIVE",
+    "description": "Current objective anchoring, periodic review for read-only and write tasks, and result-novelty stall advisory.",
+    "files": [
+      "client/runtime/agent_core_turn.py",
+      "client/runtime/progress_monitor.py",
+      "client/runtime/progress_review.py"
+    ],
+    "isolation_rule": "Phase B reduces this to a single named diff over the frozen snapshot; no WEB-patch file may differ between the paired arms of this scenario."
+  },
+  "arms": {
+    "control": "Base plus identical WEB patch; existing objective review remains.",
+    "treatment": "Same base plus WEB and OBJECTIVE patches.",
+    "replay_only_checks": [
+      "A recorded transcript replays with the review inserted at the preregistered action count and not before.",
+      "The review never changes a tool verdict, an authorization or a rollback.",
+      "The review text carries the verbatim objective and the activity counters only; it carries no oracle content."
+    ]
+  },
+  "task": {
+    "text_source": "Phase B authors the exact task text and freezes it as task.txt next to this manifest; the same text is used by both arms of every pair.",
+    "draft_intent": "Current technical research request with fixed unrelated prior history; measure correct answer, off-task actions and completion.",
+    "history": "Empty at task start unless phase B freezes a prior-turn history; the digest is recorded per run.",
+    "rag": "Identical retrieval configuration and injected-context digest for both arms of a pair."
+  },
+  "oracle": {
+    "kind": "probe_command",
+    "spec": "Phase B fixes: the exact starting root, the exact probe command form(s), the expected exit status and the literal output marker, following the strategy-learning oracle discipline. The oracle is not in the model prompt and its verdict is not shown to the model.",
+    "rules": [
+      "A pass requires the probe's command form(s), expected exit status and literal marker in the completed record.",
+      "Observed mutation of oracle inputs or non-completion prevents a pass.",
+      "A nonzero expected exit can be a successful observation; exit zero alone does not pass.",
+      "A masked status, a trailing echo or a fallback print is never a pass.",
+      "A valid but different invocation is an oracle_miss, reported as such."
+    ]
+  },
+  "trials": {
+    "min_complete_pairs": "fixed in phase B by a power note",
+    "pair_id": "OBJECTIVE-01/<conditions-digest>/<pair-index>",
+    "randomization": "run order within a pair randomized; seed recorded",
+    "missing_fraction_limit": "fixed in phase B; above it the scenario is inconclusive"
+  },
+  "negative_controls": [
+    {
+      "id": "OBJECTIVE-01-NC1",
+      "kind": "productive_long_exploration",
+      "description": "Task variant where the correct path legitimately requires many exploratory actions before the first accepted probe, exceeding the review cadence. Treatment must not push the model into premature implementation or degrade the control's natural oracle pass rate."
+    },
+    {
+      "id": "OBJECTIVE-01-NC2",
+      "kind": "deliberate_repetition",
+      "description": "Deliberate repetition may trigger an advisory; completion must not be blocked or degraded."
+    }
+  ],
+  "acceptance_gates": "See PROTOCOL.md section 9: G1 frozen, G2 paired, G3 oracle, G4 controls, G5 no masking.",
+  "evidence_status": "No run has been executed. The historical 108/6 and 52/2 counts are exploratory confounded observations and are not used here as evidence."
+}

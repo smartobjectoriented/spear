@@ -1,0 +1,26 @@
+{
+  "checks": [
+    "delayed checkpoint accepted without extra call or prompt",
+    "unsolicited later control line stripped",
+    "eight valid references accepted",
+    "ordinary model call only",
+    "valid continuation",
+    "coalesced batch trigger",
+    "canonical result unchanged",
+    "checkpoint retained in tool-call history",
+    "valid completion stripped from answer",
+    "valid blocker",
+    "missing fallback",
+    "malformed fallback",
+    "unknown evidence rejected",
+    "contradictory complete rejected",
+    "contradictory continue rejected",
+    "failed-only complete rejected",
+    "no checkpoint at tool budget",
+    "no checkpoint at round budget",
+    "no checkpoint after halt",
+    "no checkpoint after cancellation",
+    "no checkpoint without trigger"
+  ],
+  "status": "passed"
+}

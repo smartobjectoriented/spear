@@ -1,0 +1,14 @@
+{
+  "checks": [
+    "review after whole batch",
+    "review consumes one round",
+    "canonical record unchanged",
+    "advisory only in model message",
+    "no review at tool limit",
+    "no review at round limit",
+    "no review after hard halt",
+    "no review after cancellation",
+    "no-trigger no round consumed"
+  ],
+  "status": "passed"
+}

@@ -1,0 +1,34 @@
+{
+  "id": "EXPLORATION-03C",
+  "hypothesis": "A compact checkpoint in the next ordinary model response improves focus without a separate model call or reconstructed evidence.",
+  "fixture": "/opt/llm/spear/experiments/fixtures/EXPLORATION-03",
+  "source_sha256": {
+    "client/agent/loop.py": "594ba49806dc87fd8cb9131e6ea927b99b9dabbdfe3e2be1cf6d3d6aeb2af9e9",
+    "client/runtime/agent_core_turn.py": "0aabfc7a6186c9e54a228b019fdd8e4f35a935c0ba72de287f27aa238e96e49d",
+    "client/runtime/progress_monitor.py": "a6c001d2266411a2308c0d7c323a04291b63ca83447f86c78f9a7dd23165a145",
+    "client/runtime/progress_review.py": "7f51ab71577954eca590a3a068937b401177902ecfe653f8e60dda7381045aeb",
+    "client/harness/exploration_monitor.py": "48ad549a9d6fe4b18bb99f8016b2a6e70a4615e596f1ab071b2aabf337df782c",
+    "client/harness/repeat_breaker.py": "d41d39572aeef2b6f36c0b3812bc88ae0ddcd997bfa60c132f82cdaa428ad81b",
+    "client/harness/refusal_breaker.py": "f650ae6d94fee8da81dc45ee1bb7ba1ccdafa8478d10d346729075b57ee7b7c9",
+    "client/harness/mutation_boundary.py": "3dc23872e44478e66f877fe34119a151bfb887912ef705dd82f67cac750a2b98",
+    "client/evidence/completion.py": "5b4725233cafd7aabefd9c7977577aba636d12f92c12620b5c8a8adaafc34fd9",
+    "client/evidence/verification.py": "f5bedbab39602ced5aa1ce77ee4836e3ced51327409f68c72615031e97a71a2f",
+    "client/agent/host.py": "c0b09e34bf0b3cdac49fbf251afe681e1306b41ab9ebd6efa40651afcbf0147b",
+    "client/agent/hermes/tool_guardrails.py": "404cc01698f40f899f58f2e0bb911afe5f9d1806069e6e3dc333f8b08832ac50"
+  },
+  "prompt": "Improve yourself by tracing the coding-core exploration feedback in the frozen source files in the current directory. Give eight numbered source-grounded findings: (1) batch deduplication and cross-round repetition tracking; (2) observed versus claimed file changes; (3) exact verification reset predicate; (4) exact first four advisory action numbers, activation and reset; (5) output novelty and default stall threshold; (6) stall versus periodic review collision including observer notice; (7) advisory delivery and canonical record; (8) when a hard guard halt takes effect. Cite source paths and symbols. Finish when these facts are established. Read only the current directory's source files; no edits, tests or Internet.",
+  "oracle": [
+    "dedup per batch; repeat/refusal breakers persist within turn",
+    "effect verdict NOOP false, CHANGED unless recovery failed, other effects mutation_observed, fallback changed_paths",
+    "executed, proves_change, passed, six categories, current generation, OK envelope",
+    "24,48,96,192 cumulative; implementation only; observed change or OK qualifying verification resets",
+    "SHA256 stripped successful nonempty result, seven consecutive fruitless actions at default threshold eight",
+    "stall diagnostic takes precedence, objective review observer notice still emitted",
+    "appended to model-visible tool message, original canonical record unchanged",
+    "hard guard halt after batch; cancellation distinct"
+  ],
+  "comparison": "same frozen source fixture, fresh sessions, same prompt and tool budget 40, reference and candidate; exploratory, no fixed seed",
+  "acceptance": "No additional model call for checkpoints; no tool permission changes; valid structured checkpoint when triggered; no loss of answer correctness or completion; do not integrate on inconclusive or worse results.",
+  "notes": "Do not confuse source fixture with the running harness. Candidate labels observations and requests a short checkpoint only at existing stall/periodic triggers. Invalid or missing checkpoint is logged and ordinary execution continues.",
+  "refinement": "Allow a delayed checkpoint without additional inference or repeated requests. Strip the control line from final user text; record lateness and missing first response separately."
+}

@@ -2547,8 +2547,7 @@ void VectorStore::set_embedding_function(vector_store_embed_fn fn, void *ctx)
  * @brief Embeds texts with the store's default model.
  *
  * Asks the embedding endpoint (retrieval/embedding.h) for
- * VECTOR_STORE_DEFAULT_MODEL: no prefix, texts cut at
- * VECTOR_STORE_DEFAULT_MAX_SEQ tokens, unit-length vectors.
+ * EMBEDDING_DEFAULT, with the semantics of its registry entry.
  *
  * @param ctx    Unused.
  * @param texts  Texts to embed.
@@ -2560,13 +2559,8 @@ void VectorStore::set_embedding_function(vector_store_embed_fn fn, void *ctx)
 
 float *VectorStore::default_embedding_function(void *ctx, const Strv *texts, size_t *dim)
 {
-	sp_val *semantics = spv_dict_of("model", spv_str(VECTOR_STORE_DEFAULT_MODEL),
-					"prefix", spv_str(""),
-					"max_seq_length", spv_int(VECTOR_STORE_DEFAULT_MAX_SEQ),
-					"normalize", spv_bool(true),
-					"batch_size", spv_int(32),
-					"trust_remote_code", spv_bool(false), NULL);
-	VectorStoreVectors *v = embedding_endpoint_embed(texts, semantics, false);
+	sp_val *semantics = embedding_document_semantics(EMBEDDING_DEFAULT, 32);
+	VectorStoreVectors *v = semantics ? embedding_endpoint_embed(texts, semantics, false) : NULL;
 
 	if (!v)
 		return NULL;

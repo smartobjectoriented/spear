@@ -469,7 +469,7 @@ The benches are classes of statics, each with its own ``main()``.
 and latency against a served model, from the cases of ``Catalog`` and of
 ``knowledge_bench_case``. ``ModeluseHarness`` runs questions through a real
 ``ToolRegistry``. The skill-gate bench compares requests to ``Skill``
-triggers with the ``MiniLm`` embedder, and ``bench_embedders.h`` scores
+triggers with the ``StoreEmbedder``, and ``bench_embedders.h`` scores
 candidate embedding models over a ``VectorStore`` collection.
 ``run_eval.h`` declares only an entry point.
 

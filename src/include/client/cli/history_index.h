@@ -24,7 +24,9 @@
  *
  * The content is cut at 1500 characters, and a record shorter than 40 is not
  * indexed. The entry's id derives from the timestamp and the first 80
- * characters, so indexing a record again replaces it.
+ * characters, so indexing a record again replaces it. The collection is
+ * indexed with the active embedder; one indexed with another model is
+ * dropped first, the JSONL archive staying authoritative.
  *
  * @param db_path  Directory of the vector store.
  * @param rec      The record: "ts", "role", "content".

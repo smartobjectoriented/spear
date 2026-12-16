@@ -140,14 +140,14 @@ static const EmbeddingModel *registry_entry(const char *model_id)
 /**
  * @brief A local embedder for an explicitly named model at a pinned revision.
  *
- * A standard's vector index is part of its identity, so the default model is
- * refused: it could change under the index. A model absent from this machine
- * is refused up front rather than discovered as a download during a rebuild.
+ * A standard's vector index is part of its identity, so the model is named
+ * outright, never by an alias. A model absent from this machine is refused
+ * up front rather than discovered as a download during a rebuild.
  *
  * @param model_id        Model name, or a path to a model directory.
  * @param model_revision  Revision the model is pinned to.
  * @return The embedder; NULL with a pending error on failure.
- * @exception ValueError when the model is the default one or is not supported.
+ * @exception ValueError when the model is not supported.
  * @exception RuntimeError when the model is not present locally.
  */
 
@@ -157,15 +157,6 @@ SentenceTransformerStandardEmbedder *SentenceTransformerStandardEmbedder::create
 	SentenceTransformerStandardEmbedder *self;
 	const EmbeddingModel *entry;
 	char *model_path;
-
-	/*
-	 * A standard's vector index is part of its identity, so the model must
-	 * be named outright: the default could change under it.
-	 */
-
-	if (sp_streq(model_id, EMBEDDING_DEFAULT))
-		return static_cast<SentenceTransformerStandardEmbedder*>(sp_raise(&ValueError,
-				"standards require an explicit local SentenceTransformer model"));
 
 	model_path = sp_path_expanduser(model_id);
 	entry = registry_entry(model_id);

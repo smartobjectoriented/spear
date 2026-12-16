@@ -42,10 +42,10 @@ package "eval: benches" as benches {
     +{static} run_case(question, ToolRegistry*, sp_val*, system, int64_t) : sp_val*
     +{static} record_sources(sp_val*, const sp_val*) : int
   }
-  class MiniLm {
+  class StoreEmbedder {
     +function : void*
     +cache : Map*
-    +{static} create() : MiniLm*
+    +{static} create() : StoreEmbedder*
     +vector(text, size_t*) : const float*
     +distance(left, right) : double
   }
@@ -82,7 +82,7 @@ KnowledgeBench ..> "*" knowledge_bench_fact : facts()
 KnowledgeBench ..> "*" knowledge_bench_case : cases()
 KnowledgeBench ..> KnowledgeStore
 ModeluseHarness ..> ToolRegistry
-sg_h ..> MiniLm
+sg_h ..> StoreEmbedder
 sg_h ..> Skill
 be_h ..> "*" bench_embedders_model
 be_h ..> VectorStore

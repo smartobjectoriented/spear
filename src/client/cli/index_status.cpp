@@ -45,7 +45,7 @@ int IndexStatus::main(int argc, char **argv)
 	VectorCollection *collection;
 	Vec *all, *kept;
 	VectorStore *store;
-	const char *model;
+	const char *note;
 	int64_t count;
 	size_t i;
 
@@ -78,9 +78,10 @@ int IndexStatus::main(int argc, char **argv)
 		if (count < 0)
 			goto fail;
 
-		model = spv_get_str(collection->get_metadata(), EMBEDDING_MODEL_KEY);
+		note = embedding_unserved_note(collection);
 		printf("    %s%s  %s\n", sp_ljust(collection->get_name(), 24, ' '),
-		       sp_rjust(sp_fmt("%lld", (long long)count), 7, ' '), model ? model : "MiniLM");
+		       sp_rjust(sp_fmt("%lld", (long long)count), 7, ' '),
+		       note ? note : embedding_collection_model(collection));
 	}
 
 	return 0;

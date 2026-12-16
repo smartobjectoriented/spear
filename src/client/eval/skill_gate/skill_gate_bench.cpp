@@ -96,9 +96,9 @@ WorkspaceContext *skill_gate_bench_workspace_for(const char *name,
  * @return The embedder; NULL with a pending error when it cannot be set up.
  */
 
-MiniLm *MiniLm::create()
+StoreEmbedder *StoreEmbedder::create()
 {
-	MiniLm *self = SP_NEW(MiniLm);
+	StoreEmbedder *self = SP_NEW(StoreEmbedder);
 
 	self->function = (void *)VectorStore::default_embedding_function;
 	self->cache = Map::create();
@@ -115,7 +115,7 @@ MiniLm *MiniLm::create()
  *         the embedding fails.
  */
 
-const float *MiniLm::vector(const char *text, size_t *dim)
+const float *StoreEmbedder::vector(const char *text, size_t *dim)
 {
 	struct cached_vector *cached = static_cast<struct cached_vector*>(this->cache->get(text));
 
@@ -148,7 +148,7 @@ const float *MiniLm::vector(const char *text, size_t *dim)
  * @exception ZeroDivisionError when one of the vectors is null.
  */
 
-double MiniLm::distance(const char *left, const char *right)
+double StoreEmbedder::distance(const char *left, const char *right)
 {
 	double dot = 0, na = 0, nb = 0, norm;
 	const float *a, *b;
@@ -309,7 +309,7 @@ static sp_val *nearest_first(const sp_val *ids, const sp_val *distance)
  *                  "phases", "relevant", "irrelevant"}], "workspaces": {...}}.
  * @param library   The skills (Skill *).
  * @param projects  As skill_gate_bench_workspace_for().
- * @param minilm    The embedder.
+ * @param embedder  The embedder.
  * @return A list of row dicts: "case", "phase", "eligible" (ids
  *         "skill:<name>" the selector kept), "distance" (id -> distance from
  *         the request, for the whole library), "nearest" (every id, nearest
@@ -318,7 +318,7 @@ static sp_val *nearest_first(const sp_val *ids, const sp_val *distance)
  */
 
 sp_val *skill_gate_bench_evaluate(const sp_val *spec, const Vec *library,
-				  const sp_val *projects, MiniLm *minilm)
+				  const sp_val *projects, StoreEmbedder *embedder)
 {
 	Map *index = by_id(library);
 	Vec *entries = Vec::create(), *candidates;
@@ -373,7 +373,7 @@ sp_val *skill_gate_bench_evaluate(const sp_val *spec, const Vec *library,
 
 			for (j = 0; j < ids->len; j++) {
 				const Skill *skill = static_cast<const Skill*>(index->get(ids->items[j]));
-				double d = minilm->distance(request, skill->document());
+				double d = embedder->distance(request, skill->document());
 
 				if (sp_err())
 					return NULL;
@@ -678,7 +678,7 @@ static int run(const sp_val *args)
 			with_triggers++;
 	}
 
-	rows = skill_gate_bench_evaluate(spec, library, projects, MiniLm::create());
+	rows = skill_gate_bench_evaluate(spec, library, projects, StoreEmbedder::create());
 
 	if (!rows)
 		return -1;
@@ -765,7 +765,7 @@ static int run(const sp_val *args)
 			top[k - 1] += (int64_t)Set::len(within(spv_slice(ranked, 0, k), relevant));
 	}
 
-	printf("  rank of relevant eligible skills by MiniLM distance: in top-1 %lld/%lld, "
+	printf("  rank of relevant eligible skills by distance: in top-1 %lld/%lld, "
 	       "in top-2 %lld/%lld, in top-3 %lld/%lld\n",
 	       (long long)top[0], (long long)relevant_total, (long long)top[1],
 	       (long long)relevant_total, (long long)top[2], (long long)relevant_total);

@@ -445,9 +445,9 @@ An image sets ``SPEAR_CONFIG_DIR=/opt/spear/client``, so its registry and its
      - UUID of the GPU the local server and the embedding work are pinned
        on.
    * - ``active-embedder.conf``
-     - The embedding model that indexing and retrieval use; absent,
-       ``BAAI/bge-m3``.  Present but empty, or naming an unknown model, it
-       means ``store-default``.  ``SPEAR_EMBED_MODEL`` overrides.
+     - The embedding model that indexing and retrieval use; absent, empty
+       or naming an unknown model, ``BAAI/bge-m3``.  ``SPEAR_EMBED_MODEL``
+       overrides.
    * - ``active-embed-url.conf`` · ``active-embed-remote.conf`` ·
        ``active-embed-remote-cmd.conf``
      - Where embedding runs: an endpoint URL, or the host and the command

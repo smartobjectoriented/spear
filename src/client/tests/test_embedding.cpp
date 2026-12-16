@@ -39,7 +39,7 @@ static void fake_server(void *ctx, HttpdReq *req, HttpdResp *resp)
 	sp_err_clear();
 	if (sp_streq(req->path, "/v1/models")) {
 		Httpd::reply(resp, 200, "application/json",
-			       "{\"data\": [{\"id\": \"BAAI/bge-m3\"}, {\"id\": \"all-MiniLM-L6-v2\"},"
+			       "{\"data\": [{\"id\": \"BAAI/bge-m3\"},"
 			       " {\"id\": \"intfloat/multilingual-e5-large\"}]}");
 
 		return;
@@ -222,10 +222,14 @@ static void test_endpoint(void)
 	SP_EXPECT_STR(spv_as_str(spv_at(last_inputs, 0)), "query: hello");
 	SP_EXPECT(q && fabsf(q[0] * q[0] + q[1] * q[1] - 1.0f) < 1e-5f);
 	SP_EXPECT(embedding_loaded("intfloat/multilingual-e5-large", false));
-	SP_EXPECT(embedding_embed_query("hello", EMBEDDING_DEFAULT, &dim) == NULL && !sp_err());
-	SP_EXPECT(embedding_embed_query("hello", EMBEDDING_DEFAULT_ALIAS, &dim) == NULL && !sp_err());
-	SP_EXPECT(EmbeddingModel::find(EMBEDDING_DEFAULT_ALIAS) == EmbeddingModel::find(EMBEDDING_DEFAULT));
-	sp_env_set("SPEAR_EMBED_MODEL", EMBEDDING_DEFAULT_ALIAS);
+	SP_EXPECT(embedding_embed_query("hello", EMBEDDING_DEFAULT, &dim) != NULL);
+	SP_EXPECT(EmbeddingModel::find(EMBEDDING_RETIRED) == NULL);
+	SP_EXPECT(embedding_embed_query("hello", EMBEDDING_RETIRED, &dim) == NULL);
+	SP_EXPECT(sp_err_is(&KeyError));
+	sp_err_clear();
+	sp_env_set("SPEAR_EMBED_MODEL", "store-default");
+	SP_EXPECT_STR(embedding_active_model(), EMBEDDING_DEFAULT);
+	sp_env_set("SPEAR_EMBED_MODEL", "chroma-default");
 	SP_EXPECT_STR(embedding_active_model(), EMBEDDING_DEFAULT);
 	sp_env_unset("SPEAR_EMBED_MODEL");
 
@@ -253,10 +257,17 @@ static void test_endpoint(void)
 		.query_embeddings = q, .n_queries = 1, .dim = dim, .n_results = 1 }));
 	SP_EXPECT_STR(sp_json_dumps(spv_get(r, "ids")), "[[\"long\"]]");
 
+	SP_EXPECT(embedding_unserved_note(coll) == NULL);
+
 	coll = store->create_collection("plain", NULL);
 	SP_EXPECT_INT(coll->add(Strv::of("p", NULL), Strv::of("text", NULL),
 					    NULL, NULL, 0), 0);
 	SP_EXPECT_STR(spv_as_str(spv_at(last_inputs, 0)), "text");
+	SP_EXPECT_STR(embedding_collection_model(coll), EMBEDDING_RETIRED);
+
+	coll = embedding_create_collection(store, "old", "store-default");
+	SP_EXPECT_STR(embedding_unserved_note(coll),
+		      "indexed with " EMBEDDING_RETIRED ", which is no longer served: /reindex");
 	VectorStore::close(store);
 	sp_fs_rmtree(dir, true);
 	Httpd::close(server);

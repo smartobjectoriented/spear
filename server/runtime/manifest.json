@@ -105,19 +105,10 @@
         "file": "multilingual-e5-large-f16.gguf",
         "size": 1126215072,
         "sha256": "45b7379722c2c1b653d5f01b76fbc5117e714649c425361c6508bcf45602d3a2"
-      },
-      {
-        "name": "all-MiniLM-L6-v2",
-        "repository": "second-state/All-MiniLM-L6-v2-Embedding-GGUF",
-        "revision": "544f204f2eaa2d71361ffc74d6df7170285b286a",
-        "file": "all-MiniLM-L6-v2-ggml-model-f16.gguf",
-        "size": 45949216,
-        "sha256": "797b70c4edf85907fe0a49eb85811256f65fa0f7bf52166b147fd16be2be4662"
       }
     ],
     "default_models": [
-      "BAAI/bge-m3",
-      "all-MiniLM-L6-v2"
+      "BAAI/bge-m3"
     ],
     "probe": {
       "model": "BAAI/bge-m3",

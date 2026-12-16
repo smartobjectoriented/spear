@@ -20,8 +20,7 @@
  *
  * @param argc  Argument count.
  * @param argv  Argument vector; no argument is read.
- * @return 0 on success, 2 when the model resolves to the store's default
- *         embedder, 1 on any other failure.
+ * @return 0 on success, 1 on failure.
  */
 
 int EmbedWorker::main(int argc, char **argv)
@@ -65,14 +64,8 @@ int EmbedWorker::main(int argc, char **argv)
 	vecs = embedding_embed_documents(spv_to_strv(spv_get(req, "texts")),
 					 spv_as_str(spv_get(req, "model")),
 					 spv_as_int(batch, 16), false);
-	if (!vecs) {
-		if (sp_err())
-			goto fail;
-
-		fprintf(stderr, "remote worker: model resolves to " EMBEDDING_DEFAULT "\n");
-
-		return 2;
-	}
+	if (!vecs)
+		goto fail;
 
 	/* An empty batch has no vector to take a dimension from: it is "0 0". */
 

@@ -87,7 +87,7 @@ if [ -z "${SPEAR_EMBED_URL:-}" ] && [ ! -s "$CONFIG_DIR/active-embed-url.conf" ]
     : "${SPEAR_EMBED_MODELS_DIR:=${XDG_CACHE_HOME:-$HOME/.cache}/spear/models}"
     if [ -d "$SPEAR_EMBED_MODELS_DIR" ]; then
         EMB="$(cat "$CONFIG_DIR/active-embedder.conf" 2>/dev/null || echo BAAI/bge-m3)"
-        case "$EMB" in store-default|chroma-default|"") EMB=all-MiniLM-L6-v2 ;; esac
+        case "$EMB" in store-default|chroma-default|"") EMB=BAAI/bge-m3 ;; esac
         if URL="$(SPEAR_EMBED_MODELS_DIR="$SPEAR_EMBED_MODELS_DIR" SPEAR_EMBED_PRELOAD="$EMB" \
                   "$SCRIPT_DIR/../server/scripts/serve-embed.sh" --detach)"; then
             export SPEAR_EMBED_URL="$URL"

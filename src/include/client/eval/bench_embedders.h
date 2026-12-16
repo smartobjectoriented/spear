@@ -67,7 +67,7 @@ const char *bench_embedders_questions(void);
 const char *bench_embedders_results(void);
 
 /**
- * @brief Gives the candidates, the reference EMBEDDING_DEFAULT ("store-default") first.
+ * @brief Gives the candidates, the reference EMBEDDING_DEFAULT first.
  *
  * @return The shared table, model name -> struct bench_embedders_model *;
  *         not to be modified.

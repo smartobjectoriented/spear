@@ -198,18 +198,20 @@ named by ``SPEAR_EMBED_URL`` or ``active-embed-url.conf`` in the configuration
 directory.  Without
 one, ``spear-chat`` starts ``llama-server`` in router mode on loopback
 (``server/scripts/serve-embed.sh``, port 8011) when the GGUF models are
-installed, and later sessions reuse it.  That server lists the three models of
-the registry under their names — ``BAAI/bge-m3``,
-``intfloat/multilingual-e5-large`` and ``all-MiniLM-L6-v2`` — and loads each
-on first use; ``client/deploy/install.sh`` fetches the active one and the
-default (``server/scripts/fetch-embed-models.sh``).  The active embedder is
+installed, and later sessions reuse it.  That server lists the models of the
+registry under their names — ``BAAI/bge-m3`` and
+``intfloat/multilingual-e5-large`` — and loads each on first use;
+``client/deploy/install.sh`` fetches the active one
+(``server/scripts/fetch-embed-models.sh``).  The active embedder is
 ``SPEAR_EMBED_MODEL``, else ``active-embedder.conf`` in the configuration
-directory, else ``BAAI/bge-m3``.  A file that is empty or names a model
-outside the registry means ``store-default``, which leaves the embedding to
-the store's own model, ``all-MiniLM-L6-v2`` (the name ``chroma-default`` is
-also accepted).
+directory; when neither names a model of the registry it is ``BAAI/bge-m3``,
+which is also the store's own model (``store-default`` and ``chroma-default``
+are former names of it).  The history search index uses the active embedder
+too, and is rebuilt from the archive when the embedder changes.
 A client refuses an endpoint that does not list the model a collection was
-indexed with.
+indexed with.  A corpus indexed with a model no longer served, such as
+``all-MiniLM-L6-v2``, is reported at session start and by
+``spear-chat corpus status``: run ``/reindex``.
 
 Corpus embedding is the one stage worth moving.  Measured on identical real
 chunks (median 1533 characters): 28 chunks/s on the laptop's RTX 4060 against

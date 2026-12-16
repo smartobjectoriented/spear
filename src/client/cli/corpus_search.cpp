@@ -27,7 +27,7 @@ static Map *auto_corpus_by_collection;
 static bool archive_warning;
 
 /*
- * MiniLM's cosine distance does not discriminate identifiers, while the
+ * The dense cosine distance does not discriminate identifiers, while the
  * store's substring filter cuts clean. Both rankings are fused with
  * Reciprocal Rank Fusion, which needs no comparable scores.
  */
@@ -430,6 +430,15 @@ Vec *corpus_search_init_store(void)
 
 	corpora->extend(attached);
 
+	for (i = 0; i < corpora->len; i++) {
+		VectorCollection *c = (static_cast<CorpusSearchCorpus*>(corpora->items[i]))->collection;
+		const char *note = embedding_unserved_note(c);
+
+		if (note)
+			sp_print("%scorpus %s %s%s", TERMINAL_UI_C_WARN, c->get_name(), note,
+				 TERMINAL_UI_C_RST);
+	}
+
 	if (attached->len) {
 		int64_t total = 0;
 
@@ -785,7 +794,7 @@ struct chunk {
  * @brief Gathers the dense and lexical candidates of one collection.
  *
  * The query is embedded with the model the collection's metadata names, so a
- * collection indexed with another model stays queryable.
+ * collection indexed with another model of the registry stays queryable.
  *
  * @param collection  The index.
  * @param query       The question.
@@ -809,17 +818,12 @@ static int retrieve_one(VectorCollection *collection, const char *query, int64_t
 	size_t dim = 0, i, j;
 
 	qvec = embedding_embed_query(query, embedding_collection_model(collection), &dim);
+	if (!qvec)
+		return -1;
 
-	if (!qvec) {
-		if (sp_err())
-			return -1;
-
-		opts.query_texts = Strv::of(query, NULL);
-	} else {
-		opts.query_embeddings = qvec;
-		opts.n_queries = 1;
-		opts.dim = dim;
-	}
+	opts.query_embeddings = qvec;
+	opts.n_queries = 1;
+	opts.dim = dim;
 
 	dense = VectorCollection::query(collection, &opts);
 	if (!dense)

@@ -65,18 +65,16 @@ else
 fi
 "$LLAMA" --list-devices 2>/dev/null | sed 's/^/    /' || true
 
-# active-embedder.conf (configuration directory) names the embedder, BAAI/bge-m3
-# when absent; "store-default" (or its former name "chroma-default") leaves the
-# embedding to the vector store's own model, which is fetched in every case.
+# active-embedder.conf (configuration directory) names the embedder; empty,
+# absent or naming a model the manifest does not serve, it means BAAI/bge-m3,
+# as it does for the client.
 
 step "embedding models ($MODELS)"
-EMB="$(cat "$CONFIG_DIR/active-embedder.conf" 2>/dev/null || echo BAAI/bge-m3)"
+EMB="$(cat "$CONFIG_DIR/active-embedder.conf" 2>/dev/null || true)"
+jq -e --arg n "$EMB" '.embedding.models[] | select(.name == $n)' \
+    "$ROOT/server/runtime/manifest.json" >/dev/null 2>&1 || EMB=BAAI/bge-m3
 echo "  active: $EMB"
-case "$EMB" in
-    store-default|chroma-default) WANT=(store-default) ;;
-    *) WANT=("$EMB" store-default) ;;
-esac
-"$ROOT/server/scripts/fetch-embed-models.sh" "$MODELS" "${WANT[@]}"
+"$ROOT/server/scripts/fetch-embed-models.sh" "$MODELS" "$EMB"
 
 if [ -n "${SPEAR_EMBED_URL:-}" ] || [ -s "$CONFIG_DIR/active-embed-url.conf" ]; then
     echo "  endpoint: ${SPEAR_EMBED_URL:-$(head -1 "$CONFIG_DIR/active-embed-url.conf")}"

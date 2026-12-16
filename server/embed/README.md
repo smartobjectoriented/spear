@@ -64,9 +64,8 @@ SPEAR_EMBED_MODELS_DIR=~/spear-runtime/models/embed \
 ```
 
 The models and their revisions, sizes and hashes are pinned in
-`server/runtime/manifest.json` (`embedding.models`): `BAAI/bge-m3`,
-`intfloat/multilingual-e5-large` and `all-MiniLM-L6-v2`, as 16-bit GGUF
-conversions served under the client registry's names. The client refuses an
+`server/runtime/manifest.json` (`embedding.models`): `BAAI/bge-m3` and
+`intfloat/multilingual-e5-large`, as 16-bit GGUF conversions served under the client registry's names. The client refuses an
 endpoint that does not list the model it asks for.
 
 Then tell the client where it is. Destination and worker command are separate

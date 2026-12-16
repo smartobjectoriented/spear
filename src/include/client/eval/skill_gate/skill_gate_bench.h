@@ -8,8 +8,8 @@
  * policies differ only in how they choose among the eligible skills:
  *
  *   current   the similarity lookup as it runs today: the library's eight
- *             nearest skills by MiniLM cosine distance, those within 0.55,
- *             then eligibility, then the two nearest
+ *             nearest skills by cosine distance, those within 0.55, then
+ *             eligibility, then the two nearest
  *   relaxed   the same with another distance threshold and cap
  *   metadata  a skill's declared `triggers:` decide when the request uses
  *             one; the similarity lookup decides only for skills that
@@ -25,7 +25,7 @@
 
 #include <common/sp.h>
 
-class MiniLm;
+class StoreEmbedder;
 class Skill;
 class WorkspaceContext;
 
@@ -48,10 +48,10 @@ class WorkspaceContext;
 #define SKILL_GATE_BENCH_CAP 2
 
 /**
- * @brief The model and metric of the production skills collection.
+ * @brief The store's default embedder and the cosine metric, as the skills collection uses them.
  */
 
-class MiniLm {
+class StoreEmbedder {
 public:
 	void *function;       /**< The embedding function, owned by the retrieval block. */
 	Map *cache; /**< Text -> its vector, so each text is embedded once. */
@@ -62,7 +62,7 @@ public:
 	 * @return The embedder; NULL with a pending error when it cannot be set up.
 	 */
 
-	static MiniLm *create();
+	static StoreEmbedder *create();
 
 	/**
 	 * @brief Embeds a text, once.
@@ -149,7 +149,7 @@ bool skill_gate_bench_triggered(const Skill *skill, const char *request);
  *                  "phases", "relevant", "irrelevant"}], "workspaces": {...}}.
  * @param library   The skills (Skill *).
  * @param projects  As skill_gate_bench_workspace_for().
- * @param minilm    The embedder.
+ * @param embedder  The embedder.
  * @return A list of row dicts: "case", "phase", "eligible" (ids
  *         "skill:<name>" the selector kept), "distance" (id -> distance from
  *         the request, for the whole library), "nearest" (every id, nearest
@@ -158,7 +158,7 @@ bool skill_gate_bench_triggered(const Skill *skill, const char *request);
  */
 
 sp_val *skill_gate_bench_evaluate(const sp_val *spec, const Vec *library,
-				  const sp_val *projects, MiniLm *minilm);
+				  const sp_val *projects, StoreEmbedder *embedder);
 
 /**
  * @brief Applies one policy to one row.

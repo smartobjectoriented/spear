@@ -811,13 +811,10 @@ static int run(void)
 	printf("Indexing %zu chunks (embedder: %s) ...\n", docs->len, embedding_active_model());
 	fflush(stdout);
 
-	/*
-	 * Everything is encoded at once, which keeps a GPU busy. No vectors means
-	 * the store embeds batch by batch itself.
-	 */
+	/* Everything is encoded at once, which keeps a GPU busy. */
 
 	vecs = embedding_embed_documents(docs, NULL, EMBEDDING_BATCH_SIZE, true);
-	if (!vecs && sp_err())
+	if (!vecs)
 		return -1;
 
 	n = docs->len;
@@ -827,8 +824,7 @@ static int run(void)
 		if (collection->add(Strv::slice(ids, (int64_t)i, (int64_t)end),
 					  Strv::slice(docs, (int64_t)i, (int64_t)end),
 					  spv_slice(metas, (int64_t)i, (int64_t)end),
-					  vecs ? vecs->data + i * vecs->dim : NULL,
-					  vecs ? vecs->dim : 0) < 0)
+					  VectorStoreVectors::at(vecs, i), vecs->dim) < 0)
 			return -1;
 
 		printf("  Indexed %zu/%zu\n", end, n);

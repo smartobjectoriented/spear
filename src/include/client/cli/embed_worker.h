@@ -41,8 +41,7 @@ public:
 	 *
 	 * @param argc  Argument count.
 	 * @param argv  Argument vector; no argument is read.
-	 * @return 0 on success, 2 when the model resolves to the store's default
-	 *         embedder, 1 on any other failure.
+	 * @return 0 on success, 1 on failure.
 	 */
 
 	static int main(int argc, char **argv);

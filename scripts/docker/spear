@@ -994,6 +994,26 @@ if [ -n "$NATIVE_SOURCE" ]; then
     fi
 fi
 
+# Two lines in spear-chat's colours, for an interactive start on a terminal:
+# the release in orange, the image that runs it below.
+
+banner() {
+    local light dark orange bold=$'\e[1m' off
+    if [ -n "${NO_COLOR:-}" ] || [ "${TERM:-dumb}" = dumb ]; then
+        light="" dark="" orange="" bold="" off=""
+    elif [ "${COLORTERM:-}" = truecolor ] || [ "${COLORTERM:-}" = 24bit ]; then
+        light=$'\e[38;2;112;196;78m' dark=$'\e[38;2;56;150;46m'
+        orange=$'\e[38;2;232;140;48m' off=$'\e[0m'
+    else
+        light=$'\e[38;5;113m' dark=$'\e[38;5;28m' orange=$'\e[38;5;208m' off=$'\e[0m'
+    fi
+    printf '%s\u258d%s %s%sSPEAR%s %s%s%s  %sSpecification-driven Platform for Embedded Agentic Reasoning%s\n' \
+        "$light" "$off" "$bold" "$light" "$off" "$orange" "$VERSION" "$off" "$dark" "$off"
+    printf '%s\u258d%s %sHEIG-VD/REDS \u00b7 %s%s\n\n' "$dark" "$off" "$dark" "$IMAGE" "$off"
+}
+
+[ -t 1 ] && [ ${#ARGS[@]} = 0 ] && banner
+
 docker run --rm --name "$NAME" "${NATIVE_ARGS[@]}" "${TTY[@]}" \
     "${TERMINAL_ENV[@]}" \
     --security-opt seccomp=unconfined \

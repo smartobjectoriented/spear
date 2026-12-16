@@ -25,6 +25,19 @@
 static char *base;
 
 /**
+ * @brief Gives empty semantics: the store's default model is not reachable here.
+ *
+ * @param model       Unused.
+ * @param batch_size  Unused.
+ * @return An empty dict.
+ */
+
+sp_val *embedding_document_semantics(const char *model, int64_t batch_size)
+{
+	return spv_dict();
+}
+
+/**
  * @brief Refuses to embed: the store's default model is not reachable here.
  *
  * @param texts      Unused.

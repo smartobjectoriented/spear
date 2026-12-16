@@ -26,7 +26,6 @@ SP_EXC_DEFINE(EmbeddingEndpointError, RuntimeError);
 
 static const EmbeddingModel models[] = {
 	{ EMBEDDING_DEFAULT, "", "", false },
-	{ "BAAI/bge-m3", "", "", false },
 	{ "intfloat/multilingual-e5-large", "passage: ", "query: ", false },
 };
 
@@ -60,15 +59,15 @@ const EmbeddingModel *embedding_models(size_t *count)
 }
 
 /**
- * @brief Gives the registry name a model is known under.
+ * @brief Tells whether a name is a former name of the store's default model.
  *
  * @param name  Name as configured or stored; may be NULL.
- * @return EMBEDDING_DEFAULT for its former name, else @p name.
+ * @return true for "store-default" and "chroma-default".
  */
 
-static const char *canonical(const char *name)
+static bool former_default(const char *name)
 {
-	return name && !strcmp(name, EMBEDDING_DEFAULT_ALIAS) ? EMBEDDING_DEFAULT : name;
+	return sp_streq(name, "store-default") || sp_streq(name, "chroma-default");
 }
 
 /**
@@ -81,8 +80,6 @@ static const char *canonical(const char *name)
 const EmbeddingModel *EmbeddingModel::find(const char *name)
 {
 	size_t i;
-
-	name = canonical(name);
 
 	for (i = 0; name && i < SP_ARRAY_LEN(models); i++)
 		if (!strcmp(models[i].name, name))
@@ -226,26 +223,33 @@ static void pin_gpu_once(void)
 /**
  * @brief Gives the embedder in use.
  *
- * @return SPEAR_EMBED_MODEL, else the content of embedding_active_conf(),
- *         else EMBEDDING_UNCONFIGURED when that file is absent; a name that
- *         is empty or not in the registry gives EMBEDDING_DEFAULT.
+ * A name that is not in the registry is reported once on the standard
+ * error, unless it is a former name of the default.
+ *
+ * @return SPEAR_EMBED_MODEL, else the content of embedding_active_conf();
+ *         EMBEDDING_DEFAULT when neither names a model of the registry.
  */
 
 const char *embedding_active_model(void)
 {
+	static bool warned;
 	const char *m = sp_env_get("SPEAR_EMBED_MODEL", NULL);
 
 	if (sp_empty(m)) {
-		const char *conf = embedding_active_conf();
-		char *text = read_conf(conf);
+		char *text = read_conf(embedding_active_conf());
 
-		m = text ? sp_strip(text) : sp_fs_exists(conf) ? NULL : EMBEDDING_UNCONFIGURED;
+		m = text ? sp_strip(text) : NULL;
 	}
 
-	if (sp_empty(m))
-		m = EMBEDDING_DEFAULT;
+	if (EmbeddingModel::find(m))
+		return m;
 
-	return EmbeddingModel::find(m) ? canonical(m) : EMBEDDING_DEFAULT;
+	if (!sp_empty(m) && !former_default(m) && !warned) {
+		fprintf(stderr, "unknown embedder %s: using %s\n", m, EMBEDDING_DEFAULT);
+		warned = true;
+	}
+
+	return EMBEDDING_DEFAULT;
 }
 
 /**
@@ -432,8 +436,7 @@ static void mark_loaded(const char *model, const char *dev)
  *
  * @param model         Model identifier; NULL for the active one.
  * @param for_indexing  Whether the use is indexing rather than querying.
- * @return true for EMBEDDING_DEFAULT, and once the model has produced a
- *         vector for this use.
+ * @return true once the model has produced a vector for this use.
  */
 
 bool embedding_loaded(const char *model, bool for_indexing)
@@ -442,9 +445,6 @@ bool embedding_loaded(const char *model, bool for_indexing)
 
 	if (!model)
 		model = embedding_active_model();
-
-	if (!strcmp(canonical(model), EMBEDDING_DEFAULT))
-		return true;
 
 	pthread_mutex_lock(&lock);
 	found = Set::has(loaded_keys, sp_cat(model, "\n", device(for_indexing), NULL));
@@ -1256,9 +1256,8 @@ VectorStoreVectors *embedding_embed_remote(const Strv *texts,
  * @param model       Model identifier; NULL for the active one.
  * @param batch_size  Texts per batch (EMBEDDING_BATCH_SIZE by default).
  * @param progress    Whether to report the progress on the terminal.
- * @return One vector per text, in order. NULL without a pending error for
- *         EMBEDDING_DEFAULT: the vector store embeds on its own. NULL with a
- *         pending error on failure.
+ * @return One vector per text, in order; NULL with a pending error on
+ *         failure.
  * @exception RemoteEmbeddingError as embedding_embed_remote().
  * @exception EmbeddingEndpointError as embedding_endpoint_embed().
  * @exception KeyError when the registry does not have the model.
@@ -1274,9 +1273,6 @@ VectorStoreVectors *embedding_embed_documents(const Strv *texts,
 
 	if (!model)
 		model = embedding_active_model();
-
-	if (!strcmp(canonical(model), EMBEDDING_DEFAULT))
-		return NULL;
 
 	pin_gpu_once();
 	target = embedding_remote_target();
@@ -1316,8 +1312,7 @@ VectorStoreVectors *embedding_embed_documents(const Strv *texts,
  * @param text   The query.
  * @param model  Model identifier; NULL for the active one.
  * @param dim    Receives the number of components.
- * @return The vector, of unit length. NULL without a pending error for
- *         EMBEDDING_DEFAULT. NULL with a pending error on failure.
+ * @return The vector, of unit length; NULL with a pending error on failure.
  * @exception EmbeddingEndpointError as embedding_endpoint_embed().
  * @exception KeyError when the registry does not have the model.
  */
@@ -1331,9 +1326,6 @@ float *embedding_embed_query(const char *text, const char *model, size_t *dim)
 
 	if (!model)
 		model = embedding_active_model();
-
-	if (!strcmp(canonical(model), EMBEDDING_DEFAULT))
-		return NULL;
 
 	m = model_get(model);
 	if (!m)
@@ -1383,24 +1375,41 @@ VectorCollection *embedding_create_collection(VectorStore *client,
  * @brief Gives the model a collection was indexed with.
  *
  * @param collection  Collection.
- * @return The model stamped in its metadata; EMBEDDING_DEFAULT when the key
- *         is missing or the metadata cannot be read.
+ * @return The model stamped in its metadata; EMBEDDING_RETIRED for one
+ *         stamped with a former name of the store's default, or not stamped.
  */
 
 const char *embedding_collection_model(const VectorCollection *collection)
 {
 	sp_val *md, *v;
+	const char *model;
 
-	if (!collection)
-		return EMBEDDING_DEFAULT;
-
-	md = collection->get_metadata();
+	md = collection ? collection->get_metadata() : NULL;
 	if (!spv_has(md, EMBEDDING_MODEL_KEY))
-		return EMBEDDING_DEFAULT;
+		return EMBEDDING_RETIRED;
 
 	v = spv_get(md, EMBEDDING_MODEL_KEY);
+	model = spv_is_str(v) ? v->u.s : spv_to_str(v);
 
-	return canonical(spv_is_str(v) ? v->u.s : spv_to_str(v));
+	return former_default(model) ? EMBEDDING_RETIRED : model;
+}
+
+/**
+ * @brief Says that a collection must be indexed again, when it must.
+ *
+ * @param collection  Collection.
+ * @return "indexed with <model>, which is no longer served: /reindex" when
+ *         its model is not in the registry; NULL otherwise.
+ */
+
+const char *embedding_unserved_note(const VectorCollection *collection)
+{
+	const char *model = embedding_collection_model(collection);
+
+	if (EmbeddingModel::find(model))
+		return NULL;
+
+	return sp_fmt("indexed with %s, which is no longer served: /reindex", model);
 }
 
 /**

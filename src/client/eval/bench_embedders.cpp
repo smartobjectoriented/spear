@@ -37,7 +37,6 @@ static void init(void)
 		struct bench_embedders_model model;
 	} table[] = {
 		{ EMBEDDING_DEFAULT, { "", "", false } },
-		{ "BAAI/bge-m3", { "", "", false } },
 		{ "intfloat/multilingual-e5-large", { "passage: ", "query: ", false } },
 		{ "jinaai/jina-embeddings-v2-base-code", { "", "", true } },
 	};
@@ -110,7 +109,7 @@ const char *bench_embedders_results(void)
 }
 
 /**
- * @brief Gives the candidates, the reference EMBEDDING_DEFAULT ("store-default") first.
+ * @brief Gives the candidates, the reference EMBEDDING_DEFAULT first.
  *
  * @return The shared table, model name -> struct bench_embedders_model *;
  *         not to be modified.
@@ -806,9 +805,6 @@ int bench_embedders_main(int argc, char **argv)
 		}
 
 		model = rest->items[0];
-
-		if (sp_streq(model, EMBEDDING_DEFAULT_ALIAS))
-			model = EMBEDDING_DEFAULT;
 
 		if (!bench_embedders_models()->has(model)) {
 			fprintf(stderr, "unknown: %s (see --list)\n", model);

@@ -179,18 +179,6 @@ SP_EXC_DECLARE(InternalError);
 
 #define VECTOR_STORE_DEFAULT_N_RESULTS 10
 
-/**
- * @brief Model the store embeds with when a collection is given texts instead of vectors.
- *
- * The name the embedding endpoint must serve it under.
- */
-
-#define VECTOR_STORE_DEFAULT_MODEL "all-MiniLM-L6-v2"
-
-/** @brief Tokens of a text the default model reads; the rest is cut. */
-
-#define VECTOR_STORE_DEFAULT_MAX_SEQ 256
-
 /** @brief Tag of the SPV_PTR value holding the embeddings of a result. */
 
 #define VECTOR_STORE_VECTORS_TAG "vector_store_vectors"
@@ -412,8 +400,7 @@ public:
 	 * @brief Embeds texts with the store's default model.
 	 *
 	 * Asks the embedding endpoint (retrieval/embedding.h) for
-	 * VECTOR_STORE_DEFAULT_MODEL: no prefix, texts cut at
-	 * VECTOR_STORE_DEFAULT_MAX_SEQ tokens, unit-length vectors.
+	 * EMBEDDING_DEFAULT, with the semantics of its registry entry.
 	 *
 	 * @param ctx    Unused.
 	 * @param texts  Texts to embed.

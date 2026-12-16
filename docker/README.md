@@ -10,7 +10,7 @@ and have the same state you do.
 | | where | why |
 |---|---|---|
 | harness (`/opt/spear/bin`) | image | built in the image from the checkout, reproducible |
-| **embedder**: `llama-server` and the GGUF models `BAAI/bge-m3` and `all-MiniLM-L6-v2` (1.2 GB) | image | downloading them on first run is a surprise on a machine that may have no HF access |
+| **embedder**: `llama-server` and the GGUF model `BAAI/bge-m3` (1.2 GB) | image | downloading them on first run is a surprise on a machine that may have no HF access |
 | **vector index** (8.5 GB) | image, *if the building host has one* (private only) | re-indexing takes hours *and* needs every corpus tree present — the one thing a newcomer does not have |
 | rules, skills, benches, notes | image, *if present* (public: tracked files only) | a deployment's own content; `build.sh` says which it found |
 | **normative store** | image, *filtered by profile* | a harness that can bind a standard and no standard to bind answers every normative question from the source tree — the one failure this platform exists to prevent |

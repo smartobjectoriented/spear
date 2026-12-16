@@ -12,12 +12,10 @@
  *     SPEAR_EMBED_MODEL (environment) > active-embedder.conf > "BAAI/bge-m3"
  *
  * active-embedder.conf is in the configuration directory; one that is
- * present but empty, or names no known model, means "store-default".
+ * present but empty, or names no known model, means EMBEDDING_DEFAULT, and
+ * so do the former names "store-default" and "chroma-default".
  *
- * "store-default" leaves the embedding to the vector store, which uses its
- * own default model: the functions here then return no vector at all.
- *
- * Vectors of the other models are computed by an OpenAI-compatible
+ * Vectors are computed by an OpenAI-compatible
  * /v1/embeddings endpoint (llama-server --embedding) named by SPEAR_EMBED_URL,
  * or, for indexing only, by a worker on another host reached over ssh with
  * the wire format of src/include/common/sp_embed_protocol.h. A configured remote host is
@@ -51,21 +49,18 @@ SP_EXC_DECLARE(RemoteEmbeddingError);
 
 SP_EXC_DECLARE(EmbeddingEndpointError);
 
-/** @brief The embedder that leaves the embedding to the vector store. */
+/** @brief The embedder when nothing names one, and the vector store's own. */
 
-#define EMBEDDING_DEFAULT "store-default"
-
-/** @brief The embedder when nothing names one: what the corpora are indexed with. */
-
-#define EMBEDDING_UNCONFIGURED "BAAI/bge-m3"
+#define EMBEDDING_DEFAULT "BAAI/bge-m3"
 
 /**
- * @brief Former name of EMBEDDING_DEFAULT, still accepted.
+ * @brief The model "store-default" stood for, no longer served.
  *
- * Configuration files and indexes written before the rename carry it.
+ * A collection stamped with it, with "store-default" or "chroma-default", or
+ * with no model at all holds its vectors and must be indexed again.
  */
 
-#define EMBEDDING_DEFAULT_ALIAS "chroma-default"
+#define EMBEDDING_RETIRED "all-MiniLM-L6-v2"
 
 /** @brief Tokens of a text a model reads at most; the rest is cut. */
 
@@ -175,9 +170,11 @@ void embedding_pin_gpu(void);
 /**
  * @brief Gives the embedder in use.
  *
- * @return SPEAR_EMBED_MODEL, else the content of embedding_active_conf(),
- *         else EMBEDDING_UNCONFIGURED when that file is absent; a name that
- *         is empty or not in the registry gives EMBEDDING_DEFAULT.
+ * A name that is not in the registry is reported once on the standard
+ * error, unless it is a former name of the default.
+ *
+ * @return SPEAR_EMBED_MODEL, else the content of embedding_active_conf();
+ *         EMBEDDING_DEFAULT when neither names a model of the registry.
  */
 
 const char *embedding_active_model(void);
@@ -224,8 +221,7 @@ bool embedding_should_go_offline(const char *model, const Map *env);
  *
  * @param model         Model identifier; NULL for the active one.
  * @param for_indexing  Whether the use is indexing rather than querying.
- * @return true for EMBEDDING_DEFAULT, and once the model has produced a
- *         vector for this use.
+ * @return true once the model has produced a vector for this use.
  */
 
 bool embedding_loaded(const char *model, bool for_indexing);
@@ -391,9 +387,8 @@ VectorStoreVectors *embedding_embed_remote(const Strv *texts,
  * @param model       Model identifier; NULL for the active one.
  * @param batch_size  Texts per batch (EMBEDDING_BATCH_SIZE by default).
  * @param progress    Whether to report the progress on the terminal.
- * @return One vector per text, in order. NULL without a pending error for
- *         EMBEDDING_DEFAULT: the vector store embeds on its own. NULL with a
- *         pending error on failure.
+ * @return One vector per text, in order; NULL with a pending error on
+ *         failure.
  * @exception RemoteEmbeddingError as embedding_embed_remote().
  * @exception EmbeddingEndpointError as embedding_endpoint_embed().
  * @exception KeyError when the registry does not have the model.
@@ -412,8 +407,7 @@ VectorStoreVectors *embedding_embed_documents(const Strv *texts,
  * @param text   The query.
  * @param model  Model identifier; NULL for the active one.
  * @param dim    Receives the number of components.
- * @return The vector, of unit length. NULL without a pending error for
- *         EMBEDDING_DEFAULT. NULL with a pending error on failure.
+ * @return The vector, of unit length; NULL with a pending error on failure.
  * @exception EmbeddingEndpointError as embedding_endpoint_embed().
  * @exception KeyError when the registry does not have the model.
  */
@@ -439,11 +433,21 @@ VectorCollection *embedding_create_collection(VectorStore *client,
  * @brief Gives the model a collection was indexed with.
  *
  * @param collection  Collection.
- * @return The model stamped in its metadata; EMBEDDING_DEFAULT when the key
- *         is missing or the metadata cannot be read.
+ * @return The model stamped in its metadata; EMBEDDING_RETIRED for one
+ *         stamped with a former name of the store's default, or not stamped.
  */
 
 const char *embedding_collection_model(const VectorCollection *collection);
+
+/**
+ * @brief Says that a collection must be indexed again, when it must.
+ *
+ * @param collection  Collection.
+ * @return "indexed with <model>, which is no longer served: /reindex" when
+ *         its model is not in the registry; NULL otherwise.
+ */
+
+const char *embedding_unserved_note(const VectorCollection *collection);
 
 /**
  * @brief Creates a working collection beside `name`, which stays untouched.

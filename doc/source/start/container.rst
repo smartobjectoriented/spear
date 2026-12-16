@@ -387,8 +387,8 @@ What is baked, and what is not
    * - harness (``/opt/spear/bin``)
      - image
      - built in the image from the checkout, reproducible
-   * - embedder: ``llama-server`` (CPU build) and the GGUF models
-       ``BAAI/bge-m3`` and ``all-MiniLM-L6-v2``
+   * - embedder: ``llama-server`` (CPU build) and the GGUF model
+       ``BAAI/bge-m3``
      - image, 1.2 GB
      - fetching them on first run is a surprise on a machine that may have no
        Hugging Face access at all

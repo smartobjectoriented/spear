@@ -141,8 +141,8 @@ The standards adapter reuses SPEAR's embedding model registry and its
 asymmetric query/document prefixes, but not ordinary RAG's vector-store
 collections or its SSH offload. Operators set
 ``SPEAR_STANDARD_EMBED_MODEL`` and
-``SPEAR_STANDARD_EMBED_REVISION``; ``store-default`` is refused, because the
-index must name its model outright. The model must already be a local path or
+``SPEAR_STANDARD_EMBED_REVISION``; an alias such as ``store-default`` is
+refused, because the index must name its model outright. The model must already be a local path or
 in the local model cache, and the vectors are computed by the embedding
 endpoint (``SPEAR_EMBED_URL``), which must therefore be a local one: normative
 text and queries must never reach a remote embedding provider.

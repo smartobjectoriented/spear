@@ -7,7 +7,7 @@
 #
 # One llama-server in router mode lists every model of the manifest whose GGUF
 # is in the models directory, under the name the client's registry gives it
-# ("BAAI/bge-m3", "all-MiniLM-L6-v2"), and loads each one on its first use.
+# ("BAAI/bge-m3"), and loads each one on its first use.
 # The client sends a model's name with every request and refuses an endpoint
 # that does not list it, so the name is the contract, not the file.
 #

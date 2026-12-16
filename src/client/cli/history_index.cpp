@@ -10,6 +10,7 @@
 
 #include <client/cli/history_index.h>
 
+#include <client/retrieval/embedding.h>
 #include <client/retrieval/vector_store.h>
 #include <common/sp_fs.h>
 #include <common/sp_hash.h>
@@ -24,49 +25,6 @@ struct history_op {
 	const char *text;    /**< add: the project; forget: the pattern; search: the query. */
 	int64_t n;           /**< search: entries returned at most. */
 };
-
-/**
- * @brief Embeds one archive record for history search.
- *
- * The content is cut at 1500 characters, and a record shorter than 40 is not
- * indexed. The entry's id derives from the timestamp and the first 80
- * characters, so indexing a record again replaces it.
- *
- * @param db  The vector store.
- * @param op  The record and the project it belongs to.
- * @return "", or NULL with a pending error.
- * @exception Exception when the vector store fails.
- */
-
-static char *add(VectorStore *db, const struct history_op *op)
-{
-	const sp_val *rec = op->rec;
-	const char *content = sp_cpslice(spv_str_or(spv_get(rec, "content"), ""), 0, 1500);
-	VectorCollection *coll;
-	sp_val *ts, *meta;
-	char *rid;
-
-	if (sp_cplen(content) < 40)
-		return (char*)"";
-
-	coll = VectorStore::get_or_create_collection(
-		db, HISTORY_INDEX_COLLECTION, spv_dict_of("hnsw:space", spv_str("cosine"), NULL));
-	if (!coll)
-		return NULL;
-
-	ts = spv_has(rec, "ts") ? spv_get(rec, "ts") : spv_str("");
-	rid = sp_slice(sp_md5_hex(sp_cat(spv_str_or(ts, ""), sp_cpslice(content, 0, 80), NULL)), 0,
-		       16);
-	meta = spv_dict_of("ts", ts,
-			   "role", spv_has(rec, "role") ? spv_get(rec, "role") : spv_str(""),
-			   "project", spv_str(op->text), NULL);
-
-	if (coll->upsert(Strv::of(rid, NULL), Strv::of(content, NULL), spv_list_of(1, meta), NULL,
-			 0) < 0)
-		return NULL;
-
-	return (char*)"";
-}
 
 /**
  * @brief Tells whether the store holds the history collection.
@@ -94,6 +52,92 @@ static int has_archive(VectorStore *db, bool *found)
 }
 
 /**
+ * @brief Opens the history collection, indexed with the active embedder.
+ *
+ * A collection indexed with another model is dropped: it is only a search
+ * index, and the JSONL archive stays authoritative.
+ *
+ * @param db      The vector store.
+ * @param create  Whether to create the collection when there is none.
+ * @return The collection; NULL without a pending error when there is none
+ *         and @p create is false, NULL with a pending error on failure.
+ * @exception Exception when the vector store fails.
+ */
+
+static VectorCollection *archive(VectorStore *db, bool create)
+{
+	const char *model = embedding_active_model();
+	VectorCollection *coll;
+	bool found;
+
+	if (has_archive(db, &found) < 0)
+		return NULL;
+
+	if (found) {
+		coll = VectorStore::get_collection(db, HISTORY_INDEX_COLLECTION);
+		if (!coll)
+			return NULL;
+
+		if (sp_streq(embedding_collection_model(coll), model))
+			return coll;
+
+		if (VectorStore::delete_collection(db, HISTORY_INDEX_COLLECTION) < 0)
+			return NULL;
+	}
+
+	return create ? embedding_create_collection(db, HISTORY_INDEX_COLLECTION, model) : NULL;
+}
+
+/**
+ * @brief Embeds one archive record for history search.
+ *
+ * The content is cut at 1500 characters, and a record shorter than 40 is not
+ * indexed. The entry's id derives from the timestamp and the first 80
+ * characters, so indexing a record again replaces it. The vector is computed
+ * on the local endpoint, never offloaded: one record per turn.
+ *
+ * @param db  The vector store.
+ * @param op  The record and the project it belongs to.
+ * @return "", or NULL with a pending error.
+ * @exception Exception when the vector store fails.
+ */
+
+static char *add(VectorStore *db, const struct history_op *op)
+{
+	const sp_val *rec = op->rec;
+	const char *content = sp_cpslice(spv_str_or(spv_get(rec, "content"), ""), 0, 1500);
+	VectorCollection *coll;
+	VectorStoreVectors *vec;
+	sp_val *ts, *meta, *semantics;
+	char *rid;
+
+	if (sp_cplen(content) < 40)
+		return (char*)"";
+
+	coll = archive(db, true);
+	if (!coll)
+		return NULL;
+
+	semantics = embedding_document_semantics(embedding_collection_model(coll), 1);
+	vec = semantics ? embedding_endpoint_embed(Strv::of(content, NULL), semantics, false) : NULL;
+	if (!vec)
+		return NULL;
+
+	ts = spv_has(rec, "ts") ? spv_get(rec, "ts") : spv_str("");
+	rid = sp_slice(sp_md5_hex(sp_cat(spv_str_or(ts, ""), sp_cpslice(content, 0, 80), NULL)), 0,
+		       16);
+	meta = spv_dict_of("ts", ts,
+			   "role", spv_has(rec, "role") ? spv_get(rec, "role") : spv_str(""),
+			   "project", spv_str(op->text), NULL);
+
+	if (coll->upsert(Strv::of(rid, NULL), Strv::of(content, NULL), spv_list_of(1, meta),
+			 vec->data, vec->dim) < 0)
+		return NULL;
+
+	return (char*)"";
+}
+
+/**
  * @brief Removes the archive-search entries whose text matches a pattern.
  *
  * Prunes the search index only: the append-only archive on disk is never
@@ -115,18 +159,11 @@ static char *forget(VectorStore *db, const struct history_op *op)
 	Re *rx;
 	sp_val *got;
 	int64_t count;
-	bool found;
 	size_t i;
 
-	if (has_archive(db, &found) < 0)
-		return NULL;
-
-	if (!found)
-		return sp_strdup("(history index empty)");
-
-	coll = VectorStore::get_collection(db, HISTORY_INDEX_COLLECTION);
+	coll = archive(db, false);
 	if (!coll)
-		return NULL;
+		return sp_err() ? NULL : sp_strdup("(history index empty)");
 
 	got = VectorCollection::get(coll, &opts);
 	if (!got)
@@ -228,19 +265,13 @@ static char *search(VectorStore *db, const struct history_op *op)
 	Vec *hits;
 	Strv *out;
 	sp_val *r, *docs, *metas, *dists;
+	float *qvec;
+	size_t dim = 0, i;
 	int64_t count;
-	bool found;
-	size_t i;
 
-	if (has_archive(db, &found) < 0)
-		return NULL;
-
-	if (!found)
-		return sp_strdup("(history index empty)");
-
-	coll = VectorStore::get_collection(db, HISTORY_INDEX_COLLECTION);
+	coll = archive(db, false);
 	if (!coll)
-		return NULL;
+		return sp_err() ? NULL : sp_strdup("(history index empty)");
 
 	count = VectorCollection::count(coll);
 	if (count < 0)
@@ -256,7 +287,13 @@ static char *search(VectorStore *db, const struct history_op *op)
 	 * excerpts are the antidote, not more model prose.
 	 */
 
-	opts.query_texts = Strv::of(op->text, NULL);
+	qvec = embedding_embed_query(op->text, embedding_collection_model(coll), &dim);
+	if (!qvec)
+		return NULL;
+
+	opts.query_embeddings = qvec;
+	opts.n_queries = 1;
+	opts.dim = dim;
 	opts.n_results = 4 * n < count ? 4 * n : count;
 	opts.include = VECTOR_STORE_INCLUDE_DOCUMENTS | VECTOR_STORE_INCLUDE_METADATAS |
 		       VECTOR_STORE_INCLUDE_DISTANCES;

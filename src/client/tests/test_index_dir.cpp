@@ -16,8 +16,7 @@
 #include <client/retrieval/vector_store.h>
 
 /**
- * @brief Answers like an embedding server serving all-MiniLM-L6-v2 and
- *        BAAI/bge-m3: a text becomes [length, 1].
+ * @brief Answers like an embedding server serving BAAI/bge-m3: a text becomes [length, 1].
  *
  * @param ctx   Unused.
  * @param req   Request.
@@ -34,7 +33,7 @@ static void fake_server(void *ctx, HttpdReq *req, HttpdResp *resp)
 	sp_err_clear();
 	if (sp_streq(req->path, "/v1/models")) {
 		Httpd::reply(resp, 200, "application/json",
-			       "{\"data\": [{\"id\": \"all-MiniLM-L6-v2\"}, {\"id\": \"BAAI/bge-m3\"}]}");
+			       "{\"data\": [{\"id\": \"BAAI/bge-m3\"}]}");
 
 		return;
 	}

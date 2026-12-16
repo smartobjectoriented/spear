@@ -6,9 +6,9 @@
 #     fetch-embed-models.sh [--manifest FILE] DEST [MODEL]...
 #
 # MODEL is a name of the client's embedder registry ("BAAI/bge-m3"), which the
-# manifest maps to a GGUF conversion at a pinned revision. Without one, the
-# manifest's default set: the active embedder of this profile and the vector
-# store's own default model, which "store-default" names.
+# manifest maps to a GGUF conversion at a pinned revision; "store-default" and
+# "chroma-default" are former names of BAAI/bge-m3. Without one, the
+# manifest's default set.
 #
 # A file already there with the size the manifest records is kept, so a
 # second run downloads nothing. The download itself is fetch-model.sh's.
@@ -43,7 +43,7 @@ fi
 
 status=0
 for name in "${names[@]}"; do
-    case "$name" in store-default|chroma-default) name=all-MiniLM-L6-v2 ;; esac
+    case "$name" in store-default|chroma-default) name=BAAI/bge-m3 ;; esac
     entry="$(jq -c --arg n "$name" '.embedding.models[] | select(.name == $n)' "$MANIFEST")"
 
     if [ -z "$entry" ]; then

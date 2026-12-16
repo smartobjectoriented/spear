@@ -661,7 +661,7 @@ static int build(Vec *files)
 	}
 
 	vecs = embedding_embed_documents(docs, NULL, EMBEDDING_BATCH_SIZE, true);
-	if (!vecs && sp_err())
+	if (!vecs)
 		return -1;
 
 	n = docs->len;
@@ -671,8 +671,7 @@ static int build(Vec *files)
 		if (coll->add(Strv::slice(ids, (int64_t)i, (int64_t)end),
 					  Strv::slice(docs, (int64_t)i, (int64_t)end),
 					  spv_slice(metas, (int64_t)i, (int64_t)end),
-					  vecs ? vecs->data + i * vecs->dim : NULL,
-					  vecs ? vecs->dim : 0) < 0)
+					  VectorStoreVectors::at(vecs, i), vecs->dim) < 0)
 			return -1;
 
 		printf("  indexed %zu/%zu\r", end, n);

@@ -2,13 +2,13 @@
   "title": "SPEAR architecture",
   "subtitle": "ARCHITECTURE-01: SPEAR Client in the operator container, SPEAR Server on the inference host",
   "output": "SPEAR-Architecture-Illustration-01.png",
-  "note": "Every labelled directory block is one source directory. The operator terminal, the spear-chat launch and the General Implementation Path are routes and external actors, not directory blocks. SpearHost (harness/) is the client-side tool-execution and control-policy boundary, not the SPEAR Server and not the client/server boundary. exploration/ advises; learning/ guides causally; neither authorizes. EXPLORATION-03C is not active.",
+  "note": "Every labelled directory block is one source directory (src/client/, or src/server/ and server/ for the SPEAR Server). The operator terminal, SPEAR Chrome in the user's Chrome and the General Implementation Path are routes and external actors, not directory blocks. SpearHost (harness/) is the client-side tool-execution and control-policy boundary, not the SPEAR Server and not the client/server boundary. exploration/ advises; learning/ guides causally; neither authorizes. EXPLORATION-03C is not active.",
   "container": {
     "label": "SPEAR Client - operator container",
     "boxes": [
       ["operator", null, "Operator terminal", "spear -> container shell", "actor"],
-      ["chat", null, "spear-chat", "launched inside the container", "actor"],
-      ["cli", "cli/", "Interactive CLI", "turn_context.cpp", "control"],
+      ["chat", "spear-chat/", "Client Program", "spear-chat: the chat and its command groups", "control"],
+      ["cli", "cli/", "Interactive CLI", "turn_context.cpp; commands; tools", "control"],
       ["bridge", "bridge/", "Session Bridge", "chatgpt_bridge.cpp", "control"],
       ["supervisor", "supervisor/", "Local Supervisor", "local_supervisor.cpp", "control"],
       ["task", "task/", "Task Controller", "task_controller.cpp", "control"],
@@ -29,10 +29,14 @@
       ["web", "harness/web/", "Native Web Tools", "web_search.cpp; web_fetch.cpp", "data"],
       ["mcp", "harness/mcp/", "External MCP", "mcp_provider.cpp", "data"],
       ["safeguards", "harness/safeguards/", "Enforced Safeguards", "command_policy.cpp; refusal_breaker.cpp", "norm"],
+      ["browser", "browser/", "Browser Use", "embedded Playwright MCP; drives the user's Chrome", "data"],
       ["evidence", "evidence/", "Verification & Evidence", "agent_recording.cpp", "evidence"],
       ["completion", "completion/", "Completion / Finalization", "verdict.cpp", "evidence"],
       ["state", "state/", "Persistent State", "session_store.cpp", "evidence"],
-      ["training", "training/", "Offline Training", "training_controller.cpp", "model"]
+      ["training", "training/", "Offline Training", "training_controller.cpp", "model"],
+      ["eval", "eval/", "Evaluation", "run_eval.cpp; spear-chat eval", "evidence"],
+      ["benchmarks", "benchmarks/", "Benchmarks", "acceptance.cpp; tasks; scoring", "evidence"],
+      ["netwatch", "spear-network-watch/", "Tunnel Watcher", "network_watch.cpp; host side, beside the launcher", "control"]
     ],
     "edges": [
       ["operator", "chat"],
@@ -56,23 +60,29 @@
       ["harness", "mcp"],
       ["harness", "safeguards"],
       ["completion", "evidence"],
-      ["task", "state"]
+      ["task", "state"],
+      ["harness", "browser"]
     ]
   },
   "server": {
     "label": "SPEAR Server - inference host",
     "boxes": [
       ["inference", "server/inference/", "Inference Service", "llama-server; spear-inference", "model"],
+      ["embedserver", "server/spear-embed-server/", "Embedding Server", "program the SSH call runs", "model"],
       ["embedding", "server/embed/", "Embedding Worker", "worker.cpp", "model"]
     ],
-    "edges": []
+    "edges": [
+      ["embedserver", "embedding"]
+    ]
   },
   "cross_edges": [
     ["models", "inference", "SSH tunnel: chat completions"],
-    ["retrieval", "embedding", "SSH: document chunks to embed"]
+    ["retrieval", "embedserver", "SSH: document chunks to embed"],
+    ["browser", "chrome", "paired"]
   ],
   "external": [
     ["chatgpt", null, "ChatGPT", "MCP bridge client", "actor"],
-    ["endpoints", null, "Model endpoints", "OpenAI-compatible", "actor"]
+    ["endpoints", null, "Model endpoints", "OpenAI-compatible", "actor"],
+    ["chrome", null, "User's Chrome", "SPEAR Chrome extension; approved tabs", "actor"]
   ]
 }

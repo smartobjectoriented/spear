@@ -199,9 +199,17 @@ decode with the same code.
 
 ``sp_app_run_commands()`` dispatches a multi-command program on a table of
 ``sp_command`` records and returns the subcommand's status;
-``spear-tools`` is built that way (see :ref:`uml_classes_support_tools`).
-A program with one entry calls ``sp_app_init()`` and returns the entry's
-status from ``main()``. ``Args`` is ``argparse``: it owns three
+``spear-tools`` is built that way (see :ref:`uml_classes_support_tools`), and
+so is ``spear-chat``, whose command groups are tables of their own.
+``sp_app_list_commands()`` prints a table for ``-h``, and an entry that reads
+its own arguments answers ``-h`` through ``sp_app_help()`` before anything
+else. A program with one entry calls ``sp_app_init()`` and returns the entry's
+status from ``main()``, which ``SP_PROGRAM`` makes weak so that a test linking
+the same library brings its own. ``sp_app_config_dir()`` and
+``sp_app_state_dir()`` give the per-user configuration and state
+directories (``SPEAR_CONFIG_DIR``, ``SPEAR_STATE_DIR``, else the XDG ones),
+apart from the checkout that ``sp_app_root()`` names.
+``Args`` is ``argparse``: it owns three
 ``ArgsGroup`` objects (positionals, optionals, subparsers), and the parsed
 namespace is an ``sp_val`` dict read with ``Args::get_str()`` and its
 siblings. ``Logger`` is obtained by name from ``sp_log_get()``.

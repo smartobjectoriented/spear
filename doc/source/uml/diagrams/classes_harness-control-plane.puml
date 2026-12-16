@@ -39,6 +39,7 @@ package "harness" {
     + {static} after_tool(SpearHost*, ToolRecord*)
     # authorize_hook(name, arguments) : const char*
     # run_command_hook(...) : CommandOutcome*
+    # browser_hook(name, arguments, status) : const char*
     # execute_tool_hook(...) : const char*
   }
 
@@ -51,6 +52,7 @@ package "harness" {
     run : control_plane_run_fn
     record : control_plane_record_fn
     web : control_plane_web_fn
+    browser : control_plane_browser_fn
     execute_tool : control_plane_execute_tool_fn
     capabilities : ControlPlaneDoor*
     knowledge : ControlPlaneDoor*

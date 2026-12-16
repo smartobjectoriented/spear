@@ -51,8 +51,8 @@ Tool Execution Host: the control plane
 
 ``SpearHost`` (``control_plane.h``) is the coding core's ``Host``: it
 overrides the protected ``*_hook`` operations of ``agent/host.h`` so that
-every read, write, delete, command and web call of the core crosses SPEAR's
-authorization and workspace resolution (:ref:`control_plane`).  Its
+every read, write, delete, command, web and browser call of the core crosses
+SPEAR's authorization and workspace resolution (:ref:`control_plane`).  Its
 behaviour is injected through ``spear_host_opts``, a set of function
 pointers, which keeps the harness free of a dependency on the task layer.
 Commands the host answers itself go through ``ControlPlaneDoor``, an abstract
@@ -214,7 +214,7 @@ Tool Execution Host: GitLab merge and attach control
 
 .. rst-class:: center
 
-*GitLab merge-request client and attach-control results (harness/gitlab_mr.h, attach_control.h)*
+*GitLab merge-request and GitHub pull-request clients, attach-control results (harness/gitlab_mr.h, github_mr.h, attach_control.h)*
 
 ``GitlabMrClient`` reads a merge request's status and checks and merges it
 only when the session's ``mode`` allows: denied in ``MODE_SAFE``, confirmed
@@ -227,11 +227,12 @@ model's reach; a refresh carries the
 ``PersistenceCheckVerification`` of the safeguards.
 
 ``GithubMrClient`` is the same shape for GitHub pull requests
-(harness/github_mr.h): ``github_mr_status`` and ``github_mr_merge`` against
-one operator-configured repository, denied in ``MODE_SAFE``, confirmed by
-the operator in ``MODE_ASK``, gated by the dedicated ``github:merge``
-capability in ``MODE_AUTO``, and dropped with the network grant when the
-session has no network.  CI evidence is bounded and counted: a list whose
+(harness/github_mr.h), with its own ``GithubMrTransport`` seam and
+``github_mode``: the tools ``github_mr_status`` and ``github_mr_merge`` act on
+one operator-configured repository, denied in ``GITHUB_MODE_SAFE``, confirmed
+by the operator in ``GITHUB_MODE_ASK``, gated by the dedicated ``github:merge``
+capability in ``GITHUB_MODE_AUTO``, and dropped with the network grant when
+the session has no network.  CI evidence is bounded and counted: a list whose
 total exceeds 100 entries, or whose counted total disagrees with the entries
 returned, is refused rather than merged on partial evidence.  A merge
 re-checks every precondition after the CI read, sends the expected SHA as

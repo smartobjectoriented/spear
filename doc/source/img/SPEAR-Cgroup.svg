@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1216" height="493" viewBox="0 0 1216 493" role="img">
-<title>Resource control</title><desc>Kernel enforcement is distinct from model token and tool budgets. Defaults are from DEFAULT_CGROUP_LIMITS; older measurements at other limits are historical.</desc>
+<title>Resource control</title><desc>Kernel enforcement is distinct from model token and tool budgets. Defaults are from resource_control_default_cgroup_limits(); older measurements at other limits are historical.</desc>
 <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#64788D"/></marker></defs>
 <rect width="1216" height="493" rx="12" fill="#FFFFFF"/>
 <rect x="0" y="0" width="1216" height="6" rx="3" fill="#254C70"/>
@@ -57,5 +57,5 @@
 <rect x="686.0" y="424" width="13" height="13" rx="3" fill="#EDF3E4" stroke="#708B45"/>
 <text x="705.0" y="435" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Evidence / outcome</text>
 <line x1="34" x2="1182" y1="449" y2="449" stroke="#D7E0E8"/>
-<text x="34" y="468" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">Defaults are from DEFAULT_CGROUP_LIMITS; older measurements at other limits are historical.</text>
+<text x="34" y="468" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">Defaults are from resource_control_default_cgroup_limits(); older measurements at other limits are historical.</text>
 </svg>

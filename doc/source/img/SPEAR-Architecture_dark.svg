@@ -35,7 +35,7 @@
 <rect x="929.0" y="123" width="4" height="98" rx="2" fill="#45897E"/>
 <text x="941.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Execution</text>
 <text x="941.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Bubblewrap; resource limits;</text>
-<text x="941.0" y="177" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Web controller</text>
+<text x="941.0" y="177" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Web and browser controllers</text>
 <rect x="34.0" y="286" width="254" height="116" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
 <rect x="35.0" y="295" width="4" height="98" rx="2" fill="#8063AA"/>
 <text x="47.0" y="308" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Context + model</text>

@@ -212,19 +212,6 @@ public:
 					     const char *toolset) const;
 
 	/**
-	 * @brief Gives the same tools as chat-completion function declarations.
-	 *
-	 * @param role     Role the tools are for; NULL reads as "main".
-	 * @param names    Keep the tools named here; NULL keeps every name.
-	 * @param toolset  Registry namespace; NULL reads as "default".
-	 * @return A list of {"type": "function", "function": {"name", "description",
-	 *         "parameters"}} dicts.
-	 */
-
-	sp_val *openai_definitions_for_model(const char *role, const Set *names,
-					     const char *toolset) const;
-
-	/**
 	 * @brief Gives the coding loop's file and command vocabulary.
 	 *
 	 * "read_file", "search_files", "patch" and "terminal": exposed only by the

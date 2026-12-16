@@ -175,21 +175,6 @@ int64_t model_io_resolve_context_window(const sp_val *env, const char *api_base,
 					void *discover_ctx, const char **source);
 
 /**
- * @brief Shrinks a request so that the prompt and the reply fit the context window.
- *
- * Content is only ever shortened, and no message is dropped, so an assistant
- * tool call always keeps its tool reply. Trim order: the retrieved context at
- * the end of the system message, then large tool results, then the oldest
- * history bodies, the last three messages excepted.
- *
- * @param messages  A list of chat-completion message dicts; left untouched.
- * @param max_out   Tokens reserved for the reply.
- * @return A new list of shallow duplicates of the messages, shortened as needed.
- */
-
-sp_val *model_io_enforce_ctx_budget(const sp_val *messages, int64_t max_out);
-
-/**
  * @brief Turns a persisted text history into typed conversation messages.
  *
  * @param history  A list of {"role", "content"} dicts.

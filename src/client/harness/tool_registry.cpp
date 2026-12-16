@@ -584,36 +584,6 @@ Vec *ToolRegistry::definitions_for_model(const char *role, const Set *names,
 }
 
 /**
- * @brief Gives the same tools as chat-completion function declarations.
- *
- * @param role     Role the tools are for; NULL reads as "main".
- * @param names    Keep the tools named here; NULL keeps every name.
- * @param toolset  Registry namespace; NULL reads as "default".
- * @return A list of {"type": "function", "function": {"name", "description",
- *         "parameters"}} dicts.
- */
-
-sp_val *ToolRegistry::openai_definitions_for_model(const char *role, const Set *names,
-						   const char *toolset) const
-{
-	Vec *definitions = this->definitions_for_model(role, names, toolset);
-	sp_val *out = spv_list();
-	size_t i;
-
-	for (i = 0; i < definitions->len; i++) {
-		const ToolDefinition *definition = static_cast<const ToolDefinition*>(definitions->items[i]);
-		sp_val *function = spv_dict_of("name", spv_str(definition->name), "description",
-					       spv_str(definition->description), "parameters",
-					       spv_copy(definition->input_schema), NULL);
-
-		spv_append(out, spv_dict_of("type", spv_str("function"), "function", function,
-					    NULL));
-	}
-
-	return out;
-}
-
-/**
  * @brief Gives the coding loop's file and command vocabulary.
  *
  * "read_file", "search_files", "patch" and "terminal": exposed only by the

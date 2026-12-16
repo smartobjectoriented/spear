@@ -545,14 +545,6 @@ public:
 	sp_val *get_metadata() const;
 
 	/**
-	 * @brief Gives the distance a collection ranks by.
-	 *
-	 * @return The distance chosen at creation.
-	 */
-
-	enum vector_store_space get_space() const;
-
-	/**
 	 * @brief Counts the records of a collection.
 	 *
 	 * @param self  Collection.

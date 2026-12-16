@@ -48,9 +48,6 @@ static struct agent_verification_run *run(const char *command, bool passed)
 static void test_changed(void)
 {
 	SP_EXPECT_STR(sp_join(",", agent_verification_changed_files(tool_log(5))), "src/a.c");
-	SP_EXPECT(!agent_verification_unverified_change(tool_log(5)));
-	SP_EXPECT(agent_verification_unverified_change(tool_log(3)));
-	SP_EXPECT(!agent_verification_unverified_change(Strv::create()));
 }
 
 /**

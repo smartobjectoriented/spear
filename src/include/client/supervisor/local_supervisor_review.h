@@ -208,16 +208,6 @@ int local_supervisor_review_require_explicit_model(const char *api_base, const c
 						   const char **base_out, const char **model_out);
 
 /**
- * @brief Renders the evidence as the text a citation may be matched against.
- *
- * @param evidence  Evidence dict: "console", "tool_calls", "assistant_text".
- * @return The console, one "tool: status" line and the result of each call, then the
- *         assistant's text, joined by newlines.
- */
-
-char *local_supervisor_review_evidence_text(const sp_val *evidence);
-
-/**
  * @brief Builds the review prompt: the turn's evidence, then the objective.
  *
  * The evidence comes first because a prompt over the bound is cut from the

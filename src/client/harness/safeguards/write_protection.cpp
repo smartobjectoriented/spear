@@ -894,34 +894,3 @@ Strv *write_protection_command_files(const char *command, const Strv *roots,
 
 	return result;
 }
-
-/**
- * @brief When SPEAR started: a file changed since is this session's work.
- *
- * @return Seconds since the epoch.
- */
-
-double write_protection_started(void)
-{
-	return started_at;
-}
-
-/**
- * @brief Whether a command runs a test runner.
- *
- * @param command  Shell command text.
- * @return true when one of its words names a test runner.
- */
-
-bool write_protection_is_test_run(const char *command)
-{
-	Strv *words = words_of(command);
-	size_t i;
-
-	for (i = 0; i < words->len; i++) {
-		if (test_runner(words->items[i]))
-			return true;
-	}
-
-	return false;
-}

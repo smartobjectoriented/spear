@@ -68,16 +68,6 @@ enum mutation_effect {
 const char *mutation_effect_str(enum mutation_effect effect);
 
 /**
- * @brief Reads an effect from its wire value.
- *
- * @param value   Text to read; NULL matches nothing.
- * @param effect  Receives the effect when the text names one.
- * @return false when the text names no effect, and then *effect is untouched.
- */
-
-bool mutation_effect_parse(const char *value, enum mutation_effect *effect);
-
-/**
  * @brief The observed result of one file mutation. Immutable once built.
  */
 

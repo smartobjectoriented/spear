@@ -303,36 +303,6 @@ static const sp_val *calls_of(const sp_val *evidence)
 }
 
 /**
- * @brief Renders the evidence as the text a citation may be matched against.
- *
- * @param evidence  Evidence dict: "console", "tool_calls", "assistant_text".
- * @return The console, one "tool: status" line and the result of each call, then the
- *         assistant's text, joined by newlines.
- */
-
-char *local_supervisor_review_evidence_text(const sp_val *evidence)
-{
-	Strv *parts = Strv::create();
-	const sp_val *calls = calls_of(evidence);
-
-	parts->push(get_text(evidence, "console", spv_str("")));
-
-	for (size_t i = 0; i < spv_len(calls); i++) {
-		const sp_val *call = spv_at(calls, (int64_t)i);
-
-		parts->push(sp_fmt("%s: %s", spv_to_str(spv_get(call, "tool")),
-					   spv_to_str(spv_get(call, "status"))));
-
-		if (spv_truthy(spv_get(call, "result")))
-			parts->push(spv_to_str(spv_get(call, "result")));
-	}
-
-	parts->push(get_text(evidence, "assistant_text", spv_str("")));
-
-	return sp_join("\n", parts);
-}
-
-/**
  * @brief Writes the item's acceptance criteria as the prompts show them.
  *
  * @param item  The plan entry.

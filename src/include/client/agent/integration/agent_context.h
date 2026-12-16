@@ -163,16 +163,6 @@ enum runtime_terminal_reason {
 const char *runtime_terminal_reason_str(enum runtime_terminal_reason reason);
 
 /**
- * @brief Reads a reason from its wire value.
- *
- * @param value   Text to read; NULL matches nothing.
- * @param reason  Receives the reason when the text names one.
- * @return false when the text names no reason, and then *reason is untouched.
- */
-
-bool runtime_terminal_reason_parse(const char *value, enum runtime_terminal_reason *reason);
-
-/**
  * @brief One activity the observer is showing, from its start to its end.
  */
 

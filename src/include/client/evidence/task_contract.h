@@ -239,16 +239,6 @@ public:
 	static TaskContract *create(const char *contract_id, const Vec *checks);
 
 	/**
-	 * @brief Gives the declaration of one check.
-	 *
-	 * @param check_id  Identifier of the check.
-	 * @return The check; NULL with a pending error when it is not declared.
-	 * @exception KeyError when the contract declares no such check.
-	 */
-
-	CheckSpec *spec_for(const char *check_id) const;
-
-	/**
 	 * @brief Reduces recorded observations to per-check results.
 	 *
 	 * Only the latest observation per check id counts. An observation older than

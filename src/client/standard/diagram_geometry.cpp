@@ -37,7 +37,6 @@ struct lru {
 
 static pthread_mutex_t cache_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct lru pages_cache;
-static struct lru fingerprint_cache;
 
 /**
  * @brief Looks a key up in a cache and makes it the most recently used.
@@ -206,46 +205,6 @@ static Map *pages(const char *standard_id, const char *revision)
 	pthread_mutex_unlock(&cache_lock);
 
 	return found;
-}
-
-/**
- * @brief Reads the fingerprint of a revision's layout artifact.
- *
- * The answers for the last few revisions asked about are kept, so the
- * artifact is not read again on each call.
- *
- * @param standard_id  Standard.
- * @param revision     Revision of that standard.
- * @return The fingerprint; "" when the revision has no layout artifact or
- *         the artifact records none. NULL with a pending error on failure.
- * @exception JSONDecodeError when the artifact is not valid JSON.
- * @exception OSError when the artifact cannot be read.
- */
-
-const char *diagram_geometry_layout_fingerprint(const char *standard_id, const char *revision)
-{
-	char *key = sp_fmt("%s\n%s", standard_id, revision);
-	void *cached;
-	sp_val *document;
-	const char *fingerprint;
-
-	pthread_mutex_lock(&cache_lock);
-	if (lru_get(&fingerprint_cache, key, &cached)) {
-		pthread_mutex_unlock(&cache_lock);
-		return static_cast<const char*>(cached);
-	}
-	pthread_mutex_unlock(&cache_lock);
-
-	if (read_document(standard_id, revision, &document) < 0)
-		return NULL;
-
-	fingerprint = document ? spv_str_or(spv_get(document, "layout_fingerprint"), "") : "";
-
-	pthread_mutex_lock(&cache_lock);
-	lru_put(&fingerprint_cache, key, (void *)fingerprint);
-	pthread_mutex_unlock(&cache_lock);
-
-	return fingerprint;
 }
 
 /**
@@ -510,42 +469,4 @@ Vec *diagram_geometry_cells_for_unit(const sp_val *unit, const char *standard_id
 	found->sort(cell_cmp, NULL);
 
 	return found;
-}
-
-/**
- * @brief Pairs the cells that are separate fields.
- *
- * Cells whose printed columns do not overlap are separate fields.
- *
- * @param cells  Cells of one unit (Cell *).
- * @return Every such pair, the earlier cell first
- *         (struct diagram_geometry_independent_pair *).
- */
-
-Vec *diagram_geometry_independent(const Vec *cells)
-{
-	Vec *pairs = Vec::create();
-
-	for (size_t i = 0; i < cells->len; i++) {
-		const Cell *first = static_cast<const Cell*>(cells->items[i]);
-		double low0 = spv_as_float(spv_at(first->bbox, 0), 0.0);
-		double low1 = spv_as_float(spv_at(first->bbox, 2), 0.0);
-
-		for (size_t j = i + 1; j < cells->len; j++) {
-			const Cell *second = static_cast<const Cell*>(cells->items[j]);
-			double high0 = spv_as_float(spv_at(second->bbox, 0), 0.0);
-			double high1 = spv_as_float(spv_at(second->bbox, 2), 0.0);
-
-			if (low1 <= high0 || high1 <= low0) {
-				struct diagram_geometry_independent_pair *pair =
-					SP_NEW(struct diagram_geometry_independent_pair);
-
-				pair->first = first;
-				pair->second = second;
-				pairs->push(pair);
-			}
-		}
-	}
-
-	return pairs;
 }

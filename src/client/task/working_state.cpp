@@ -2302,37 +2302,3 @@ WorkingState *WorkingState::from_val(const sp_val *raw)
 
 	return state;
 }
-
-/**
- * @brief Rebuilds a state from its JSON text.
- *
- * @param value  What WorkingState::to_json() produced.
- * @return The state; NULL with a pending error.
- * @exception SerializationError when value is not valid JSON, or as
- *            WorkingState::from_val().
- */
-
-WorkingState *WorkingState::from_json(const char *value)
-{
-	const char *reason;
-	sp_val *raw;
-
-	if (!value)
-		return static_cast<WorkingState*>(sp_raise(&SerializationError,
-				"invalid working state JSON: the JSON object must be str, bytes "
-				"or bytearray, not NoneType"));
-
-	raw = sp_json_loads(value);
-
-	if (!raw && sp_err()) {
-		if (!sp_err_is(&JSONDecodeError) && !sp_err_is(&TypeError))
-			return NULL;
-
-		reason = sp_strdup(sp_err_msg());
-		sp_err_clear();
-
-		return static_cast<WorkingState*>(sp_raise(&SerializationError, "invalid working state JSON: %s", reason));
-	}
-
-	return WorkingState::from_val(raw);
-}

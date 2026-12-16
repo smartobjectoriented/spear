@@ -519,22 +519,6 @@ const Strv *session_workspace_copyright_owners(void);
 const char *session_workspace_preserve_third_party_header(const char *old, const char *new_);
 
 /**
- * @brief Programs that only read.
- *
- * @return Their names.
- */
-
-const Set *session_workspace_readonly_bins(void);
-
-/**
- * @brief Subcommands of git that only read.
- *
- * @return Their names.
- */
-
-const Set *session_workspace_git_readonly(void);
-
-/**
  * @brief Command policy of the session.
  *
  * @return The policy, bound to the workspace.
@@ -549,17 +533,6 @@ CommandPolicy *session_workspace_command_policy(void);
  */
 
 ToolRuntimeCommandRunner *session_workspace_command_runner(void);
-
-/**
- * @brief Tells whether every stage of a pipeline is a known read-only command.
- *
- * Any redirection or substitution makes it false.
- *
- * @param cmd  The command.
- * @return True when it only reads.
- */
-
-bool session_workspace_is_readonly_cmd(const char *cmd);
 
 /**
  * @brief Applies a unified diff to a file of the workspace.

@@ -194,14 +194,6 @@ public:
 		       const char *task_id);
 
 	/**
-	 * @brief Lists the finished turns of the session, oldest first, bounded.
-	 *
-	 * @return A new list holding the journal's event dicts.
-	 */
-
-	sp_val *get_events() const;
-
-	/**
 	 * @brief Summarises what the bridge observed of the turns.
 	 *
 	 * "turns_seen" always; "last_outcome" (the bridge_events_outcome_fields()
@@ -212,14 +204,6 @@ public:
 	 */
 
 	sp_val *describe() const;
-
-	/**
-	 * @brief Gives the ids of the events still in the journal.
-	 *
-	 * @return A copy of the id set.
-	 */
-
-	Set *known_ids() const;
 };
 
 #endif

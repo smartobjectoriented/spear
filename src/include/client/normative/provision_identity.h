@@ -428,14 +428,6 @@ public:
 	 */
 
 	static const ProvisionKey *of(const ProvisionIdentityKey *key);
-
-	/**
-	 * @brief Gives what a careless citation would write. Not an identity.
-	 *
-	 * @return "<section>-<ordinal>", or the section alone without ordinal.
-	 */
-
-	char *bare_label() const;
 };
 
 /**
@@ -843,28 +835,6 @@ public:
 	 */
 
 	ProvisionRecord *get(const ProvisionIdentityKey *key) const;
-
-	/**
-	 * @brief Lists every provision kind sharing one section and ordinal.
-	 *
-	 * @param section  Dotted section number.
-	 * @param ordinal  Ordinal, or NULL for the provisions without one.
-	 * @return The kinds, sorted, each once.
-	 */
-
-	Strv *kinds_for(const char *section, const sp_val *ordinal) const;
-
-	/**
-	 * @brief Tells whether something from a section was read. Informational only.
-	 *
-	 * It never establishes that the provision an answer relies on was among it,
-	 * and must not satisfy a provision-level grounding requirement.
-	 *
-	 * @param section  Dotted section number.
-	 * @return true when a key of the ledger sits in the section or below it.
-	 */
-
-	bool covers_section(const char *section) const;
 
 	/**
 	 * @brief Finds the provision a citation names.

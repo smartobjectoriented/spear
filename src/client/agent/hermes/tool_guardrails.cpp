@@ -791,7 +791,6 @@ void ToolCallGuardrailController::reset_for_turn()
 	this->identical_streak_result_hash = "";
 	this->identical_streak_count = 0;
 	this->identical_streak_first_call_id = "";
-	this->persisted_result_paths = spv_dict();
 	this->turn_web_search_count = 0;
 	this->turn_subagent_count = 0;
 }
@@ -1159,23 +1158,6 @@ IdenticalCallObservation *ToolCallGuardrailController::observe_call(const char *
 }
 
 /**
- * @brief Remembers the file a result was persisted to, out of the context.
- *
- * A later stub that refers to this result then carries the path, so that the
- * reference cannot dangle. Ignored when either argument is empty.
- *
- * @param tool_call_id  Identifier of the call whose result was persisted.
- * @param file_path     Path of the file.
- */
-
-void ToolCallGuardrailController::record_persisted_result(const char *tool_call_id,
-							  const char *file_path)
-{
-	if (!sp_empty(tool_call_id) && !sp_empty(file_path))
-		spv_set_str(this->persisted_result_paths, tool_call_id, file_path);
-}
-
-/**
  * @brief Builds the reference stub that replaces a byte-identical duplicate result.
  *
  * It names the tool and previews the canonical arguments, so that the model
@@ -1190,8 +1172,7 @@ void ToolCallGuardrailController::record_persisted_result(const char *tool_call_
 static const char *build_result_reference_stub(ToolCallGuardrailController *self,
 					       const char *tool_name, const sp_val *args)
 {
-	const char *args_preview, *first_id, *ref, *spill_path;
-	char *stub;
+	const char *args_preview, *first_id, *ref;
 
 	args_preview = tool_guardrails_canonical_tool_args(coerce_args(args));
 	if (!args_preview) {
@@ -1204,18 +1185,10 @@ static const char *build_result_reference_stub(ToolCallGuardrailController *self
 
 	first_id = self->identical_streak_first_call_id;
 	ref = !sp_empty(first_id) ? sp_fmt(" (tool_call_id %s)", first_id) : "";
-	stub = sp_fmt("[hermes note: this result is byte-identical to the %s result earlier "
+
+	return sp_fmt("[hermes note: this result is byte-identical to the %s result earlier "
 		      "this turn%s. Refer to that result; it has not changed. Args: %s]",
 		      tool_name, ref, args_preview);
-
-	spill_path = !sp_empty(first_id) ? spv_get_str(self->persisted_result_paths, first_id) :
-					   NULL;
-	if (!sp_empty(spill_path))
-		stub = sp_fmt("%s\n[The referenced result was persisted to: %s — page "
-			      "through it with read_file if you need the full content.]",
-			      stub, spill_path);
-
-	return stub;
 }
 
 /**

@@ -63,32 +63,6 @@ const char *mutation_effect_str(enum mutation_effect effect)
 }
 
 /**
- * @brief Reads an effect from its wire value.
- *
- * @param value   Text to read; NULL matches nothing.
- * @param effect  Receives the effect when the text names one.
- * @return false when the text names no effect, and then *effect is untouched.
- */
-
-bool mutation_effect_parse(const char *value, enum mutation_effect *effect)
-{
-	size_t i;
-
-	if (!value)
-		return false;
-
-	for (i = 0; i < SP_ARRAY_LEN(effect_names); i++) {
-		if (sp_streq(value, effect_names[i])) {
-			*effect = (enum mutation_effect)i;
-
-			return true;
-		}
-	}
-
-	return false;
-}
-
-/**
  * @brief Builds an outcome.
  *
  * @param effect           What was observed.

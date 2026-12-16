@@ -79,19 +79,6 @@ public:
 				     const sp_val *metadata);
 
 	/**
-	 * @brief Stores a text as its UTF-8 bytes; see ResultStore::put().
-	 *
-	 * @param content   The text to keep.
-	 * @param task_id   Owning task, or NULL.
-	 * @param metadata  A dict kept beside the result, or NULL for none.
-	 * @return The reference; NULL with a pending error.
-	 * @exception OSError when a file cannot be written.
-	 */
-
-	ResultReference *put_text(const char *content, const char *task_id,
-					  const sp_val *metadata);
-
-	/**
 	 * @brief Reads a stored result back, checking its digest.
 	 *
 	 * A caller naming its task may only read results belonging to it or to no

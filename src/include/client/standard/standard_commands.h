@@ -137,17 +137,6 @@ public:
 	bool drop_companion(const char *standard_id);
 
 	/**
-	 * @brief Gives the active binding as a session carries it.
-	 *
-	 * @return The binding as a dict, with a "companions" list when there are
-	 *         any; NULL when none is bound, and NULL with a pending error on
-	 *         failure (test sp_err()).
-	 * @exception StandardCommandError when a binding is invalid.
-	 */
-
-	sp_val *session_binding();
-
-	/**
 	 * @brief Explains a binding the store can no longer honour, without guessing.
 	 *
 	 * Reports what the binding file names and, best effort, what the store still

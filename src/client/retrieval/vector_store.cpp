@@ -2967,17 +2967,6 @@ sp_val *VectorCollection::get_metadata() const
 	return this->metadata;
 }
 
-/**
- * @brief Gives the distance a collection ranks by.
- *
- * @return The distance chosen at creation.
- */
-
-enum vector_store_space VectorCollection::get_space() const
-{
-	return this->space;
-}
-
 /* ---------------------------------------------------------------------- */
 /* Collection internals                                                   */
 /* ---------------------------------------------------------------------- */

@@ -826,58 +826,6 @@ static void test_views(void)
 }
 
 /**
- * @brief The operator configuration and the credential boundary.
- */
-
-static void test_config(void)
-{
-	sp_val *env = spv_dict_of("SPEAR_GITHUB_OWNER", spv_str("acme"), "SPEAR_GITHUB_REPO",
-				  spv_str("widget"), "SPEAR_GITHUB_TOKEN", spv_str(TOKEN), NULL);
-	GithubMrClient *client = github_mr_configure_from_env(env);
-
-	SP_EXPECT(client != NULL);
-
-	if (client) {
-		SP_EXPECT_STR(client->owner, "acme");
-		SP_EXPECT_STR(client->repo, "widget");
-		SP_EXPECT_STR(client->token, TOKEN);
-	}
-
-	spv_set_str(env, "SPEAR_GITHUB_BASE_URL", "http://api.github.com");
-	SP_EXPECT(!github_mr_configure_from_env(env));
-	SP_EXPECT_STR(sp_err_msg(), "SPEAR_GITHUB_BASE_URL must use the https scheme");
-	sp_err_clear();
-
-	spv_set_str(env, "SPEAR_GITHUB_BASE_URL", "https://user:pw@github.com/api");
-	SP_EXPECT(!github_mr_configure_from_env(env));
-	SP_EXPECT_STR(sp_err_msg(), "SPEAR_GITHUB_BASE_URL must be a bare HTTPS host");
-	sp_err_clear();
-
-	spv_del(env, "SPEAR_GITHUB_BASE_URL");
-	spv_del(env, "SPEAR_GITHUB_TOKEN");
-	SP_EXPECT(!github_mr_configure_from_env(env));
-	SP_EXPECT(sp_err_is(&GitHubMRConfigError));
-	SP_EXPECT_STR(sp_err_msg(),
-		      "no GitHub token configured; set SPEAR_GITHUB_TOKEN or "
-		      "SPEAR_GITHUB_TOKEN_FILE");
-	sp_err_clear();
-
-	spv_del(env, "SPEAR_GITHUB_OWNER");
-	spv_set_str(env, "SPEAR_GITHUB_TOKEN", TOKEN);
-	SP_EXPECT(!github_mr_configure_from_env(env));
-	SP_EXPECT_STR(sp_err_msg(), "SPEAR_GITHUB_OWNER is not configured");
-	sp_err_clear();
-
-	/* A malformed owner never reaches a URL or a message beyond the fixed text. */
-
-	spv_set_str(env, "SPEAR_GITHUB_OWNER", "bad/owner");
-	SP_EXPECT(!github_mr_configure_from_env(env));
-	SP_EXPECT_STR(sp_err_msg(),
-		      "SPEAR_GITHUB_OWNER must be a GitHub owner name (letters, digits, dashes)");
-	sp_err_clear();
-}
-
-/**
  * @brief Runs every test of this file.
  *
  * @return 0 when every check passed, 1 otherwise.
@@ -892,7 +840,6 @@ int main(void)
 	SP_RUN(test_ci_gates);
 	SP_RUN(test_post_and_http);
 	SP_RUN(test_views);
-	SP_RUN(test_config);
 
 	return sp_test_report();
 }

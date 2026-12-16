@@ -150,7 +150,6 @@ static void test_basics(void)
 	c = s->create_collection("abc", spv_dict_of("hnsw:space", spv_str("cosine"),
 								 NULL));
 	SP_EXPECT(c != NULL);
-	SP_EXPECT(c->get_space() == VECTOR_STORE_SPACE_COSINE);
 	md = spv_list_of(2, spv_dict_of("k", spv_int(1), "s", spv_str("x"), NULL),
 			 spv_dict_of("k", spv_int(2), "t", spv_bool(true), NULL));
 	SP_EXPECT_INT(c->add(Strv::of("a", "b", "c", NULL),

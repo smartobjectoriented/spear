@@ -767,20 +767,6 @@ const ProvisionKey *ProvisionKey::of(const ProvisionIdentityKey *key)
 }
 
 /**
- * @brief Gives what a careless citation would write. Not an identity.
- *
- * @return "<section>-<ordinal>", or the section alone without ordinal.
- */
-
-char *ProvisionKey::bare_label() const
-{
-	if (spv_is_none(this->ordinal))
-		return sp_strdup(this->section);
-
-	return sp_fmt("%s-%s", this->section, ordinal_str(this->ordinal));
-}
-
-/**
  * @brief Reads the modality a provision's own words speak.
  *
  * The parent unit's stored modality is a property of the container, and
@@ -1810,57 +1796,6 @@ ProvisionRecord *ProvisionLedger::get(const ProvisionIdentityKey *key) const
 	Vec *found = this->instances_for(key);
 
 	return static_cast<ProvisionRecord*>(found->len == 1 ? found->items[0] : NULL);
-}
-
-/**
- * @brief Lists every provision kind sharing one section and ordinal.
- *
- * @param section  Dotted section number.
- * @param ordinal  Ordinal, or NULL for the provisions without one.
- * @return The kinds, sorted, each once.
- */
-
-Strv *ProvisionLedger::kinds_for(const char *section, const sp_val *ordinal) const
-{
-	Set *kinds = Set::create();
-
-	for (size_t at = 0; at < (this->by_key)->len; at++) {
-		void *value = (this->by_key)->entries[at].value;
-		const struct provision_ledger_citation *citation = static_cast<const struct provision_ledger_citation*>(value);
-		const ProvisionKey *key = ProvisionKey::of(citation->key);
-
-		if (key && sp_streq(key->section, section) &&
-		    ordinal_eq(key->ordinal, ordinal))
-			Set::add(kinds, key->kind);
-	}
-
-	return kinds->sorted();
-}
-
-/**
- * @brief Tells whether something from a section was read. Informational only.
- *
- * It never establishes that the provision an answer relies on was among it,
- * and must not satisfy a provision-level grounding requirement.
- *
- * @param section  Dotted section number.
- * @return true when a key of the ledger sits in the section or below it.
- */
-
-bool ProvisionLedger::covers_section(const char *section) const
-{
-	const char *below = sp_cat(sp_or(section, ""), ".", NULL);
-
-	for (size_t at = 0; at < (this->by_key)->len; at++) {
-		void *value = (this->by_key)->entries[at].value;
-		const struct provision_ledger_citation *citation = static_cast<const struct provision_ledger_citation*>(value);
-
-		if (sp_streq(citation->key->section, sp_or(section, "")) ||
-		    sp_startswith(citation->key->section, below))
-			return true;
-	}
-
-	return false;
 }
 
 /**

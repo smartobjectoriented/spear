@@ -323,38 +323,6 @@ bool answer_scope_withholds_local_tools(const char *scope, bool standard_bound)
 }
 
 /**
- * @brief Gives the tools this turn puts on the table.
- *
- * @param tools           Vector of `ToolSpec *`.
- * @param scope           Scope of the turn (answer_scope_of()).
- * @param standard_bound  A document is bound to the session.
- * @return `tools` itself when nothing is withheld, else a new vector without
- *         the tools of a local category.
- */
-
-Vec *answer_scope_offered(Vec *tools, const char *scope, bool standard_bound)
-{
-	const Set *local = answer_scope_local_categories();
-	Vec *kept;
-	ToolSpec *tool;
-	size_t i;
-
-	if (!answer_scope_withholds_local_tools(scope, standard_bound))
-		return tools;
-
-	kept = Vec::create();
-
-	for (i = 0; tools && i < tools->len; i++) {
-		tool = SP_VEC_AT(ToolSpec, tools, i);
-
-		if (!tool || !Set::has(local, tool_category_str(tool->category)))
-			kept->push(tool);
-	}
-
-	return kept;
-}
-
-/**
  * @brief Gives what the operator actually typed, oldest first.
  *
  * Harness-authored turns carry the user role too and are left out, so a nudge

@@ -3098,42 +3098,6 @@ const char *session_workspace_preserve_third_party_header(const char *old, const
 }
 
 /**
- * @brief Programs that only read.
- *
- * @return Their names.
- */
-
-const Set *session_workspace_readonly_bins(void)
-{
-	static Set *bins;
-
-	if (!bins)
-		bins = Set::of("cat", "ls", "grep", "egrep", "fgrep", "find", "head", "tail", "wc",
-				 "stat", "file", "pwd", "tree", "du", "df", "which", "type",
-				 "readlink", "basename", "dirname", "md5sum", "sha256sum", "diff",
-				 "sort", "uniq", "cut", "awk", "sed", NULL);
-
-	return bins;
-}
-
-/**
- * @brief Subcommands of git that only read.
- *
- * @return Their names.
- */
-
-const Set *session_workspace_git_readonly(void)
-{
-	static Set *subcommands;
-
-	if (!subcommands)
-		subcommands = Set::of("status", "log", "diff", "show", "branch", "ls-files",
-					"blame", "describe", "rev-parse", "reflog", "stash", NULL);
-
-	return subcommands;
-}
-
-/**
  * @brief Command policy of the session.
  *
  * @return The policy, bound to the workspace.
@@ -3157,51 +3121,6 @@ ToolRuntimeCommandRunner *session_workspace_command_runner(void)
 	ensure_init();
 
 	return st.command_runner;
-}
-
-/**
- * @brief Tells whether every stage of a pipeline is a known read-only command.
- *
- * Any redirection or substitution makes it false.
- *
- * @param cmd  The command.
- * @return True when it only reads.
- */
-
-bool session_workspace_is_readonly_cmd(const char *cmd)
-{
-	Strv *segments;
-
-	if (Re::search_p("[><]|\\$\\(|`", 0, cmd))
-		return false;
-
-	if (Re::search_p("\\bsed\\b[^|;&]*-i", 0, cmd))
-		return false;
-
-	segments = Re::split_p("\\||&&|;", 0, cmd, 0);
-
-	for (size_t i = 0; i < segments->len; i++) {
-		Strv *tok = sp_split(sp_strip(segments->items[i]), NULL);
-
-		if (!tok->len)
-			continue;
-
-		if (sp_streq(tok->items[0], "cd"))
-			continue;
-
-		if (sp_streq(tok->items[0], "git")) {
-			if (tok->len > 1 && Set::has(session_workspace_git_readonly(), tok->items[1]) &&
-			    !sp_streq(tok->items[1], "stash"))
-				continue;
-
-			return false;
-		}
-
-		if (!Set::has(session_workspace_readonly_bins(), tok->items[0]))
-			return false;
-	}
-
-	return true;
 }
 
 /**

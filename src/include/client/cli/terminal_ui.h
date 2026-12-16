@@ -474,19 +474,6 @@ public:
 	static struct liveness_watchdog_result *watchdog(Liveness *self,
 							 CancellationSource *source,
 							 int64_t threshold, sp_val *now);
-
-	/**
-	 * @brief How long the turn has shown no sign of life.
-	 *
-	 * A harness step within its deadline, like a command within its timeout,
-	 * counts as life.
-	 *
-	 * @param self  Clock.
-	 * @param now   Monotonic time to judge at, a float; NULL for the current time.
-	 * @return Seconds of silence, 0 when the turn is alive.
-	 */
-
-	static double silent_for(Liveness *self, sp_val *now);
 };
 
 /**

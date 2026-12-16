@@ -302,14 +302,4 @@ struct github_mr_client_merge_opts {
 	bool no_network;         /**< The session has no network access. */
 };
 
-/**
- * @brief Convenience for the registry wiring: builds a client from the environment.
- *
- * @param env  A dict standing for the environment; NULL reads the process environment.
- * @return The client; NULL with a pending error on failure.
- * @exception GitHubMRConfigError as for GithubMrClient::from_env().
- */
-
-GithubMrClient *github_mr_configure_from_env(const sp_val *env);
-
 #endif

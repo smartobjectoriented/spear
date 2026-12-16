@@ -1158,34 +1158,6 @@ out:
 }
 
 /**
- * @brief How long the turn has shown no sign of life.
- *
- * A harness step within its deadline, like a command within its timeout,
- * counts as life.
- *
- * @param self  Clock.
- * @param now   Monotonic time to judge at, a float; NULL for the current time.
- * @return Seconds of silence, 0 when the turn is alive.
- */
-
-double Liveness::silent_for(Liveness *self, sp_val *now)
-{
-	double t = now ? spv_as_float(now, 0) : sp_time_monotonic();
-	struct liveness_step *step;
-
-	/* A step within its deadline is the harness working, not the provider silent. */
-
-	pthread_mutex_lock(&self->step_lock);
-	step = self->step;
-	pthread_mutex_unlock(&self->step_lock);
-
-	if (step)
-		return t < step->deadline ? 0.0 : t - step->deadline;
-
-	return t < self->until ? 0.0 : t - fmax(self->at, self->until);
-}
-
-/**
  * @brief The liveness clock of the process.
  *
  * @return The clock, its step allowance set from SPEAR_HARNESS_STEP_ALLOWANCE.

@@ -231,21 +231,4 @@ int64_t tasks_create_memory_fixture(const BenchmarkTask *task, const char *path)
 
 sp_val *tasks_create_fixture(const BenchmarkTask *task, const char *root);
 
-/**
- * @brief Lists the files that depart from an initial state.
- *
- * A file is listed when it is new, differs from its initial digest, or no
- * longer exists. Version-control data is not walked. The scorer computes the
- * changed files on its own and does not go through this.
- *
- * @param root     Directory to walk.
- * @param initial  Dict, relative path -> SHA-256 in hexadecimal, as
- *                 tasks_create_fixture() returns.
- * @return The relative paths, sorted and without duplicates; NULL with a
- *         pending error on failure.
- * @exception OSError when a file cannot be read.
- */
-
-Strv *tasks_changed_files(const char *root, const sp_val *initial);
-
 #endif

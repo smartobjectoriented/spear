@@ -562,42 +562,6 @@ bool StandardOperator::drop_companion(const char *standard_id)
 }
 
 /**
- * @brief Gives the active binding as a session carries it.
- *
- * @return The binding as a dict, with a "companions" list when there are
- *         any; NULL when none is bound, and NULL with a pending error on
- *         failure (test sp_err()).
- * @exception StandardCommandError when a binding is invalid.
- */
-
-sp_val *StandardOperator::session_binding()
-{
-	StandardBinding *active = this->active_binding();
-	Vec *companions;
-	sp_val *payload;
-
-	if (!active)
-		return NULL;
-
-	payload = active->to_val();
-	companions = this->companion_bindings();
-
-	if (!companions)
-		return NULL;
-
-	if (companions->len) {
-		sp_val *list = spv_list();
-
-		for (size_t i = 0; i < companions->len; i++)
-			spv_append(list, (static_cast<const StandardBinding*>(companions->items[i]))->to_val());
-
-		spv_set(payload, "companions", list);
-	}
-
-	return payload;
-}
-
-/**
  * @brief Explains a binding the store can no longer honour, without guessing.
  *
  * Reports what the binding file names and, best effort, what the store still

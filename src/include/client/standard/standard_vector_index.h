@@ -431,20 +431,4 @@ StandardVectorIndexManifest *standard_vector_index_rebuild_vector_index(
 struct sp_bytes standard_vector_index_encode_vectors(const float *rows, size_t count,
 						     size_t dimension);
 
-/**
- * @brief Cosine similarity of two unit-length vectors: their dot product.
- *
- * The result has no error value: test sp_err() after the call.
- *
- * @param left       First vector.
- * @param left_len   Its number of components.
- * @param right      Second vector.
- * @param right_len  Its number of components.
- * @return The dot product; 0 with a pending error on failure.
- * @exception StandardStoreError when the vectors differ in dimension.
- */
-
-double standard_vector_index_cosine_similarity(const double *left, size_t left_len,
-					       const double *right, size_t right_len);
-
 #endif

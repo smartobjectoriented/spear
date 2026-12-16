@@ -312,28 +312,6 @@ TaskContract *TaskContract::create(const char *contract_id, const Vec *checks)
 }
 
 /**
- * @brief Gives the declaration of one check.
- *
- * @param check_id  Identifier of the check.
- * @return The check; NULL with a pending error when it is not declared.
- * @exception KeyError when the contract declares no such check.
- */
-
-CheckSpec *TaskContract::spec_for(const char *check_id) const
-{
-	size_t i;
-
-	for (i = 0; i < this->checks->len; i++) {
-		CheckSpec *spec = static_cast<CheckSpec*>(this->checks->items[i]);
-
-		if (sp_streq(spec->check_id, check_id))
-			return spec;
-	}
-
-	return static_cast<CheckSpec*>(sp_raise(&KeyError, "%s", sp_repr(check_id)));
-}
-
-/**
  * @brief Reduces the per-check results to the whole contract's outcome.
  *
  * @param results  The results (CheckResult *).

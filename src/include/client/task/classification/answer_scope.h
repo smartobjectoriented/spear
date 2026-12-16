@@ -147,18 +147,6 @@ sp_val *answer_scope_carried(const sp_val *history, const char *scope, bool stan
 bool answer_scope_withholds_local_tools(const char *scope, bool standard_bound);
 
 /**
- * @brief Gives the tools this turn puts on the table.
- *
- * @param tools           Vector of `ToolSpec *`.
- * @param scope           Scope of the turn (answer_scope_of()).
- * @param standard_bound  A document is bound to the session.
- * @return `tools` itself when nothing is withheld, else a new vector without
- *         the tools of a local category.
- */
-
-Vec *answer_scope_offered(Vec *tools, const char *scope, bool standard_bound);
-
-/**
  * @brief Gives what the operator actually typed, oldest first.
  *
  * Harness-authored turns carry the user role too and are left out, so a nudge

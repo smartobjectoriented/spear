@@ -1074,8 +1074,3 @@ sp_val *GithubMrClient::merge(const sp_val *number, const char *expected_sha,
 		"merged_commit_sha", spv_str(merged_sha), "web_url", NULL,
 		"message", spv_str("pull request merged and verified"), NULL);
 }
-
-GithubMrClient *github_mr_configure_from_env(const sp_val *env)
-{
-	return GithubMrClient::from_env(env);
-}

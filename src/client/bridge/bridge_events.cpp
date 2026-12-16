@@ -227,17 +227,6 @@ sp_val *TurnTracker::finish(const char *outcome, const sp_val *moment, const cha
 }
 
 /**
- * @brief Lists the finished turns of the session, oldest first, bounded.
- *
- * @return A new list holding the journal's event dicts.
- */
-
-sp_val *TurnTracker::get_events() const
-{
-	return spv_copy(this->events);
-}
-
-/**
  * @brief Summarises what the bridge observed of the turns.
  *
  * "turns_seen" always; "last_outcome" (the bridge_events_outcome_fields()
@@ -268,17 +257,6 @@ sp_val *TurnTracker::describe() const
 		spv_set(out, "open_turn", spv_get(this->open, "turn"));
 
 	return out;
-}
-
-/**
- * @brief Gives the ids of the events still in the journal.
- *
- * @return A copy of the id set.
- */
-
-Set *TurnTracker::known_ids() const
-{
-	return this->ids->copy();
 }
 
 /**

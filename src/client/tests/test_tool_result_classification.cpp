@@ -9,7 +9,7 @@
 #include <common/sp_test.h>
 
 /**
- * @brief Side-effect and landed-write classification of tool results.
+ * @brief Landed-write classification of tool results.
  */
 
 static void test_tool_result_classification(void)
@@ -25,9 +25,6 @@ static void test_tool_result_classification(void)
 	SP_EXPECT(!tool_result_classification_file_mutation_result_landed("patch", "not json"));
 	SP_EXPECT(!tool_result_classification_file_mutation_result_landed("terminal",
 									  "{\"success\": true}"));
-	SP_EXPECT(!tool_result_classification_tool_may_have_side_effect("read_file"));
-	SP_EXPECT(tool_result_classification_tool_may_have_side_effect("terminal"));
-	SP_EXPECT(tool_result_classification_tool_may_have_side_effect("mcp_x"));
 }
 
 /**

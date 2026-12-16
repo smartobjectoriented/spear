@@ -1508,36 +1508,6 @@ struct sp_bytes standard_vector_index_encode_vectors(const float *rows, size_t c
 }
 
 /**
- * @brief Cosine similarity of two unit-length vectors: their dot product.
- *
- * The result has no error value: test sp_err() after the call.
- *
- * @param left       First vector.
- * @param left_len   Its number of components.
- * @param right      Second vector.
- * @param right_len  Its number of components.
- * @return The dot product; 0 with a pending error on failure.
- * @exception StandardStoreError when the vectors differ in dimension.
- */
-
-double standard_vector_index_cosine_similarity(const double *left, size_t left_len,
-					       const double *right, size_t right_len)
-{
-	double total = 0.0;
-	size_t i;
-
-	if (left_len != right_len) {
-		sp_raise(&StandardStoreError, "vector dimension mismatch");
-		return 0.0;
-	}
-
-	for (i = 0; i < left_len; i++)
-		total += left[i] * right[i];
-
-	return total;
-}
-
-/**
  * @brief Names the machine that computes the vectors: this one.
  *
  * @return NULL, read as "local".

@@ -14,7 +14,6 @@
 
 #include <common/sp.h>
 #include <common/sp_log.h>
-#include <common/sp_re.h>
 
 #include <client/harness/provenance.h>
 #include <client/harness/safeguards/target_policy.h>
@@ -1557,67 +1556,6 @@ static ToolResultEnvelope *early_failure(ToolRouter *self,
 	envelope->error_summary = text;
 
 	return envelope;
-}
-
-/**
- * @brief Reads a result out of the text protocol older handlers speak.
- *
- * The outcome is encoded in the text: a leading "CANCELLED" is a
- * cancellation, a leading "ERROR" a failure (a timeout when it says "timed
- * out"), a non-zero "(exit N)" a failure, a leading "(ALREADY EXECUTED" a
- * cached answer, anything else a success. A result that is neither ok nor
- * cached takes its status value as error category and the first 240 code
- * points of its first line as error summary.
- *
- * @param text  What the handler produced; NULL reads as "".
- * @return The structured result.
- */
-
-ToolHandlerResult *ToolRouter::normalize_handler_result(const char *value)
-{
-	const char *text = sp_or(value, "");
-	const Match *exit_match = Re::search_p("\\(exit\\s+(-?\\d+)\\)", 0, text);
-	ToolHandlerResult *result = ToolHandlerResult::create(text);
-	sp_val *exit_code = NULL;
-	enum tool_result_status status;
-
-	/*
-	 * A legacy handler encodes its outcome in the text, so the status is
-	 * read back out of the prefix and the trailing exit code.
-	 */
-
-	if (exit_match) {
-		int64_t code;
-
-		if (sp_parse_int(Match::group(exit_match, 1), &code))
-			exit_code = spv_int(code);
-		else
-			exit_code = spv_float(sp_to_float(Match::group(exit_match, 1)));
-	}
-
-	if (sp_startswith(text, "CANCELLED"))
-		status = TOOL_RESULT_STATUS_CANCELLED;
-	else if (sp_startswith(text, "ERROR"))
-		status = sp_contains(sp_lower(text), "timed out") ? TOOL_RESULT_STATUS_TIMEOUT
-								 : TOOL_RESULT_STATUS_FAILED;
-	else if (exit_code && !spv_eq(exit_code, spv_int(0)))
-		status = TOOL_RESULT_STATUS_FAILED;
-	else if (sp_startswith(text, "(ALREADY EXECUTED"))
-		status = TOOL_RESULT_STATUS_CACHED;
-	else
-		status = TOOL_RESULT_STATUS_OK;
-
-	result->status = status;
-	result->exit_code = exit_code;
-
-	if (status != TOOL_RESULT_STATUS_OK && status != TOOL_RESULT_STATUS_CACHED) {
-		Strv *lines = sp_splitlines(text, false);
-
-		result->error_category = tool_result_status_str(status);
-		result->error_summary = sp_cpslice(lines->len ? lines->items[0] : "", 0, 240);
-	}
-
-	return result;
 }
 
 /**

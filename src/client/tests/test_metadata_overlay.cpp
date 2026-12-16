@@ -8,14 +8,13 @@
 #include <client/normative/provision_identity.h>
 
 /**
- * @brief Checks loading, effective metadata and the report.
+ * @brief Checks loading an overlay.
  */
 
 static void test_overlay(void)
 {
 	ProvisionKey *key = ProvisionKey::create("5.1", "Rule", spv_int(2));
 	ProvisionRecord *record = ProvisionRecord::create(key);
-	Map *records = Map::create();
 	Map *overlay;
 	char *doc;
 
@@ -40,18 +39,6 @@ static void test_overlay(void)
 	overlay = metadata_overlay_load(sp_json_loads(doc));
 	SP_EXPECT_INT(overlay->len, 2);
 	SP_EXPECT_INT(((Vec *)overlay->get("Rule 5.1-2"))->len, 2);
-	SP_EXPECT_STR(sp_json_dumps(metadata_overlay_effective(record, overlay)),
-		      "{\"content_type\": \"REQUIREMENT\", \"modality\": \"SHALL\"}");
-	records->set("Rule 5.1-2", record);
-	SP_EXPECT_STR(
-		sp_json_dumps_ex(metadata_overlay_report(overlay, records), SP_JSON_UNICODE, -1),
-		"[{\"provision\": \"Note \xC2\xA7"
-		"9\", \"field\": \"content_type\", "
-		"\"value\": \"X\", \"reviewer\": \"cy\", \"status\": \"UNKNOWN_PROVISION\"}, "
-		"{\"provision\": \"Rule 5.1-2\", \"field\": \"content_type\", \"value\": "
-		"\"REQUIREMENT\", \"reviewer\": \"ana\", \"status\": \"ACTIVE\"}, "
-		"{\"provision\": \"Rule 5.1-2\", \"field\": \"modality\", \"value\": \"MAY\", "
-		"\"reviewer\": \"bob\", \"status\": \"STALE\"}]");
 }
 
 /**

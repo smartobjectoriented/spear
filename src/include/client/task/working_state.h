@@ -687,17 +687,6 @@ public:
 	 */
 
 	static WorkingState *from_val(const sp_val *raw);
-
-	/**
-	 * @brief Rebuilds a state from its JSON text.
-	 *
-	 * @param value  What WorkingState::to_json() produced.
-	 * @return The state; NULL with a pending error.
-	 * @exception SerializationError when value is not valid JSON, or as
-	 *            WorkingState::from_val().
-	 */
-
-	static WorkingState *from_json(const char *value);
 };
 
 #endif

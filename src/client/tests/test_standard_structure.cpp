@@ -151,7 +151,7 @@ static const char units_json[] =
 	"tion\": false, \"unit_position\": 5, \"table_structure\": null}]";
 
 /**
- * @brief Extracts, validates and fingerprints the structures of the page.
+ * @brief Extracts and fingerprints the structures of the page.
  */
 
 static void test_extract(void)
@@ -181,16 +181,10 @@ static void test_extract(void)
 	SP_EXPECT_INT(set->tables->len, 2);
 	SP_EXPECT_INT(set->bitfields->len, 1);
 	SP_EXPECT_INT(set->continuations->len, 0);
-	SP_EXPECT_INT(standard_structure_validate_structures(set, artifact, ids), 0);
 	SP_EXPECT_STR(standard_schema_sha256_json(set->to_val()),
 		      "b0ad0f878058242735d69245782e21442989d90b598a0781346874d7f61fc4ca");
 	SP_EXPECT_STR(standard_structure_structure_fingerprint(set),
 		      "5f56bc36b5edae8ca78df499a711f24756d3b2aba06f5a9139a96c92ca3f4eda");
-	SP_EXPECT_STR((const char *)standard_schema_canonical_json(
-			      standard_structure_provenance_counts(set->tables)).data,
-		      "{\"DIRECT_TEXT_MATCH\":8,\"ROW_INHERITED\":4,\"TABLE_REGION_INHERITED\":12,\"TOTAL\":24}");
-	SP_EXPECT_STR(standard_structure_promotion_state(static_cast<const StandardTableCandidate*>(set->tables->items[0])),
-		      "PROVENANCE_SUFFICIENT");
 }
 
 /**

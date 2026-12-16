@@ -11,10 +11,6 @@
 
 static void test_retrievable(void)
 {
-	SP_EXPECT(!standard_retrieval_policy_retrievable("two words", "", false, 5));
-	SP_EXPECT(standard_retrieval_policy_retrievable("x", "table_row", false, 5));
-	SP_EXPECT(standard_retrieval_policy_retrievable("see rule 5.2-1", NULL, false, 5));
-	SP_EXPECT(standard_retrieval_policy_retrievable("x", NULL, true, 5));
 	SP_EXPECT(standard_retrieval_policy_carries_sentence("a b c d e", 5));
 	SP_EXPECT(!standard_retrieval_policy_carries_sentence(NULL, 5));
 	SP_EXPECT(standard_retrieval_policy_carries_printed_identity("Definition 3.5.1-7"));

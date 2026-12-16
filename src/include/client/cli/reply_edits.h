@@ -46,29 +46,6 @@ class ModelBackend;
 	"([\\w./-]+\\.[A-Za-z]\\w*)"
 
 /**
- * @brief Pattern of a tool call leaked as text, its wrapper optional.
- *
- * Matched with the dot spanning newlines.
- */
-
-#define REPLY_EDITS_LEAKED_CALL_RE                                                        \
-	"(?:<tool_call>\\s*)?<function=(\\w+)>(.*?)</function>(?:\\s*</tool_call>)?"
-
-/**
- * @brief Pattern of one parameter of a leaked tool call.
- *
- * Matched with the dot spanning newlines.
- */
-
-#define REPLY_EDITS_LEAKED_PARAM_RE "<parameter=(\\w+)>\\n?(.*?)\\n?</parameter>"
-
-/**
- * @brief Pattern of the start of a tool call printed as bare JSON.
- */
-
-#define REPLY_EDITS_JSON_CALL_RE "\\{\\s*\"name\"\\s*:\\s*\"(\\w+)\"\\s*,\\s*\"arguments\"\\s*:"
-
-/**
  * @brief Extracts the largest fenced block, with the language its fence declared.
  *
  * The language is the cheapest evidence of what the block is.
@@ -79,15 +56,6 @@ class ModelBackend;
  */
 
 char *reply_edits_extract_code_block_with_language(const char *text, char **language);
-
-/**
- * @brief Extracts the largest fenced block.
- *
- * @param text  The reply; may be NULL.
- * @return The block's content; "" when there is none.
- */
-
-char *reply_edits_extract_code_block(const char *text);
 
 /**
  * @brief What a fence language says the block is.
@@ -134,31 +102,6 @@ bool reply_edits_block_fits_target(const char *block, const char *language, cons
  */
 
 const char *reply_edits_guess_target_file(const char *user_input, const Strv *tool_log);
-
-/**
- * @brief Recovers the tool calls a model server leaked as raw text.
- *
- * Bare JSON calls are recovered too.
- *
- * @param text   The reply.
- * @param calls  Receives a list of [name, arguments dict] pairs, in order.
- * @return The reply without the calls.
- */
-
-char *reply_edits_parse_leaked_tool_calls(const char *text, sp_val **calls);
-
-/**
- * @brief Recovers the tool calls a model printed as bare JSON objects.
- *
- * Braces are matched over the whole object, so nested JSON parses. An object
- * that is not a call stays in the text.
- *
- * @param text   The reply.
- * @param calls  Receives a list of [name, arguments dict] pairs, in order.
- * @return The reply without the calls.
- */
-
-char *reply_edits_parse_json_tool_calls(const char *text, sp_val **calls);
 
 /**
  * @brief Gives the model one chance to express a whole-file rewrite as targeted edits.

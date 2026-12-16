@@ -32,21 +32,6 @@ class TraceEmitter;
 typedef void (*tool_routing_record_fn)(void *ctx, ToolRecord *item);
 
 /**
- * @brief Projects a router result into the core's canonical audit record.
- *
- * The record's result is the content the model was shown, not the full stored
- * text. A mutation whose effect was partial, unverified or failed, or whose
- * recovery failed, is not ok; a no-op names no changed path.
- *
- * @param envelope   The router's result.
- * @param arguments  The call's arguments, a dict.
- * @return The record.
- */
-
-ToolRecord *tool_routing_envelope_to_record(const ToolResultEnvelope *envelope,
-						    const sp_val *arguments);
-
-/**
  * @brief Builds the control plane for one coding turn.
  *
  * The host's ports authorise each call through the router, resolve paths

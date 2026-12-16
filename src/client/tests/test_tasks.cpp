@@ -9,7 +9,6 @@
 
 #include <client/benchmarks/tasks.h>
 #include <common/sp_fs.h>
-#include <common/sp_hash.h>
 #include <common/sp_proc.h>
 
 /**
@@ -41,25 +40,6 @@ static void test_table(void)
 	SP_EXPECT_STR(sp_join(",", task->oracles()),
 		      "expected,acceptance,agent_verification");
 	SP_EXPECT_INT((int64_t)strlen(tasks_fixture_version(task)), 16);
-}
-
-/**
- * @brief Only new, changed and deleted files are reported; the reference
- *        reported every file of the fixture as well.
- */
-
-static void test_changed_files(void)
-{
-	char *root = sp_fs_mkdtemp(NULL, NULL, NULL);
-	sp_val *initial = spv_dict_of("a", spv_str(sp_sha256_hex("1")), "b",
-				      spv_str(sp_sha256_hex("2")), "c",
-				      spv_str(sp_sha256_hex("3")), NULL);
-
-	sp_fs_write_text(sp_path_join(root, "a", NULL), "1");
-	sp_fs_write_text(sp_path_join(root, "b", NULL), "changed");
-	sp_fs_write_text(sp_path_join(root, "d", NULL), "new");
-	SP_EXPECT_STR(sp_join(",", tasks_changed_files(root, initial)), "b,c,d");
-	sp_fs_rmtree(root, true);
 }
 
 /**
@@ -101,7 +81,6 @@ int main(void)
 	sp_init();
 	SP_RUN(test_fragments);
 	SP_RUN(test_table);
-	SP_RUN(test_changed_files);
 	SP_RUN(test_test_case);
 
 	return sp_test_report();

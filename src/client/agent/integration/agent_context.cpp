@@ -58,32 +58,6 @@ const char *runtime_terminal_reason_str(enum runtime_terminal_reason reason)
 }
 
 /**
- * @brief Reads a reason from its wire value.
- *
- * @param value   Text to read; NULL matches nothing.
- * @param reason  Receives the reason when the text names one.
- * @return false when the text names no reason, and then *reason is untouched.
- */
-
-bool runtime_terminal_reason_parse(const char *value, enum runtime_terminal_reason *reason)
-{
-	size_t i;
-
-	if (!value)
-		return false;
-
-	for (i = 0; i < SP_ARRAY_LEN(terminal_reason_names); i++) {
-		if (strcmp(value, terminal_reason_names[i]) == 0) {
-			*reason = (enum runtime_terminal_reason)i;
-
-			return true;
-		}
-	}
-
-	return false;
-}
-
-/**
  * @brief Opens an activity that shows nothing and counts no token.
  *
  * @param label  Unused.

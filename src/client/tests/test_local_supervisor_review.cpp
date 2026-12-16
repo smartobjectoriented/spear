@@ -60,8 +60,6 @@ static void test_prompts(void)
 	SP_EXPECT_STR(sp_sha256_hex(prompt),
 		      "ac8ba0ad790ffd73b4f39875f4e8d4cff5797d50b1aa96850b067a353b047467");
 
-	SP_EXPECT(sp_endswith(local_supervisor_review_evidence_text(evidence),
-			      "xxxx\nread_file: error\nDone. sk-abcdefghijkl123 token=hunter2"));
 	SP_EXPECT_STR(local_supervisor_review_redact_secrets(
 			      "key sk-abcdefghij1 and Bearer abc.def== and AKIAABCDEFGHIJKLMNOP x "
 			      "API_KEY=zzz ghp_abcdefghijklmnop1234"),

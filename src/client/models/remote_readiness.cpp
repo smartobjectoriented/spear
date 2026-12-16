@@ -1180,28 +1180,6 @@ remote_readiness_load_cached_remote_readiness(TrainingStore *store)
 }
 
 /**
- * @brief Reads the cached verdict of the store rooted at a directory.
- *
- * Same as remote_readiness_load_cached_remote_readiness() for a caller that
- * holds the store's path and not the store; nothing is created.
- *
- * @param root  The store's root directory; resolved to an absolute path.
- * @return The report, or NULL with no error pending.
- */
-
-RemoteReadinessReport *remote_readiness_load_cached_remote_readiness_at(const char *root)
-{
-	TrainingStore shim = { 0 };
-
-	shim.root = sp_path_resolve(root, false);
-
-	if (!shim.root)
-		return NULL;
-
-	return remote_readiness_load_cached_remote_readiness(&shim);
-}
-
-/**
  * @brief Writes the verdict to the store, atomically and durably.
  *
  * The file is remote-readiness.json under the store's root: compact JSON

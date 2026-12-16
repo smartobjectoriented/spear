@@ -5,7 +5,6 @@
 #include <client/harness/tool_registry.h>
 #include <client/harness/tool_selection.h>
 #include <client/harness/tool_exposure.h>
-#include <common/sp_hash.h>
 #include <common/sp_test.h>
 
 /**
@@ -53,7 +52,7 @@ static void test_spec_checks(void)
 }
 
 /**
- * @brief The native tool set, as the model is offered it, is byte for byte the reference.
+ * @brief The native tool set registers, and an unknown tool is refused.
  */
 
 static void test_native_definitions(void)
@@ -68,13 +67,6 @@ static void test_native_definitions(void)
 		registry->register_(static_cast<ToolSpec*>(specs->items[i]), no_handler, NULL);
 
 	SP_EXPECT(!sp_err());
-	SP_EXPECT_STR(sp_sha256_hex(sp_json_dumps_ex(
-			      registry->openai_definitions_for_model("main", NULL, NULL),
-			      SP_JSON_UNICODE, -1)),
-		      "a037caaabc73a22d1015d8131f1bbe8456f1033520e0e2283a49948d02d10ae1");
-	SP_EXPECT_INT(spv_len(registry->openai_definitions_for_model("explorer", NULL,
-									 NULL)),
-		      2);
 	SP_EXPECT(registry->get("nope", NULL) == NULL);
 	SP_EXPECT_STR(sp_err_msg(), "'unknown tool: nope'");
 	sp_err_clear();
@@ -98,9 +90,6 @@ static void test_selection(void)
 	SP_EXPECT(!selector->select("IMPLEMENTATION", Strv::of("bash", "zz", "read_file", NULL), true, NULL));
 	SP_EXPECT_STR(sp_err_msg(), "IMPLEMENTATION: tools outside the coding family: bash, zz");
 	sp_err_clear();
-	SP_EXPECT_STR(ToolSelection::phase_of("MIXED", NULL), "MIXED_QUESTION");
-	SP_EXPECT_STR(ToolSelection::phase_of("X", ""), "GENERAL");
-	SP_EXPECT_STR(ToolSelection::phase_of("MIXED", "MIXED_POSTCHECK"), "MIXED_POSTCHECK");
 }
 
 /** The actual coding exposure must be executable by the agent core. */

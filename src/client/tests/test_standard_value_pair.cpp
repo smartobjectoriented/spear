@@ -93,7 +93,6 @@ static void test_pairs(void)
 		" \"LOW\", \"source_ids\": [\"s-lo\"], \"text\": \"Time (31..0)\", \"word_index"
 		"\": 2}], \"value_width\": 64}]");
 	SP_EXPECT_STR(js(refusals), "[]");
-	SP_EXPECT_INT(Map::get_len(StandardValuePair::pair_segments(bitfield, table, 32)), 2);
 	SP_EXPECT_INT(StandardValuePair::value_local_pairs(bitfield, table, 16, &refusals)->len, 0);
 	SP_EXPECT_STR(spv_get_str(spv_at(refusals, 0), "detail"),
 		      "value pairing supports 32-bit words and this diagram uses 16");

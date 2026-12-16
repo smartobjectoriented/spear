@@ -151,18 +151,6 @@ public:
 
 	static int check_contract(const Vec *definitions, ToolRegistry *registry,
 				  bool coding);
-
-	/**
-	 * @brief Gives the selection phase of a request class.
-	 *
-	 * @param task_class   "IMPLEMENTATION", "GENERAL", "NORMATIVE" or "MIXED";
-	 *                     anything else reads as GENERAL.
-	 * @param mixed_phase  The phase of a MIXED pass, which then wins; NULL or ""
-	 *                     outside one.
-	 * @return The phase name.
-	 */
-
-	static const char *phase_of(const char *task_class, const char *mixed_phase);
 };
 
 /**

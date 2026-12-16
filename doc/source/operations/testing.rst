@@ -13,7 +13,7 @@ Testing
 Running the suites
 ==================
 
-The tests are C programs built with the rest of the tree; ``make test`` builds
+The tests are C++ programs built with the rest of the tree; ``make test`` builds
 everything and runs them all through ``ctest``:
 
 .. code-block:: console

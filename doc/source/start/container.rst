@@ -83,8 +83,9 @@ directory of tarballs a colleague can reach (``SPEAR_SHARE_DIR``, default the
 tree's parent), each named ``spear-<tier>-<version>.tar.zst``.
 
 ``update`` **rebuilds only** — from the contents ``local.conf`` names
-(``SPEAR_BASE_CORPORA`` for the base, ``SPEAR_PROJECT_TREES`` and ``SPEAR_BAKE`` for
-the project) — then refreshes that tarball and, if a registry is set, tries to
+(``SPEAR_BASE_CORPORA``, the corpora baked into the base, which
+``build-tiered.sh base --base-corpora a,b`` overrides for one build;
+``SPEAR_PROJECT_TREES`` and ``SPEAR_BAKE`` for the project) — then refreshes that tarball and, if a registry is set, tries to
 push.  Re-indexing a corpus is a separate, deliberate step
 (`Refreshing the index`_): it takes hours, and a rebuild is not the place for
 it.  ``update base`` builds the harness first if it is missing; ``update
@@ -392,6 +393,11 @@ What is baked, and what is not
      - image, 1.2 GB
      - fetching them on first run is a surprise on a machine that may have no
        Hugging Face access at all
+   * - browser: SPEAR Chrome's embedded Playwright, the extension and its
+       pairing host (``/run/spear-browser``)
+     - every image
+     - built from the reviewed source tree; nothing is downloaded at launch,
+       and ``spear`` extracts the extension for the user's Chrome
    * - vector index
      - ``private`` image *if the building host has one*; as large as what
        the host indexed, several GB
@@ -591,7 +597,7 @@ all, which is the whole reason the tool exists.
 .. code-block:: console
 
    $ spear-chat corpus add acme-firmware ~/src/acme-firmware
-   $ spear-index ~/src/acme-firmware
+   $ spear-chat corpus reindex acme-firmware
    $ scripts/docker/build.sh --profile private --bake so3,acme-firmware
 
 When ``--bake`` is used the image's registry is restricted to what the image
@@ -723,7 +729,7 @@ Start to finish, on the machine that has the content:
 .. code-block:: console
 
    $ spear-chat corpus add acme-firmware ~/src/acme-firmware   # register…
-   $ spear-index ~/src/acme-firmware                      # …and index
+   $ spear-chat corpus reindex acme-firmware              # …and index
    $ scripts/docker/build.sh --profile private --bake so3,acme-firmware
 
 What the build reports is what the image carries:
@@ -855,7 +861,7 @@ the ones after it are rebuilt.
 
 .. code-block:: sh
 
-   spear-index /path/to/tree     # updates ~/.local/state/spear/vector-store
+   spear-chat corpus reindex NAME   # updates ~/.local/state/spear/vector-store
    scripts/docker/build.sh --profile private
 
 Design rationale: retrieval stays in the client

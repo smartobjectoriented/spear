@@ -211,6 +211,18 @@ Glossary
       ``~/.local/state/spear``
       (:doc:`/operations/directory_layout`).
 
+   Configuration directory
+      Where the operator's choices for the machine live — ``local.conf``,
+      the corpus registry, ``capabilities.json``, ``pod.conf``,
+      ``reds.conf``, the ``active-*.conf`` files: ``SPEAR_CONFIG_DIR``, else
+      ``$XDG_CONFIG_HOME/spear``, else ``~/.config/spear``. An image sets it
+      to its own ``/opt/spear/client`` (:doc:`/operations/directory_layout`).
+
+   SPEAR Chrome
+      The Chrome extension through which SPEAR drives the user's own Chrome
+      (Browser Use). The image carries the browser stack; the user loads the
+      extension once and approves the pairing (:ref:`usage`).
+
    Host command
       A command the coding core types in its terminal that SPEAR answers
       itself and never hands to a shell: ``spear-capability`` for external

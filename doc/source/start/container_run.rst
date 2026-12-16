@@ -266,6 +266,15 @@ container reaches it through an SSH tunnel you open on your machine.
 
       $ scripts/docker/add-claude.sh <registry>/spear:<version>-<entity>
 
+   **Your browser.**  The image carries the browser stack, and ``spear``
+   copies the SPEAR Chrome extension to
+   ``~/.local/share/spear-chrome/extension``; it says so when you have to
+   load it — once, unpacked, in ``chrome://extensions`` — or reload it after
+   an update.  A session in ``--ask`` or ``--auto`` can then drive your
+   Chrome: on its first browser action the launcher opens the extension's
+   connect page, and you choose the tabs and click *Allow*
+   (:ref:`usage`; the SPEAR Chrome chapter has the details).
+
 7. **Hand your work on** as an image.  What a session registers, indexes and
    records stays in your state directory (``~/.spear/state``): the corpora
    added with ``/corpus add``, the index ``/reindex`` builds, the knowledge

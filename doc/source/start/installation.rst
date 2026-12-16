@@ -18,8 +18,8 @@ Prerequisites
    * - Linux with systemd
      - the execution harness places each tool call in a transient user scope;
        without a user manager it cannot apply resource control
-   * - A C compiler, CMake 3.20 and ``pkg-config``
-     - the harness is a set of C programs built from the checkout
+   * - A C++11 compiler, CMake 3.20 and ``pkg-config``
+     - the harness is a set of C++ programs built from the checkout
    * - The build libraries
      - libcurl, PCRE2, SQLite 3, libxml2, OpenSSL and the Boehm
        collector (``bdw-gc``), with their development headers
@@ -55,8 +55,9 @@ register a project.
 
 The installer checks the system packages (and installs the missing ones with
 ``apt-get`` when run as root), builds the programs into ``bin/``, finds or
-builds a ``llama-server`` for the embeddings, and fetches the GGUF embedding
-models into ``~/.cache/spear/models`` (``SPEAR_EMBED_MODELS_DIR``).  It is
+builds a ``llama-server`` for the embeddings, and fetches the GGUF of the
+active embedder (``BAAI/bge-m3`` by default) into ``~/.cache/spear/models``
+(``SPEAR_EMBED_MODELS_DIR``).  It is
 idempotent. Check what the :term:`harness` needs before
 first use:
 
@@ -189,7 +190,7 @@ If you have an inference endpoint and only want to use SPEAR, Docker is enough:
    $ cd ~/spear
    $ scripts/docker/build.sh        # spear:<version>-public
 
-The build takes a while, mostly for ``llama-server`` and the embedding models.
+The build takes a while, mostly for ``llama-server`` and the embedding model.
 :ref:`container_run` shows how to run the image, including the security
 options without which the harness refuses to run any command.  Without
 ``--profile`` the build produces the ``public`` image; ``--profile private``
@@ -227,8 +228,9 @@ What ends up where
      - Holds
    * - ``client/``
      - the client's tracked content: the launcher ``spear-chat.sh``, rules,
-       skills, tool schemas, evaluation data and the ``*.example``
-       configuration templates; nothing is written there
+       skills, tool schemas, evaluation data and the configuration
+       templates (``local.conf.template``, ``*.example``); nothing is
+       written there
    * - ``src/``
      - the code: chat, agent runtime, retrieval, execution harness, server
    * - ``server/``
@@ -258,13 +260,19 @@ The untracked files are the boundary between the platform and the machine.
 Nothing machine-specific belongs in a tracked file — see
 :ref:`Configuration reference <configuration>`.
 
-``local.conf`` is not written by hand. From the repository root:
+``local.conf`` is generated rather than written by hand. From the
+repository root:
 
 .. code-block:: console
 
    $ . ./env.sh                 # puts scripts/ on PATH
    $ spear-configure            # writes ~/.config/spear/local.conf
    $ spear-configure --check    # does it still match this machine?
+
+``spear-chat setup machine-config`` runs the same script.
+``client/local.conf.template`` shows every setting, commented, and ends with
+a complete example configuration; copied as ``local.conf``, it is the way to
+fill the file by hand.
 
 It finds the state directory, a ``spear-private/`` tree beside the checkout,
 and the embedding host with the model revision both ends' caches agree on —

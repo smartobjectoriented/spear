@@ -37,6 +37,18 @@ For a tree you are passing through, ``--here`` registers it ad hoc. For one you
 return to, register it properly with ``spear-chat corpus add`` and set
 ``autoindex`` so a missing index is built on sight.
 
+An index built with a retired embedder
+--------------------------------------
+
+*Symptom* — the session start or ``spear-chat corpus status`` reports a
+collection "indexed with all-MiniLM-L6-v2, which is no longer served:
+/reindex", and retrieval answers nothing from it.
+
+``BAAI/bge-m3`` is the one default embedder (:ref:`embedding-offload`); a
+collection embedded with another model cannot be queried with it.  ``/reindex``
+in a session on that corpus, or ``spear-chat corpus reindex <name>``, rebuilds
+it.
+
 Backend unavailable
 -------------------
 

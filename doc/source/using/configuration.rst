@@ -40,21 +40,28 @@ tracked content; nothing is written there.
      - the machine configuration: the one file that names what this
        deployment keeps outside the checkout. Read by the launchers, by
        ``env.sh`` and by the image scripts (``scripts/docker/build.sh``,
-       ``spear-image``). Written by ``scripts/spear-configure``, which keeps
-       what follows its local-additions marker
+       ``spear-image``). Written by ``spear-chat setup machine-config``
+       (``scripts/spear-configure``), which keeps what follows its
+       local-additions marker
    * - ``client/local.conf.template``
      - yes
-     - its shape, for reading; ``spear-configure`` writes the real one
-   * - ``<config>/active-model.conf``
+     - its shape, every setting commented, and a full example configuration
+       at the end; copy it as ``<config>/local.conf`` to fill it by hand
+   * - ``<config>/pod.conf`` · ``<config>/reds.conf``
      - no
-     - the served model
+     - the remote pod of ``--remote`` and the GPU server of ``--reds``
+       (``client/pod.conf.example``, ``client/reds.conf.example``)
+   * - ``<config>/active-*.conf``
+     - no
+     - the served model, its LoRA adapter, the GPU, the embedder and where
+       embedding runs (:ref:`directory_layout`)
    * - ``<config>/capabilities.json``
      - no
      - the external capability providers (:ref:`capabilities`);
        ``SPEAR_CAPABILITIES_FILE`` names another file
    * - ``<state>/active-backend.conf``
      - no
-     - the backend chosen last
+     - the backend chosen last (state, not configuration)
    * - ``client/rules.d/``
      - yes (a README)
      - the rules, each applied where its header scopes it
@@ -210,7 +217,8 @@ Permissions and execution
    * - ``SPEAR_HARNESS_STEP_ALLOWANCE``
      - seconds one harness step (authorization, a write) may take (default 300)
    * - ``SPEAR_STALL_THRESHOLD``
-     - actions without progress before a turn is declared stalled (default 8)
+     - actions without progress before the progress monitor gives advisory
+       guidance (default 8); not a hard limit on tool calls
    * - ``SPEAR_SANDBOX_NETWORK``
      - ``all`` gives every sandboxed command the network, not only the
        clients the policy knows; ``--no-network`` still closes it
@@ -271,6 +279,9 @@ The state directory
      knowledge.sqlite3                 workspace knowledge
      rules-learned.md                  the rules taught with /recall
      history-adhoc-<tag>.json          per-corpus conversation history
+     trajectories.jsonl                rated trajectories, for fine-tuning
+     active-backend.conf               the backend chosen last
+     llama-server.log                  the local server spear-chat --local starts
 
 ``<tag>`` is derived from the corpus root, so history follows the tree rather
 than the directory you happened to launch from. A session resumes
@@ -296,11 +307,8 @@ supported surface; anything else may change without notice.
    Web research and the supervisor: :doc:`/using/web_research` and
    :doc:`/using/supervision`
 
-Coding-loop diagnostics and Web configuration
-**********************************************
-
-The following settings affect live coding turns; they do not change the
-meaning of implementation evidence:
+Web search and source-backed sessions
+*************************************
 
 .. list-table::
    :header-rows: 1
@@ -308,19 +316,13 @@ meaning of implementation evidence:
 
    * - Setting
      - Effect
-   * - ``SPEAR_STALL_THRESHOLD``
-     - Default 8. The coding progress monitor emits advisory guidance at
-       the threshold minus one; not an additional hard tool-call limit.
-   * - ``SPEAR_CAUSAL_REVIEW``
-     - Enabled unless set to 0; bounded advisory comparisons of command
-       observations and mutation generations.
    * - ``SPEAR_BRAVE_API_KEY``
      - Optional controller-side credential selecting the official Brave
        Search API instead of keyless DDGS. Never put the key in a prompt,
        command argument or project document.
    * - ``SPEAR_SOURCE``
      - Source checkout for the source-backed launcher (default
-       /opt/llm/spear in the container); changes apply to new snapshots.
+       ``/opt/llm/spear`` in the container); changes apply to new snapshots.
 
 See :doc:`/harness/exploration`, :doc:`/using/web_research` and
 :doc:`/using/supervision` for the behavior and its limitations.

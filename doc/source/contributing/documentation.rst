@@ -35,7 +35,7 @@ Layout
 
 ``doc/build/`` is generated: never edit it, never index it.
 
-The generator is the one exception to the C code base: Sphinx, its
+The generator is the one exception to the C++ code base: Sphinx, its
 configuration and its local extension are Python, laid out as in the sibling
 projects' manuals.
 

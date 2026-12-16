@@ -62,15 +62,16 @@ void sp_app_init(int argc, char **argv)
 /**
  * @brief The exit status of a program whose entry returned status.
  *
- * An error still pending was never handled: it is reported instead of
- * exiting as if nothing happened. A pending SystemExit carries the status.
+ * main() returns it in place of its entry's status: an error still pending
+ * was never handled, and is reported instead of exiting as if nothing
+ * happened. A pending SystemExit carries the status.
  *
  * @param status  What the entry returned.
  * @return status, 130 after an interrupt, a SystemExit's status, at least 1
  *         with another error pending.
  */
 
-static int exit_status(int status)
+int sp_app_exit_status(int status)
 {
 	if (!sp_err())
 		return status;
@@ -86,24 +87,6 @@ static int exit_status(int status)
 	fprintf(stderr, "%s: %s: %s\n", sp_app_prog(), sp_err_type()->name, sp_err_msg());
 
 	return status ? status : 1;
-}
-
-/**
- * @brief Runs a program's entry function between the start-up and the exit report.
- *
- * @param argc   Argument count of main().
- * @param argv   Argument vector of main().
- * @param entry  The program's body.
- * @return The exit status for main(): entry's, 130 after an interrupt, and
- *         at least 1 with an error pending.
- */
-
-int sp_app_run(int argc, char **argv, int (*entry)(int argc, char **argv))
-{
-	sp_init();
-	sp_app_init(argc, argv);
-
-	return exit_status(entry(argc, argv));
 }
 
 /**
@@ -125,7 +108,11 @@ static void list_commands(FILE *out, const char *prog, const struct sp_command *
 }
 
 /**
- * @brief Runs the subcommand argv[1] names, as sp_app_run() runs a program.
+ * @brief Runs the subcommand argv[1] names as main() runs a program's entry.
+ *
+ * Starts the support library, records the arguments, and passes the
+ * subcommand's status through sp_app_exit_status(). With no subcommand,
+ * -h or --help, lists them.
  *
  * @param argc      Argument count of main().
  * @param argv      Argument vector of main().
@@ -183,7 +170,7 @@ int sp_app_run_commands(int argc, char **argv, const struct sp_command *commands
 
 	sp_app_init(argc, args);
 
-	return exit_status(command->entry(argc, args));
+	return sp_app_exit_status(command->entry(argc, args));
 }
 
 /**

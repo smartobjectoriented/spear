@@ -15,5 +15,8 @@
 
 int main(int argc, char **argv)
 {
-	return sp_app_run(argc, argv, network_watch_main);
+	sp_init();
+	sp_app_init(argc, argv);
+
+	return sp_app_exit_status(network_watch_main(argc, argv));
 }

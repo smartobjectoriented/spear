@@ -15,5 +15,8 @@
 
 int main(int argc, char **argv)
 {
-	return sp_app_run(argc, argv, acceptance_child_main);
+	sp_init();
+	sp_app_init(argc, argv);
+
+	return sp_app_exit_status(acceptance_child_main(argc, argv));
 }

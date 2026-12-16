@@ -131,7 +131,7 @@ container reaches it through an SSH tunnel you open on your machine.
       $ ssh -o IdentitiesOnly=yes -i ~/.ssh/id_reds -N -f \
             -L 8082:localhost:8010 <account>@<inference host>
 
-      $ mkdir -p ~/.spear/state
+      $ mkdir -p ~/.local/state/spear
       $ docker run --rm -it \
             --security-opt seccomp=unconfined \
             --security-opt apparmor=unconfined \
@@ -143,7 +143,7 @@ container reaches it through an SSH tunnel you open on your machine.
             -e SPEAR_API_BASE=http://127.0.0.1:8082/v1 \
             -e SPEAR_MODEL_NAME=qwen4 \
             -e SPEAR_STATE_DIR=/state -e HOME=/state/home \
-            -v ~/.spear/state:/state \
+            -v ~/.local/state/spear:/state \
             -w /corpora/opencn/opencn-ng \
             reds-gitlab.heig-vd.ch:5050/reds-general/spear/spear:<version>-base --ask
 
@@ -276,7 +276,7 @@ container reaches it through an SSH tunnel you open on your machine.
    (:ref:`usage`; :ref:`browser` has the details).
 
 7. **Hand your work on** as an image.  What a session registers, indexes and
-   records stays in your state directory (``~/.spear/state``): the corpora
+   records stays in your state directory (``~/.local/state/spear``): the corpora
    added with ``/corpus add``, the index ``/reindex`` builds, the knowledge
    you accepted, the skills that were saved and the rules taught with
    ``/recall``.  ``--build`` writes all of it into a new image, on top of
@@ -306,7 +306,7 @@ container reaches it through an SSH tunnel you open on your machine.
 
 The ``--ask`` at the end is the permission mode (:ref:`usage`): confirm each
 edit and command.  ``--safe`` is read-only, ``--auto`` runs without asking.
-Everything a session accumulates stays in ``~/.spear/state`` on your machine.
+Everything a session accumulates stays in ``~/.local/state/spear`` on your machine.
 
 .. _container_run_layout:
 
@@ -359,7 +359,7 @@ Running it
 
 .. code-block:: console
 
-   $ mkdir -p ~/.spear/state
+   $ mkdir -p ~/.local/state/spear
    $ docker run --rm -it \
          --security-opt seccomp=unconfined \
          --security-opt apparmor=unconfined \
@@ -371,7 +371,7 @@ Running it
          -e SPEAR_API_BASE=http://127.0.0.1:8080/v1 \
          -e SPEAR_STATE_DIR=/state -e HOME=/state/home \
          -e SPEAR_DB_PATH=/state/vector-store \
-         -v ~/.spear/state:/state \
+         -v ~/.local/state/spear:/state \
          -v ~/soo:/corpora/soo \
          -w /corpora/soo/so3/so3 \
          ghcr.io/smartobjectoriented/spear:<version>-public
@@ -396,7 +396,7 @@ Each line has a reason:
 ``--user`` and the state volume
    Conversations, :term:`workspace knowledge`, the audit trail and — through
    ``SPEAR_DB_PATH`` — the retrieval index you build are written to
-   ``~/.spear/state`` as you, and survive the container.  Without the volume
+   ``~/.local/state/spear`` as you, and survive the container.  Without the volume
    they are lost when it exits.
 
 ``-v ~/soo:/corpora/soo`` and ``-w``

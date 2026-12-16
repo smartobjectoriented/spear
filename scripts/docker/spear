@@ -49,7 +49,7 @@
 #               bound whenever it exists; --toolchains none binds nothing.
 #               Without one SPEAR can edit a kernel but not build it.
 #   --state     where conversations, knowledge, audit and the logins land on
-#               this machine (default ~/.spear/state)
+#               this machine (default ~/.local/state/spear)
 #   --list      print the image's corpora and exit
 #   --build     make a new image, TAG, out of the image and your state: the
 #               corpora you registered, their index and the knowledge you
@@ -172,7 +172,7 @@ ENDPOINT="${SPEAR_API_BASE:-}"
 MODEL_NAME="${SPEAR_MODEL_NAME:-qwen4}"
 PROVIDER="${SPEAR_PROVIDER:-}"
 MODEL="${SPEAR_MODEL:-}"
-STATE="${SPEAR_STATE_DIR:-$HOME/.spear/state}"
+STATE="${SPEAR_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/spear}"
 CORPUS=""
 TREE=""
 PULL=0
@@ -213,6 +213,19 @@ while [ $# -gt 0 ]; do
         *)          ARGS+=("$1"); shift ;;
     esac
 done
+
+# The state lived in ~/.spear/state before it followed the XDG layout the
+# programs use. Moved once when the new place is free; otherwise said, since
+# two states cannot be merged here.
+
+if [ -d "$HOME/.spear/state" ] && [ "$STATE" != "$HOME/.spear/state" ]; then
+    if [ ! -e "$STATE" ]; then
+        mkdir -p "$(dirname "$STATE")" && mv "$HOME/.spear/state" "$STATE" &&
+            echo "spear: moved the state from ~/.spear/state to $STATE" >&2
+    else
+        echo "spear: ~/.spear/state is no longer used; the state is $STATE" >&2
+    fi
+fi
 
 if [ "$INSTALL" = 1 ]; then
     BIN="$HOME/.local/bin"

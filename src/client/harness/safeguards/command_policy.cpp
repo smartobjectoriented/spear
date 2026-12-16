@@ -348,8 +348,7 @@ static Strv *split_words(const char *text)
 
 Strv *CommandPolicy::credential_paths()
 {
-	const char *states[2] = { sp_env_get("SPEAR_STATE_DIR", ""),
-				  sp_path_expanduser("~/.spear/state") };
+	const char *states[2] = { sp_env_get("SPEAR_STATE_DIR", ""), sp_app_state_dir() };
 	const char *homes[2] = { sp_path_expanduser("~"), sp_env_get("HOME", "") };
 	Strv *found = Strv::create();
 	const char *token_file;

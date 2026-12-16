@@ -298,7 +298,7 @@ up. Leaving the container's own shell, or `docker stop`, stops them first.
 tunnel and no ChatGPT plugin is created. The first `spear-connect` (or
 `spear-connect setup`) asks for the tunnel id and for a runtime API key with
 *Tunnels Use*. The key is read without echo and kept in
-`~/.spear/state/connect/control-plane.key`, mode 0600 in a 0700 directory.
+`~/.local/state/spear/connect/control-plane.key`, mode 0600 in a 0700 directory.
 `CONTROL_PLANE_API_KEY`, if set, is used instead and nothing is kept. The
 bridge keeps its own token (`state/bridge/token`; a token from a bridge
 started by hand is taken over). tunnel-client reads both from files, so no

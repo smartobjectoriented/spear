@@ -30,7 +30,7 @@ CONFIG_DIR="$(spear_config_dir)"
 IMAGE="${SPEAR_IMAGE:-spear:$("$REPO/scripts/spearversion.sh")-private}"
 API_BASE="${SPEAR_API_BASE:-http://127.0.0.1:8082/v1}"
 MODEL_NAME="${SPEAR_MODEL_NAME:-qwen4}"
-STATE="${SPEAR_STATE_DIR:-$HOME/.spear/state}"
+STATE="${SPEAR_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/spear}"
 REDS=0
 EXTRA=()
 ARGS=()
@@ -44,6 +44,19 @@ while [ $# -gt 0 ]; do
         *)          ARGS+=("$1"); shift ;;
     esac
 done
+
+# The state lived in ~/.spear/state before it followed the XDG layout the
+# programs use. Moved once when the new place is free; otherwise said, since
+# two states cannot be merged here.
+
+if [ -d "$HOME/.spear/state" ] && [ "$STATE" != "$HOME/.spear/state" ]; then
+    if [ ! -e "$STATE" ]; then
+        mkdir -p "$(dirname "$STATE")" && mv "$HOME/.spear/state" "$STATE" &&
+            echo "spear: moved the state from ~/.spear/state to $STATE" >&2
+    else
+        echo "spear: ~/.spear/state is no longer used; the state is $STATE" >&2
+    fi
+fi
 mkdir -p "$STATE"
 
 # The SSH identity, read-only: the container needs it for the remote embedder

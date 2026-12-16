@@ -38,8 +38,8 @@ Top level
        its component: ``main()`` ends the program's principal file, such
        as ``src/client/spear-chat/chat.cpp``.
    * - ``bin/``
-     - The programs as the build leaves them: ``spear-chat``,
-       ``spear-network-watch`` and ``spear-embed-probe`` (client),
+     - The programs as the build leaves them: ``spear-chat`` and
+       ``spear-network-watch`` (client),
        ``spear-embed-server`` (server) and ``spear-tools``.  Not tracked.
    * - ``client/``
      - The application directory: the launchers, the configuration
@@ -92,11 +92,10 @@ Run without a command word, it starts the chat; a first word names a command
 group (``spear-chat corpus add``, ``spear-chat setup consolidate``) whose
 entries live in the blocks: ``cli/`` for ``corpus``, ``setup`` and
 ``claude``, ``standard/``, ``supervisor/``, ``bridge/``, ``training/``, and
-``eval/`` and ``benchmarks/`` for ``eval`` and ``acceptance-child``.  Two
-helpers are programs of their own because they are copied alone onto
-machines without SPEAR: ``spear-network-watch``
-(``src/client/spear-network-watch/``) and ``spear-embed-probe``
-(``src/client/spear-embed-probe/``).  There is no ``main.cpp``: ``main()``
+``eval/`` and ``benchmarks/`` for ``eval`` and ``acceptance-child``.  One
+helper is a program of its own because it is copied alone onto machines
+without SPEAR: ``spear-network-watch`` (``src/client/spear-network-watch/``).
+There is no ``main.cpp``: ``main()``
 ends the program's principal file, after the tables of its commands in
 ``src/client/spear-chat/chat.cpp``.  ``spear_program(<component>)`` in
 ``cmake/SpearBlock.cmake`` builds the executable from the directory's files
@@ -180,7 +179,7 @@ classes are written.
    * - ``tests/``, ``eval/``, ``benchmarks/``
      - Validation and evaluation, outside the live architecture.
    * - ``spear-*/``
-     - One directory per program (``spear-chat/``, ``spear-embed-probe/``,
+     - One directory per program (``spear-chat/``,
        ``spear-network-watch/``): its principal file, ``main()`` at its
        end.
    * - ``doc/``
@@ -341,7 +340,6 @@ names one existing directory holding source files.
        training/                     training_controller.cpp, training_data.cpp
        spear-chat/                   chat.cpp: the chat and its command groups
        spear-network-watch/          network_watch.cpp
-       spear-embed-probe/            embed_probe.cpp
      src/server/                     SPEAR Server (headers: src/include/server/)
        embed/                        worker.cpp
        spear-embed-server/           embed_server.cpp

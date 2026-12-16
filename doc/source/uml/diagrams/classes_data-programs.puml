@@ -48,12 +48,6 @@ package "spear-chat supervisor (supervisor)" {
   }
 }
 
-package "spear-embed-probe" {
-  class EmbedProbe {
-    +{static} main(int, char**) : int
-  }
-}
-
 package "state" #EEEEEE {
   class KnowledgeStore
   class Outcome
@@ -86,7 +80,6 @@ CorpusCheck ..> VectorCollection
 CorpusCheck ..> LayeredIndex
 IndexStatus ..> VectorStore
 IndexStatus ..> VectorCollection
-EmbedProbe ..> VectorStoreVectors
 EmbedWorker ..> VectorStoreVectors
 StandardCheck ..> StandardBinding
 StandardCheck ..> StandardOperator

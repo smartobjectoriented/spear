@@ -23,7 +23,6 @@ add_subdirectory(eval)
 add_subdirectory(benchmarks)
 
 add_subdirectory(spear-chat)
-add_subdirectory(spear-embed-probe)
 add_subdirectory(spear-network-watch)
 
 spear_component(client)

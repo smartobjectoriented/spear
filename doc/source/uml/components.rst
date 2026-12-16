@@ -178,13 +178,13 @@ names (``spear-chat corpus reindex``), whose tables end
 ``src/client/spear-chat/chat.cpp``.  An edge from a group goes to the
 packages that hold its commands' entry functions: ``corpus``, ``setup`` and
 ``claude`` are classes and functions of ``cli``, the index builders of
-``corpus`` are in ``retrieval``, and each other group has its own package.
+``corpus`` and ``setup embed-check`` are in ``retrieval``, and each other
+group has its own package.
 The chat itself includes ``cli``, every other core package but
 ``completion``, and ``retrieval``: one edge stands for the 15.  An edge from
 another program is a package its directory includes.
-``spear-network-watch`` needs only ``common`` and ``spear-embed-probe`` only
-``retrieval``: they are separate programs because each is copied alone onto
-a machine without SPEAR, the docker host and an inference host.
+``spear-network-watch`` needs only ``common``: it is a separate program
+because it is copied alone onto the docker host, which has no SPEAR.
 ``spear-tools`` gathers the image staging (``tools/docker``) and the
 documentation tools (``tools/design``) as subcommands. The in-container
 commands, such as ``spear-chat`` and ``spear-connect``, are shell scripts of
@@ -229,4 +229,4 @@ queries through ``/v1/embeddings``.  ``spear-chat corpus mcp`` serves the
 index as MCP over stdio (``client/cli/corpus_mcp.h``) and, when indexing is
 offloaded, ``spear-chat corpus reindex`` sends ``EmbedProtocol`` batches over
 ssh to ``spear-embed-server``, whose ``EmbedServer`` relays them to the
-embedding ``llama-server``; ``spear-embed-probe`` checks that path end to end.
+embedding ``llama-server``; ``spear-chat setup embed-check`` checks that path end to end.

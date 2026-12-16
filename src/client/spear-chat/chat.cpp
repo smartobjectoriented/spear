@@ -3617,6 +3617,7 @@ static const struct sp_command setup_commands[] = {
 	{ "bake-state", bake_state_main, "write a user's state into an image" },
 	{ "consolidate", Consolidate::main, "merge users' workspace knowledge into the common store" },
 	{ "sandbox-probe", SandboxProbe::main, "whether the harness's sandbox runs here" },
+	{ "embed-check", embedding_check_main, "embed one text through a worker's launcher, end to end" },
 	{ NULL },
 };
 

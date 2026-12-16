@@ -1455,3 +1455,73 @@ VectorCollection *embedding_commit_staged(VectorStore *client, const char *name)
 
 	return staging;
 }
+
+/**
+ * @brief Entry point of spear-chat setup embed-check.
+ *
+ *     spear-chat setup embed-check MODEL LAUNCHER
+ *
+ * Proves a worker end to end, as the runtime bootstrap does: LAUNCHER gets
+ * one short text in MODEL's document semantics over the real protocol, and
+ * the answer is printed as "dim <D> count <N>". A failure is one line too:
+ * "worker exit <status>: <diagnosis>", or the error. The launcher is given
+ * 900 seconds, which covers loading the model on a cold cache.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector.
+ * @return 0 when vectors came back, 1 otherwise, 2 on a usage error.
+ */
+
+int embedding_check_main(int argc, char **argv)
+{
+	struct sp_proc_opts opts = { .timeout = 900, .capture_output = true,
+				     .raise_timeout = true };
+	struct sp_proc_result *done;
+	struct sp_bytes request;
+	VectorStoreVectors *vectors;
+	sp_val *semantics;
+
+	if (sp_app_help(argc, argv,
+			"MODEL LAUNCHER\n"
+			"\n"
+			"Embeds one short text through an embedding worker's launcher and\n"
+			"prints the dimension and count of the vectors it answers."))
+		return 0;
+
+	if (argc != 3) {
+		fprintf(stderr, "usage: %s MODEL LAUNCHER\n", sp_app_prog());
+
+		return 2;
+	}
+
+	semantics = embedding_document_semantics(argv[1], 1);
+	if (!semantics)
+		goto fail;
+
+	request = embedding_protocol_request(Strv::of("a short probe", NULL), semantics);
+	opts.input = (const char *)request.data;
+	opts.input_len = request.len;
+	done = sp_proc_run(Strv::of(argv[2], NULL), &opts);
+	if (!done)
+		goto fail;
+
+	if (done->returncode != 0) {
+		printf("worker exit %d: %s\n", done->returncode, worker_diagnosis(done));
+
+		return 1;
+	}
+
+	vectors = embedding_protocol_response((const uint8_t *)done->out, done->out_len, 1,
+					      argv[2]);
+	if (!vectors)
+		goto fail;
+
+	printf("dim %zu count %zu\n", vectors->dim, vectors->count);
+
+	return 0;
+
+fail:
+	printf("%s\n", sp_err_format());
+
+	return 1;
+}

@@ -423,13 +423,12 @@ Command entry classes
 
 Each class here is the entry point of one command of ``spear-chat``, drawn in
 the frame of its group with, in parentheses, the package that declares it
-(``src/include/client/cli/``...), or of the separate program
-``spear-embed-probe``.  Each has a single static ``main`` (``CorpusCommand``
+(``src/include/client/cli/``...).  Each has a single static ``main`` (``CorpusCommand``
 adds ``reindex``) that the group's table in
 ``src/client/spear-chat/chat.cpp`` names; they hold no state, so the diagram
 shows only what they reach in other packages.  ``Consolidate`` merges users'
-knowledge into the team's common store; ``IndexStatus``, ``CorpusCheck``,
-``EmbedProbe`` and ``EmbedWorker`` inspect or serve the vector store and
+knowledge into the team's common store; ``IndexStatus``, ``CorpusCheck``
+and ``EmbedWorker`` inspect or serve the vector store and
 embeddings; ``StandardCheck`` and ``SandboxProbe`` check a standard and the
 sandbox.  ``CorpusCommand``, ``CorpusWhere``, ``MountTrees``,
 ``SupervisorArchive`` and ``SupervisorWorker`` use only free functions of

@@ -2,35 +2,28 @@
 # SPDX-License-Identifier: GPL-2.0
 # Copyright (C) 2026 heig-vd
 # Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
-"""spear-chrome host MCP gateway.
+"""SPEAR Chrome MCP filter.
 
-Listens on one operator-owned AF_UNIX socket, speaks newline-delimited
-JSON-RPC (MCP protocol 2025-06-18) to a single client at a time, and owns
-exactly one Playwright MCP backend child per accepted session.
+Speaks newline-delimited JSON-RPC (MCP protocol 2025-06-18) to one client
+and forwards only allowlisted tools, with validated arguments, to one
+Playwright MCP backend child. The image installs this file as
+/run/spear-browser/filter.py; controller.py subclasses Gateway and
+provides the backend.
 
 Security model, in one paragraph: this gateway is a strict filter, not a
 sandbox. It whitelists tool names and argument properties, rejects
 everything else, and never forwards arbitrary MCP methods. Tab scope is
-enforced by the upstream Chrome extension and the operator's manual
-approval -- do not claim an independent origin sandbox here. The socket
-lives in an owner-only 0700 runtime directory outside the repo; see
-../README.md for what that does and does not protect against.
+enforced by the Chrome extension and the operator's manual approval --
+do not claim an independent origin sandbox here.
 
 No shell is ever used, no page content or raw backend stderr is logged,
 and the backend is never spawned before an approved initialize.
 """
 
-import argparse
 import json
 import os
 import select
-import signal
-import socket
-import stat as stat_module
-import struct
 import subprocess
-import sys
-import tempfile
 import time
 from urllib.parse import urlsplit
 
@@ -45,73 +38,11 @@ MAX_DEPTH = 50
 MAX_WAIT = 30.0                   # browser_wait_for time is 0..30 seconds
 MAX_LIST_PAGES = 10               # tools/list pagination guard
 
-HOST_DIR = os.path.dirname(os.path.abspath(__file__))
-# The pinned dependency lives one directory up, next to its lockfile.
-BACKEND_CLI = os.path.join(HOST_DIR, "..", "playwright", "node_modules",
-                           "@playwright", "mcp", "cli.js")
-# Marker written by installer/prepare.py after a verified npm ci plus the
-# extension-ID patch, and the patched module it attests to.
-PAIR_MARKER = os.path.normpath(os.path.join(HOST_DIR, "..", "playwright",
-                                            "node_modules",
-                                            ".spear-chrome-pair.json"))
-PATCHED_CORE_BUNDLE = os.path.normpath(os.path.join(
-    HOST_DIR, "..", "playwright", "node_modules", "playwright-core",
-    "lib", "coreBundle.js"))
-
 SERVER_INFO = {"name": "spear-chrome-gateway", "version": "0.1.0"}
 
 
 class GatewayError(Exception):
     """Fatal, fail-closed condition; the session is torn down."""
-
-
-def load_pin():
-    """Read the pinned versions recorded next to the gateway."""
-    path = os.path.normpath(os.path.join(HOST_DIR, "..", "extension",
-                                         "upstream.json"))
-    try:
-        with open(path, "r", encoding="utf-8") as handle:
-            return json.load(handle)
-    except (OSError, ValueError):
-        return None
-
-
-def check_backend_pair():
-    """Fail closed unless the pinned install is present and paired.
-
-    Requires the backend CLI, the installer's pairing marker whose recorded
-    versions match extension/upstream.json, and the patched coreBundle.js loaded by MCP 0.0.86
-    that references the SPEAR extension ID instead of the upstream one.
-    """
-    pin = load_pin()
-    if pin is None:
-        raise GatewayError("extension/upstream.json pin missing or invalid")
-    if not os.path.isfile(BACKEND_CLI):
-        raise GatewayError("Playwright MCP backend not installed; run "
-                           "spear-chrome/installer/prepare.py (explicit "
-                           "host-side install, no automatic download)")
-    try:
-        with open(PAIR_MARKER, "r", encoding="utf-8") as handle:
-            marker = json.load(handle)
-    except (OSError, ValueError):
-        raise GatewayError("Playwright MCP install is not paired; run "
-                           "spear-chrome/installer/prepare.py")
-    if (marker.get("mcpVersion") != pin.get("mcpVersion")
-            or marker.get("extensionId") != pin.get("extensionId")):
-        raise GatewayError("Playwright MCP install does not match the pin; "
-                           "re-run spear-chrome/installer/prepare.py")
-    try:
-        with open(PATCHED_CORE_BUNDLE, "r", encoding="utf-8") as handle:
-            source = handle.read()
-    except OSError:
-        raise GatewayError("patched playwright-core coreBundle.js missing; "
-                           "re-run spear-chrome/installer/prepare.py")
-    upstream_id = pin.get("upstreamExtensionId")
-    spear_id = pin.get("extensionId")
-    if (not upstream_id or not spear_id
-            or source.count(upstream_id) != 0 or source.count(spear_id) != 1):
-        raise GatewayError("playwright-core coreBundle.js is not patched for "
-                           "SPEAR Chrome; re-run prepare.py")
 
 
 # --------------------------------------------------------------------------
@@ -386,54 +317,8 @@ def filtered_input_schema(name):
 
 
 # --------------------------------------------------------------------------
-# Backend child: one Playwright MCP process per accepted session.
+# Backend child: one Playwright MCP process per session.
 # --------------------------------------------------------------------------
-
-def backend_argv(cli_path):
-    """Fixed backend command line. No user/model-supplied argv ever."""
-    return [
-        "node", cli_path,
-        "--extension",
-        "--no-webmcp",
-        "--codegen", "none",
-        "--session-name", "SPEAR",
-        "--caps", "vision",
-    ]
-
-
-def backend_env():
-    """Minimal environment for the backend child.
-
-    Only PATH, HOME, the desktop/display and language variables. Never
-    PLAYWRIGHT_MCP_EXTENSION_TOKEN, never NODE_OPTIONS, never any
-    PLAYWRIGHT_MCP_* config override.
-    """
-    env = {}
-    for name in ("PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE",
-                 "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR",
-                 "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS"):
-        value = os.environ.get(name)
-        if value is not None:
-            env[name] = value
-    return env
-
-
-def default_spawn(argv, cwd):
-    """Spawn the backend: stdio pipes, stderr discarded, no shell.
-
-    Unbuffered binary pipes: the session reader must be able to bound a
-    read with select(), which buffered file objects defeat.
-    """
-    return subprocess.Popen(
-        argv,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        cwd=cwd,
-        env=backend_env(),
-        bufsize=0,
-    )
-
 
 class BackendSession:
     """Synchronous newline-JSON-RPC client over one backend child's stdio.
@@ -552,82 +437,18 @@ class BackendSession:
 
 
 # --------------------------------------------------------------------------
-# Socket placement checks.
-# --------------------------------------------------------------------------
-
-def check_socket_path(path):
-    """Validate the runtime directory and the (not yet existing) socket path.
-
-    The parent directory must already exist, be owned by us, mode 0700, and
-    must not be a symlink. An existing path at `path` is rejected, never
-    deleted -- a stale or foreign socket is not ours to remove.
-    """
-    directory = os.path.dirname(os.path.abspath(path))
-    if not os.path.isdir(directory):
-        raise GatewayError("runtime directory does not exist: %s" % directory)
-    if os.path.islink(directory):
-        raise GatewayError("runtime directory must not be a symlink")
-    checkout = os.path.realpath(os.path.join(HOST_DIR, "..", ".."))
-    if os.path.commonpath((checkout, os.path.realpath(directory))) == checkout:
-        raise GatewayError("runtime directory must be outside the SPEAR checkout")
-    st = os.stat(directory)
-    if st.st_uid != os.geteuid():
-        raise GatewayError("runtime directory not owned by this uid")
-    if st.st_mode & 0o777 != 0o700:
-        raise GatewayError("runtime directory mode must be 0700")
-    if os.path.lexists(path):
-        raise GatewayError("socket path already occupied: %s" % path)
-    return directory
-
-
-def bind_socket(path):
-    directory = check_socket_path(path)
-    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    try:
-        server.bind(path)
-        os.chmod(path, 0o600)
-    except OSError:
-        server.close()
-        raise GatewayError("cannot bind socket %s" % path)
-
-    st = os.lstat(path)
-    if st.st_uid != os.geteuid() or st.st_mode & 0o777 != 0o600:
-        server.close()
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
-        raise GatewayError("socket placement check failed after bind")
-    return server, directory, st.st_ino
-
-
-# --------------------------------------------------------------------------
 # Gateway.
 # --------------------------------------------------------------------------
 
 class Gateway:
-    def __init__(self, socket_path, spawn=default_spawn, backend_cli=None):
-        self.socket_path = socket_path
-        self.spawn = spawn
-        self.backend_cli = backend_cli or BACKEND_CLI
+    def __init__(self):
         self.backend = None
         self._backend_dir = None
         self._initialized = False
         self._initialize_replied = False
-        self._stop = False
         self._admitted = set()
 
     # -- client session ---------------------------------------------------
-
-    def _peer_uid(self, conn):
-        """SO_PEERCRED uid of the connecting client (Linux)."""
-        try:
-            cred = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED,
-                                   struct.calcsize("iII"))
-            _, uid, _ = struct.unpack("iII", cred)
-            return uid
-        except OSError:
-            return None
 
     def _send(self, conn, message):
         data = (json.dumps(message) + "\n").encode("utf-8")
@@ -851,24 +672,8 @@ class Gateway:
                     "method not found")
 
     def _start_backend(self):
-        """Start the backend if needed. No-op when already initialized."""
-        if self._initialized and self.backend is not None:
-            return
-        check_backend_pair()
-        try:
-            # The validated socket parent is private (0700) and outside the
-            # checkout. Keep any automatic Playwright artifacts there, never
-            # in HOST_DIR. TemporaryDirectory creates a 0700 session directory.
-            self._backend_dir = tempfile.TemporaryDirectory(
-                prefix="playwright-session-",
-                dir=os.path.dirname(os.path.abspath(self.socket_path)))
-            proc = self.spawn(backend_argv(self.backend_cli),
-                              cwd=self._backend_dir.name)
-            self.backend = BackendSession(proc)
-            self.backend.initialize()
-        except (OSError, GatewayError):
-            self._teardown_backend()
-            raise GatewayError("browser backend could not initialize") from None
+        """Start the backend if needed; the subclass provides it."""
+        raise GatewayError("no browser backend")
 
     def serve_session(self, conn):
         """Serve one client connection to completion (or failure)."""
@@ -877,7 +682,7 @@ class Gateway:
         self._admitted = set()
         reader = conn.makefile("rwb")
         try:
-            while not self._stop:
+            while True:
                 line = reader.readline(MAX_LINE + 1)
                 if not line:
                     break
@@ -913,81 +718,3 @@ class Gateway:
             self._initialized = False
             self._initialize_replied = False
             self._admitted = set()
-
-    # -- main loop --------------------------------------------------------
-
-    def serve(self):
-        server, directory, inode = bind_socket(self.socket_path)
-        server.listen(1)
-        server.settimeout(1.0)   # bounded accept: signals are seen quickly
-        previous = {}
-        try:
-            for sig in (signal.SIGINT, signal.SIGTERM):
-                previous[sig] = signal.signal(
-                    sig, lambda *_: setattr(self, "_stop", True))
-        except ValueError:
-            previous = {}  # not the main thread; tests drive _stop directly
-        try:
-            while not self._stop:
-                try:
-                    conn, _ = server.accept()
-                except (socket.timeout, TimeoutError):
-                    continue
-                except OSError:
-                    break
-                try:
-                    uid = self._peer_uid(conn)
-                    if uid != os.geteuid():
-                        # Only the socket owner's uid may talk to us. The
-                        # container user must therefore run with the same
-                        # uid as the host operator (see README).
-                        conn.close()
-                        continue
-                    # One active client at a time: no second session is
-                    # served until this one ends.
-                    self.serve_session(conn)
-                finally:
-                    try:
-                        conn.close()
-                    except OSError:
-                        pass
-        finally:
-            self._teardown_backend()
-            for sig, handler in previous.items():
-                signal.signal(sig, handler)
-            try:
-                server.close()
-            except OSError:
-                pass
-            # Remove the socket file only if it is still the one we
-            # bound: same inode, same owner. A replacement bound by
-            # someone else in the meantime is left alone.
-            try:
-                st = os.lstat(self.socket_path)
-                if (st.st_ino == inode
-                        and st.st_uid == os.geteuid()
-                        and stat_module.S_ISSOCK(st.st_mode)):
-                    os.unlink(self.socket_path)
-            except OSError:
-                pass
-
-
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--socket", default=os.environ.get("SPEAR_CHROME_SOCKET"),
-                        help="AF_UNIX socket path inside the owner-only "
-                             "0700 runtime directory (env SPEAR_CHROME_SOCKET)")
-    args = parser.parse_args(argv)
-    if not args.socket:
-        parser.error("--socket or SPEAR_CHROME_SOCKET is required")
-    gateway = Gateway(args.socket)
-    try:
-        gateway.serve()
-    except GatewayError as exc:
-        sys.stderr.write("spear-chrome gateway: %s\n" % exc)
-        return 1
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

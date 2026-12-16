@@ -12,7 +12,6 @@
 <path d="M459.00 402.00 L459.00 458.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <path d="M161.00 402.00 L161.00 458.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <path d="M757.00 402.00 L757.00 458.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
-<path d="M1055.00 402.00 L1055.00 458.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <path d="M358.51 630.00 L261.49 574.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <rect x="34.0" y="114" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
 <rect x="35.0" y="123" width="4" height="98" rx="2" fill="#4875A5"/>
@@ -70,11 +69,6 @@
 <text x="643.0" y="503" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">SPEAR_STATE_DIR or</text>
 <text x="643.0" y="521" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">~/.local/state/spear: history,</text>
 <text x="643.0" y="539" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">audit, index</text>
-<rect x="928.0" y="458" width="254" height="116" rx="9" fill="#EDF3E4" stroke="#708B45" stroke-width="1.5"/>
-<rect x="929.0" y="467" width="4" height="98" rx="2" fill="#708B45"/>
-<text x="941.0" y="480" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#425D25" text-anchor="start">experiments/</text>
-<text x="941.0" y="503" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Historical experiments; not</text>
-<text x="941.0" y="521" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">runtime</text>
 <rect x="332.0" y="630" width="254" height="116" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
 <rect x="333.0" y="639" width="4" height="98" rx="2" fill="#45897E"/>
 <text x="345.0" y="652" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">spear-chrome/ +</text>

@@ -2,21 +2,18 @@
 # SPDX-License-Identifier: GPL-2.0
 # Copyright (C) 2026 heig-vd
 # Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
-"""Targeted offline tests for the spear-chrome gateway and relay.
+"""Targeted offline tests for the spear-chrome gateway.
 
-Deliberately small: pin pairing from upstream.json, allowlist and
-required types/URL rules, the filtered tool schema (no filename),
-incompatible protocol and pre-init refusal, missing socket. One
-in-memory MCP handshake with a FakeBackend of direct methods -- no
-subprocesses, no sleeping backends, no network.
+Deliberately small: allowlist and required types/URL rules, the
+filtered tool schema (no filename), incompatible protocol and pre-init
+refusal. One in-memory MCP handshake with a FakeBackend of direct
+methods -- no subprocesses, no sleeping backends, no network.
 """
 
 import ast
 import json
 import os
-import socket
 import sys
-import tempfile
 import unittest
 from unittest import mock
 
@@ -25,7 +22,6 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 
 from host import gateway as gw  # noqa: E402
-from host import relay as rl    # noqa: E402
 
 
 def upstream_fixtures():
@@ -88,8 +84,8 @@ class Sink:
         self.messages.append(message)
 
 
-def make_gateway(backend=None, **kwargs):
-    gateway = gw.Gateway("/nonexistent.sock", **kwargs)
+def make_gateway(backend=None):
+    gateway = gw.Gateway()
     sink = Sink()
     gateway._send = sink
     gateway.backend = backend
@@ -99,80 +95,13 @@ def make_gateway(backend=None, **kwargs):
     return gateway, sink
 
 
-def make_fresh_gateway(backend=None, **kwargs):
+def make_fresh_gateway(backend=None):
     """A gateway that has NOT completed initialize: pre-init refusal."""
-    gateway, sink = make_gateway(None, **kwargs)
+    gateway, sink = make_gateway(None)
     gateway.backend = backend
     gateway._initialized = False
     gateway._admitted = set()
     return gateway, sink
-
-
-class TestPinPairing(unittest.TestCase):
-    def test_upstream_json_pin_is_well_formed(self):
-        pin = gw.load_pin()
-        self.assertIsNotNone(pin)
-        for key in ("mcpVersion", "playwrightVersion", "extensionId",
-                    "upstreamExtensionId", "revision", "publicKey"):
-            self.assertIn(key, pin)
-        self.assertEqual(pin["mcpVersion"], "0.0.86")
-
-    def test_backend_cli_path_is_paired_location(self):
-        expected = os.path.normpath(os.path.join(
-            ROOT, "playwright", "node_modules", "@playwright", "mcp",
-            "cli.js"))
-        self.assertEqual(os.path.normpath(gw.BACKEND_CLI), expected)
-
-    def test_runtime_core_bundle_pairing(self):
-        self.assertEqual(gw.PATCHED_CORE_BUNDLE, os.path.join(
-            ROOT, "playwright", "node_modules", "playwright-core", "lib",
-            "coreBundle.js"))
-        pin = gw.load_pin()
-        old_id, new_id = pin["upstreamExtensionId"], pin["extensionId"]
-        with tempfile.TemporaryDirectory() as tmp:
-            saved = (gw.BACKEND_CLI, gw.PAIR_MARKER, gw.PATCHED_CORE_BUNDLE)
-            self.addCleanup(lambda: setattr3(gw, saved))
-            gw.BACKEND_CLI = os.path.join(tmp, "cli.js")
-            gw.PAIR_MARKER = os.path.join(tmp, "pair.json")
-            gw.PATCHED_CORE_BUNDLE = os.path.join(tmp, "coreBundle.js")
-            open(gw.BACKEND_CLI, "w").close()
-            with open(gw.PAIR_MARKER, "w", encoding="utf-8") as marker:
-                json.dump(pin, marker)
-            for source in (old_id, "", old_id + new_id, new_id + new_id):
-                with self.subTest(source=source):
-                    with open(gw.PATCHED_CORE_BUNDLE, "w", encoding="utf-8") as bundle:
-                        bundle.write(source)
-                    with self.assertRaises(gw.GatewayError):
-                        gw.check_backend_pair()
-            with open(gw.PATCHED_CORE_BUNDLE, "w", encoding="utf-8") as bundle:
-                bundle.write(new_id)
-            gw.check_backend_pair()
-
-    def test_missing_pair_fails_closed(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            saved = (gw.BACKEND_CLI, gw.PAIR_MARKER, gw.PATCHED_CORE_BUNDLE)
-            self.addCleanup(lambda: setattr3(gw, saved))
-            gw.BACKEND_CLI = os.path.join(tmp, "absent-cli.js")
-            gw.PAIR_MARKER = os.path.join(tmp, "absent-marker.json")
-            gw.PATCHED_CORE_BUNDLE = os.path.join(tmp, "absent-coreBundle.js")
-            with self.assertRaises(gw.GatewayError):
-                gw.check_backend_pair()
-
-    def test_unpaired_install_fails_closed(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            saved = (gw.BACKEND_CLI, gw.PAIR_MARKER, gw.PATCHED_CORE_BUNDLE)
-            self.addCleanup(lambda: setattr3(gw, saved))
-            cli = os.path.join(tmp, "cli.js")
-            open(cli, "w").close()
-            gw.BACKEND_CLI = cli
-            gw.PAIR_MARKER = os.path.join(tmp, "absent-marker.json")
-            gw.PATCHED_CORE_BUNDLE = os.path.join(tmp, "absent-coreBundle.js")
-            with self.assertRaises(gw.GatewayError):
-                gw.check_backend_pair()
-
-
-def setattr3(module, saved):
-    (module.BACKEND_CLI, module.PAIR_MARKER, module.PATCHED_CORE_BUNDLE) = saved
 
 
 class TestAllowlist(unittest.TestCase):
@@ -309,23 +238,23 @@ class TestFilteredSchema(unittest.TestCase):
 
 class TestProtocolGating(unittest.TestCase):
     def test_wrong_protocol_fails_before_backend(self):
-        spawned = []
-        gateway, sink = make_gateway(None, spawn=spawned.append)
+        gateway, sink = make_gateway(None)
+        gateway._start_backend = mock.Mock()
         gateway.handle_request(None, {
             "jsonrpc": "2.0", "id": 1, "method": "initialize",
             "params": {"protocolVersion": "2024-11-05"}})
         self.assertIn("error", sink.messages[-1])
-        self.assertEqual(spawned, [])
+        gateway._start_backend.assert_not_called()
 
     def test_pre_init_refuses_tools_and_resources(self):
-        spawned = []
-        gateway, sink = make_gateway(None, spawn=spawned.append)
+        gateway, sink = make_gateway(None)
+        gateway._start_backend = mock.Mock()
         for method in ("tools/list", "tools/call", "resources/list",
                        "prompts/list", "ping"):
             gateway.handle_request(None, {"jsonrpc": "2.0", "id": 3,
                                           "method": method})
             self.assertIn("error", sink.messages[-1], method)
-        self.assertEqual(spawned, [])
+        gateway._start_backend.assert_not_called()
 
     def test_missing_jsonrpc_version_rejected(self):
         gateway, sink = make_gateway(FakeBackend())
@@ -397,84 +326,6 @@ class TestInMemoryHandshake(unittest.TestCase):
         self.assertIn("error", sink.messages[-1])
         self.assertEqual(len(backend.calls),
                          len(forwarded) + 1)  # unchanged since the list
-
-
-class TestRelayMissingSocket(unittest.TestCase):
-    def test_missing_socket_fails_closed(self):
-        with self.assertRaises(rl.RelayError):
-            rl.connect_socket("/nonexistent/spear-chrome.sock")
-
-    def test_dead_socket_fails_closed(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "gone.sock")
-            server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            server.bind(path)
-            server.close()
-            os.unlink(path)  # unlinked: connect must fail, not hang
-            with self.assertRaises(rl.RelayError):
-                rl.connect_socket(path)
-
-
-class TestRelayFraming(unittest.TestCase):
-    def test_two_messages_in_one_write(self):
-        import io
-        import threading
-
-        payload = (
-            b'{"jsonrpc":"2.0","method":"notifications/initialized"}\n'
-            b'{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}\n'
-        )
-        read_fd, write_fd = os.pipe()
-        client, peer = socket.socketpair()
-        # Use buffered stdin and leave its writer open until both messages
-        # arrive. The old select()+readline() relay stalls on the second.
-        with os.fdopen(read_fd, "rb") as stdin, peer:
-            peer.settimeout(1.0)
-            worker = threading.Thread(
-                target=rl.relay, args=(client, stdin, io.BytesIO()), daemon=True)
-            worker.start()
-            try:
-                self.assertEqual(os.write(write_fd, payload), len(payload))
-                received = bytearray()
-                while len(received) < len(payload):
-                    chunk = peer.recv(len(payload) - len(received))
-                    self.assertTrue(chunk)
-                    received.extend(chunk)
-                self.assertEqual(received, payload)
-            finally:
-                os.close(write_fd)
-                worker.join(timeout=1.0)
-                client.close()
-            self.assertFalse(worker.is_alive())
-
-
-class TestPrivateBackendDirectory(unittest.TestCase):
-    def test_private_session_directory_and_cleanup(self):
-        with tempfile.TemporaryDirectory() as runtime:
-            gateway = gw.Gateway(os.path.join(runtime, "browser.sock"),
-                                 spawn=mock.Mock())
-            with mock.patch.object(gw, "check_backend_pair"), \
-                    mock.patch.object(gw, "BackendSession") as backend:
-                gateway._start_backend()
-                cwd = gateway.spawn.call_args.kwargs["cwd"]
-                try:
-                    self.assertEqual(os.path.dirname(cwd), runtime)
-                    self.assertEqual(os.stat(cwd).st_mode & 0o777, 0o700)
-                    os.mkdir(os.path.join(cwd, ".playwright-mcp"))
-                finally:
-                    gateway._teardown_backend()
-                backend.return_value.close.assert_called_once()
-                self.assertFalse(os.path.exists(cwd))
-
-    def test_spawn_failure_cleans_session_directory(self):
-        with tempfile.TemporaryDirectory() as runtime:
-            gateway = gw.Gateway(os.path.join(runtime, "browser.sock"),
-                                 spawn=mock.Mock(side_effect=OSError("spawn failed")))
-            with mock.patch.object(gw, "check_backend_pair"):
-                with self.assertRaises(gw.GatewayError):
-                    gateway._start_backend()
-            self.assertEqual(os.listdir(runtime), [])
-            self.assertIsNone(gateway._backend_dir)
 
 
 class TestPythonSyntax(unittest.TestCase):

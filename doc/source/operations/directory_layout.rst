@@ -45,8 +45,8 @@ Top level
    * - ``client/``
      - Tracked content only: the launcher ``spear-chat.sh``, the data files
        the programs read at run time (``rules.d/``, ``skills/``,
-       ``agent/tool_schemas.json``, ``runtime/``, ``eval/``,
-       ``benchmarks/``, ``tool-guide.md``), ``deploy/``, ``doc/`` and the
+       ``agent/tool_schemas.json``, ``eval/``,
+       ``benchmarks/``, ``tool-guide.md``), ``deploy/`` and the
        templates of the configuration files (``local.conf.template``,
        ``*.example``).  No code, and
        nothing is written there: the machine's configuration and its state
@@ -596,8 +596,7 @@ alone.
    * - ``memories-adhoc-<tag>.md`` · ``….md.metadata.json``
      - Legacy remembered notes and their metadata.  Not shown to a turn;
        their content reaches one only once migrated into workspace knowledge.
-       ``SPEAR_MEMORIES_FILE`` names the file.  ``client/memories-so3.md`` is
-       a tracked file of this kind.
+       ``SPEAR_MEMORIES_FILE`` names the file.
    * - ``trajectories.jsonl`` · ``experience.jsonl``
      - Rated agent trajectories and the samples ``/good`` records, kept for
        fine-tuning.  ``SPEAR_TRAJECTORY_FILE`` and ``SPEAR_EXPERIENCE_FILE``

@@ -617,9 +617,6 @@
         <mxCell id="k" value="&lt;b&gt;State directory&lt;/b&gt;&lt;br&gt;SPEAR_STATE_DIR or ~/.local/state/spear: history, audit, index" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#EDF3E4;strokeColor=#708B45;fontColor=#425D25;">
           <mxGeometry x="630.0" y="458" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="l" value="&lt;b&gt;experiments/&lt;/b&gt;&lt;br&gt;Historical experiments; not runtime" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#EDF3E4;strokeColor=#708B45;fontColor=#425D25;">
-          <mxGeometry x="928.0" y="458" width="254" height="116" as="geometry" />
-        </mxCell>
         <mxCell id="m" value="&lt;b&gt;spear-chrome/ + src/client/browser/&lt;/b&gt;&lt;br&gt;SPEAR Chrome; pairing helper; pinned Playwright" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
           <mxGeometry x="332.0" y="630" width="254" height="116" as="geometry" />
         </mxCell>
@@ -677,10 +674,7 @@
         <mxCell id="edge6" edge="1" parent="1" source="g" target="k" style="endArrow=block;endFill=1;strokeColor=#64788D;strokeWidth=2;html=1;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="edge7" edge="1" parent="1" source="h" target="l" style="endArrow=block;endFill=1;strokeColor=#64788D;strokeWidth=2;html=1;">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="edge8" edge="1" parent="1" source="m" target="i" style="endArrow=block;endFill=1;strokeColor=#64788D;strokeWidth=2;html=1;">
+        <mxCell id="edge7" edge="1" parent="1" source="m" target="i" style="endArrow=block;endFill=1;strokeColor=#64788D;strokeWidth=2;html=1;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
       </root>

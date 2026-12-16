@@ -103,6 +103,30 @@ The two pushes are sequential, not atomic.
 On a colleague's Docker host, ``spear-image pull project`` always pulls the
 current release tag and refreshes its local alias, even when that alias
 already exists. ``pull base`` and ``pull all`` work in the same way.
+
+A fresh checkout as a build host
+--------------------------------
+
+``update base`` stages from three machine-local things the repository does
+not carry: the built programs in ``bin/`` (the staging tools are among
+them), the corpus registry ``projects.json`` and the prebuilt index.
+``scripts/bootstrap-buildhost.sh`` sets them up idempotently and says what
+is still missing:
+
+.. code-block:: console
+
+   $ scripts/bootstrap-buildhost.sh                       # CMake build only
+   $ scripts/bootstrap-buildhost.sh --full                # client/deploy/install.sh instead
+   $ scripts/bootstrap-buildhost.sh --index-from DIR --projects FILE
+
+The default builds the programs, which is enough to stage an existing
+index; ``--full`` also builds ``llama-server`` and fetches the embedding
+models, which building an index needs.  It embeds nothing: ``--index-from``
+copies an index (another host's), and ``--projects`` a registry; otherwise
+``spear-chat corpus add --autoindex`` builds both.  ``--force``
+reconfigures the build from scratch and lets ``--index-from`` replace an
+existing index.  Then ``spear-configure`` writes
+``local.conf``, where ``SPEAR_ENTITY`` and ``SPEAR_BASE_CORPORA`` go.
 Both ``publish`` and ``pull`` require the configured registry; neither
 silently falls back to an archive. Start a new container after pulling,
 using the same state directory and project checkout as before.

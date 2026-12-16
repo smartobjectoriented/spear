@@ -1,7 +1,4 @@
-**/node_modules/
 **/__pycache__/
 *.pyc
-/extension/dist/
-/extension/.upstream/
 .playwright-mcp/
 /playwright/.vendor.*/

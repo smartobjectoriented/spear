@@ -224,3 +224,30 @@ quantizes them at load: 4-bit does not reduce the disk a run needs.
    record that environment's package list before installing it, so its previous state can be
    restored.
 
+
+Preparing the training host
+===========================
+
+``training-execution.json`` (an example ships as
+``client/training-execution.json.example``) describes the host.  The launcher
+reaches it with ``ssh`` in batch mode, as ``host`` and the optional
+``ssh_identity_file`` name it: ``ssh <host> true`` must already succeed
+without a prompt from the account that runs SPEAR.  SPEAR stores no password
+and does not touch the SSH configuration.
+
+On the host, Axolotl gets an environment of its own under ``remote_root``,
+apart from the inference service's: never install it into the serving
+environment or reuse its model files.  ``axolotl_executable`` names a wrapper
+that enters that environment and ``exec``\ s Axolotl; ``python_executable``
+is the environment's interpreter, and ``cuda_visible_devices`` the UUID of
+the one card the run may use.
+
+``/finetune doctor --remote`` then checks the host read-only: it installs
+and creates nothing.  It reports hardware capacity (the card's total VRAM)
+apart from current availability (its free VRAM): only a card too small
+blocks, a busy one frees up.  The base model is a Hugging Face checkpoint
+pinned by ``source_model_revision``; a GGUF path is refused, since it is an
+inference artifact.  Before each run, the launcher's preflight verifies the
+bundle's checksums on the host and runs ``axolotl preprocess`` on a few
+examples (``preprocess_examples``), which checks the loss masking without
+training.

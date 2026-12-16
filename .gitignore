@@ -27,6 +27,8 @@
 # Sorties générées.
 # ─────────────────────────────────────────────────────────────────────────
 /doc/build/
+# The scores spear-chat eval embedders accumulates.
+/client/eval/bench_results.json
 
 # A real server deployment config placed in the checkout instead of
 # ~/spear-runtime/config/. It names one machine -- host, card, model paths --

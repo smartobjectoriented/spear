@@ -213,7 +213,6 @@ ARG APP=/opt/spear/client
 COPY --from=build /out/ /
 COPY *.md $APP/
 COPY agent/ $APP/agent/
-COPY runtime/ $APP/runtime/
 COPY eval/ $APP/eval/
 COPY deploy/ $APP/deploy/
 

@@ -236,12 +236,20 @@ def patch_tools(text):
 
 def patch_tab(text):
     text = once(text, "import { listWebMCPTools } from './webmcp';",
-                "import { listWebMCPTools } from './webmcp';\nimport { spearPoint } from './spearCursor';")
-    text = once(text, "    return Promise.all(params.map(async param => {\n      if (!param.target.match",
-                "    const targets = await Promise.all(params.map(async param => {\n      if (!param.target.match")
-    return once(text, "      }\n    }));\n  }\n\n  async waitForTimeout",
-                "      }\n    }));\n    for (const target of targets)\n      await spearPoint(this.page, target.locator);\n"
-                "    return targets;\n  }\n\n  async waitForTimeout")
+                "import { listWebMCPTools } from './webmcp';\nimport { spearPointing } from './spearCursor';")
+    text = once(text, "        return { locator: this.page.locator(selector), resolved",
+                "        return { locator: spearPointing(this.page, this.page.locator(selector)), resolved")
+    return once(text, "          return { locator, resolved: resolved.toString(), selector: locatorSelector(resolved) };",
+                "          return { locator: spearPointing(this.page, locator), resolved: resolved.toString(), selector: locatorSelector(resolved) };")
+
+def patch_response(text):
+    # The snapshot after an action went to a file in the controller's
+    # private directory, which SPEAR cannot read: say what to do instead.
+    return once(text, "        if (snapshotToFile) {\n          const suggestedFilename",
+                "        if (snapshotToFile && !this._includeSnapshotFileName) {\n"
+                "          addSection('Snapshot', ['The page may have changed and the refs of earlier snapshots may be stale: "
+                "call browser_snapshot before using a ref.']);\n"
+                "        } else if (snapshotToFile) {\n          const suggestedFilename")
 
 def patch_mouse(text):
     text = once(text, "import { defineTabTool } from './tool';",
@@ -297,6 +305,7 @@ def main():
         backend / "tools.ts": patch_tools,
         backend / "tab.ts": patch_tab,
         backend / "mouse.ts": patch_mouse,
+        backend / "response.ts": patch_response,
         backend / "navigate.ts": patch_navigate,
     }
     # Verify all anchors before modifying even the disposable build tree.

@@ -24,6 +24,12 @@ int CorpusWhere::main(int argc, char **argv)
 	const char *name;
 	sp_val *projects;
 
+	if (sp_app_help(argc, argv,
+			"\n"
+			"Prints the registered corpus the current directory is in, or an\n"
+			"empty line when it is in none."))
+		return 0;
+
 	projects = corpus_registry_load_projects();
 	if (!projects)
 		goto fail;

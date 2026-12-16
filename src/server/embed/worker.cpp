@@ -624,6 +624,12 @@ int EmbedServer::run(FILE *in, FILE *out, FILE *err, const char *device)
 
 int EmbedServer::main(int argc, char **argv)
 {
+	if (sp_app_help(argc, argv,
+			"\n"
+			"Reads one embedding request on the standard input and writes the\n"
+			"response on the standard output; see embed/protocol.h."))
+		return 0;
+
 	EmbedServer::pin_gpu(NULL);
 
 	return EmbedServer::run(stdin, stdout, stderr, NULL);

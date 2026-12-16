@@ -340,7 +340,7 @@ char *CorpusIndex::search(const char *query, const char *corpus, int64_t top_k)
 
 	if (!collection(this, name)) {
 		sp_raise(&corpus_mcp_ToolError, "no indexed corpus named '%s'; list_corpora names "
-			 "the ones there are", name);
+			"the ones there are", name);
 
 		return NULL;
 	}
@@ -669,6 +669,13 @@ int corpus_mcp_main(int argc, char **argv)
 	ssize_t at;
 	FILE *out;
 	int fd;
+
+	if (sp_app_help(argc, argv,
+			"[--corpus NAME] [--context]\n"
+			"\n"
+			"Serves the corpus index as an MCP server on the standard streams.\n"
+			"--context also answers the prompt hook on the user's socket."))
+		return 0;
 
 	at = Strv::index(args, "--corpus");
 

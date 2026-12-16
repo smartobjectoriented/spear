@@ -148,6 +148,13 @@ int harvest_pressure_main_with(const char *out_path, int64_t repeats)
 
 int harvest_pressure_main(int argc, char **argv)
 {
+	if (sp_app_help(argc, argv,
+			"[OUT_JSON]\n"
+			"\n"
+			"Runs and labels the pressure pool into OUT_JSON, harvest_pressure.json\n"
+			"by default."))
+		return 0;
+
 	if (harvest_pressure_main_with(argc > 1 ? argv[1] : "harvest_pressure.json", 3) < 0) {
 		sp_eprint("%s", sp_err_format());
 

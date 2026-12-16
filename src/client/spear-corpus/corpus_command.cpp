@@ -29,6 +29,13 @@ int CorpusCommand::main(int argc, char **argv)
 	sp_val *status;
 	char *answer;
 
+	if (sp_app_help(argc, argv,
+			"list | add NAME [PATH] [OPTION...] | rm NAME | scan [DIR] [--min N]\n"
+			"\n"
+			"Lists, registers or unregisters corpora. add takes --kind, --indexer,\n"
+			"--prompt-file, --collection, --family, --share-family and --exclude."))
+		return 0;
+
 	answer = corpus_registry_handle_corpus_command(words, NULL);
 	if (answer) {
 		printf("%s\n", answer);
@@ -65,6 +72,13 @@ int CorpusCommand::reindex(int argc, char **argv)
 	Strv *names, *failed = Strv::create();
 	sp_val *projects, *spec;
 	size_t i;
+
+	if (sp_app_help(argc, argv,
+			"[NAME...]\n"
+			"\n"
+			"Rebuilds the index of the named registered corpora, of all of them\n"
+			"when none is named."))
+		return 0;
 
 	projects = session_workspace_init() < 0 ? NULL : corpus_registry_load_projects();
 	if (!projects) {

@@ -462,6 +462,13 @@ int backend_select_main(int argc, char **argv)
 	Strv *arguments = Strv::slice(Strv::from_argv(argc, argv), 1, SP_END);
 	struct backend_select_choose_result *chosen;
 
+	if (sp_app_help(argc, argv,
+			"[--local | --remote | --reds | --provider NAME [--model NAME]] [ARG...]\n"
+			"\n"
+			"Picks the chat backend, at a menu on a terminal or as last time, and\n"
+			"prints its token. The other arguments are spear-chat's."))
+		return 0;
+
 	/* An interrupt at the menu selects the preselected backend. */
 
 	sp_sigint_install();

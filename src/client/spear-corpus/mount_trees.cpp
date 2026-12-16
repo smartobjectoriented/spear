@@ -82,6 +82,13 @@ int MountTrees::main(int argc, char **argv)
 	sp_val *projects;
 	size_t i;
 
+	if (sp_app_help(argc, argv,
+			"CWD\n"
+			"\n"
+			"Prints the host trees a workstation container binds: the corpora, the\n"
+			"repository and CWD, one per line."))
+		return 0;
+
 	if (argc != 2) {
 		fprintf(stderr, "usage: spear-corpus mount CWD\n");
 

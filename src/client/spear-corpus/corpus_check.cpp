@@ -202,6 +202,12 @@ int CorpusCheck::main(int argc, char **argv)
 {
 	sp_val *projects;
 
+	if (sp_app_help(argc, argv,
+			"\n"
+			"Reports which registered corpora are present under the corpus root\n"
+			"and which are indexed, at container start."))
+		return 0;
+
 	projects = corpus_registry_load_projects();
 	if (!projects || report_trees(projects) < 0)
 		goto fail;

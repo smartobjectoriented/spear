@@ -232,6 +232,11 @@ int GenIdentity::main(int argc, char **argv)
 	Strv *written = Strv::create();
 	size_t i;
 
+	if (sp_app_help(argc, argv,
+			"\n"
+			"Writes the SPEAR identity SVGs into doc/source/img."))
+		return 0;
+
 	/* The mark alone: the sidebar (html_logo), and anywhere it stands at 64 px. */
 
 	if (write_svg(out, written, "spear-mark.svg",

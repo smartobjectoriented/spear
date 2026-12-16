@@ -30,6 +30,11 @@ int SandboxProbe::main(int argc, char **argv)
 	Strv *command;
 	char *tmp;
 
+	if (sp_app_help(argc, argv,
+			"\n"
+			"Runs /bin/true in the sandbox: the status says whether it works here."))
+		return 0;
+
 	tmp = sp_fs_mkdtemp(NULL, NULL, NULL);
 	if (!tmp)
 		goto fail;

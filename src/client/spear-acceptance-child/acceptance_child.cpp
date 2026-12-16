@@ -352,6 +352,13 @@ int acceptance_child_main(int argc, char **argv)
 	char *build;
 	int i;
 
+	if (sp_app_help(argc, argv,
+			"FILE...\n"
+			"\n"
+			"Compiles each C test file with the workspace sources, runs its test\n"
+			"functions and prints a JSON report on the standard output."))
+		return 0;
+
 	/*
 	 * The compiler keeps its temporary files beside the build products: the
 	 * duplicate of the workspace is the one place the sandbox lets it write.

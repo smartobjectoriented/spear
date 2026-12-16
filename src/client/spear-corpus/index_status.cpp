@@ -49,6 +49,13 @@ int IndexStatus::main(int argc, char **argv)
 	int64_t count;
 	size_t i;
 
+	if (sp_app_help(argc, argv,
+			"[STORE]\n"
+			"\n"
+			"Prints the active embedder and every collection of the vector store,\n"
+			"by default the one the chat uses."))
+		return 0;
+
 	printf("  active embedder: %s\n", embedding_active_model());
 	store = VectorStore::open_readonly(path);
 	if (!store)

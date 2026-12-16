@@ -613,5 +613,14 @@ int claude_context_main(int argc, char **argv)
 		return code;
 	}
 
+	if (sp_app_help(argc, argv,
+			"[--socket PATH] | knowledge ARG...\n"
+			"\n"
+			"Without knowledge, answers the UserPromptSubmit hook: the event on the\n"
+			"standard input, what SPEAR adds to the request on the standard output.\n"
+			"knowledge runs spear-knowledge on the workspace of the current\n"
+			"directory."))
+		return 0;
+
 	return claude_context_hook(args, stdin, stdout);
 }

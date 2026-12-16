@@ -113,6 +113,12 @@ int gen_registry_main(int argc, char **argv)
 	char *target, *text;
 	int i;
 
+	if (sp_app_help(argc, argv,
+			"[--profile public|reds|private]\n"
+			"\n"
+			"Derives docker/projects.docker.json from the host registry."))
+		return 0;
+
 	for (i = 0; i < argc; i++) {
 		if (sp_streq(argv[i], "--profile")) {
 			if (i + 1 >= argc) {

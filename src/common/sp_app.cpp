@@ -142,6 +142,36 @@ int sp_app_run_commands(int argc, char **argv, const struct sp_command *commands
 }
 
 /**
+ * @brief Answers -h and --help for an entry that reads its arguments itself.
+ *
+ * An entry calls it first, before anything with a side effect. When an
+ * argument before "--" is -h or --help, prints "usage: <program> <usage>" on
+ * the standard output.
+ *
+ * @param argc   Argument count of the entry.
+ * @param argv   Argument vector of the entry, its name first.
+ * @param usage  The arguments after the program's name; a blank line then
+ *               starts what the program does.
+ * @return true when the help was printed: the entry then returns 0.
+ */
+
+bool sp_app_help(int argc, char **argv, const char *usage)
+{
+	int i;
+
+	for (i = 1; i < argc && strcmp(argv[i], "--"); i++) {
+		if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) {
+			printf("usage: %s%s%s\n", sp_app_prog(), usage[0] && usage[0] != '\n' ? " " : "",
+			       usage);
+
+			return true;
+		}
+	}
+
+	return false;
+}
+
+/**
  * @brief The arguments the program was started with, argv[0] included.
  *
  * @return The arguments; an empty vector before sp_app_init().

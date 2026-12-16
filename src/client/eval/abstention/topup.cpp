@@ -146,6 +146,12 @@ int topup_main(int argc, char **argv)
 	Strv *wanted = Strv::create();
 	int i;
 
+	if (sp_app_help(argc, argv,
+			"HARVEST_JSON [SCENARIO_ID...]\n"
+			"\n"
+			"Samples the named scenarios, all of them by default, into a harvest."))
+		return 0;
+
 	if (argc < 2) {
 		sp_eprint("usage: spear-eval abstention-topup HARVEST_JSON [SCENARIO_ID ...]");
 

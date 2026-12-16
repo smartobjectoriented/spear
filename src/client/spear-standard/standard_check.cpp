@@ -40,12 +40,19 @@ static const char *take_error_name(void)
 
 int StandardCheck::main(int argc, char **argv)
 {
-	StandardOperator *operator_ = chat_settings_standard_operator();
+	StandardOperator *operator_;
 	StandardStoreRevision *only, *entry;
 	StandardBinding *bound;
 	Vec *ingested;
 	size_t i;
 
+	if (sp_app_help(argc, argv,
+			"\n"
+			"Reports which standards the image carries and which one is bound, at\n"
+			"container start."))
+		return 0;
+
+	operator_ = chat_settings_standard_operator();
 	ingested = operator_->store->list_standards();
 	if (!ingested) {
 		printf("standards: store unavailable (%s)\n", take_error_name());

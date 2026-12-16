@@ -31,6 +31,13 @@ int EmbedWorker::main(int argc, char **argv)
 	VectorStoreVectors *vecs;
 	size_t i;
 
+	if (sp_app_help(argc, argv,
+			"\n"
+			"Embeds on this machine the texts of one JSON request read on the\n"
+			"standard input ({\"texts\": [...], \"model\": ..., \"batch\": N}) and\n"
+			"writes the vectors on the standard output."))
+		return 0;
+
 	if (!sp_env_setdefault("SPEAR_EMBED_DEVICE", "cuda"))
 		sp_err_clear();
 

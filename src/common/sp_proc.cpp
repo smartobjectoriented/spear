@@ -1625,17 +1625,6 @@ pid_t Popen::get_pid() const
 }
 
 /**
- * @brief The command the child was started with.
- *
- * @return Program and arguments, the shell included when one was asked for.
- */
-
-const Strv *Popen::get_args() const
-{
-	return this->args;
-}
-
-/**
  * @brief Checks whether the child has exited, without waiting: proc.poll().
  *
  * @param proc  Handle.
@@ -1823,17 +1812,6 @@ int Popen::kill()
 int Popen::killpg(int sig)
 {
 	return sp_killpg(this->pid, sig);
-}
-
-/**
- * @brief Descriptor of the pipe to the child's stdin: proc.stdin.fileno().
- *
- * @return The descriptor; -1 when stdin is not a pipe or was closed.
- */
-
-int Popen::get_stdin_fd() const
-{
-	return this->stdin_fd;
 }
 
 /**
@@ -2052,19 +2030,6 @@ char *Popen::stdout_readline(Popen *proc)
 }
 
 /**
- * @brief Reads one line of the child's stderr: proc.stderr.readline().
- *
- * @param proc  Handle.
- * @return As Popen::stdout_readline().
- * @exception ValueError, UnicodeDecodeError, OSError, KeyboardInterrupt.
- */
-
-char *Popen::stderr_readline(Popen *proc)
-{
-	return stream_readline(proc, &proc->err);
-}
-
-/**
  * @brief Reads what the child's stdout has ready: os.read(proc.stdout.fileno(), max).
  *
  * Waits for the first byte, then returns without waiting for more. The bytes
@@ -2081,21 +2046,6 @@ char *Popen::stderr_readline(Popen *proc)
 char *Popen::stdout_read(Popen *proc, size_t max, size_t *len)
 {
 	return stream_read(&proc->out, max, len);
-}
-
-/**
- * @brief Reads what the child's stderr has ready.
- *
- * @param proc  Handle.
- * @param max   Most bytes to return.
- * @param len   Receives the number of bytes; 0 at the end of the stream.
- * @return As Popen::stdout_read().
- * @exception ValueError, OSError, KeyboardInterrupt.
- */
-
-char *Popen::stderr_read(Popen *proc, size_t max, size_t *len)
-{
-	return stream_read(&proc->err, max, len);
 }
 
 /**
@@ -2632,49 +2582,6 @@ struct sp_signal_state *sp_signal_handle(int sig, sp_signal_handler_fn fn, void 
 }
 
 /**
- * @brief Installs a raw handler that runs in signal context.
- *
- * The handler may only use async-signal-safe calls, typically to set a
- * `volatile sig_atomic_t` flag. System calls are not restarted.
- *
- * @param sig      Signal number.
- * @param handler  Handler.
- * @return The previous disposition; NULL with a pending error.
- * @exception ValueError, OSError as sp_signal_handle().
- */
-
-struct sp_signal_state *sp_signal_install(int sig, void (*handler)(int sig))
-{
-	return set_handler(sig, handler, NULL, NULL);
-}
-
-/**
- * @brief Ignores a signal: signal.signal(sig, signal.SIG_IGN).
- *
- * @param sig  Signal number.
- * @return The previous disposition; NULL with a pending error.
- * @exception ValueError, OSError as sp_signal_handle().
- */
-
-struct sp_signal_state *sp_signal_ignore(int sig)
-{
-	return set_handler(sig, SIG_IGN, NULL, NULL);
-}
-
-/**
- * @brief Gives a signal its default action: signal.signal(sig, signal.SIG_DFL).
- *
- * @param sig  Signal number.
- * @return The previous disposition; NULL with a pending error.
- * @exception ValueError, OSError as sp_signal_handle().
- */
-
-struct sp_signal_state *sp_signal_default(int sig)
-{
-	return set_handler(sig, SIG_DFL, NULL, NULL);
-}
-
-/**
  * @brief Makes a signal act as Ctrl-C does.
  *
  * This is the handler that raises KeyboardInterrupt: the interrupt flag of
@@ -2746,65 +2653,6 @@ int sp_signal_restore(int sig, const struct sp_signal_state *state)
 void sp_signal_interrupt_main(void)
 {
 	syscall(SYS_tgkill, getpid(), getpid(), SIGINT);
-}
-
-/**
- * @brief Adds a signal to, or removes it from, the calling thread's mask.
- *
- * @param how  SIG_BLOCK or SIG_UNBLOCK.
- * @param sig  Signal number.
- * @return 0, or -1 with a pending error.
- * @exception OSError for an invalid signal number.
- */
-
-static int change_mask(int how, int sig)
-{
-	sigset_t set;
-	int rc;
-
-	sigemptyset(&set);
-
-	if (sigaddset(&set, sig) < 0) {
-		sp_raise_errno(errno, NULL);
-
-		return -1;
-	}
-
-	rc = pthread_sigmask(how, &set, NULL);
-
-	if (rc != 0) {
-		sp_raise_errno(rc, NULL);
-
-		return -1;
-	}
-
-	return 0;
-}
-
-/**
- * @brief Blocks a signal for the calling thread.
- *
- * @param sig  Signal number.
- * @return 0, or -1 with a pending error.
- * @exception OSError for an invalid signal number.
- */
-
-int sp_signal_block(int sig)
-{
-	return change_mask(SIG_BLOCK, sig);
-}
-
-/**
- * @brief Unblocks a signal for the calling thread.
- *
- * @param sig  Signal number.
- * @return 0, or -1 with a pending error.
- * @exception OSError for an invalid signal number.
- */
-
-int sp_signal_unblock(int sig)
-{
-	return change_mask(SIG_UNBLOCK, sig);
 }
 
 /**
@@ -2910,28 +2758,6 @@ void sp_atexit(sp_atexit_fn fn, void *ctx)
 	if (!exit_registered) {
 		exit_registered = true;
 		atexit(run_exit_hooks);
-	}
-
-	pthread_mutex_unlock(&exit_lock);
-}
-
-/**
- * @brief Removes every registration of a function: atexit.unregister(fn).
- *
- * @param fn  Function.
- */
-
-void sp_atexit_unregister(sp_atexit_fn fn)
-{
-	size_t i;
-
-	pthread_mutex_lock(&exit_lock);
-
-	for (i = exit_hooks ? exit_hooks->len : 0; i > 0; i--) {
-		struct exit_hook *hook = static_cast<exit_hook*>(exit_hooks->items[i - 1]);
-
-		if (hook->fn == fn)
-			exit_hooks->pop((int64_t)(i - 1));
 	}
 
 	pthread_mutex_unlock(&exit_lock);

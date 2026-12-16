@@ -12,9 +12,6 @@
 static pthread_mutex_t log_lock = PTHREAD_MUTEX_INITIALIZER;
 static Logger root_logger = { "root", SP_LOG_WARNING, true };
 static Map *loggers; /* name -> Logger */
-static bool configured;
-static sp_log_sink_fn log_sink;
-static void *log_sink_ctx;
 
 /**
  * @brief Returns the logger of a name: logging.getLogger(name).
@@ -63,19 +60,6 @@ const char *Logger::get_name() const
 }
 
 /**
- * @brief Sets the level of one logger: logger.setLevel(level).
- *
- * @param level   Lowest level it lets through; SP_LOG_NOTSET to inherit again.
- */
-
-void Logger::set_level(int level)
-{
-	pthread_mutex_lock(&log_lock);
-	this->level = level;
-	pthread_mutex_unlock(&log_lock);
-}
-
-/**
  * @brief Effective level, with the registry lock held.
  *
  * @param logger  Logger.
@@ -106,64 +90,6 @@ static int effective_level_locked(const Logger *logger)
 }
 
 /**
- * @brief Level a logger really applies: logger.getEffectiveLevel().
- *
- * @return Its own level, else the one of the nearest ancestor that has one;
- *         the root starts at SP_LOG_WARNING.
- */
-
-int Logger::effective_level() const
-{
-	int level;
-
-	pthread_mutex_lock(&log_lock);
-	level = effective_level_locked(this);
-	pthread_mutex_unlock(&log_lock);
-
-	return level;
-}
-
-/**
- * @brief Tells whether a record of this level would be processed.
- *
- * @param level   Level of the record.
- * @return true when level reaches the effective level.
- */
-
-bool Logger::enabled_for(int level) const
-{
-	return level >= this->effective_level();
-}
-
-/**
- * @brief Name of a level: logging.getLevelName(level).
- *
- * @param level  Level.
- * @return "DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL", "NOTSET", or
- *         "Level N" for another number.
- */
-
-const char *sp_log_level_name(int level)
-{
-	switch (level) {
-	case SP_LOG_NOTSET:
-		return "NOTSET";
-	case SP_LOG_DEBUG:
-		return "DEBUG";
-	case SP_LOG_INFO:
-		return "INFO";
-	case SP_LOG_WARNING:
-		return "WARNING";
-	case SP_LOG_ERROR:
-		return "ERROR";
-	case SP_LOG_CRITICAL:
-		return "CRITICAL";
-	default:
-		return sp_fmt("Level %d", level);
-	}
-}
-
-/**
  * @brief Logs one record from a va_list.
  *
  * @param level   Level of the record.
@@ -173,38 +99,23 @@ const char *sp_log_level_name(int level)
 
 void Logger::vlog(int level, const char *fmt, va_list ap)
 {
-	sp_log_sink_fn sink;
-	void *sink_ctx;
 	const char *line;
 	bool wanted;
-	bool prefixed;
 
 	pthread_mutex_lock(&log_lock);
 	wanted = level >= effective_level_locked(this);
 
-	/* Unconfigured, the only output is a last resort that starts at WARNING. */
+	/* The only output is a last resort that starts at WARNING. */
 
-	if (!configured && level < SP_LOG_WARNING)
+	if (level < SP_LOG_WARNING)
 		wanted = false;
 
-	prefixed = configured;
-	sink = log_sink;
-	sink_ctx = log_sink_ctx;
 	pthread_mutex_unlock(&log_lock);
 
 	if (!wanted)
 		return;
 
 	line = sp_vfmt(fmt, ap);
-
-	if (prefixed)
-		line = sp_fmt("%s:%s:%s", sp_log_level_name(level), this->name, line);
-
-	if (sink) {
-		sink(sink_ctx, line);
-
-		return;
-	}
 
 	/* One write per record keeps the lines of concurrent threads whole. */
 
@@ -304,42 +215,4 @@ void Logger::critical(const char *fmt, ...)
 	va_start(ap, fmt);
 	this->vlog(SP_LOG_CRITICAL, fmt, ap);
 	va_end(ap);
-}
-
-/**
- * @brief Configures the output once: logging.basicConfig(level=level).
- *
- * Sets the root level and switches the output to "LEVEL:name:message" with
- * no level floor of its own. A second call changes nothing.
- *
- * @param level  Root level; SP_LOG_NOTSET keeps the current one.
- */
-
-void sp_log_basic_config(int level)
-{
-	pthread_mutex_lock(&log_lock);
-
-	if (!configured) {
-		configured = true;
-
-		if (level != SP_LOG_NOTSET)
-			root_logger.level = level;
-	}
-
-	pthread_mutex_unlock(&log_lock);
-}
-
-/**
- * @brief Sends the records to a function instead of stderr.
- *
- * @param sink  Receiver; NULL writes to stderr again.
- * @param ctx   Passed to sink.
- */
-
-void sp_log_set_sink(sp_log_sink_fn sink, void *ctx)
-{
-	pthread_mutex_lock(&log_lock);
-	log_sink = sink;
-	log_sink_ctx = ctx;
-	pthread_mutex_unlock(&log_lock);
 }

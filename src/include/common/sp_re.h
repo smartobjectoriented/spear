@@ -554,24 +554,6 @@ public:
 	static const char *lastgroup(const Match *m);
 
 	/**
-	 * @brief The subject the match was found in (m.string).
-	 *
-	 * @param m  Match.
-	 * @return The pointer given to the matching function, "" when that was NULL.
-	 */
-
-	static const char *get_string(const Match *m);
-
-	/**
-	 * @brief The pattern that produced the match (m.re).
-	 *
-	 * @param m  Match.
-	 * @return The compiled pattern, NULL when m is NULL.
-	 */
-
-	static const Re *get_re(const Match *m);
-
-	/**
 	 * @brief Expands a replacement template on one match (m.expand).
 	 *
 	 * @param m     Match.

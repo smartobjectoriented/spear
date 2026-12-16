@@ -982,17 +982,6 @@ char *sp_file_readline(FILE *stream);
 struct sp_bytes *sp_file_read_all(FILE *stream);
 
 /**
- * @brief Reads the whole standard input as UTF-8 text, newlines translated.
- *
- * @return The text; NULL with a pending error.
- * @exception OSError from the read.
- * @exception UnicodeDecodeError on malformed UTF-8.
- * @exception KeyboardInterrupt when SIGINT arrived while blocked.
- */
-
-char *sp_stdin_read(void);
-
-/**
  * @brief Writes a string to a stream.
  *
  * @param stream  Destination.
@@ -1012,16 +1001,6 @@ int sp_file_write(FILE *stream, const char *text);
  */
 
 int sp_file_flush(FILE *stream);
-
-/**
- * @brief Flushes a stream and its file to stable storage.
- *
- * @param stream  Stream to flush.
- * @return 0, or -1 with a pending error.
- * @exception OSError from the write or fsync().
- */
-
-int sp_file_sync(FILE *stream);
 
 /**
  * @brief Closes a stream, reporting a failed final flush.
@@ -1290,17 +1269,6 @@ int sp_fs_replace(const char *src, const char *dst);
 int sp_fs_copyfile(const char *src, const char *dst);
 
 /**
- * @brief Copies a file and its permission bits.
- *
- * @param src  Source file.
- * @param dst  Destination file, or a directory to copy into.
- * @return The path written; NULL with a pending error.
- * @exception OSError as sp_fs_copyfile().
- */
-
-char *sp_fs_copy(const char *src, const char *dst);
-
-/**
  * @brief Copies a file with its permission bits, times and extended attributes.
  *
  * @param src  Source file.
@@ -1546,21 +1514,6 @@ char *sp_fs_mkdtemp(const char *prefix, const char *suffix, const char *dir);
 int sp_fs_mkstemp(const char *prefix, const char *suffix, const char *dir, char **path);
 
 /**
- * @brief sp_fs_mkstemp() wrapped in a stream open for reading and writing.
- *
- * The file is not removed when the stream is closed.
- *
- * @param prefix  Start of the name; NULL is "tmp".
- * @param suffix  End of the name; NULL is "".
- * @param dir     Where to create it; NULL is sp_fs_gettempdir().
- * @param path    Receives the absolute path of the file.
- * @return The stream; NULL with a pending error.
- * @exception OSError from open().
- */
-
-FILE *sp_fs_named_tempfile(const char *prefix, const char *suffix, const char *dir, char **path);
-
-/**
  * @brief Value of an environment variable.
  *
  * @param name  Variable name.
@@ -1656,14 +1609,6 @@ int sp_fs_chdir(const char *path);
  */
 
 int64_t sp_os_getpid(void);
-
-/**
- * @brief Identifier of the parent process.
- *
- * @return The parent's pid.
- */
-
-int64_t sp_os_getppid(void);
 
 /**
  * @brief Real user identifier of the process.

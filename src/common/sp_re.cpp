@@ -2846,30 +2846,6 @@ const char *Match::lastgroup(const Match *m)
 }
 
 /**
- * @brief The subject the match was found in (m.string).
- *
- * @param m  Match.
- * @return The pointer given to the matching function, "" when that was NULL.
- */
-
-const char *Match::get_string(const Match *m)
-{
-	return m ? m->string : NULL;
-}
-
-/**
- * @brief The pattern that produced the match (m.re).
- *
- * @param m  Match.
- * @return The compiled pattern, NULL when m is NULL.
- */
-
-const Re *Match::get_re(const Match *m)
-{
-	return m ? m->re : NULL;
-}
-
-/**
  * @brief Expands a replacement template on one match (m.expand).
  *
  * @param m     Match.

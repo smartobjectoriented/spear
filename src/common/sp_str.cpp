@@ -591,32 +591,6 @@ char *sp_cpslice(const char *s, int64_t start, int64_t end)
 }
 
 /**
- * @brief Reads one code point of a string.
- *
- * @param s  String to read.
- * @param i  Index in code points; negative counts from the end.
- * @return The code point; 0 when i is out of range.
- */
-
-uint32_t sp_cpat(const char *s, int64_t i)
-{
-	const char *p = nn(s);
-	int64_t k;
-
-	if (i < 0) {
-		i += (int64_t)sp_cplen(p);
-
-		if (i < 0)
-			return 0;
-	}
-
-	for (k = 0; k < i && *p; k++)
-		sp_utf8_next(&p);
-
-	return *p ? sp_utf8_next(&p) : 0;
-}
-
-/**
  * @brief Converts the case of every code point of a string.
  *
  * @param s    String to convert.
@@ -1371,18 +1345,6 @@ bool sp_isalnum(const char *s)
 }
 
 /**
- * @brief Tells whether a string is made of whitespace only.
- *
- * @param s  String to test.
- * @return true when s is not empty and every code point is whitespace.
- */
-
-bool sp_isspace(const char *s)
-{
-	return all_cp(s, sp_cp_isspace);
-}
-
-/**
  * @brief Tells whether the cased letters of a string are all of one case.
  *
  * @param s      String to test.
@@ -1419,18 +1381,6 @@ static bool cased(const char *s, bool upper)
 bool sp_isupper(const char *s)
 {
 	return cased(s, true);
-}
-
-/**
- * @brief Tells whether the letters of a string are all lower case.
- *
- * @param s  String to test.
- * @return true when s has at least one cased letter and none in upper case.
- */
-
-bool sp_islower(const char *s)
-{
-	return cased(s, false);
 }
 
 /**

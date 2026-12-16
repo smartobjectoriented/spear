@@ -136,25 +136,6 @@ struct embed_request_fields {
 
 class EmbedProtocol {
 public:
-	/**
-	 * @brief Gives the `kind` a failure of this type is reported under.
-	 *
-	 * @param type  ProtocolError or EncodingError.
-	 * @return EMBED_PROTOCOL_KIND_PROTOCOL or EMBED_PROTOCOL_KIND_ENCODING; NULL for any
-	 *         other type.
-	 */
-
-	static const char *error_kind(const struct sp_exc_type *type);
-
-	/**
-	 * @brief Gives the exit status of a failure of this type.
-	 *
-	 * @param type  ProtocolError or EncodingError.
-	 * @return EMBED_PROTOCOL_EXIT_PROTOCOL or EMBED_PROTOCOL_EXIT_ENCODING; -1 for any
-	 *         other type.
-	 */
-
-	static int error_exit_status(const struct sp_exc_type *type);
 
 	/**
 	 * @brief Builds a request.

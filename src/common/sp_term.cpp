@@ -1448,15 +1448,6 @@ void sp_term_puts(const char *line)
 }
 
 /**
- * @brief Flushes standard output.
- */
-
-void sp_term_flush(void)
-{
-	fflush(stdout);
-}
-
-/**
  * @brief Writes a control sequence on standard output, at once.
  *
  * The status line is left alone: these sequences are what paints it.
@@ -1508,24 +1499,6 @@ void sp_term_cursor_column(int col)
 }
 
 /**
- * @brief Remembers the cursor position.
- */
-
-void sp_term_cursor_save(void)
-{
-	emit(SP_TERM_CURSOR_SAVE);
-}
-
-/**
- * @brief Moves the cursor back to the remembered position.
- */
-
-void sp_term_cursor_restore(void)
-{
-	emit(SP_TERM_CURSOR_RESTORE);
-}
-
-/**
  * @brief Shows or hides the cursor.
  *
  * @param visible  True to show it.
@@ -1552,57 +1525,6 @@ void sp_term_clear_line(void)
 void sp_term_clear_eol(void)
 {
 	emit(SP_TERM_ERASE_EOL);
-}
-
-/**
- * @brief Erases from the cursor to the end of the screen.
- */
-
-void sp_term_clear_eos(void)
-{
-	emit(SP_TERM_ERASE_EOS);
-}
-
-/**
- * @brief Writes a whole string on a descriptor, whatever it takes.
- *
- * @param fd    File descriptor.
- * @param text  Text to write.
- */
-
-static void fd_write(int fd, const char *text)
-{
-	size_t left = strlen(text);
-
-	while (left) {
-		ssize_t n = write(fd, text, left);
-
-		if (n < 0) {
-			if (errno == EINTR)
-				continue;
-
-			return;
-		}
-
-		text += n;
-		left -= (size_t)n;
-	}
-}
-
-/**
- * @brief Asks the terminal to bracket pasted text with the paste markers,
- *        or to stop doing so.
- *
- * The line editor does this by itself around each line it reads; this is
- * for a program that reads keys on its own.
- *
- * @param fd  Descriptor of the terminal to write the mode switch to.
- * @param on  True to turn the mode on.
- */
-
-void sp_term_bracketed_paste(int fd, bool on)
-{
-	fd_write(fd, on ? SP_TERM_PASTE_ON : SP_TERM_PASTE_OFF);
 }
 
 /**
@@ -2979,124 +2901,6 @@ const char *sp_term_get_line_buffer(void)
 int64_t sp_term_get_endidx(void)
 {
 	return editor.endidx;
-}
-
-/**
- * @brief Reads one line from a descriptor, byte by byte, newline kept.
- *
- * @param fd  File descriptor of a terminal.
- * @return The line, "" at end of input; NULL with a pending error.
- */
-
-static char *fd_line(int fd)
-{
-	Buf *line = Buf::create();
-
-	for (;;) {
-		char byte;
-		ssize_t n = sp_term_read(fd, &byte, 1);
-
-		if (n < 0)
-			return NULL;
-
-		if (n == 0)
-			break;
-
-		if (byte)
-			line->addc(byte);
-
-		if (byte == '\n')
-			break;
-	}
-
-	return sp_strdup(line->str());
-}
-
-/**
- * @brief Prompts on a descriptor and reads the answer.
- *
- * @param prompt  Prompt to write.
- * @param out_fd  Where the prompt goes.
- * @param in_fd   Where the answer comes from; the stdin stream when it is 0.
- * @return The answer without its newline; NULL with a pending error.
- */
-
-static char *password_line(const char *prompt, int out_fd, int in_fd)
-{
-	char *line;
-	size_t len;
-
-	fd_write(out_fd, prompt);
-	line = in_fd == STDIN_FILENO ? stdin_line() : fd_line(in_fd);
-
-	if (!line)
-		return NULL;
-
-	if (!*line)
-		return static_cast<char*>(sp_raise(&EOFError, "%s", ""));
-
-	len = strlen(line);
-
-	if (line[len - 1] == '\n')
-		line[len - 1] = '\0';
-
-	return line;
-}
-
-/**
- * @brief Asks for a password without showing it.
- *
- * Talks to the controlling terminal; without one, to standard input with
- * the prompt on standard error. When echo cannot be turned off, a warning
- * is written on standard error and the password is read all the same.
- * The terminal gets its attributes back before returning.
- *
- * @param prompt  Prompt, NULL for "Password: ".
- * @return The password without its newline; NULL with a pending error.
- * @exception EOFError when the input was closed.
- * @exception KeyboardInterrupt when SIGINT arrived while waiting.
- */
-
-char *sp_term_getpass(const char *prompt)
-{
-	int tty = open("/dev/tty", O_RDWR | O_NOCTTY | O_CLOEXEC);
-	int in_fd = tty >= 0 ? tty : STDIN_FILENO, out_fd = tty >= 0 ? tty : STDERR_FILENO;
-	struct termios old, quiet;
-	bool controlled = false;
-	char *password;
-
-	prompt = prompt ? prompt : "Password: ";
-	fflush(stdout);
-	fflush(stderr);
-
-	if (tcgetattr(in_fd, &old) == 0) {
-		quiet = old;
-		quiet.c_lflag &= ~(tcflag_t)ECHO;
-		controlled = tcsetattr(in_fd, TCSAFLUSH, &quiet) == 0;
-	}
-
-	if (controlled) {
-		password = password_line(prompt, out_fd, in_fd);
-		tcsetattr(in_fd, TCSAFLUSH, &old);
-	} else {
-		if (tty >= 0)
-			close(tty);
-
-		tty = -1;
-		in_fd = STDIN_FILENO;
-		out_fd = STDERR_FILENO;
-		fd_write(out_fd, "GetPassWarning: Can not control echo on the terminal.\n"
-				 "Warning: Password input may be echoed.\n");
-		password = password_line(prompt, out_fd, in_fd);
-	}
-
-	if (password)
-		fd_write(out_fd, "\n");
-
-	if (tty >= 0)
-		close(tty);
-
-	return password;
 }
 
 /**

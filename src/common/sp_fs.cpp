@@ -3154,25 +3154,6 @@ struct sp_bytes *sp_file_read_all(FILE *stream)
 }
 
 /**
- * @brief Reads the whole standard input as UTF-8 text, newlines translated.
- *
- * @return The text; NULL with a pending error.
- * @exception OSError from the read.
- * @exception UnicodeDecodeError on malformed UTF-8.
- * @exception KeyboardInterrupt when SIGINT arrived while blocked.
- */
-
-char *sp_stdin_read(void)
-{
-	struct sp_bytes *data = sp_file_read_all(stdin);
-
-	if (!data)
-		return NULL;
-
-	return decode_text(data->data, data->len, SP_DECODE_STRICT, false, -1);
-}
-
-/**
  * @brief Writes a string to a stream.
  *
  * @param stream  Destination.
@@ -3205,22 +3186,6 @@ int sp_file_flush(FILE *stream)
 		return fail(errno, NULL);
 
 	return 0;
-}
-
-/**
- * @brief Flushes a stream and its file to stable storage.
- *
- * @param stream  Stream to flush.
- * @return 0, or -1 with a pending error.
- * @exception OSError from the write or fsync().
- */
-
-int sp_file_sync(FILE *stream)
-{
-	if (sp_file_flush(stream) < 0)
-		return -1;
-
-	return sp_fd_fsync(fileno(stream));
 }
 
 /**
@@ -3987,27 +3952,6 @@ static char *copy_target(const char *src, const char *dst)
 }
 
 /**
- * @brief Copies the permission bits of a file to another.
- *
- * @param src  Source file.
- * @param dst  Destination file.
- * @return 0, or -1 with a pending error.
- */
-
-static int copy_mode(const char *src, const char *dst)
-{
-	struct stat st;
-
-	if (stat(src, &st) < 0)
-		return fail(errno, src);
-
-	if (chmod(dst, st.st_mode & 07777) < 0)
-		return fail(errno, dst);
-
-	return 0;
-}
-
-/**
  * @brief Copies the extended attributes of a file, as far as they can be.
  *
  * @param src     Source path.
@@ -4085,25 +4029,6 @@ static int copy_stat(const char *src, const char *dst, bool follow)
 		return fail(errno, dst);
 
 	return 0;
-}
-
-/**
- * @brief Copies a file and its permission bits.
- *
- * @param src  Source file.
- * @param dst  Destination file, or a directory to copy into.
- * @return The path written; NULL with a pending error.
- * @exception OSError as sp_fs_copyfile().
- */
-
-char *sp_fs_copy(const char *src, const char *dst)
-{
-	char *target = copy_target(src, dst);
-
-	if (sp_fs_copyfile(src, target) < 0 || copy_mode(nn(src), target) < 0)
-		return NULL;
-
-	return target;
 }
 
 /**
@@ -5207,35 +5132,6 @@ int sp_fs_mkstemp(const char *prefix, const char *suffix, const char *dir, char 
 }
 
 /**
- * @brief sp_fs_mkstemp() wrapped in a stream open for reading and writing.
- *
- * The file is not removed when the stream is closed.
- *
- * @param prefix  Start of the name; NULL is "tmp".
- * @param suffix  End of the name; NULL is "".
- * @param dir     Where to create it; NULL is sp_fs_gettempdir().
- * @param path    Receives the absolute path of the file.
- * @return The stream; NULL with a pending error.
- * @exception OSError from open().
- */
-
-FILE *sp_fs_named_tempfile(const char *prefix, const char *suffix, const char *dir, char **path)
-{
-	int fd = sp_fs_mkstemp(prefix, suffix, dir, path);
-	FILE *stream;
-
-	if (fd < 0)
-		return NULL;
-
-	stream = sp_fd_fdopen(fd, "w+");
-
-	if (!stream)
-		close(fd);
-
-	return stream;
-}
-
-/**
  * @brief Value of an environment variable.
  *
  * @param name  Variable name.
@@ -5398,17 +5294,6 @@ int sp_fs_chdir(const char *path)
 int64_t sp_os_getpid(void)
 {
 	return (int64_t)getpid();
-}
-
-/**
- * @brief Identifier of the parent process.
- *
- * @return The parent's pid.
- */
-
-int64_t sp_os_getppid(void)
-{
-	return (int64_t)getppid();
 }
 
 /**

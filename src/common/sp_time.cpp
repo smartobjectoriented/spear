@@ -108,17 +108,6 @@ double sp_time_perf_counter(void)
 }
 
 /**
- * @brief sp_time_perf_counter() in nanoseconds.
- *
- * @return The clock's value.
- */
-
-int64_t sp_time_perf_counter_ns(void)
-{
-	return clock_ns(CLOCK_MONOTONIC);
-}
-
-/**
  * @brief Suspends the calling thread, waking up early for SIGINT.
  *
  * Other signals do not shorten the sleep.
@@ -532,19 +521,6 @@ Datetime Datetime::now(bool utc)
 
 		return utc_aware(instant);
 	}
-
-	return dt;
-}
-
-/**
- * @brief The current UTC date-time as a naive value.
- *
- * @return The value.
- */
-
-Datetime Datetime::utcnow()
-{
-	Datetime dt = { floor_div(clock_ns(CLOCK_REALTIME), 1000), 0, false, NULL };
 
 	return dt;
 }

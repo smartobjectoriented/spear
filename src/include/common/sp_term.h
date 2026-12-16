@@ -512,12 +512,6 @@ void sp_term_printf(const char *fmt, ...) SP_PRINTF(1, 2);
 void sp_term_puts(const char *line);
 
 /**
- * @brief Flushes standard output.
- */
-
-void sp_term_flush(void);
-
-/**
  * @brief Moves the cursor up.
  *
  * @param n  Lines; nothing is written for n <= 0.
@@ -542,18 +536,6 @@ void sp_term_cursor_down(int n);
 void sp_term_cursor_column(int col);
 
 /**
- * @brief Remembers the cursor position.
- */
-
-void sp_term_cursor_save(void);
-
-/**
- * @brief Moves the cursor back to the remembered position.
- */
-
-void sp_term_cursor_restore(void);
-
-/**
  * @brief Shows or hides the cursor.
  *
  * @param visible  True to show it.
@@ -572,25 +554,6 @@ void sp_term_clear_line(void);
  */
 
 void sp_term_clear_eol(void);
-
-/**
- * @brief Erases from the cursor to the end of the screen.
- */
-
-void sp_term_clear_eos(void);
-
-/**
- * @brief Asks the terminal to bracket pasted text with the paste markers,
- *        or to stop doing so.
- *
- * The line editor does this by itself around each line it reads; this is
- * for a program that reads keys on its own.
- *
- * @param fd  Descriptor of the terminal to write the mode switch to.
- * @param on  True to turn the mode on.
- */
-
-void sp_term_bracketed_paste(int fd, bool on);
 
 /** A thread that repaints the status line at a fixed pace. */
 
@@ -849,22 +812,6 @@ const char *sp_term_get_line_buffer(void);
  */
 
 int64_t sp_term_get_endidx(void);
-
-/**
- * @brief Asks for a password without showing it.
- *
- * Talks to the controlling terminal; without one, to standard input with
- * the prompt on standard error. When echo cannot be turned off, a warning
- * is written on standard error and the password is read all the same.
- * The terminal gets its attributes back before returning.
- *
- * @param prompt  Prompt, NULL for "Password: ".
- * @return The password without its newline; NULL with a pending error.
- * @exception EOFError when the input was closed.
- * @exception KeyboardInterrupt when SIGINT arrived while waiting.
- */
-
-char *sp_term_getpass(const char *prompt);
 
 /**
  * @brief Name of the user running the process.

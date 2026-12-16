@@ -60,14 +60,6 @@ int64_t sp_time_monotonic_ns(void);
 double sp_time_perf_counter(void);
 
 /**
- * @brief sp_time_perf_counter() in nanoseconds.
- *
- * @return The clock's value.
- */
-
-int64_t sp_time_perf_counter_ns(void);
-
-/**
  * @brief Suspends the calling thread, waking up early for SIGINT.
  *
  * Other signals do not shorten the sleep.
@@ -213,14 +205,6 @@ public:
 	 */
 
 	static Datetime now(bool utc);
-
-	/**
-	 * @brief The current UTC date-time as a naive value.
-	 *
-	 * @return The value.
-	 */
-
-	static Datetime utcnow();
 
 	/**
 	 * @brief The date-time of a timestamp.

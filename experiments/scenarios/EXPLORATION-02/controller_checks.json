@@ -1,0 +1,159 @@
+{
+  "checks": [
+    "no trigger no call",
+    "120 observations allowed",
+    "coalesced triggers",
+    "bounded evidence selection",
+    "unknown refs rejected",
+    "malformed rejected",
+    "missing action rejected",
+    "completion with remaining rejected",
+    "unknown decision rejected",
+    "blocked without remaining rejected",
+    "reorient accepted",
+    "complete with success accepted",
+    "failed-only complete rejected",
+    "blocked accepted"
+  ],
+  "notices": [
+    [
+      "exploration_review_decision",
+      {
+        "review": 1,
+        "actions": 120,
+        "trigger": [
+          "periodic",
+          "stall"
+        ],
+        "decision": "CONTINUE",
+        "evidence_refs": [
+          "E1"
+        ],
+        "remaining_count": 1
+      }
+    ],
+    [
+      "exploration_review_invalid",
+      {
+        "review": 2,
+        "actions": 120,
+        "trigger": [
+          "periodic"
+        ],
+        "error_category": "ValueError"
+      }
+    ],
+    [
+      "exploration_review_invalid",
+      {
+        "review": 3,
+        "actions": 120,
+        "trigger": [
+          "periodic"
+        ],
+        "error_category": "JSONDecodeError"
+      }
+    ],
+    [
+      "exploration_review_invalid",
+      {
+        "review": 4,
+        "actions": 120,
+        "trigger": [
+          "periodic"
+        ],
+        "error_category": "ValueError"
+      }
+    ],
+    [
+      "exploration_review_invalid",
+      {
+        "review": 5,
+        "actions": 120,
+        "trigger": [
+          "periodic"
+        ],
+        "error_category": "ValueError"
+      }
+    ],
+    [
+      "exploration_review_invalid",
+      {
+        "review": 6,
+        "actions": 120,
+        "trigger": [
+          "periodic"
+        ],
+        "error_category": "ValueError"
+      }
+    ],
+    [
+      "exploration_review_invalid",
+      {
+        "review": 7,
+        "actions": 120,
+        "trigger": [
+          "periodic"
+        ],
+        "error_category": "ValueError"
+      }
+    ],
+    [
+      "exploration_review_decision",
+      {
+        "review": 8,
+        "actions": 120,
+        "trigger": [
+          "periodic"
+        ],
+        "decision": "REORIENT",
+        "evidence_refs": [
+          "E1"
+        ],
+        "remaining_count": 1
+      }
+    ],
+    [
+      "exploration_review_decision",
+      {
+        "review": 9,
+        "actions": 120,
+        "trigger": [
+          "periodic"
+        ],
+        "decision": "COMPLETE",
+        "evidence_refs": [
+          "E1"
+        ],
+        "remaining_count": 0
+      }
+    ],
+    [
+      "exploration_review_invalid",
+      {
+        "review": 1,
+        "actions": 1,
+        "trigger": [
+          "stall"
+        ],
+        "error_category": "ValueError"
+      }
+    ],
+    [
+      "exploration_review_decision",
+      {
+        "review": 2,
+        "actions": 1,
+        "trigger": [
+          "stall"
+        ],
+        "decision": "BLOCKED",
+        "evidence_refs": [
+          "E1"
+        ],
+        "remaining_count": 1
+      }
+    ]
+  ],
+  "review_calls": 11
+}

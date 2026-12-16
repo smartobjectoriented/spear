@@ -1,0 +1,166 @@
+[
+  {
+    "name": "unique irrelevant results",
+    "actions": 120,
+    "exploration_advisories": [
+      24,
+      48,
+      96
+    ],
+    "stall_advisories": [],
+    "periodic_reviews": [
+      32,
+      64,
+      96
+    ],
+    "max_streak": 0,
+    "exploration_final": {
+      "actions": 120,
+      "inspections": 120,
+      "failures": 0,
+      "repeated_results": 0,
+      "recent_distinct_results": 120
+    }
+  },
+  {
+    "name": "constant result across different commands",
+    "actions": 120,
+    "exploration_advisories": [
+      24,
+      48,
+      96
+    ],
+    "stall_advisories": [
+      8
+    ],
+    "periodic_reviews": [
+      32,
+      64,
+      96
+    ],
+    "max_streak": 119,
+    "exploration_final": {
+      "actions": 120,
+      "inspections": 120,
+      "failures": 0,
+      "repeated_results": 119,
+      "recent_distinct_results": 1
+    }
+  },
+  {
+    "name": "six repeats then novel",
+    "actions": 119,
+    "exploration_advisories": [
+      24,
+      48,
+      96
+    ],
+    "stall_advisories": [],
+    "periodic_reviews": [
+      32,
+      64,
+      96
+    ],
+    "max_streak": 6,
+    "exploration_final": {
+      "actions": 119,
+      "inspections": 119,
+      "failures": 0,
+      "repeated_results": 102,
+      "recent_distinct_results": 17
+    }
+  },
+  {
+    "name": "unrelated mutation every 23 actions",
+    "actions": 120,
+    "exploration_advisories": [],
+    "stall_advisories": [],
+    "periodic_reviews": [
+      32,
+      64,
+      96
+    ],
+    "max_streak": 0,
+    "exploration_final": {
+      "actions": 5,
+      "inspections": 5,
+      "failures": 0,
+      "repeated_results": 0,
+      "recent_distinct_results": 5
+    }
+  },
+  {
+    "name": "read-only research with unique irrelevant results",
+    "actions": 120,
+    "exploration_advisories": [],
+    "stall_advisories": [],
+    "periodic_reviews": [
+      32,
+      64,
+      96
+    ],
+    "max_streak": 0,
+    "exploration_final": {
+      "actions": 0,
+      "inspections": 0,
+      "failures": 0,
+      "repeated_results": 0,
+      "recent_distinct_results": 0
+    }
+  },
+  {
+    "name": "continuous failure",
+    "actions": 120,
+    "exploration_advisories": [
+      24,
+      48,
+      96
+    ],
+    "stall_advisories": [
+      7
+    ],
+    "periodic_reviews": [
+      32,
+      64,
+      96
+    ],
+    "max_streak": 120,
+    "exploration_final": {
+      "actions": 120,
+      "inspections": 120,
+      "failures": 120,
+      "repeated_results": 0,
+      "recent_distinct_results": 0
+    }
+  },
+  {
+    "name": "unique irrelevant results, self review interval",
+    "actions": 120,
+    "exploration_advisories": [
+      24,
+      48,
+      96
+    ],
+    "stall_advisories": [],
+    "periodic_reviews": [
+      12,
+      24,
+      36,
+      48,
+      60,
+      72,
+      84,
+      96,
+      108,
+      120
+    ],
+    "max_streak": 0,
+    "exploration_final": {
+      "actions": 120,
+      "inspections": 120,
+      "failures": 0,
+      "repeated_results": 0,
+      "recent_distinct_results": 120
+    }
+  }
+]

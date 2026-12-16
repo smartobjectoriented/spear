@@ -1,0 +1,184 @@
+[
+  {
+    "arm": "baseline",
+    "session": "adb67ba5ee1d",
+    "audit_session": "session_1cd721e2bdfe4768b10f126d4b0cec6d",
+    "snapshot": "167cf7c1687e338c",
+    "tool_calls": 21,
+    "tools": {
+      "terminal": 11,
+      "search_files": 1,
+      "read_file": 9
+    },
+    "status": {
+      "ok": 21
+    },
+    "distinct_argument_signatures": 21,
+    "distinct_successful_nonempty_outputs": 21,
+    "repeated_successful_outputs": 0,
+    "max_novelty_streak_without_new_result": 0,
+    "model_calls": 17,
+    "review_model_calls": 0,
+    "completion_tokens": 4816,
+    "prompt_tokens_sum": 279500,
+    "review_completion_tokens": 0,
+    "stop": "completed",
+    "review_events": [],
+    "next_actions": [],
+    "model_header": {
+      "kind": "header",
+      "model": "qwen3",
+      "context_window": 1048576,
+      "response_cap": 49152,
+      "thinking_profile": "bounded",
+      "thinking_budget": 12288
+    }
+  },
+  {
+    "arm": "candidate",
+    "session": "cd19d50524cc",
+    "audit_session": "session_df75119cc1e64409b992fdd0f855c78d",
+    "snapshot": "46645c429e49c22a",
+    "tool_calls": 39,
+    "tools": {
+      "search_files": 13,
+      "read_file": 26
+    },
+    "status": {
+      "ok": 39
+    },
+    "distinct_argument_signatures": 33,
+    "distinct_successful_nonempty_outputs": 33,
+    "repeated_successful_outputs": 6,
+    "max_novelty_streak_without_new_result": 4,
+    "model_calls": 28,
+    "review_model_calls": 3,
+    "completion_tokens": 15801,
+    "prompt_tokens_sum": 1325176,
+    "review_completion_tokens": 9899,
+    "stop": "completed",
+    "review_events": [
+      {
+        "review": 1,
+        "actions": 14,
+        "trigger": [
+          "periodic"
+        ],
+        "decision": "CONTINUE",
+        "evidence_refs": [
+          "E3",
+          "E5",
+          "E6",
+          "E7",
+          "E8",
+          "E10",
+          "E11",
+          "E12",
+          "E13",
+          "E14"
+        ],
+        "remaining_count": 8,
+        "purpose": "exploration_controller",
+        "advisory_only": true
+      },
+      {
+        "review": 2,
+        "actions": 24,
+        "trigger": [
+          "periodic"
+        ],
+        "error_category": "ValueError",
+        "purpose": "exploration_controller",
+        "advisory_only": true
+      },
+      {
+        "review": 3,
+        "actions": 38,
+        "trigger": [
+          "periodic"
+        ],
+        "error_category": "ValueError",
+        "purpose": "exploration_controller",
+        "advisory_only": true
+      }
+    ],
+    "next_actions": [
+      {
+        "after": 14,
+        "next": [
+          {
+            "tool": "read_file",
+            "arguments": {
+              "path": "/opt/llm/spear/client/agent/loop.py"
+            },
+            "status": "ok"
+          },
+          {
+            "tool": "read_file",
+            "arguments": {
+              "limit": 90,
+              "offset": 470,
+              "path": "/opt/llm/spear/client/evidence/completion.py"
+            },
+            "status": "ok"
+          },
+          {
+            "tool": "search_files",
+            "arguments": {
+              "context": 3,
+              "path": "/opt/llm/spear/client/agent/dispatch.py",
+              "pattern": "after_tool"
+            },
+            "status": "ok"
+          }
+        ]
+      },
+      {
+        "after": 24,
+        "next": [
+          {
+            "tool": "read_file",
+            "arguments": {
+              "path": "/opt/llm/spear/client/agent/hermes/tool_guardrails.py"
+            },
+            "status": "ok"
+          },
+          {
+            "tool": "read_file",
+            "arguments": {
+              "path": "/opt/llm/spear/client/runtime/agent_notes.py"
+            },
+            "status": "ok"
+          },
+          {
+            "tool": "read_file",
+            "arguments": {
+              "path": "/opt/llm/spear/client/context/answer_scope.py"
+            },
+            "status": "ok"
+          }
+        ]
+      },
+      {
+        "after": 38,
+        "next": [
+          {
+            "tool": "read_file",
+            "arguments": {
+              "path": "/opt/llm/spear/client/harness/exploration_monitor.py"
+            },
+            "status": "ok"
+          }
+        ]
+      }
+    ],
+    "model_header": {
+      "kind": "header",
+      "model": "qwen3",
+      "context_window": 1048576,
+      "response_cap": 49152,
+      "thinking_profile": "bounded",
+      "thinking_budget": 12288
+    }
+  }
+]

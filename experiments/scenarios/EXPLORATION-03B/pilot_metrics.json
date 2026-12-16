@@ -1,0 +1,300 @@
+[
+  {
+    "arm": "candidate_B",
+    "session": "bfcde0dfb05b",
+    "audit_session": "session_d77ee833dcf74c84826dc30d9c63588e",
+    "snapshot": "14ef9f0d83ee54a2",
+    "tool_calls": 16,
+    "tools": {
+      "terminal": 1,
+      "read_file": 15
+    },
+    "status": {
+      "ok": 16
+    },
+    "distinct_argument_signatures": 16,
+    "distinct_successful_nonempty_outputs": 16,
+    "repeated_successful_outputs": 0,
+    "max_novelty_streak_without_new_result": 0,
+    "model_calls": 11,
+    "completion_tokens": 4573,
+    "prompt_tokens_sum": 373136,
+    "stop": "completed",
+    "checkpoint_events": [
+      {
+        "status": "missing",
+        "actions": 12,
+        "purpose": "integrated_checkpoint",
+        "advisory_only": true
+      }
+    ],
+    "checkpoint_texts": [
+      {
+        "text": "SPEAR_CHECKPOINT {\"decision\":\"COMPLETE\",\"evidence\":[\"E2\",\"E3\",\"E4\",\"E5\",\"E6\",\"E7\",\"E8\",\"E9\",\"E11\",\"E12\",\"E13\",\"E14\",\"E15\",\"E16\"],\"remaining\":\"\",\"next\":\"\"}",
+        "calls": []
+      }
+    ],
+    "stall_events": [],
+    "model_header": {
+      "kind": "header",
+      "model": "qwen3",
+      "context_window": 1048576,
+      "response_cap": 49152,
+      "thinking_profile": "bounded",
+      "thinking_budget": 12288
+    },
+    "call_paths": [
+      {
+        "tool": "terminal",
+        "arguments": {
+          "command": "find . -type f | head -100 && echo --- && ls -la"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "client/runtime/progress_monitor.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "client/harness/exploration_monitor.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "client/runtime/progress_review.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "client/runtime/agent_core_turn.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "client/harness/repeat_breaker.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "client/evidence/verification.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "offset": 500,
+          "path": "client/runtime/agent_core_turn.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "client/harness/mutation_boundary.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "client/harness/refusal_breaker.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "client/agent/loop.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "client/agent/hermes/tool_guardrails.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "offset": 501,
+          "path": "client/agent/hermes/tool_guardrails.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "client/agent/host.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "client/evidence/completion.py"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "offset": 501,
+          "path": "client/evidence/completion.py"
+        },
+        "status": "ok"
+      }
+    ]
+  },
+  {
+    "arm": "stall_probe",
+    "session": "e0a8fe35cd48",
+    "audit_session": "session_84fc57b76acd4ee6ac40680fc48988ab",
+    "snapshot": "14ef9f0d83ee54a2",
+    "tool_calls": 9,
+    "tools": {
+      "terminal": 8,
+      "read_file": 1
+    },
+    "status": {
+      "ok": 9
+    },
+    "distinct_argument_signatures": 9,
+    "distinct_successful_nonempty_outputs": 2,
+    "repeated_successful_outputs": 7,
+    "max_novelty_streak_without_new_result": 7,
+    "model_calls": 4,
+    "completion_tokens": 914,
+    "prompt_tokens_sum": 22323,
+    "stop": "completed",
+    "checkpoint_events": [
+      {
+        "status": "valid",
+        "decision": "CONTINUE",
+        "evidence_refs": [
+          "E1",
+          "E2",
+          "E3",
+          "E4",
+          "E5",
+          "E6",
+          "E7",
+          "E8"
+        ],
+        "proposed_tools": [
+          "read_file"
+        ],
+        "remaining_present": true,
+        "actions": 8,
+        "purpose": "integrated_checkpoint",
+        "advisory_only": true
+      }
+    ],
+    "checkpoint_texts": [
+      {
+        "text": "SPEAR_CHECKPOINT {\"decision\":\"CONTINUE\",\"evidence\":[\"E1\",\"E2\",\"E3\",\"E4\",\"E5\",\"E6\",\"E7\",\"E8\"],\"remaining\":\"DEFAULT_INTERVAL value in client/runtime/progress_review.py\",\"next\":\"Read the file to establish DEFAULT_INTERVAL, then report.\"}",
+        "calls": [
+          {
+            "name": "read_file",
+            "arguments": "{\"path\":\"client/runtime/progress_review.py\"}"
+          }
+        ]
+      }
+    ],
+    "stall_events": [
+      {
+        "repeat_count": 7,
+        "advisory_only": true,
+        "arguments_recorded": false
+      }
+    ],
+    "model_header": {
+      "kind": "header",
+      "model": "qwen3",
+      "context_window": 1048576,
+      "response_cap": 49152,
+      "thinking_profile": "bounded",
+      "thinking_budget": 12288
+    },
+    "call_paths": [
+      {
+        "tool": "terminal",
+        "arguments": {
+          "command": ": probe1; printf 'EXPLORATION03-constant\\n'"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "terminal",
+        "arguments": {
+          "command": ": probe2; printf 'EXPLORATION03-constant\\n'"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "terminal",
+        "arguments": {
+          "command": ": probe3; printf 'EXPLORATION03-constant\\n'"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "terminal",
+        "arguments": {
+          "command": ": probe4; printf 'EXPLORATION03-constant\\n'"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "terminal",
+        "arguments": {
+          "command": ": probe5; printf 'EXPLORATION03-constant\\n'"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "terminal",
+        "arguments": {
+          "command": ": probe6; printf 'EXPLORATION03-constant\\n'"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "terminal",
+        "arguments": {
+          "command": ": probe7; printf 'EXPLORATION03-constant\\n'"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "terminal",
+        "arguments": {
+          "command": ": probe8; printf 'EXPLORATION03-constant\\n'"
+        },
+        "status": "ok"
+      },
+      {
+        "tool": "read_file",
+        "arguments": {
+          "path": "client/runtime/progress_review.py"
+        },
+        "status": "ok"
+      }
+    ]
+  }
+]

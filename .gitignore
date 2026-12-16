@@ -104,3 +104,8 @@
 /bin/
 /doc/source/__pycache__/
 /doc/utils/__pycache__/
+
+# Python bytecode and virtual environments, wherever they appear
+__pycache__/
+*.pyc
+/.venv*/

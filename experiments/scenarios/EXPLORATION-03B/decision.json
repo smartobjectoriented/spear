@@ -1,0 +1,6 @@
+{
+  "status": "superseded",
+  "reason": "late checkpoint leakage",
+  "report": "../EXPLORATION-03/REPORT.md",
+  "runtime_integrated": false
+}

@@ -4,6 +4,7 @@
  * clock, the progress label and the web source listing.
  */
 
+#include <math.h>
 #include <unistd.h>
 
 #include <common/sp.h>
@@ -94,7 +95,9 @@ static void test_liveness(void)
 	SP_EXPECT_STR(sp_err_msg(), "harness step allowance must be finite and positive, got 0.0");
 	sp_err_clear();
 
-	SP_EXPECT(Liveness::silent_for(clock, spv_float(clock->at + 10)) == 10);
+	/* at + 10 - at is not exactly 10 in floating point for every value of at. */
+
+	SP_EXPECT(fabs(Liveness::silent_for(clock, spv_float(clock->at + 10)) - 10) < 1e-6);
 	decision = Liveness::watchdog(clock, NULL, 5, spv_float(clock->at + 10));
 	SP_EXPECT(decision && decision->kind == LIVENESS_WATCHDOG_SILENT);
 	SP_EXPECT_INT(decision ? decision->threshold : 0, 5);

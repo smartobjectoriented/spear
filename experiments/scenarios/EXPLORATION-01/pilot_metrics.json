@@ -1,0 +1,262 @@
+[
+  {
+    "arm": "A",
+    "session": "dd906fdbaf32",
+    "audit_session": "session_53375fb8178b478fa74267fedd6be551",
+    "tool_calls": 12,
+    "tools": {
+      "search_files": 7,
+      "read_file": 5
+    },
+    "status": {
+      "ok": 12
+    },
+    "distinct_argument_signatures": 12,
+    "distinct_successful_nonempty_outputs": 12,
+    "repeated_successful_outputs": 0,
+    "max_novelty_streak_without_new_result": 0,
+    "approximate_stall_points": [],
+    "first_mutation_tool": null,
+    "model_calls": 7,
+    "completion_tokens": 1382,
+    "prompt_tokens_sum": 82831,
+    "stop": "completed",
+    "most_read_paths": [
+      [
+        "/opt/llm/spear",
+        3
+      ],
+      [
+        "/opt/llm/spear/client/runtime/agent_core_turn.py",
+        3
+      ],
+      [
+        "/opt/llm/spear/client",
+        3
+      ],
+      [
+        "/opt/llm/spear/client/runtime/progress_review.py",
+        2
+      ],
+      [
+        "/opt/llm/spear/client/harness/exploration_monitor.py",
+        1
+      ]
+    ],
+    "initial_plan": false,
+    "model_header": {
+      "kind": "header",
+      "model": "qwen3",
+      "context_window": 1048576,
+      "response_cap": 49152,
+      "thinking_profile": "bounded",
+      "thinking_budget": 12288
+    }
+  },
+  {
+    "arm": "B",
+    "session": "15a622afd39d",
+    "audit_session": "session_cabbcbea134d40de8cf8a00398ad8cfb",
+    "tool_calls": 18,
+    "tools": {
+      "search_files": 10,
+      "read_file": 8
+    },
+    "status": {
+      "ok": 18
+    },
+    "distinct_argument_signatures": 16,
+    "distinct_successful_nonempty_outputs": 16,
+    "repeated_successful_outputs": 2,
+    "max_novelty_streak_without_new_result": 1,
+    "approximate_stall_points": [],
+    "first_mutation_tool": null,
+    "model_calls": 9,
+    "completion_tokens": 1429,
+    "prompt_tokens_sum": 203699,
+    "stop": "completed",
+    "most_read_paths": [
+      [
+        "/opt/llm/spear/client/runtime/agent_core_turn.py",
+        4
+      ],
+      [
+        "/opt/llm/spear",
+        3
+      ],
+      [
+        "/opt/llm/spear/client",
+        2
+      ],
+      [
+        "/opt/llm/spear/client/harness/exploration_monitor.py",
+        1
+      ],
+      [
+        "/opt/llm/spear/client/runtime/progress_review.py",
+        1
+      ],
+      [
+        "/opt/llm/spear/client/runtime",
+        1
+      ],
+      [
+        "/opt/llm/spear/client/agent/loop.py",
+        1
+      ],
+      [
+        "/opt/llm/spear/doc/source/harness/exploration.rst",
+        1
+      ]
+    ],
+    "initial_plan": false,
+    "model_header": {
+      "kind": "header",
+      "model": "qwen3",
+      "context_window": 1048576,
+      "response_cap": 49152,
+      "thinking_profile": "bounded",
+      "thinking_budget": 12288
+    }
+  },
+  {
+    "arm": "DOC-A",
+    "session": "afe71b77cb38",
+    "audit_session": "session_d64acfea08bf41199bff1cbf4f8aa914",
+    "tool_calls": 109,
+    "tools": {
+      "terminal": 3,
+      "search_files": 40,
+      "read_file": 66
+    },
+    "status": {
+      "ok": 108,
+      "failed": 1
+    },
+    "distinct_argument_signatures": 82,
+    "distinct_successful_nonempty_outputs": 79,
+    "repeated_successful_outputs": 29,
+    "max_novelty_streak_without_new_result": 8,
+    "approximate_stall_points": [
+      92
+    ],
+    "first_mutation_tool": null,
+    "model_calls": 38,
+    "completion_tokens": 4111,
+    "prompt_tokens_sum": 3755908,
+    "stop": "interrupted",
+    "most_read_paths": [
+      [
+        "doc/source/overview/architecture.rst",
+        4
+      ],
+      [
+        "doc/source/overview/introduction.rst",
+        4
+      ],
+      [
+        "client/runtime/agent_core_turn.py",
+        4
+      ],
+      [
+        "doc/source/overview/glossary.rst",
+        3
+      ],
+      [
+        "doc/source/reasoning/implementation.rst",
+        3
+      ],
+      [
+        "doc/source/using/context_selection.rst",
+        3
+      ],
+      [
+        "doc/source/using/context.rst",
+        3
+      ],
+      [
+        "doc/source/harness/internals.rst",
+        2
+      ]
+    ],
+    "initial_plan": true,
+    "model_header": {
+      "kind": "header",
+      "model": "qwen3",
+      "context_window": 1048576,
+      "response_cap": 49152,
+      "thinking_profile": "bounded",
+      "thinking_budget": 12288
+    }
+  },
+  {
+    "arm": "DOC-B",
+    "session": "326a145aa781",
+    "audit_session": "session_a15dd0d054984a0e961f862a8f4636aa",
+    "tool_calls": 102,
+    "tools": {
+      "terminal": 51,
+      "search_files": 5,
+      "read_file": 24,
+      "write_file": 2,
+      "patch": 20
+    },
+    "status": {
+      "ok": 101,
+      "failed": 1
+    },
+    "distinct_argument_signatures": 101,
+    "distinct_successful_nonempty_outputs": 100,
+    "repeated_successful_outputs": 1,
+    "max_novelty_streak_without_new_result": 1,
+    "approximate_stall_points": [],
+    "first_mutation_tool": 49,
+    "model_calls": 87,
+    "completion_tokens": 17161,
+    "prompt_tokens_sum": 10013985,
+    "stop": "interrupted",
+    "most_read_paths": [
+      [
+        "doc/source/using/supervision.rst",
+        8
+      ],
+      [
+        "doc/source/operations/testing.rst",
+        4
+      ],
+      [
+        "doc/source/using/mcp_server.rst",
+        3
+      ],
+      [
+        "doc/source/harness/final_harness_audit.rst",
+        3
+      ],
+      [
+        "doc/source/operations/directory_layout.rst",
+        3
+      ],
+      [
+        "doc/source/start/container_run.rst",
+        3
+      ],
+      [
+        "client",
+        2
+      ],
+      [
+        "client/agent/tool_schemas.json",
+        2
+      ]
+    ],
+    "initial_plan": false,
+    "model_header": {
+      "kind": "header",
+      "model": "qwen3",
+      "context_window": 1048576,
+      "response_cap": 49152,
+      "thinking_profile": "bounded",
+      "thinking_budget": 12288
+    }
+  }
+]

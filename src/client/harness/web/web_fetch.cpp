@@ -262,12 +262,16 @@ static void remove_with_tail(xmlNodePtr node, Vec *removed)
 /**
  * @brief The text of an HTML page, without its scripts, styles and drawings.
  *
- * @param data  The page.
+ * Without a charset, recent libxml2 assumes windows-1252, as HTML5 does, unless
+ * the page names one in a meta tag: the Content-Type's charset is passed on.
+ *
+ * @param data     The page.
+ * @param charset  The charset the Content-Type names; NULL when none.
  * @return The text; NULL with a pending error.
  * @exception FetchRefused when the page cannot be parsed.
  */
 
-static char *html_to_text(const struct sp_bytes *data)
+static char *html_to_text(const struct sp_bytes *data, const char *charset)
 {
 	static const int options = HTML_PARSE_RECOVER | HTML_PARSE_NONET | HTML_PARSE_COMPACT |
 				   HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING;
@@ -280,7 +284,13 @@ static char *html_to_text(const struct sp_bytes *data)
 	int i;
 
 	xmlInitParser();
-	document = htmlReadMemory((const char *)data->data, (int)data->len, NULL, NULL, options);
+	document = htmlReadMemory((const char *)data->data, (int)data->len, NULL, charset, options);
+
+	/* A charset libxml2 does not know leaves the page to its own detection. */
+
+	if (!document && charset)
+		document = htmlReadMemory((const char *)data->data, (int)data->len, NULL, NULL,
+					  options);
 
 	if (!document || !xmlDocGetRootElement(document)) {
 		if (document)
@@ -633,18 +643,14 @@ void WebFetchResponse::close()
 }
 
 /**
- * @brief The charset a response declares, as an HTTP client derives it.
+ * @brief The charset parameter of a Content-Type.
  *
- * The charset parameter of Content-Type; else ISO-8859-1 for a text type
- * and UTF-8 for JSON.
- *
- * @param headers  The response headers.
- * @return The charset; NULL when none applies.
+ * @param content_type  The header value; NULL when absent.
+ * @return The charset; NULL when the header names none.
  */
 
-static const char *declared_encoding(const sp_val *headers)
+static const char *charset_param(const char *content_type)
 {
-	const char *content_type = header(headers, "Content-Type");
 	Strv *tokens;
 	const char *charset = NULL;
 	size_t i;
@@ -665,10 +671,31 @@ static const char *declared_encoding(const sp_val *headers)
 			charset = sp_strip_chars(sp_slice(param, equals + 1, SP_END), "\"' ");
 	}
 
-	content_type = sp_strip(tokens->items[0]);
+	return charset ? sp_strip_chars(charset, "'\"") : NULL;
+}
+
+/**
+ * @brief The charset a response declares, as an HTTP client derives it.
+ *
+ * The charset parameter of Content-Type; else ISO-8859-1 for a text type
+ * and UTF-8 for JSON.
+ *
+ * @param headers  The response headers.
+ * @return The charset; NULL when none applies.
+ */
+
+static const char *declared_encoding(const sp_val *headers)
+{
+	const char *content_type = header(headers, "Content-Type");
+	const char *charset = charset_param(content_type);
+
+	if (!content_type)
+		return NULL;
+
+	content_type = sp_strip(sp_split(content_type, ";")->items[0]);
 
 	if (charset)
-		return sp_strip_chars(charset, "'\"");
+		return charset;
 
 	if (sp_contains(content_type, "text"))
 		return "ISO-8859-1";
@@ -748,6 +775,7 @@ struct fetched {
 	const char *url;          /**< The url that answered. */
 	const char *content_type; /**< Media type without parameters; "" when none. */
 	const char *encoding;     /**< Charset of the body. */
+	const char *charset;      /**< Charset the Content-Type names; NULL when none. */
 	struct sp_bytes *data;    /**< The body, capped. */
 	bool capped;              /**< The cap cut the body. */
 };
@@ -832,6 +860,7 @@ static struct fetched *request(const char *url, web_fetch_get_fn get, void *get_
 
 	content_type = header(response->headers, "Content-Type");
 	found->content_type = sp_strip(sp_split(content_type ? content_type : "", ";")->items[0]);
+	found->charset = charset_param(content_type);
 	found->data = read_capped(response, cap, &found->capped);
 
 	if (!found->data)
@@ -932,7 +961,7 @@ FetchResult *web_fetch_fetch(const char *url, const struct web_fetch_fetch_opts 
 		text = pdf_to_text(found->data, found->capped, opts->pages, &note, &following);
 	else if (sp_contains(found->content_type, "html") ||
 		 sp_contains(found->content_type, "xhtml"))
-		text = html_to_text(found->data);
+		text = html_to_text(found->data, found->charset);
 	else if (sp_empty(found->content_type) || is_textual)
 		text = decode(found->data, found->encoding);
 	else

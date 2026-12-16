@@ -149,6 +149,22 @@ static const char *core_label(const char *name)
 }
 
 /**
+ * @brief Tells whether a tool's calls stay off the terminal.
+ *
+ * The user watches a browser call happen in Chrome, under SPEAR's cursor:
+ * a line per call, and a "failed" for each stale ref the model then
+ * recovers from, only clutter the chat. The audit log keeps them all.
+ *
+ * @param name  Tool name.
+ * @return true for a browser tool.
+ */
+
+static bool quiet_tool(const char *name)
+{
+	return sp_streq(name, "browser_call") || sp_streq(name, "browser_list");
+}
+
+/**
  * @brief Writes an argument as text, a value that is not one as falsy.
  *
  * @param arguments  The call's arguments.
@@ -317,8 +333,10 @@ static const char *port_authorize(void *ctx, const char *name, sp_val *arguments
 	bool mutating = sp_streq(name, "patch") || sp_streq(name, "write_file") ||
 			sp_streq(name, "delete_file");
 
-	terminal_ui_tool_step(core_label(name), core_summary(name, arguments),
-			      mutating ? C_ACCENT : C_TOOL);
+	if (!quiet_tool(name))
+		terminal_ui_tool_step(core_label(name), core_summary(name, arguments),
+				      mutating ? C_ACCENT : C_TOOL);
+
 	step = step_enter(turn, "authorize");
 
 	if (!step)
@@ -810,12 +828,14 @@ static void port_record(void *ctx, ToolRecord *item)
 	if (!step)
 		return;
 
-	if (item->refused)
-		terminal_ui_tool_step_result(sp_cat("refused", code, NULL));
-	else if (!item->ok)
-		terminal_ui_tool_step_result(sp_cat("failed", code, NULL));
-	else if (*code)
-		terminal_ui_tool_step_result(sp_cat("ok", code, NULL));
+	if (!quiet_tool(item->name)) {
+		if (item->refused)
+			terminal_ui_tool_step_result(sp_cat("refused", code, NULL));
+		else if (!item->ok)
+			terminal_ui_tool_step_result(sp_cat("failed", code, NULL));
+		else if (*code)
+			terminal_ui_tool_step_result(sp_cat("ok", code, NULL));
+	}
 
 	if (sp_streq(item->name, "terminal")) {
 		const char *seen_command = turn->written_command;

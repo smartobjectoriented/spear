@@ -45,10 +45,10 @@ package "data" as g_data {
   }
 }
 
-g_control <..> g_evidence : "97 / 45"
-g_control <..> g_model : "42 / 2"
-g_control <..> g_norm : "27 / 16"
-g_control <..> g_data : "21 / 1"
+g_control <..> g_evidence : "84 / 45"
+g_control <..> g_model : "38 / 2"
+g_control <..> g_norm : "24 / 16"
+g_control <..> g_data : "17 / 1"
 g_norm <..> g_evidence : "23 / 16"
 g_evidence <..> g_model : "5 / 1"
 g_norm ..> g_data : "2"

@@ -6,10 +6,10 @@ Architecture
 
 .. figure:: /img/SPEAR-Architecture-Illustration-01.png
    :width: 100%
-   :alt: Illustrated SPEAR Client and SPEAR Server architecture with all 27
+   :alt: Illustrated SPEAR Client and SPEAR Server architecture with all 26
          implemented functional source directories
 
-   Illustrated overview of ARCHITECTURE-01. The 27 labeled functional
+   Illustrated overview of ARCHITECTURE-01. The 26 labeled functional
    blocks correspond one-to-one to implemented source directories; the
    ``agent/`` Coding Core block owns the nested ``agent/integration/``
    adapter and the copied ``agent/hermes/`` code. External actors, data

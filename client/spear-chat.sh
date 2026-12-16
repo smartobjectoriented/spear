@@ -29,7 +29,7 @@ fi
 # which may name them (SPEAR_BIN_DIR): this checkout's build otherwise, so the
 # programs and the data files they read come from the same tree.
 . "$SCRIPT_DIR/../scripts/common/spear-bin.sh"
-RAG_CHAT="$(spear_program spear-rag-chat)" || exit 1
+CHAT="$(spear_program spear-chat)" || exit 1
 
 # ── move under the user manager when needed ──
 # The sandbox's resource control needs delegated cgroup controllers, and
@@ -52,7 +52,7 @@ fi
 [ -r "$SCRIPT_DIR/../scripts/common/banner.sh" ] && . "$SCRIPT_DIR/../scripts/common/banner.sh"
 
 # ── parse the backend selector + optional pod overrides, keep the rest for
-#    spear-rag-chat. --pod-host / --pod-port let you point at a pod on the fly
+#    spear-chat. --pod-host / --pod-port let you point at a pod on the fly
 #    (e.g. after a restart changed the port) without editing pod.conf.
 MODE=""
 ARGS=()
@@ -61,7 +61,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         # Answered here and now: --help must not index a corpus, start
         # llama-server, or open an SSH tunnel on the way to printing text.
-        --help|-h)      exec "$RAG_CHAT" --help ;;
+        --help|-h)      exec "$CHAT" --help ;;
         --reds)         MODE=reds ;;
         --remote|--pod) MODE=remote ;;
         --local)        MODE=local ;;
@@ -99,7 +99,7 @@ fi
 # to the very machine we are running on.
 if [ -n "${SPEAR_API_BASE:-}" ] && [ -z "$MODE" ]; then
     echo "→ endpoint pinned: $SPEAR_API_BASE (model ${SPEAR_MODEL_NAME:-?}) — nothing to start"
-    exec "$RAG_CHAT" "${ARGS[@]}"
+    exec "$CHAT" "${ARGS[@]}"
 fi
 
 # ── which backend? an explicit flag wins; otherwise ask on a TTY, or reuse the
@@ -143,7 +143,7 @@ fi
 if [ "$MODE" = anthropic ]; then
     # Nothing local to prepare: the model lives at Anthropic. Starting
     # llama-server or opening the pod tunnel here would provision a backend
-    # rag_chat is about to ignore entirely.
+    # the chat is about to ignore entirely.
     echo "→ ANTHROPIC ${CHOSEN_MODEL:-(default model)} — no local server started"
 elif [ "$MODE" = reds ]; then
     # ── REDS: stable host, tunnel only ──
@@ -180,9 +180,9 @@ elif [ "$MODE" = reds ]; then
         exit 1
     fi
     # Name the host we actually tunnelled to, and hand it to the banner —
-    # rag_chat cannot infer it from a port number.
+    # the chat cannot infer it from a port number.
     export SPEAR_BACKEND_LABEL="${REDS_HOST##*@} (tunnel :$LPORT)"
-    # The context window is asked of the server by rag_chat itself, for
+    # The context window is asked of the server by the chat itself, for
     # every way of starting it -- not here, where only this mode got it. An
     # explicit SPEAR_CTX still wins.
     echo "→ REDS model '$SPEAR_MODEL_NAME' on $REDS_HOST"
@@ -359,4 +359,4 @@ else
     echo "→ LOCAL model on the laptop"
 fi
 
-exec "$RAG_CHAT" "${ARGS[@]}"
+exec "$CHAT" "${ARGS[@]}"

@@ -6,7 +6,7 @@
  * reference output for the same inputs.
  */
 
-#include <client/cli/claude_export.h>
+#include <client/spear-claude/claude_export.h>
 #include <client/context/skill_library.h>
 #include <common/sp_fs.h>
 #include <common/sp_proc.h>

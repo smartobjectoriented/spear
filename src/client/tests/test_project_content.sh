@@ -23,7 +23,6 @@ mkdir -p "$src/src/client/cli" "$src/client" "$src/bin" "$src/docker" \
     "$image/vector-store" "$override" "$common"
 cp "$repo/docker/project-content.sh" "$src/docker/"
 printf '# fixture\n' > "$src/client/README.md"
-printf '#!/bin/sh\nexit 0\n' > "$src/bin/spear-rag-chat"
 # The checkout's helper carries a marker, so the test can prove the session
 # ran the checkout's bytes (as copied into the snapshot), not the image's.
 # The marker goes after the shebang: it must stay a valid helper.
@@ -75,7 +74,7 @@ else
 fi
 printf '%s\n' "$APP"
 STUB
-chmod +x "$src/bin/spear-rag-chat" "$src/bin/spear-chat"
+chmod +x "$src/bin/spear-chat"
 
 # Fake spear-setup: no real sqlite. consolidate --into DEST SRC --apply
 # appends SRC's bytes to DEST, which is all the merge check needs.

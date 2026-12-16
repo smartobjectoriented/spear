@@ -35,7 +35,7 @@ CODE=(agent cli context evidence harness models normative retrieval runtime
 die() { echo "spear-chat-source: $*" >&2; exit 1; }
 
 [ -d "$SRC/src/client/cli" ] || die "no SPEAR checkout at $SRC (set SPEAR_SOURCE)"
-[ -x "$SRC_BIN/spear-rag-chat" ] || die "no build of $SRC in $SRC_BIN: build it there (cmake --build build), or set SPEAR_SOURCE_BIN"
+[ -x "$SRC_BIN/spear-chat" ] || die "no build of $SRC in $SRC_BIN: build it there (cmake --build build), or set SPEAR_SOURCE_BIN"
 [ -f "$SRC/docker/project-content.sh" ] || die "no $SRC/docker/project-content.sh: it travels with the snapshot"
 
 shopt -s nullglob

@@ -114,7 +114,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-[ -f "$REPO/src/include/client/cli/rag_chat.h" ] || die "no harness sources under $REPO/src"
+[ -f "$REPO/src/include/client/spear-chat/chat.h" ] || die "no harness sources under $REPO/src"
 [ -d "$APP/runtime" ] || die "no harness data under $APP — set SPEAR_APP"
 
 EMPTY="$(mktemp -d)"

@@ -17,7 +17,7 @@ export SPEAR_ROOT
 if [ -z "${SPEAR_BIN_DIR:-}" ]; then
 	if compgen -G "$_spear_tree/bin/spear-*" >/dev/null; then
 		SPEAR_BIN_DIR="$_spear_tree/bin"
-	elif _spear_prog="$(command -v spear-rag-chat 2>/dev/null)"; then
+	elif _spear_prog="$(command -v spear-setup 2>/dev/null)"; then
 		SPEAR_BIN_DIR="$(dirname "$(readlink -f "$_spear_prog")")"
 	fi
 fi

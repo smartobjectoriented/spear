@@ -3,7 +3,7 @@
 autonumber
 actor Operator
 participant "spear-corpus reindex\n(CorpusCommand::reindex)" as Cmd
-participant "spear-corpus index-dir\n(index_dir_main, build)" as Idx
+participant "index_dir_main()\n(same process, build)" as Idx
 participant "embedding\n(client)" as Emb
 participant "ssh" as SSH
 participant "spear-corpus embed-worker\n(EmbedWorker::main)" as Worker
@@ -12,8 +12,8 @@ participant "VectorStore /\nVectorCollection" as Store
 
 Operator -> Cmd : spear-corpus reindex [names]
 loop each registered corpus name
-  Cmd -> Cmd : session_workspace_set_project(spec);\ncorpus_search_reindex_command()
-  Cmd -> Idx : sp_proc_run(spear-corpus index-dir <corpus root> ...)
+  Cmd -> Cmd : session_workspace_set_project(spec)
+  Cmd -> Idx : corpus_search_reindex():\nindex_dir_main(<corpus root>, options, --collection)
   Idx -> Idx : index_dir_collect()
   Idx -> Store : VectorStore::open(index_dir_db_path())
   Idx -> Store : embedding_staged_collection(name)\n(delete, then create "<name>__building")
@@ -46,7 +46,7 @@ loop each registered corpus name
     Idx -> Store : coll->add(ids, docs, metas, vectors)
   end
   Idx -> Store : embedding_commit_staged(name)\n(delete live, modify "__building" -> name)
-  Idx --> Cmd : exit status
+  Idx --> Cmd : status
 end
 Cmd --> Operator : "failed: ..." and 1, or 0
 @enduml

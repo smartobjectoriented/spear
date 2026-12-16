@@ -3,7 +3,7 @@
 skinparam linetype polyline
 left to right direction
 
-component "spear-rag-chat" as rag
+component "spear-chat" as chat
 component "spear-claude" as claude
 component "spear-network-watch" as netw
 component "spear-setup" as setup
@@ -21,7 +21,13 @@ component "spear-tools" as tls
 package "src/client" {
   package "cli" as p_cli {
   }
-  package "deploy" as p_deploy {
+  package "context" as p_context {
+  }
+  package "evidence" as p_evidence {
+  }
+  package "harness" as p_harness {
+  }
+  package "state" as p_state {
   }
   package "retrieval" as p_retrieval {
   }
@@ -49,19 +55,22 @@ package "src/tools" {
   }
 }
 
-rag ..> p_cli
+chat ..> p_cli : and 14 other packages
 claude ..> p_cli
-netw ..> p_cli
+claude ..> p_context
+claude ..> p_evidence
 setup ..> p_cli
-setup ..> p_deploy
+setup ..> p_harness
+setup ..> p_retrieval
+setup ..> p_standard
+setup ..> p_state
 corpus ..> p_cli
-corpus ..> p_deploy
 corpus ..> p_retrieval
-probe ..> p_deploy
-std ..> p_deploy
+probe ..> p_retrieval
+std ..> p_cli
 std ..> p_standard
-sup ..> p_deploy
 sup ..> p_supervisor
+sup ..> p_bridge
 brg ..> p_bridge
 trn ..> p_training
 evl ..> p_eval

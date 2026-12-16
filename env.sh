@@ -27,14 +27,17 @@ fi
 
 export SPEAR_ROOT_DIR=$PWD
 
-# Prepend, and only once: re-sourcing in the same tree must not grow PATH.
-for _dir in bin scripts; do
-	case ":$PATH:" in
-		*":$PWD/$_dir:"*) ;;
-		*) PATH="$PWD/$_dir:$PATH" ;;
-	esac
-done
-unset _dir
+# Only once: re-sourcing in the same tree must not grow PATH. scripts/ goes
+# first, bin/ last: an installed spear-chat launcher must win over the
+# program of the same name, which it starts.
+case ":$PATH:" in
+	*":$PWD/scripts:"*) ;;
+	*) PATH="$PWD/scripts:$PATH" ;;
+esac
+case ":$PATH:" in
+	*":$PWD/bin:"*) ;;
+	*) PATH="$PATH:$PWD/bin" ;;
+esac
 
 export PATH
 

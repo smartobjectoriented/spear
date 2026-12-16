@@ -29,7 +29,7 @@
 #include <client/task/work_phase.h>
 #include <client/task/working_state.h>
 
-/* rag_chat appends this to a command result whose status was not zero. */
+/* The chat appends this to a command result whose status was not zero. */
 
 #define EXIT_CODE "\\(exit (\\d+)\\)"
 

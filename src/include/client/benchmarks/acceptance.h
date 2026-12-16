@@ -13,9 +13,9 @@
  *   the harness runs, not in a bare child process of the scorer.
  *
  * The tests are plain `void test*(void)` C functions and need no test
- * framework: the child program staged beside them (spear-acceptance-child,
- * benchmarks/acceptance_child) compiles them with the workspace sources and
- * runs them, and is the whole of what they need.
+ * framework: the child program staged beside them (spear-acceptance-child)
+ * compiles them with the workspace sources and runs them, and is the whole of
+ * what they need.
  */
 
 #ifndef BENCHMARKS_ACCEPTANCE_H

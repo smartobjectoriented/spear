@@ -39,7 +39,7 @@ under ``/corpora``, and keeps the image's index in a named volume
 ``spear-index-*`` so that it is not copied at every start. Inside,
 ``spear-chat`` goes through ``docker/entrypoint.sh``, which starts a CPU
 ``llama-server`` for query embeddings (``docker/embed-endpoint.sh``, which
-runs ``server/scripts/serve-embed.sh``) before it execs ``spear-rag-chat``.
+runs ``server/scripts/serve-embed.sh``) before it execs the program ``spear-chat``.
 Notice that the chat model is never in the container: ``SPEAR_API_BASE``
 points at the launcher's ssh ControlMaster tunnel (local port 8082 by
 default), which ``spear-network-watch`` checks and re-opens, towards the

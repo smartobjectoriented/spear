@@ -8,6 +8,7 @@
 
 #include <client/cli/chat_settings.h>
 #include <client/cli/corpus_registry.h>
+#include <client/cli/history_index.h>
 #include <client/cli/session_workspace.h>
 #include <client/cli/terminal_ui.h>
 #include <client/context/workspace_context.h>
@@ -15,10 +16,8 @@
 #include <client/retrieval/index_corpus.h>
 #include <client/retrieval/index_dir.h>
 #include <client/retrieval/vector_store.h>
-#include <common/sp_app.h>
 #include <common/sp_fs.h>
 #include <common/sp_hash.h>
-#include <common/sp_proc.h>
 #include <common/sp_re.h>
 
 Vec *corpus_search_collection;
@@ -394,16 +393,15 @@ Vec *corpus_search_init_store(void)
 		sp_err_clear();
 
 		if (CorpusSearchCorpus::autoindexes()) {
-			Strv *argv;
-
-			/* This corpus declares that a missing index is built on sight. */
+			/*
+			 * This corpus declares that a missing index is built on sight;
+			 * the indexer reports its own failure, and the collection is
+			 * then still missing.
+			 */
 
 			sp_print("%sCorpus %s missing — indexing %s...%s", TERMINAL_UI_C_WARN, name,
 				 session_workspace_corpus_root(), TERMINAL_UI_C_RST);
-			argv = corpus_search_reindex_command();
-			if (!argv || !sp_proc_run(argv, NULL))
-				return NULL;
-
+			corpus_search_reindex();
 			col = client->get_collection(name);
 			if (!col)
 				return NULL;
@@ -1328,55 +1326,7 @@ Vec *LayeredIndex::list_collections()
 }
 
 /**
- * @brief Runs one history-index operation in a worker process.
- *
- * A child failure must not be confused with an empty search or a successful
- * deletion, so every failure reads as no answer.
- *
- * @param action   "index", "forget" or "search".
- * @param payload  The operation's arguments, a dict merged into the request.
- * @return The worker's text result; NULL on any failure, without a pending
- *         error.
- */
-
-static const char *archive_operation(const char *action, const sp_val *payload)
-{
-	struct sp_proc_opts opts = {
-		.timeout = 45, .capture_output = true, .text = true };
-	sp_val *request = spv_dict_of("db_path", spv_str(chat_settings_db_path()),
-				      "action", spv_str(action), NULL);
-	struct sp_proc_result *result;
-	sp_val *answer, *value;
-
-	spv_update(request, payload);
-	opts.input = sp_json_dumps_ex(request, SP_JSON_UNICODE, -1);
-
-	result = sp_proc_run(Strv::of(sp_app_program("spear-corpus"), "archive-worker", NULL), &opts);
-
-	if (!result) {
-		sp_err_clear();
-
-		return NULL;
-	}
-
-	if (result->timed_out || result->returncode != 0)
-		return NULL;
-
-	answer = sp_json_loads(result->out);
-
-	if (sp_err()) {
-		sp_err_clear();
-
-		return NULL;
-	}
-
-	value = spv_get(answer, "result");
-
-	return spv_is_str(value) ? spv_as_str(value) : NULL;
-}
-
-/**
- * @brief Indexes one history record for later search, in the worker process.
+ * @brief Indexes one history record for later search.
  *
  * Records shorter than 40 characters are not indexed. A failure is reported
  * once on the standard output; the JSONL archive stays authoritative.
@@ -1396,8 +1346,9 @@ void corpus_search_archive_index(const sp_val *rec)
 			     "role", spv_has(rec, "role") ? spv_get(rec, "role") : spv_str(""),
 			     "content", spv_str(content), NULL);
 
-	if (!archive_operation("index", spv_dict_of("record", record, "project",
-						    spv_str(session_workspace_project()), NULL))) {
+	if (history_index_add(chat_settings_db_path(), record, session_workspace_project()) < 0) {
+		sp_err_clear();
+
 		if (!archive_warning) {
 			sp_print("%sHistory search index unavailable; JSONL archive retained.%s",
 				 TERMINAL_UI_C_WARN, TERMINAL_UI_C_RST);
@@ -1410,13 +1361,15 @@ void corpus_search_archive_index(const sp_val *rec)
  * @brief Removes the history-index entries whose text matches a pattern.
  *
  * @param pattern  Regular expression, matched without regard to case.
- * @return The worker's report, or a line saying that no deletion was confirmed.
+ * @return The index's report, or a line saying that no deletion was confirmed.
  */
 
 const char *corpus_search_archive_forget(const char *pattern)
 {
-	const char *result = archive_operation("forget",
-					       spv_dict_of("pattern", spv_str(pattern), NULL));
+	const char *result = history_index_forget(chat_settings_db_path(), pattern);
+
+	if (!result)
+		sp_err_clear();
 
 	return result ? result : "(history index unavailable; no deletion confirmed)";
 }
@@ -1431,8 +1384,10 @@ const char *corpus_search_archive_forget(const char *pattern)
 
 const char *corpus_search_archive_search(const char *query, int64_t n)
 {
-	const char *result = archive_operation("search", spv_dict_of("query", spv_str(query),
-								     "n", spv_int(n), NULL));
+	const char *result = history_index_search(chat_settings_db_path(), query, n);
+
+	if (!result)
+		sp_err_clear();
 
 	return result ? result : "(history search index unavailable)";
 }
@@ -1595,31 +1550,40 @@ Strv *corpus_search_reindex_options(void)
 }
 
 /**
- * @brief Builds the command that rebuilds this corpus's index.
+ * @brief Rebuilds this corpus's index.
  *
  * It indexes the corpus root, never the directory the tools run in, into the
- * collection this session queries.
+ * collection this session queries. The indexer reports its own progress and
+ * failures.
  *
- * @return The argument vector, program first; NULL with a pending error on
- *         failure.
- * @exception ValueError when the declared "max_files" is not a number.
+ * @return The indexer's status: 0 on success, 1 when indexing failed, 2 when
+ *         the file cap refused the tree; no error is left pending.
  */
 
-Strv *corpus_search_reindex_command(void)
+int corpus_search_reindex(void)
 {
 	bool curated = sp_streq(CorpusSearchCorpus::indexer(), "buildsystem");
 	Strv *argv, *options;
+	int status;
 
-	argv = Strv::of(sp_app_program("spear-corpus"), curated ? "index" : "index-dir",
-			  session_workspace_corpus_root(), NULL);
+	argv = Strv::of(curated ? "spear-corpus index" : "spear-corpus index-dir",
+			session_workspace_corpus_root(), NULL);
 
 	options = corpus_search_reindex_options();
-	if (!options)
-		return NULL;
+	if (!options) {
+		sp_eprint("%s", sp_err_format());
+		sp_err_clear();
+
+		return 1;
+	}
 
 	argv->extend(options);
 	argv->push("--collection");
 	argv->push(session_workspace_collection_name());
 
-	return argv;
+	status = (curated ? index_corpus_main : index_dir_main)((int)argv->len,
+								 const_cast<char **>(argv->items));
+	sp_err_clear();
+
+	return status;
 }

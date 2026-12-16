@@ -14,7 +14,7 @@
 #include <math.h>
 #include <stdio.h>
 
-#include <client/cli/rag_chat.h>
+#include <client/cli/corpus_search.h>
 #include <client/eval/abstention/pairs.h>
 #include <client/eval/abstention/serve.h>
 #include <client/harness/tool_registry.h>
@@ -52,7 +52,7 @@ const char *build_system(void)
 
 		system = text;
 	} else {
-		system = RAG_CHAT_ADHOC_PROMPT;
+		system = CORPUS_SEARCH_ADHOC_PROMPT;
 	}
 
 	return system;

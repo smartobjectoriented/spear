@@ -15,7 +15,7 @@ plane in front of the coding core (``control_plane.cpp``, ``safeguards/target_po
 ``tool_selection.cpp``); ``checkpoint.cpp`` and ``safeguards/approval_binding.cpp``;
 the external-capability gateway (``capabilities.cpp``, ``capability_gateway.cpp``,
 ``mcp/mcp_provider.cpp``); and ``web/web_fetch.cpp``.  None includes
-``cli/rag_chat.h``, and the
+``spear-chat/chat.h``, and the
 substrate is testable on its own.
 
 Two tool surfaces
@@ -199,7 +199,7 @@ Boundary layer — *where it runs*
 
 ``CommandRunner``
    Owns the resource contracts (``resource_limits``, ``cgroup_limits``) and
-   the sandbox instance.  This is the ownership boundary: ``rag_chat`` knows
+   the sandbox instance.  This is the ownership boundary: the chat knows
    nothing about ``MemoryMax``, ``TasksMax``, ``CPUQuota``, ``systemd-run`` or
    unit names.
 

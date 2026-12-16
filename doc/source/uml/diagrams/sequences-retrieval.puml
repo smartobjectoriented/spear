@@ -1,7 +1,7 @@
 @startuml
 !include style.iuml
 autonumber
-participant "rag_chat\n(model_turn)" as Chat
+participant "spear-chat/chat.cpp\n(model_turn)" as Chat
 participant "corpus_search" as Search
 participant "embedding" as Emb
 participant "embedding endpoint\n(llama-server, /v1)" as EP

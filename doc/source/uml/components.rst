@@ -14,8 +14,10 @@ the design documents. A script walked ``src/`` and ``src/include/``, skipped
 the ``tests/`` directories and the ``test_*.cpp`` files, and drew an edge
 A to B whenever a file of package A includes a header of package B
 (``<client/B/...>``, ``<server/B/...>``, ``<tools/B/...>`` or
-``<common/...>``). The full graph has 156 edges, 130 of them between the 21
-``src/client`` packages, too many for one diagram, so it is split below.
+``<common/...>``). The program directories (``src/client/spear-chat/``...)
+are left out here and drawn in `Programs`_. The full graph has 147 edges,
+122 of them between the 20 ``src/client`` packages, too many for one
+diagram, so it is split below.
 
 .. _uml_components_libraries:
 
@@ -42,8 +44,8 @@ Libraries
 *The four libraries and their dependencies*
 
 Each component of ``src/`` is one static library, named in the stereotype
-(``cmake/SpearBlock.cmake``): every package becomes an object library linked
-into it. Every package of every component includes ``src/common``. Notice
+(``cmake/SpearBlock.cmake``): every package, and every program directory
+but its ``main.cpp``, becomes an object library linked into it. Every package of every component includes ``src/common``. Notice
 that ``src/server`` includes nothing from ``src/client``: the embedding
 worker depends only on the shared protocol in ``common/sp_embed_protocol.h``.
 In ``src/tools``, only ``docker`` includes client headers (from
@@ -73,9 +75,9 @@ Outer packages of the client
 
 *The client packages nothing in the core depends on*
 
-``eval``, ``benchmarks`` and ``deploy`` are included by no other package,
-and ``bridge`` and ``supervisor`` only by each other and by ``deploy``: they
-sit on top of the client. The diagram shows every edge leaving them, and
+``eval`` and ``benchmarks`` are included by no other package, and
+``bridge`` and ``supervisor`` only by each other: they sit on top of the
+client, below the programs that use them. The diagram shows every edge leaving them, and
 the two edges of ``tools/docker``. Notice that ``retrieval`` includes only
 ``common``, so it is a leaf any package can use. The other 15 client
 packages form one strongly connected component: each of them reaches every
@@ -166,16 +168,24 @@ Programs
 
 .. rst-class:: center
 
-*The programs of bin/ and the packages their main() uses*
+*The programs of bin/ and the packages their directories use*
 
-Each ``src/<component>/spear-*.cpp`` holds the ``main()`` of one program of
-``bin/`` that links its component's library (``spear_component`` in
-``cmake/SpearBlock.cmake``). An edge is a package whose header the
-``main()`` file includes, so it shows where each program's subcommands live.
+Each program of ``bin/`` is a directory ``src/<component>/spear-*/`` of the
+same name: ``main.cpp`` holds its ``main()`` and the other files are what
+only this program runs (``spear_program`` in ``cmake/SpearBlock.cmake``); it
+links its component's library. An edge is a package whose header a file of
+the program's directory includes, so it shows what each program builds on.
+``spear-chat`` includes ``cli``, every other core package but
+``completion``, and ``retrieval``: one edge stands for the 15.
+``spear-network-watch`` needs only ``common``.
 ``spear-tools`` gathers the image staging (``tools/docker``) and the
 documentation tools (``tools/design``) as subcommands. The in-container
 commands, such as ``spear-chat`` and ``spear-connect``, are shell scripts of
-``docker/`` that start these programs (see :ref:`container_run`).
+``docker/`` that start these programs (see :ref:`container_run`). The
+command ``spear-chat`` (``/usr/local/bin`` in the image,
+``client/spear-chat.sh`` on a host) has the name of the program it starts;
+``/opt/spear/bin``, or the checkout's ``bin/``, comes last on ``PATH``, so
+the command is the one that runs.
 
 .. _uml_components_interfaces:
 
@@ -205,7 +215,7 @@ The wire interfaces the run-time programs provide (lollipop) and require
 (dashed arrow), labelled with the class that speaks them. ``spear-bridge``
 serves MCP over HTTP on ``/mcp`` (``client/bridge/chatgpt_bridge.h``), used
 by ChatGPT and by ``spear-supervisor`` through ``BridgeClient``, and runs
-``spear-rag-chat`` on pipes through ``SpearProcess``. ``spear-rag-chat``
+``spear-chat`` on pipes through ``SpearProcess``. ``spear-chat``
 talks to a model through ``OpenaiClient`` or ``AnthropicClient``
 (``client/models``) and embeds its queries through ``/v1/embeddings``.
 ``spear-corpus`` serves the index as MCP over stdio

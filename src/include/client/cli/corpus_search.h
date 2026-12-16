@@ -7,14 +7,26 @@
  * kept in its own collection of the vector store. Every collection gives
  * dense candidates and, for the identifiers a query names, lexical ones; the
  * rankings are merged by Reciprocal Rank Fusion, which needs no comparable
- * scores. The history archive is searched through a separate worker process,
- * so a failure there never ends the session.
+ * scores. A failure of the history archive's index never ends the session.
  */
 
 #ifndef CLI_CORPUS_SEARCH_H
 #define CLI_CORPUS_SEARCH_H
 
 #include <common/sp.h>
+
+/**
+ * @brief System instructions of a session whose corpus declares no prompt of its own.
+ */
+
+#define CORPUS_SEARCH_ADHOC_PROMPT                                                    \
+	"You are HEIG-VD/REDS AI, an expert embedded-software assistant running "     \
+	"in ad-hoc mode: you operate on the user's CURRENT directory (shown "         \
+	"below). Assume nothing about its layout from any other project you "         \
+	"may know -- inspect the actual directory with your tools before "            \
+	"answering. Your long-term memory (the "                                      \
+	"'## Memories' section, saved via the remember tool) and conversation "       \
+	"history persist across sessions."
 
 class CorpusSearchCorpus;
 class LayeredIndex;
@@ -364,7 +376,7 @@ char *corpus_search_retrieve_context(const Vec *corpora, const char *query,
 LayeredIndex *corpus_search_db(void);
 
 /**
- * @brief Indexes one history record for later search, in the worker process.
+ * @brief Indexes one history record for later search.
  *
  * Records shorter than 40 characters are not indexed. A failure is reported
  * once on the standard output; the JSONL archive stays authoritative.
@@ -378,7 +390,7 @@ void corpus_search_archive_index(const sp_val *rec);
  * @brief Removes the history-index entries whose text matches a pattern.
  *
  * @param pattern  Regular expression, matched without regard to case.
- * @return The worker's report, or a line saying that no deletion was confirmed.
+ * @return The index's report, or a line saying that no deletion was confirmed.
  */
 
 const char *corpus_search_archive_forget(const char *pattern);
@@ -407,16 +419,16 @@ const char *corpus_search_archive_search(const char *query, int64_t n);
 Strv *corpus_search_reindex_options(void);
 
 /**
- * @brief Builds the command that rebuilds this corpus's index.
+ * @brief Rebuilds this corpus's index.
  *
  * It indexes the corpus root, never the directory the tools run in, into the
- * collection this session queries.
+ * collection this session queries. The indexer reports its own progress and
+ * failures.
  *
- * @return The argument vector, program first; NULL with a pending error on
- *         failure.
- * @exception ValueError when the declared "max_files" is not a number.
+ * @return The indexer's status: 0 on success, 1 when indexing failed, 2 when
+ *         the file cap refused the tree; no error is left pending.
  */
 
-Strv *corpus_search_reindex_command(void);
+int corpus_search_reindex(void);
 
 #endif

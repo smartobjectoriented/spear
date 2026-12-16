@@ -8,7 +8,7 @@
     "boxes": [
       ["operator", null, "Operator terminal", "spear -> container shell", "actor"],
       ["chat", null, "spear-chat", "launched inside the container", "actor"],
-      ["cli", "cli/", "Interactive CLI", "rag_chat.cpp", "control"],
+      ["cli", "cli/", "Interactive CLI", "turn_context.cpp", "control"],
       ["bridge", "bridge/", "Session Bridge", "chatgpt_bridge.cpp", "control"],
       ["supervisor", "supervisor/", "Local Supervisor", "local_supervisor.cpp", "control"],
       ["task", "task/", "Task Controller", "task_controller.cpp", "control"],

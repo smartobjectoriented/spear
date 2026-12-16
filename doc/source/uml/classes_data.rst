@@ -5,9 +5,10 @@ Classes: retrieval, context and state
 =====================================
 
 The classes of the blocks that feed the model and remember what it learned:
-Retrieval / RAG, Context Selection, Exploration, Learning, Persistent State
-and the Deployment Adapter (see :ref:`architecture`). Each section draws the
-classes and structs declared in ``src/include/client/<package>/*.h``. Classes
+Retrieval / RAG, Context Selection, Exploration, Learning and Persistent
+State (see :ref:`architecture`), then the entry classes of the programs
+that serve them. Each section draws the classes and structs declared in
+``src/include/client/<package>/*.h``. Classes
 of other packages appear as grey boxes in their own package frame, by name
 only. Most behaviour of these packages also lives in free functions
 (``embedding_*``, ``context_sources_*``, ``workspace_knowledge_*``...); a
@@ -396,17 +397,17 @@ inert counterpart. The members of the four enums of this section
 (``event_type``, ``event_status``, ``memory_scope``, ``memory_source``) and
 of ``kind`` and ``provenance`` are elided.
 
-.. _uml_classes_data_deploy:
+.. _uml_classes_data_programs:
 
-Deployment Adapter
-------------------
+Program entry classes
+---------------------
 
 .. raw:: html
 
    <div class="uml-diagram" style="overflow-x: auto; text-align: center">
 
 .. raw:: html
-   :file: svg/classes_data-deploy.svg
+   :file: svg/classes_data-programs.svg
 
 .. raw:: html
 
@@ -414,16 +415,18 @@ Deployment Adapter
 
 .. only:: latex
 
-   .. image:: /uml/svg/classes_data-deploy.svg
+   .. image:: /uml/svg/classes_data-programs.svg
 
 .. rst-class:: center
 
-*Deployment Adapter: command entry points*
+*Program entry classes: one subcommand each*
 
-Each class of ``src/include/client/deploy/`` is the entry point of one
-deployment command, with a single static ``main`` (``CorpusCommand`` adds
-``reindex``); they hold no state, so the diagram shows only what they reach
-in other packages. ``Consolidate`` merges users' knowledge into the team's
+Each class here is the entry point of one subcommand of ``spear-corpus``,
+``spear-setup``, ``spear-standard``, ``spear-supervisor`` or
+``spear-embed-probe``, declared in the program's directory
+(``src/include/client/spear-corpus/``...), with a single static ``main``
+(``CorpusCommand`` adds ``reindex``); they hold no state, so the diagram
+shows only what they reach in other packages. ``Consolidate`` merges users' knowledge into the team's
 common store; ``IndexStatus``, ``CorpusCheck``, ``EmbedProbe`` and
 ``EmbedWorker`` inspect or serve the vector store and embeddings;
 ``StandardCheck`` and ``SandboxProbe`` check a standard and the sandbox.

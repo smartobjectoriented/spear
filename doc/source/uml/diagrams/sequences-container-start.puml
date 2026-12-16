@@ -8,7 +8,7 @@ participant "docker" as Docker
 participant "entrypoint.sh" as Entry
 participant "project-content.sh" as Content
 participant "spear-setup consolidate" as Cons
-participant "spear-rag-chat" as Chat
+participant "spear-chat\n(/opt/spear/bin)" as Chat
 
 Operator -> Gen : spear (inside a project tree)
 Gen -> Gen : walk up to a spear-private/image.env
@@ -37,5 +37,5 @@ opt SPEAR_PROJECT_PRIVATE is set
 end
 Entry -> Entry : spear-setup sandbox-probe;\nspear-corpus check; spear-standard check
 Entry -> Entry : . embed-endpoint.sh (SPEAR_EMBED_URL)
-Entry -> Chat : exec spear-rag-chat
+Entry -> Chat : exec $BIN/spear-chat
 @enduml

@@ -56,15 +56,15 @@ results or checkpoints makes the associated evidence unavailable.
 Dependency direction
 ====================
 
-Lower runtime modules do not import ``rag_chat`` or the ``cli/`` modules it is
-built from.  The client owns backend construction, project selection, terminal
+Lower runtime modules do not import the chat (``spear-chat/chat.cpp``) or
+the ``cli/`` modules it is built from.  The client owns backend construction, project selection, terminal
 commands, human confirmation and presentation.  ``TaskController`` depends on
 provider-neutral policies and protocols; ``AgentRuntime`` does not depend on
 ``TaskController`` or on Explorer/Reviewer orchestration.
 
 The training subsystem (:doc:`/model/training`) is fed rather than called, and
 its coupling runs one way: ``AgentRuntime`` and ``TaskController`` emit
-trajectories, ``rag_chat`` owns the ``/finetune`` operator command, and
+trajectories, the chat owns the ``/finetune`` operator command, and
 ``training_handoff`` may stop the inference service, because on a single-GPU
 host the card that trains is the card that serves.
 

@@ -34,7 +34,7 @@ One chat turn in spear-chat
 
 *One spear-chat turn, from the operator's line to the printed reply*
 
-``chat_loop()`` in ``src/client/cli/rag_chat.cpp`` reads a line, lets the
+``chat_loop()`` in ``src/client/spear-chat/chat.cpp`` reads a line, lets the
 slash and bang commands take it first, and hands everything else to
 ``model_turn()``. Retrieval runs before classification: the turn's scope
 (``answer_scope_of()`` in ``src/client/task/classification/answer_scope.cpp``)
@@ -146,13 +146,17 @@ Indexing a corpus with the embedding offload
 
 *spear-corpus reindex with the document embeddings computed on the inference host over ssh*
 
-``CorpusCommand::reindex()`` (``src/client/deploy/corpus_command.cpp``) runs,
-per registered corpus, the command ``corpus_search_reindex_command()`` builds:
-``spear-corpus index-dir`` (or ``index`` for a curated corpus). ``build()`` in
+``CorpusCommand::reindex()`` (``src/client/spear-corpus/corpus_command.cpp``)
+binds the session to each registered corpus in turn and calls
+``corpus_search_reindex()`` (``src/client/cli/corpus_search.cpp``), as
+``/reindex`` does: it runs ``index_dir_main()`` (or ``index_corpus_main()``
+for a curated corpus) in the same process, with the arguments of
+``spear-corpus index-dir`` (or ``index``). ``build()`` in
 ``src/client/retrieval/index_dir.cpp`` writes into a ``<name>__building``
 collection and commits it only at the end (:ref:`uml_state_vector_collection`).
 When a remote target is configured, ``embedding_embed_remote()`` sends the
-chunks over ssh to ``EmbedWorker::main()`` (``src/client/deploy/embed_worker.cpp``)
+chunks over ssh to ``EmbedWorker::main()``
+(``src/client/spear-corpus/embed_worker.cpp``)
 in slices of ``SPEAR_EMBED_REMOTE_BATCH``. Only an ssh failure (exit 255,
 ``SSH_FAILED``) is retried, at most ``REMOTE_ATTEMPTS`` times with a
 ``REMOTE_RETRY_PAUSE`` wait. Any other non-zero exit raises
@@ -258,7 +262,7 @@ Publishing a project's knowledge
 
 ``scripts/spear-knowledge-publish`` needs only docker: it runs the image's own
 ``spear-setup consolidate`` (``Consolidate::main()`` in
-``src/client/deploy/consolidate.cpp``) with the user's state mounted read-only
+``src/client/spear-setup/consolidate.cpp``) with the user's state mounted read-only
 and ``spear-private`` read-write. Without ``--apply`` the common store is an
 in-memory copy, so the run only reports. ``workspace_knowledge_consolidate()``
 (``src/client/state/workspace_knowledge.cpp``) classifies each record of the

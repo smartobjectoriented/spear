@@ -361,7 +361,7 @@ Production defaults
 ===================
 
 These are **active**.  The command runner carries them, so every command
-``spear-rag-chat`` runs is scoped (or, in a delegated container, bounded by the
+``spear-chat`` runs is scoped (or, in a delegated container, bounded by the
 container's own limits):
 
 .. code-block:: text
@@ -376,7 +376,7 @@ Ownership: the contract belongs to the command runner
 ``BubblewrapSandbox::run()`` called without an explicit ``cgroup_limits``
 applies **none** — it is a mechanism, and keeping it that way is what lets
 preflight and the test suite run without a systemd user bus.  The production
-path is ``spear-rag-chat`` → ``ToolRuntimeCommandRunner::run_sandboxed()`` →
+path is ``spear-chat`` → ``ToolRuntimeCommandRunner::run_sandboxed()`` →
 ``BubblewrapSandbox::run()`` with the runner's limits — for the coding core's ``terminal`` calls
 too, which reach it through :term:`SpearHost`.
 

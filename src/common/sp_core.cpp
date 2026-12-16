@@ -563,24 +563,6 @@ const char *sp_err_format(void)
 }
 
 /**
- * @brief Formats the pending error as "ValueError('message')".
- *
- * @return The text; "ValueError()" when the message is empty, "" when no
- *         error is pending.
- */
-
-const char *sp_err_repr(void)
-{
-	if (!sp_err())
-		return "";
-
-	if (!tls_err->msg[0])
-		return sp_fmt("%s()", tls_err->type->name);
-
-	return sp_fmt("%s(%s)", tls_err->type->name, sp_repr(tls_err->msg));
-}
-
-/**
  * @brief Sets the pending error aside and clears it.
  *
  * For cleanup that must run whether or not an error is pending: fetch, run

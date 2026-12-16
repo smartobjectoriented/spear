@@ -63,20 +63,6 @@ Strv *agent_verification_changed_files(const Strv *tool_log);
 const Set *agent_verification_verifying(void);
 
 /**
- * @brief Tells whether the turn changed a file and ran nothing at all after it.
- *
- * Deliberately loose: this drives the mid-turn nudge, and a turn that ran
- * something has at least been pointed at the question. What that something
- * established is settled at the end, by
- * agent_verification_unverified_write_note().
- *
- * @param tool_log  Tool log of the turn.
- * @return true when a write succeeded and no command tool ran after the last one.
- */
-
-bool agent_verification_unverified_change(const Strv *tool_log);
-
-/**
  * @brief Tells whether every verification the turn ran was a compile of loose files.
  *
  * Such a command is a compiler asked not to produce a program: it links

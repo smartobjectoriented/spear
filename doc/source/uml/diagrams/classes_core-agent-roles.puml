@@ -48,11 +48,6 @@ package "agent (integration)" {
     +model_override : const char*
   }
 
-  struct agent_roles_planning_role_opts {
-    +max_model_turns : int64_t
-    +max_tool_calls : int64_t
-    +context_limit : int64_t
-  }
 }
 
 package "harness" as ext_harness #FFFFFF {
@@ -64,5 +59,4 @@ AgentRoleSpec ..> agent_role_spec_opts : create()
 AgentRoleSpec ..> ToolRegistry : validate_registry()
 agent_roles_explorer_role_opts ..> AgentRoleSpec : agent_roles_explorer_role()
 agent_roles_reviewer_role_opts ..> AgentRoleSpec : agent_roles_reviewer_role()
-agent_roles_planning_role_opts ..> AgentRoleSpec : agent_roles_planning_role()
 @enduml

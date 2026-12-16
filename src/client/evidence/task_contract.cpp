@@ -244,28 +244,6 @@ Vec *ContractEvaluation::failed() const
 }
 
 /**
- * @brief Gives the checks whose evidence predates the current tree.
- *
- * @return The results (CheckResult *) of status CHECK_STATUS_STALE.
- */
-
-Vec *ContractEvaluation::stale() const
-{
-	return with_status(this, CHECK_STATUS_STALE, false);
-}
-
-/**
- * @brief Gives the checks with no usable evidence.
- *
- * @return The results (CheckResult *) of status CHECK_STATUS_UNVERIFIED.
- */
-
-Vec *ContractEvaluation::unverified() const
-{
-	return with_status(this, CHECK_STATUS_UNVERIFIED, false);
-}
-
-/**
  * @brief Gives the optional checks that could not be attempted.
  *
  * @return The results (CheckResult *) of status CHECK_STATUS_BLOCKED
@@ -275,17 +253,6 @@ Vec *ContractEvaluation::unverified() const
 Vec *ContractEvaluation::blocked_optional() const
 {
 	return with_status(this, CHECK_STATUS_BLOCKED, true);
-}
-
-/**
- * @brief Gives the checks that passed on the current tree.
- *
- * @return The results (CheckResult *) of status CHECK_STATUS_VERIFIED.
- */
-
-Vec *ContractEvaluation::verified() const
-{
-	return with_status(this, CHECK_STATUS_VERIFIED, false);
 }
 
 /**
@@ -342,73 +309,6 @@ TaskContract *TaskContract::create(const char *contract_id, const Vec *checks)
 	self->checks = frozen;
 
 	return self;
-}
-
-/**
- * @brief Gives the checks of a contract that are, or are not, required.
- *
- * @param self      The contract.
- * @param required  Which kind to keep.
- * @return The checks (CheckSpec *), in declaration order.
- */
-
-static Vec *checks_where(const TaskContract *self, bool required)
-{
-	Vec *found = Vec::create();
-	size_t i;
-
-	for (i = 0; i < self->checks->len; i++) {
-		CheckSpec *spec = static_cast<CheckSpec*>(self->checks->items[i]);
-
-		if (spec->required == required)
-			found->push(spec);
-	}
-
-	return found;
-}
-
-/**
- * @brief Gives the checks the contract cannot be verified without.
- *
- * @return The required checks (CheckSpec *), in declaration order.
- */
-
-Vec *TaskContract::required_checks() const
-{
-	return checks_where(this, true);
-}
-
-/**
- * @brief Gives the checks that only inform.
- *
- * @return The optional checks (CheckSpec *), in declaration order.
- */
-
-Vec *TaskContract::optional_checks() const
-{
-	return checks_where(this, false);
-}
-
-/**
- * @brief Gives the declaration of one check.
- *
- * @param check_id  Identifier of the check.
- * @return The check; NULL with a pending error when it is not declared.
- * @exception KeyError when the contract declares no such check.
- */
-
-CheckSpec *TaskContract::spec_for(const char *check_id) const
-{
-	size_t i;
-
-	for (i = 0; i < this->checks->len; i++) {
-		CheckSpec *spec = static_cast<CheckSpec*>(this->checks->items[i]);
-
-		if (sp_streq(spec->check_id, check_id))
-			return spec;
-	}
-
-	return static_cast<CheckSpec*>(sp_raise(&KeyError, "%s", sp_repr(check_id)));
 }
 
 /**

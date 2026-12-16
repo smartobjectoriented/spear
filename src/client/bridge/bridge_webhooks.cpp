@@ -20,25 +20,6 @@ SP_EXC_DEFINE(DeliveryError, Exception);
 const double bridge_webhooks_backoff[BRIDGE_WEBHOOKS_BACKOFF_LEN] = { 5.0, 30.0, 120.0, 480.0 };
 
 /**
- * @brief Lists the failure categories.
- *
- * @return The six BRIDGE_WEBHOOKS_ category values; shared, never modified.
- */
-
-const Strv *bridge_webhooks_categories(void)
-{
-	static const Strv *categories;
-
-	if (!categories)
-		categories = Strv::of(BRIDGE_WEBHOOKS_CONNECTION_REFUSED,
-					BRIDGE_WEBHOOKS_TIMEOUT_ERROR, BRIDGE_WEBHOOKS_TLS_ERROR,
-					BRIDGE_WEBHOOKS_HTTP_4XX, BRIDGE_WEBHOOKS_HTTP_5XX,
-					BRIDGE_WEBHOOKS_CHALLENGE_FAILED, NULL);
-
-	return categories;
-}
-
-/**
  * @brief Records a delivery failure as the pending error.
  *
  * @param category  One of the BRIDGE_WEBHOOKS_ category values.

@@ -37,7 +37,6 @@ history (git show f48c3cf:archive/client/).
 | `agent/system_prompt.py` assembly order | ported; deviations in the file's header comment | `src/client/agent/prompt.cpp` |
 | `agent/conversation_loop.py`, `run_agent.py` `_append_guardrail_observation`, `agent/chat_completion_helpers.py` message construction, `agent/transports/chat_completions.py` request shape, `agent/retry_utils.py` backoff | ported; deviations in the files' header comments | `src/client/agent/loop.cpp`, `src/client/agent/dispatch.cpp`, `src/client/models/model_backend.cpp` (`complete_raw_messages`) |
 | model-facing schemas of `read_file`, `search_files`, `patch`, `write_file`, `terminal` | copied, each trim listed in the file's `_edits` | `client/agent/tool_schemas.json` |
-| results returned by `tools/terminal_tool.py`, `tools/file_tools.py` and `tools/registry.py`, captured from Hermes itself as test oracles | captured; each file's `_source` names the capture | `client/tests/fixtures/hermes_*.json` |
 
 `tools/fuzzy_match.py` states that its strategy chain was inspired by
 OpenCode (https://github.com/sst/opencode, MIT); that is a design credit in

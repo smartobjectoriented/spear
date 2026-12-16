@@ -65,20 +65,6 @@ struct runtime_observer_activity;
 #define TERMINAL_UI_RENDER_DIFF_MAX_LINES 60
 
 /**
- * @brief Runs what the module does once, before its first use.
- *
- * Routes the standard output through the status line and reads
- * SPEAR_TURN_LIVENESS and SPEAR_HARNESS_STEP_ALLOWANCE. Every function of the
- * module calls it on first use; a program calls it at start to learn of a bad
- * setting before anything else runs.
- *
- * @return 0, or -1 with a pending error.
- * @exception ValueError when SPEAR_TURN_LIVENESS is not an integer.
- */
-
-int terminal_ui_init(void);
-
-/**
  * @brief A turn made interruptible, between its enter and its exit.
  */
 
@@ -247,14 +233,6 @@ public:
 	sp_val *turn_t0; /**< When the turn started, in seconds; NULL outside a turn. */
 
 	/**
-	 * @brief Creates a status line with nothing shown.
-	 *
-	 * @return The status line.
-	 */
-
-	static StatusLine *create();
-
-	/**
 	 * @brief Starts the clock every activity of the turn shows.
 	 *
 	 */
@@ -284,13 +262,6 @@ public:
 	 */
 
 	void show(const char *text);
-
-	/**
-	 * @brief Erases the status text, for output that needs to keep the line.
-	 *
-	 */
-
-	void clear();
 };
 
 /**
@@ -486,16 +457,6 @@ public:
 	static void harness_step_exit(Liveness *self, struct liveness_step *step);
 
 	/**
-	 * @brief Reports the harness step that is past its own deadline.
-	 *
-	 * @param self  Clock.
-	 * @param now   Monotonic time to judge at, a float; NULL for the current time.
-	 * @return The overrun, or NULL when there is none.
-	 */
-
-	static struct liveness_overrun_result *overrun(Liveness *self, sp_val *now);
-
-	/**
 	 * @brief Takes one watchdog decision and requests the cancellation it calls for.
 	 *
 	 * Decision and request are one critical section, so a step closing between
@@ -513,29 +474,6 @@ public:
 	static struct liveness_watchdog_result *watchdog(Liveness *self,
 							 CancellationSource *source,
 							 int64_t threshold, sp_val *now);
-
-	/**
-	 * @brief How long the turn has shown no sign of life.
-	 *
-	 * A harness step within its deadline, like a command within its timeout,
-	 * counts as life.
-	 *
-	 * @param self  Clock.
-	 * @param now   Monotonic time to judge at, a float; NULL for the current time.
-	 * @return Seconds of silence, 0 when the turn is alive.
-	 */
-
-	static double silent_for(Liveness *self, sp_val *now);
-};
-
-/**
- * @brief A harness step past its own deadline.
- */
-
-struct liveness_overrun_result {
-	const char *name;    /**< The step. */
-	double seconds;      /**< How long it has run. */
-	const char *task_id; /**< Turn that opened it, or NULL. */
 };
 
 /**

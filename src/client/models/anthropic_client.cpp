@@ -1372,48 +1372,6 @@ AnthropicClient *AnthropicClient::with_transport(AnthropicClientTransport *trans
 }
 
 /**
- * @brief Creates a message and returns it whole.
- *
- * POST <base_url>v1/messages.
- *
- * @param params  The request.
- * @return The message object: "id", "type", "role", "model", "content" (a
- *         list of blocks), "stop_reason", "stop_sequence", "usage"; NULL with
- *         a pending error.
- * @exception ValueError when params asks for "stream", or when "max_tokens"
- *            is so large that the answer may take longer than ten minutes
- *            and no "timeout" is given: such a request must be streamed.
- * @exception TypeError when no credential could be resolved.
- * @exception anthropic_APIStatusError (or its subtype for the status) on a
- *            4xx or 5xx answer left after the retries.
- * @exception anthropic_APIConnectionError, anthropic_APITimeoutError when no
- *            answer came back.
- * @exception anthropic_APIResponseValidationError when the answer is not JSON.
- * @exception anthropic_AnthropicError, anthropic_WorkloadIdentityError when
- *            the bearer token cannot be minted.
- * @exception KeyboardInterrupt when interrupted.
- */
-
-sp_val *AnthropicClient::messages_create(const sp_val *params)
-{
-	int64_t max_tokens;
-
-	if (spv_truthy(spv_get(params, "stream")))
-		return static_cast<sp_val*>(sp_raise(&ValueError, "stream=True needs AnthropicClient::messages_stream()"));
-
-	max_tokens = spv_get_int(params, "max_tokens", 0);
-
-	if (!spv_has(params, "timeout") && 3600.0 * (double)max_tokens / 128000 > 600)
-		return static_cast<sp_val*>(sp_raise(&ValueError,
-				"Streaming is required for operations that may take longer than 10 "
-				"minutes. See "
-				"https://docs.anthropic.com/en/api/errors#long-requests "
-				"for more details"));
-
-	return this->transport->request("POST", "/v1/messages", params);
-}
-
-/**
  * @brief State of one accumulated stream.
  */
 

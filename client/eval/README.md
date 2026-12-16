@@ -69,6 +69,9 @@ Reproduce:
     spear-chat eval embedders BAAI/bge-m3 --rescore  # score only
     spear-chat eval embedders --report
 
+The scores accumulate in `bench_results.json` beside this file, which is not
+tracked: the table above is the record.
+
 ## Production
 
 The build-system index moved to bge-m3 (4260 chunks). End-to-end measurement on the

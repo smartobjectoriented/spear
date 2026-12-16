@@ -62,7 +62,7 @@ static void fixture(void)
 }
 
 /**
- * @brief Checks root matching and test runner detection.
+ * @brief Checks root matching.
  */
 
 static void test_words(void)
@@ -71,10 +71,6 @@ static void test_words(void)
 		      "/a/b");
 	SP_EXPECT_STR(write_protection_within("/a/bc", Strv::of("/a/b", NULL)), "");
 	SP_EXPECT_STR(write_protection_within("/a/b", Strv::of("/a/b/", NULL)), "");
-	SP_EXPECT(write_protection_is_test_run("tox exec -- pytest -q"));
-	SP_EXPECT(write_protection_is_test_run("exec -m unittest tests.test_x"));
-	SP_EXPECT(!write_protection_is_test_run("cat pytest.ini"));
-	SP_EXPECT(write_protection_started() > 0);
 }
 
 /**

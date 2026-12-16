@@ -7,6 +7,7 @@
 #include <common/sp_fs.h>
 #include <common/sp_test.h>
 #include <client/training/training_launcher.h>
+#include <client/training/training_store.h>
 
 /**
  * @brief A runner that answers as a healthy host.
@@ -89,6 +90,7 @@ static void test_cache_round_trip(void)
 {
 	char *dir = sp_fs_mkdtemp("rr-", NULL, NULL);
 	RemoteReadinessReport *report, *back;
+	TrainingStore store = { 0 };
 	char *path;
 
 	report = RemoteReadinessReport::create("READY", Strv::of("x", NULL),
@@ -99,10 +101,11 @@ static void test_cache_round_trip(void)
 	SP_EXPECT_STR(sp_fs_read_text(path),
 		      "{\"checked_at\":\"2026-01-01T00:00:00+00:00\",\"checks\":{\"k\":1},"
 		      "\"host\":\"h\",\"reasons\":[\"x\"],\"schema_version\":1,\"state\":\"READY\"}\n");
-	back = remote_readiness_load_cached_remote_readiness_at(dir);
+	store.root = dir;
+	back = remote_readiness_load_cached_remote_readiness(&store);
 	SP_EXPECT(back && sp_streq(back->host, "h"));
 	sp_fs_write_text(path, "{\"schema_version\": 2}");
-	SP_EXPECT(remote_readiness_load_cached_remote_readiness_at(dir) == NULL);
+	SP_EXPECT(remote_readiness_load_cached_remote_readiness(&store) == NULL);
 	SP_EXPECT(!sp_err());
 	sp_fs_rmtree(dir, true);
 }

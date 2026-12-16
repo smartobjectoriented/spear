@@ -13,7 +13,6 @@
 
 #include <common/sp.h>
 #include <common/sp_fs.h>
-#include <common/sp_re.h>
 
 #include <client/standard/standard_schema.h>
 #include <client/standard/standard_store.h>
@@ -21,24 +20,6 @@
 #include <client/standard/standard_structure_store.h>
 
 static const char *const SHA256 = "^[0-9a-f]{64}$";
-
-/**
- * @brief The current UTC time to the second, as "YYYY-MM-DDTHH:MM:SS+00:00".
- *
- * @return The timestamp.
- */
-
-static char *utc_now(void)
-{
-	char text[64];
-	time_t now = time(NULL);
-	struct tm tm;
-
-	gmtime_r(&now, &tm);
-	strftime(text, sizeof(text), "%Y-%m-%dT%H:%M:%S+00:00", &tm);
-
-	return sp_strdup(text);
-}
 
 /**
  * @brief The message of the TypeError raised when a non-mapping is indexed by a string.
@@ -181,72 +162,6 @@ StandardStructureManifest *StandardStructureManifest::from_val(const sp_val *raw
 }
 
 /**
- * @brief Summarises a structure set, pinning what it was derived from.
- *
- * @param structures          The structure set.
- * @param standard_id         Standard identifier.
- * @param revision            Revision label.
- * @param corpus_fingerprint  Fingerprint of the corpus the set was derived from.
- * @param layout_fingerprint  Fingerprint of the layout it was read with.
- * @param extractor_version   Version of the corpus extractor.
- * @param created_at          Creation time; NULL for the current UTC time, to the second.
- * @return The manifest.
- */
-
-StandardStructureManifest *StandardStructureStore::build_manifest(const StandardStructureSet *structures,
-									   const char *standard_id,
-									   const char *revision,
-									   const char *corpus_fingerprint,
-									   const char *layout_fingerprint,
-									   const char *extractor_version,
-									   const char *created_at)
-{
-	StandardStructureManifest *manifest = StandardStructureManifest::create();
-	size_t i;
-
-	/*
-	 * The three fingerprints are the point of the manifest: they say which
-	 * corpus and layout these structures describe, so a later read can tell
-	 * whether they still describe the current ones.
-	 */
-
-	manifest->schema_version = STANDARD_STRUCTURE_STRUCTURE_SCHEMA_VERSION;
-	manifest->standard_id = standard_id;
-	manifest->revision = revision;
-	manifest->corpus_fingerprint = corpus_fingerprint;
-	manifest->layout_fingerprint = layout_fingerprint;
-	manifest->extractor_version = extractor_version;
-	manifest->structure_extractor_version = STANDARD_STRUCTURE_STRUCTURE_EXTRACTOR_VERSION;
-	manifest->table_count = (int64_t)structures->tables->len;
-	manifest->bitfield_count = (int64_t)structures->bitfields->len;
-	manifest->continuation_count = (int64_t)structures->continuations->len;
-
-	for (i = 0; i < structures->tables->len; i++) {
-		const StandardTableCandidate *table =
-			SP_VEC_AT(StandardTableCandidate, structures->tables, i);
-
-		manifest->warning_count += (int64_t)table->warnings->len;
-
-		switch (table->geometry_status) {
-		case GEOMETRY_STATUS_AUTO_GEOMETRY_OK:
-			manifest->auto_geometry_ok++;
-			break;
-		case GEOMETRY_STATUS_NEEDS_REVIEW:
-			manifest->needs_review++;
-			break;
-		case GEOMETRY_STATUS_REJECTED_GEOMETRY:
-			manifest->rejected_geometry++;
-			break;
-		}
-	}
-
-	manifest->structure_fingerprint = standard_structure_structure_fingerprint(structures);
-	manifest->created_at = !sp_empty(created_at) ? created_at : utc_now();
-
-	return manifest;
-}
-
-/**
  * @brief The structure store over a standard store.
  *
  * @param store  The standard store holding the revisions.
@@ -379,94 +294,6 @@ out:
 	sp_err_restore(pending);
 
 	return rc;
-}
-
-/**
- * @brief Writes a value, in canonical JSON, to a file of the structures directory.
- *
- * @param directory  The structures directory.
- * @param name       File name inside it.
- * @param value      Value to write.
- * @return 0, or -1 with a pending error.
- */
-
-static int write_canonical(const char *directory, const char *name, const sp_val *value)
-{
-	struct sp_bytes content = standard_schema_canonical_json(value);
-
-	SP_PROPAGATE(-1);
-
-	return StandardStructureStore::atomic_write(sp_path_join(directory, name, NULL),
-						     content.data, content.len);
-}
-
-/**
- * @brief Writes a structure set, but only if its manifest is true of it.
- *
- * Three things are established before anything is written: the fingerprints
- * are well formed, the manifest describes these structures, and they were
- * derived from the corpus now active.
- *
- * @param manifest    Manifest of the set.
- * @param structures  The structure set.
- * @return The directory written to; NULL with a pending error on failure.
- * @exception StandardStructureError when one of the three does not hold.
- * @exception StandardStoreError when the active corpus fails its check.
- */
-
-char *StandardStructureStore::save(const StandardStructureManifest *manifest,
-				   const StandardStructureSet *structures)
-{
-	const char *values[] = {
-		manifest->corpus_fingerprint, manifest->layout_fingerprint,
-		manifest->structure_fingerprint,
-	};
-	static const char *const names[] = {
-		"corpus fingerprint", "layout fingerprint", "structure fingerprint",
-	};
-	StandardIngestionManifest *active;
-	char *fingerprint, *directory;
-	size_t i;
-
-	for (i = 0; i < SP_ARRAY_LEN(values); i++) {
-		if (!values[i] || !Re::fullmatch_p(SHA256, 0, values[i]))
-			return static_cast<char*>(sp_raise(&StandardStructureError,
-					"%s must be a lowercase SHA-256", names[i]));
-	}
-
-	fingerprint = standard_structure_structure_fingerprint(structures);
-	if (!fingerprint)
-		return NULL;
-
-	if (!sp_streq(fingerprint, manifest->structure_fingerprint))
-		return static_cast<char*>(sp_raise(&StandardStructureError,
-				"manifest does not describe these structures"));
-
-	active = this->store->verify_corpus(manifest->standard_id,
-					      manifest->revision, false);
-	if (!active)
-		return NULL;
-
-	if (!sp_streq(active->corpus_manifest_sha256, manifest->corpus_fingerprint))
-		return static_cast<char*>(sp_raise(&StandardStructureError,
-				"structures were built against a different canonical corpus"));
-
-	directory = this->directory(manifest->standard_id,
-						       manifest->revision, true);
-	if (!directory)
-		return NULL;
-
-	if (write_canonical(directory, STANDARD_STRUCTURE_STORE_STRUCTURE_FILE,
-			    structures->to_val()) < 0)
-		return NULL;
-
-	/* The manifest is the commit marker and is always written last. */
-
-	if (write_canonical(directory, STANDARD_STRUCTURE_STORE_MANIFEST_FILE,
-			    manifest->to_val()) < 0)
-		return NULL;
-
-	return directory;
 }
 
 /**
@@ -668,37 +495,4 @@ int StandardStructureStore::load(const char *standard_id, const char *revision,
 		*structures_out = structures;
 
 	return 0;
-}
-
-/**
- * @brief Whether the structures of a revision can be used.
- *
- * A full load is the only honest test: every staleness check lives there.
- *
- * @param standard_id  Standard identifier.
- * @param revision     Revision label.
- * @return "READY", or "UNAVAILABLE (" the reason ")"; NULL with a pending
- *         error when the load fails in a way that is not a refusal.
- */
-
-char *StandardStructureStore::state(const char *standard_id, const char *revision)
-{
-	/*
-	 * A full load is the only honest test: every staleness check lives
-	 * there, and a cheaper probe would report READY on stale geometry.
-	 */
-
-	if (this->load(standard_id, revision, NULL, NULL) < 0) {
-		if (sp_err_is(&StandardStructureError) || sp_err_is(&StandardStoreError) ||
-		    sp_err_is(&FileNotFoundError)) {
-			char *reason = sp_fmt("UNAVAILABLE (%s)", sp_err_msg());
-
-			sp_err_clear();
-			return reason;
-		}
-
-		return NULL;
-	}
-
-	return sp_strdup("READY");
 }

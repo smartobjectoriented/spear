@@ -224,19 +224,6 @@ static char *check_stale(sp_val *state, const char *resolved)
 }
 
 /**
- * @brief Forgets which reads were already served: after a compaction they
- *        are new again.
- *
- * @param state  The turn's tool state.
- */
-
-void tools_reset_dedup(sp_val *state)
-{
-	spv_set(state, "dedup", spv_dict());
-	spv_set(state, "dedup_hits", spv_dict());
-}
-
-/**
  * @brief Forgets the served reads of one file: a write makes them stale.
  *
  * @param state     The turn's tool state.

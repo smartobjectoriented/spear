@@ -558,8 +558,6 @@ public:
 	void *child_session_factory_ctx;
 	reviewer_model_override_resolver_fn model_override_resolver;	/**< May be NULL. */
 	void *model_override_resolver_ctx;
-	CancellationSource *active_cancellation;	/**< Internal: the running
-								 *   child's own source. */
 
 	/**
 	 * @brief Creates a review service.
@@ -581,17 +579,6 @@ public:
 					     void *child_session_factory_ctx,
 					     reviewer_model_override_resolver_fn model_override_resolver,
 					     void *model_override_resolver_ctx);
-
-	/**
-	 * @brief Cancels only the review currently running, never the parent.
-	 *
-	 * May be called from another thread than the one reviewing.
-	 *
-	 * @param reason  Why; NULL means "Reviewer cancelled".
-	 * @return true when a running review was cancelled by this call.
-	 */
-
-	bool cancel_active(const char *reason);
 
 	/**
 	 * @brief Reviews once per deduplication key and records the result on the parent.

@@ -32,35 +32,6 @@ const char *agent_role_str(enum agent_role role)
 }
 
 /**
- * @brief Reads a role from its wire value.
- *
- * @param value  Text to read; NULL matches nothing.
- * @param role   Receives the role when the text names one.
- * @return false when the text names no role, and then *role is untouched.
- */
-
-bool agent_role_parse(const char *value, enum agent_role *role)
-{
-	static const enum agent_role roles[] = {
-		AGENT_ROLE_MAIN, AGENT_ROLE_EXPLORER, AGENT_ROLE_REVIEWER, AGENT_ROLE_PLANNING,
-	};
-	size_t i;
-
-	if (!value)
-		return false;
-
-	for (i = 0; i < SP_ARRAY_LEN(roles); i++) {
-		if (sp_streq(value, agent_role_str(roles[i]))) {
-			*role = roles[i];
-
-			return true;
-		}
-	}
-
-	return false;
-}
-
-/**
  * @brief Builds a role specification and checks its invariants.
  *
  * @param role                Role being specified.
@@ -244,21 +215,4 @@ agent_roles_reviewer_role(const struct agent_roles_reviewer_role_opts *opts)
 			      opts && opts->max_tool_calls ? opts->max_tool_calls : 16,
 			      opts && opts->context_limit ? opts->context_limit : 32768,
 			      opts ? opts->model_override : NULL);
-}
-
-/**
- * @brief The read-only role that turns grounded requirements into a plan.
- *
- * @param opts  Budgets; NULL takes every default.
- * @return The role specification; NULL with a pending error.
- * @exception ValueError when a budget is negative.
- */
-
-AgentRoleSpec *
-agent_roles_planning_role(const struct agent_roles_planning_role_opts *opts)
-{
-	return read_only_role(AGENT_ROLE_PLANNING, AGENT_ROLES_PLANNING_INSTRUCTIONS,
-			      opts && opts->max_model_turns ? opts->max_model_turns : 2,
-			      opts && opts->max_tool_calls ? opts->max_tool_calls : 6,
-			      opts && opts->context_limit ? opts->context_limit : 16384, NULL);
 }

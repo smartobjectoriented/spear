@@ -255,29 +255,6 @@ const char *event_status_str(enum event_status status)
 }
 
 /**
- * @brief Finds the status that has this string value.
- *
- * @param value  A value such as "ok".
- * @param out    Receives the status.
- * @return false when no status has this value; *out is then untouched.
- */
-
-bool event_status_parse(const char *value, enum event_status *out)
-{
-	size_t i;
-
-	for (i = 1; value && i < SP_ARRAY_LEN(event_status_values); i++) {
-		if (sp_streq(event_status_values[i], value)) {
-			*out = (enum event_status)i;
-
-			return true;
-		}
-	}
-
-	return false;
-}
-
-/**
  * @brief Returns an opaque task identifier unrelated to prompt contents.
  *
  * @return "task_" followed by 32 hexadecimal digits.
@@ -937,29 +914,6 @@ NullTraceSpan *NullTraceSpan::create()
 	NullTraceSpan *self = SP_NEW(NullTraceSpan);
 
 	return self;
-}
-
-/**
- * @brief Does nothing.
- *
- * @param fields  Ignored.
- */
-
-void NullTraceSpan::finish(const struct trace_fields *fields)
-{
-}
-
-/**
- * @brief Does nothing.
- *
- * @param error_type  Ignored.
- * @param error       Ignored.
- * @param fields      Ignored.
- */
-
-void NullTraceSpan::fail(const struct sp_exc_type *error_type, const char *error,
-			 const struct trace_fields *fields)
-{
 }
 
 /**

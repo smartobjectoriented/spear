@@ -51,7 +51,8 @@ OPTIONAL
 * Browser Use: ``browser_list`` and ``browser_call``, in ``ASK`` and ``AUTO``
   when the image's embedded browser is intact (:ref:`browser`)
 * compatibility code-block mutation fallback
-* legacy ``model_io_chat_once()`` and ``tool_routing_execute_tool()`` APIs
+* the string ``tool_routing_execute_tool()`` facade, which the code-block
+  fallback still calls
 
 EXPERIMENTAL / DEFAULT OFF
 
@@ -99,9 +100,8 @@ inside backend adapters.
 Known limitations and future candidates
 ========================================
 
-The code-block fallback, ``model_io_chat_once()``/``model_io_enforce_ctx_budget()``
-compatibility path and string ``tool_routing_execute_tool()`` facade remain maintenance debt because tests
-and legacy callers still reach them.
+The code-block fallback and the string ``tool_routing_execute_tool()`` facade
+it calls remain maintenance debt.
 
 ``ToolSpec.execution_modes`` is enforced by ``ToolRouter``: a tool called in a
 mode its spec does not declare is denied (``execution_mode_denied``), and a

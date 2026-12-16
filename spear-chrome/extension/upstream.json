@@ -1,12 +1,5 @@
 {
-  "repository": "https://github.com/microsoft/playwright.git",
-  "revision": "8124fc39233c4c349b9dbebd4abc4103738eae81",
-  "source": "https://github.com/microsoft/playwright/actions/runs/44242943296",
-  "extensionVersion": "0.5.0",
-  "playwrightVersion": "1.66.0-alpha-2026-11-18",
-  "mcpVersion": "0.0.86",
   "extensionId": "iphfnodckehefkbbogbehalibopiehml",
-  "upstreamExtensionId": "mmlmfjhmonkocbjadbfplnigmagldckm",
   "publicKey": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAw/pMXm0EdZ+8HT24rilaa7PX3ipp046VQW8AgwJauQkaDhZ6PWyepDNVUUxp5GsdPOj5mbldSMfrIPFEUf7wFvGoLEdJXBAfedot0GsH5J9Mvg6heFP90CpTVppcj2O3YtdIoO1verUVjxXa9Tn3G8Cv1b5rfXN8vMMZnLMyMsNyJsRAHQWhxH3eGR0h0KMYEN1uHrveiwtKAFMWB2UFi/tSAz3MMty3DkOP1nJZZJXx6ZgfRCgi00jDp9XEVN0qKJXuRzLKc3S/ON7frfJCwTiyXy+ST+SK+Wv3cf+3Rssf1e8bCl89fCxSqz79XF7lXgto/w9bN3Ur0sDrvcX4JQIDAQAB",
   "license": "Apache-2.0"
 }

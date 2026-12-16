@@ -88,23 +88,6 @@ public:
 char *diagram_geometry_layout_path(const char *standard_id, const char *revision);
 
 /**
- * @brief Reads the fingerprint of a revision's layout artifact.
- *
- * The answers for the last few revisions asked about are kept, so the
- * artifact is not read again on each call.
- *
- * @param standard_id  Standard.
- * @param revision     Revision of that standard.
- * @return The fingerprint; "" when the revision has no layout artifact or
- *         the artifact records none. NULL with a pending error on failure.
- * @exception JSONDecodeError when the artifact is not valid JSON.
- * @exception OSError when the artifact cannot be read.
- */
-
-const char *diagram_geometry_layout_fingerprint(const char *standard_id,
-						const char *revision);
-
-/**
  * @brief Finds the diagram cells whose printed text a flattened unit is made of.
  *
  * A layout line qualifies when its words appear in the unit's own text, so
@@ -124,24 +107,5 @@ const char *diagram_geometry_layout_fingerprint(const char *standard_id,
 
 Vec *diagram_geometry_cells_for_unit(const sp_val *unit, const char *standard_id,
 					       const char *revision);
-
-/** Two cells whose printed columns do not overlap. */
-
-struct diagram_geometry_independent_pair {
-	const Cell *first;
-	const Cell *second;
-};
-
-/**
- * @brief Pairs the cells that are separate fields.
- *
- * Cells whose printed columns do not overlap are separate fields.
- *
- * @param cells  Cells of one unit (Cell *).
- * @return Every such pair, the earlier cell first
- *         (struct diagram_geometry_independent_pair *).
- */
-
-Vec *diagram_geometry_independent(const Vec *cells);
 
 #endif

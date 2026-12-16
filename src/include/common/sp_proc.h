@@ -64,7 +64,7 @@ typedef void (*sp_atexit_fn)(void *ctx);
  * SubprocessError and its two subclasses. The payload of CalledProcessError
  * and TimeoutExpired is a dict with "cmd" (list of str), "returncode" (int),
  * "output" and "stdout" (str or None), "stderr" (str or None) and "timeout"
- * (float, TimeoutExpired only); sp_proc_err_result() gives the full result.
+ * (float, TimeoutExpired only).
  */
 
 SP_EXC_DECLARE(SubprocessError);
@@ -220,15 +220,6 @@ int sp_proc_check_returncode(const struct sp_proc_result *result);
 void *sp_proc_raise_timeout(const struct sp_proc_result *result);
 
 /**
- * @brief Result carried by a pending CalledProcessError or TimeoutExpired.
- *
- * @return The result (exc.stdout is its out, exc.stderr its err); NULL when
- *         no such error is pending.
- */
-
-struct sp_proc_result *sp_proc_err_result(void);
-
-/**
  * @brief Reading end of one of the child's output pipes, with what was read.
  */
 
@@ -289,14 +280,6 @@ public:
 	 */
 
 	pid_t get_pid() const;
-
-	/**
-	 * @brief The command the child was started with.
-	 *
-	 * @return Program and arguments, the shell included when one was asked for.
-	 */
-
-	const Strv *get_args() const;
 
 	/**
 	 * @brief Checks whether the child has exited, without waiting: proc.poll().
@@ -394,30 +377,6 @@ public:
 	int killpg(int sig);
 
 	/**
-	 * @brief Descriptor of the pipe to the child's stdin: proc.stdin.fileno().
-	 *
-	 * @return The descriptor; -1 when stdin is not a pipe or was closed.
-	 */
-
-	int get_stdin_fd() const;
-
-	/**
-	 * @brief Descriptor of the pipe from the child's stdout: proc.stdout.fileno().
-	 *
-	 * @return The descriptor; -1 when stdout is not a pipe or was closed.
-	 */
-
-	int stdout_fd() const;
-
-	/**
-	 * @brief Descriptor of the pipe from the child's stderr: proc.stderr.fileno().
-	 *
-	 * @return The descriptor; -1 when stderr is not a pipe or was closed.
-	 */
-
-	int stderr_fd() const;
-
-	/**
 	 * @brief Writes all the bytes to the child's stdin: proc.stdin.write() and flush().
 	 *
 	 * @param data  Bytes.
@@ -455,16 +414,6 @@ public:
 	static char *stdout_readline(Popen *proc);
 
 	/**
-	 * @brief Reads one line of the child's stderr: proc.stderr.readline().
-	 *
-	 * @param proc  Handle.
-	 * @return As Popen::stdout_readline().
-	 * @exception ValueError, UnicodeDecodeError, OSError, KeyboardInterrupt.
-	 */
-
-	static char *stderr_readline(Popen *proc);
-
-	/**
 	 * @brief Reads what the child's stdout has ready: os.read(proc.stdout.fileno(), max).
 	 *
 	 * Waits for the first byte, then returns without waiting for more. The bytes
@@ -479,18 +428,6 @@ public:
 	 */
 
 	static char *stdout_read(Popen *proc, size_t max, size_t *len);
-
-	/**
-	 * @brief Reads what the child's stderr has ready.
-	 *
-	 * @param proc  Handle.
-	 * @param max   Most bytes to return.
-	 * @param len   Receives the number of bytes; 0 at the end of the stream.
-	 * @return As Popen::stdout_read().
-	 * @exception ValueError, OSError, KeyboardInterrupt.
-	 */
-
-	static char *stderr_read(Popen *proc, size_t max, size_t *len);
 
 	/**
 	 * @brief Closes the pipe from the child's stdout: proc.stdout.close().
@@ -649,8 +586,7 @@ struct sp_signal_state;
  * @brief Installs a handler for a signal: signal.signal(sig, handler).
  *
  * A blocking call of the thread that receives the signal is interrupted and
- * resumed by the sp_ function that made it. A handler that wants the main
- * thread to see KeyboardInterrupt calls sp_signal_interrupt_main().
+ * resumed by the sp_ function that made it.
  *
  * @param sig  Signal number.
  * @param fn   Handler.
@@ -664,40 +600,6 @@ struct sp_signal_state;
  */
 
 struct sp_signal_state *sp_signal_handle(int sig, sp_signal_handler_fn fn, void *ctx);
-
-/**
- * @brief Installs a raw handler that runs in signal context.
- *
- * The handler may only use async-signal-safe calls, typically to set a
- * `volatile sig_atomic_t` flag. System calls are not restarted.
- *
- * @param sig      Signal number.
- * @param handler  Handler.
- * @return The previous disposition; NULL with a pending error.
- * @exception ValueError, OSError as sp_signal_handle().
- */
-
-struct sp_signal_state *sp_signal_install(int sig, void (*handler)(int sig));
-
-/**
- * @brief Ignores a signal: signal.signal(sig, signal.SIG_IGN).
- *
- * @param sig  Signal number.
- * @return The previous disposition; NULL with a pending error.
- * @exception ValueError, OSError as sp_signal_handle().
- */
-
-struct sp_signal_state *sp_signal_ignore(int sig);
-
-/**
- * @brief Gives a signal its default action: signal.signal(sig, signal.SIG_DFL).
- *
- * @param sig  Signal number.
- * @return The previous disposition; NULL with a pending error.
- * @exception ValueError, OSError as sp_signal_handle().
- */
-
-struct sp_signal_state *sp_signal_default(int sig);
 
 /**
  * @brief Makes a signal act as Ctrl-C does.
@@ -725,37 +627,6 @@ struct sp_signal_state *sp_signal_interrupt(int sig);
 int sp_signal_restore(int sig, const struct sp_signal_state *state);
 
 /**
- * @brief Makes the main thread see a Ctrl-C.
- *
- * Sends SIGINT to the main thread. SIGINT must be under sp_sigint_install()
- * at that moment: a handler installed with sp_signal_handle() on SIGINT
- * restores the previous disposition first, and with the default action the
- * process ends.
- */
-
-void sp_signal_interrupt_main(void);
-
-/**
- * @brief Blocks a signal for the calling thread.
- *
- * @param sig  Signal number.
- * @return 0, or -1 with a pending error.
- * @exception OSError for an invalid signal number.
- */
-
-int sp_signal_block(int sig);
-
-/**
- * @brief Unblocks a signal for the calling thread.
- *
- * @param sig  Signal number.
- * @return 0, or -1 with a pending error.
- * @exception OSError for an invalid signal number.
- */
-
-int sp_signal_unblock(int sig);
-
-/**
  * @brief Name of a signal: signal.Signals(sig).name.
  *
  * @param sig  Signal number.
@@ -764,15 +635,6 @@ int sp_signal_unblock(int sig);
  */
 
 const char *sp_signal_name(int sig);
-
-/**
- * @brief Number of a signal from its name.
- *
- * @param name  "SIGTERM" or "TERM"; aliases such as SIGCLD are known.
- * @return The number, or -1 when the name is unknown.
- */
-
-int sp_signal_number(const char *name);
 
 /**
  * @brief Registers a function to run at normal exit: atexit.register(fn, ctx).
@@ -786,13 +648,5 @@ int sp_signal_number(const char *name);
  */
 
 void sp_atexit(sp_atexit_fn fn, void *ctx);
-
-/**
- * @brief Removes every registration of a function: atexit.unregister(fn).
- *
- * @param fn  Function.
- */
-
-void sp_atexit_unregister(sp_atexit_fn fn);
 
 #endif

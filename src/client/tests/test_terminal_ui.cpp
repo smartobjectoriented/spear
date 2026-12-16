@@ -98,7 +98,6 @@ static void test_liveness(void)
 
 	/* at + 10 - at is not exactly 10 in floating point for every value of at. */
 
-	SP_EXPECT(fabs(Liveness::silent_for(clock, spv_float(clock->at + 10)) - 10) < 1e-6);
 	decision = Liveness::watchdog(clock, NULL, 5, spv_float(clock->at + 10));
 	SP_EXPECT(decision && decision->kind == LIVENESS_WATCHDOG_SILENT);
 	SP_EXPECT_INT(decision ? decision->threshold : 0, 5);
@@ -106,7 +105,6 @@ static void test_liveness(void)
 
 	step = Liveness::harness_step_enter(clock, "authorize", spv_int(3), "t1");
 	SP_EXPECT(step != NULL);
-	SP_EXPECT(Liveness::silent_for(clock, spv_float(step->started + 1)) == 0);
 	decision = Liveness::watchdog(clock, NULL, 900, spv_float(step->started + 7));
 	SP_EXPECT(decision && decision->kind == LIVENESS_WATCHDOG_OVERRUN);
 	SP_EXPECT_STR(decision ? decision->name : NULL, "authorize");

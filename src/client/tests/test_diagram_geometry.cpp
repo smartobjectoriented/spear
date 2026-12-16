@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Tests of the layout artifact checks and of reading diagram cells back out
- * of it. The expected values are the reference output for the same artifact.
+ * Tests of reading diagram cells back out of a layout artifact. The expected
+ * values are the reference output for the same artifact.
  */
 
 #include <stdlib.h>
@@ -10,7 +10,6 @@
 #include <common/sp_fs.h>
 #include <common/sp_test.h>
 #include <client/standard/diagram_geometry.h>
-#include <client/standard/standard_layout.h>
 
 /** A page whose one row prints two diagram cells side by side. */
 
@@ -32,27 +31,6 @@ static const char artifact_json[] =
 	"30, 430, 40]}, {\"text\": \"Degrees\", \"bbox\": [432, 30, 480, 40]}]"
 	"}]}]}], \"layout_fingerprint\": \"c04f2c92fe5c6a63876d424fc0383427c55"
 	"29a422a308ec11788f101d778685d\"}";
-
-#define SHA_A "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-
-/**
- * @brief An artifact validates against its own PDF and fails once tampered with.
- */
-
-static void test_validate(void)
-{
-	sp_val *artifact = sp_json_loads(artifact_json);
-
-	SP_EXPECT(standard_layout_validate_layout(artifact, SHA_A) == artifact);
-	SP_EXPECT(standard_layout_validate_layout(artifact, "b") == NULL);
-	SP_EXPECT_STR(sp_err_msg(), "layout artifact belongs to a different PDF");
-	sp_err_clear();
-	artifact = sp_json_loads(artifact_json);
-	spv_set_str(artifact, "layout_extractor_version", "other");
-	SP_EXPECT(standard_layout_validate_layout(artifact, NULL) == NULL);
-	SP_EXPECT_STR(sp_err_msg(), "layout fingerprint mismatch");
-	sp_err_clear();
-}
 
 /**
  * @brief The two printed cells of a flattened row are found and kept apart.
@@ -98,9 +76,6 @@ static void test_cells(void)
 		      "{\"source_id\": \"std-x\", \"page\": 5, \"block\": 0, \"line\": 2, \""
 		      "bbox\": [300.0, 30.0, 480.0, 40.0], \"text\": \"Vertical Beamwidth (1"
 		      "5..0), Degrees\", \"range_text\": \"(15..0)\"}");
-	SP_EXPECT_INT(diagram_geometry_independent(cells)->len, 1);
-	SP_EXPECT_STR(diagram_geometry_layout_fingerprint("s", "r"),
-		      "c04f2c92fe5c6a63876d424fc0383427c5529a422a308ec11788f101d778685d");
 	sp_fs_rmtree(root, true);
 }
 
@@ -113,7 +88,6 @@ static void test_cells(void)
 int main(void)
 {
 	sp_init();
-	SP_RUN(test_validate);
 	SP_RUN(test_cells);
 
 	return sp_test_report();

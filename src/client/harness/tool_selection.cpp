@@ -321,33 +321,3 @@ int ToolSelection::check_contract(const Vec *definitions, ToolRegistry *registry
 
 	return 0;
 }
-
-/**
- * @brief Gives the selection phase of a request class.
- *
- * @param task_class   "IMPLEMENTATION", "GENERAL", "NORMATIVE" or "MIXED";
- *                     anything else reads as GENERAL.
- * @param mixed_phase  The phase of a MIXED pass, which then wins; NULL or ""
- *                     outside one.
- * @return The phase name.
- */
-
-const char *ToolSelection::phase_of(const char *task_class, const char *mixed_phase)
-{
-	if (!sp_empty(mixed_phase))
-		return mixed_phase;
-
-	if (sp_streq(task_class, "IMPLEMENTATION"))
-		return CONTEXT_SELECTION_IMPLEMENTATION;
-
-	if (sp_streq(task_class, "GENERAL"))
-		return CONTEXT_SELECTION_GENERAL;
-
-	if (sp_streq(task_class, "NORMATIVE"))
-		return CONTEXT_SELECTION_NORMATIVE;
-
-	if (sp_streq(task_class, "MIXED"))
-		return CONTEXT_SELECTION_MIXED_QUESTION;
-
-	return CONTEXT_SELECTION_GENERAL;
-}

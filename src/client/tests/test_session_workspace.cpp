@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Tests of cli/session_workspace: read-only commands, third-party headers,
- * command result text and the wording of mutation outcomes.
+ * Tests of cli/session_workspace: third-party headers, command result text
+ * and the wording of mutation outcomes.
  */
 
 #include <common/sp.h>
@@ -11,21 +11,6 @@
 #include <client/cli/session_workspace.h>
 #include <client/harness/safeguards/mutation_boundary.h>
 #include <client/harness/tool_primitives.h>
-
-/**
- * @brief Every stage must be a known read-only command.
- */
-
-static void test_readonly(void)
-{
-	SP_EXPECT(session_workspace_is_readonly_cmd("ls -la | grep x"));
-	SP_EXPECT(session_workspace_is_readonly_cmd("git log && cat a"));
-	SP_EXPECT(!session_workspace_is_readonly_cmd("git stash"));
-	SP_EXPECT(!session_workspace_is_readonly_cmd("sed -i s/a/b/ f"));
-	SP_EXPECT(!session_workspace_is_readonly_cmd("echo hi"));
-	SP_EXPECT(!session_workspace_is_readonly_cmd("cat a > b"));
-	SP_EXPECT(session_workspace_is_readonly_cmd("cd x; wc -l y"));
-}
 
 /**
  * @brief A third-party header comes back after a rewrite.
@@ -142,7 +127,6 @@ static void test_mutation_text(void)
 int main(void)
 {
 	sp_init();
-	SP_RUN(test_readonly);
 	SP_RUN(test_header);
 	SP_RUN(test_command_text);
 	SP_RUN(test_mutation_text);

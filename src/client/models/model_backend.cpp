@@ -350,50 +350,6 @@ sp_val *ModelBackend::get_attr(const ModelBackend *self, const char *name)
 	return const_cast<ModelBackend *>(self)->attr(name);
 }
 
-/**
- * @brief Adapts the existing SPEAR tool declarations without duplicating schemas.
- *
- * @param tools  List of OpenAI tool declarations: {"type": "function",
- *               "function": {"name", "description", "parameters"}}.
- * @return Vector of ToolDefinition *, sharing the schemas; NULL with
- *         a pending error.
- * @exception KeyError when an item has no "function", or the function no
- *            "name" or "parameters".
- * @exception ValueError when "function" is not an object.
- */
-
-Vec *ModelBackend::canonical_tools_from_openai(const sp_val *tools)
-{
-	Vec *result = Vec::create();
-	sp_val *item, *function, *name, *parameters, *description;
-
-	SPV_LIST_FOREACH(tools, item) {
-		if (!spv_has(item, "function"))
-			return static_cast<Vec*>(sp_raise(&KeyError, "'function'"));
-
-		function = spv_get(item, "function");
-
-		if (!spv_is_dict(function))
-			return static_cast<Vec*>(sp_raise(&ValueError, "OpenAI tool definition has no function object"));
-
-		if (!spv_has(function, "name"))
-			return static_cast<Vec*>(sp_raise(&KeyError, "'name'"));
-
-		name = spv_get(function, "name");
-		description = spv_has(function, "description") ? spv_get(function, "description")
-							       : spv_str("");
-
-		if (!spv_has(function, "parameters"))
-			return static_cast<Vec*>(sp_raise(&KeyError, "'parameters'"));
-
-		parameters = spv_get(function, "parameters");
-		result->push(ToolDefinition::create(spv_to_str(name), spv_to_str(description),
-							parameters));
-	}
-
-	return result;
-}
-
 /*
  * A tool call the model WROTE instead of making: Qwen's XML form, with or
  * without its <tool_call> wrapper, or a bare {"name": ..., "arguments": ...}.

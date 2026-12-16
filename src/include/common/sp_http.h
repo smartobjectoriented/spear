@@ -170,15 +170,6 @@ public:
 	const char *header(const char *name) const;
 
 	/**
-	 * @brief Every value of a repeated response header, whatever its case.
-	 *
-	 * @param name  Header name.
-	 * @return The values in order; empty when absent.
-	 */
-
-	Strv *header_all(const char *name) const;
-
-	/**
 	 * @brief The body parsed as JSON.
 	 *
 	 * @return The value; NULL with a pending error.

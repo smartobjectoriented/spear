@@ -37,33 +37,4 @@
 
 const char *ansi_strip_strip_ansi(const char *text);
 
-/**
- * @brief Makes stored or untrusted text safe to echo to a terminal.
- *
- * Removes the escape sequences and the bare control characters, keeping only
- * newlines and tabs; a carriage return becomes a newline, so that an
- * overwrite cannot hide content. Replayed text can then neither clear the
- * screen, move the cursor nor restyle what surrounds it.
- *
- * @param text  Text to clean; NULL is returned as NULL.
- * @return The sanitised text, or text itself when it holds no control
- *         character.
- */
-
-const char *ansi_strip_sanitize_display_text(const char *text);
-
-/**
- * @brief Removes the invisible Unicode TAG characters (U+E0000 to U+E007F).
- *
- * These render as nothing but a tokenizer reads them: a channel to smuggle
- * instructions through tool output. A valid emoji tag sequence (U+1F3F4, tag
- * characters, then U+E007F) is kept.
- *
- * @param text  Text to clean; NULL is returned as NULL.
- * @return The text without its stray tag characters, or text itself when it
- *         holds none.
- */
-
-const char *ansi_strip_strip_unicode_tags(const char *text);
-
 #endif

@@ -1642,21 +1642,6 @@ const char *Re::get_pattern(const Re *re)
 }
 
 /**
- * @brief The flags in effect, inline flags included (pattern.flags).
- *
- * @param re  Compiled pattern.
- * @return Bitwise or of SP_RE_*, with SP_RE_U unless SP_RE_A is set.
- */
-
-int Re::get_flags(const Re *re)
-{
-	if (!re)
-		return 0;
-
-	return re->eff_flags | ((re->eff_flags & SP_RE_A) ? 0 : SP_RE_U);
-}
-
-/**
  * @brief Number of capturing groups (pattern.groups).
  *
  * @param re  Compiled pattern.
@@ -1918,19 +1903,6 @@ Match *Re::search_at(const char *s, size_t pos) const
 Match *Re::match_at(const char *s, size_t pos) const
 {
 	return find(this, s, pos, PCRE2_ANCHORED);
-}
-
-/**
- * @brief Match from a byte offset to the end (pattern.fullmatch(s, pos)).
- *
- * @param s    Subject.
- * @param pos  Byte offset of the match, clamped to the length.
- * @return The match, NULL when there is none.
- */
-
-Match *Re::fullmatch_at(const char *s, size_t pos) const
-{
-	return find(this, s, pos, PCRE2_ANCHORED | PCRE2_ENDANCHORED);
 }
 
 /**
@@ -2576,26 +2548,6 @@ char *Re::sub_p(const char *pattern, int flags, const char *repl, const char *s,
 }
 
 /**
- * @brief re.subn(pattern, repl, s, count, flags); see Re::subn().
- *
- * @param pattern  Pattern text.
- * @param flags    Bitwise or of SP_RE_*.
- * @param repl     Replacement template.
- * @param s        Subject.
- * @param count    Maximum number of replacements, 0 for all of them.
- * @param n        Receives the number of replacements; may be NULL.
- * @return The new text; NULL with a pending error.
- * @exception ReError when the pattern or the template is not valid.
- * @exception IndexError for \g<name> naming a group the pattern lacks.
- */
-
-char *Re::subn_p(const char *pattern, int flags, const char *repl, const char *s, int64_t count,
-		 size_t *n)
-{
-	return Re::subn(Re::compile(pattern, flags), repl, s, count, n);
-}
-
-/**
  * @brief re.sub(pattern, function, s, count, flags); see Re::sub_fn().
  *
  * @param pattern  Pattern text.
@@ -2728,28 +2680,6 @@ ssize_t Match::end_named(const Match *m, const char *name)
 }
 
 /**
- * @brief Both offsets of a group (m.span(index)).
- *
- * @param index  0 for the whole match, else the group number.
- * @param start  Receives the start offset or -1; may be NULL.
- * @param end    Receives the end offset or -1; may be NULL.
- * @return True when the group took part in the match.
- */
-
-bool Match::get_span(size_t index, ssize_t *start, ssize_t *end) const
-{
-	ssize_t from = Match::start(this, index);
-
-	if (start)
-		*start = from;
-
-	if (end)
-		*end = Match::end(this, index);
-
-	return from >= 0;
-}
-
-/**
  * @brief Number of capturing groups of the pattern that matched.
  *
  * @param m  Match.
@@ -2843,30 +2773,6 @@ const char *Match::lastgroup(const Match *m)
 			return m->re->names[k].name;
 
 	return NULL;
-}
-
-/**
- * @brief The subject the match was found in (m.string).
- *
- * @param m  Match.
- * @return The pointer given to the matching function, "" when that was NULL.
- */
-
-const char *Match::get_string(const Match *m)
-{
-	return m ? m->string : NULL;
-}
-
-/**
- * @brief The pattern that produced the match (m.re).
- *
- * @param m  Match.
- * @return The compiled pattern, NULL when m is NULL.
- */
-
-const Re *Match::get_re(const Match *m)
-{
-	return m ? m->re : NULL;
 }
 
 /**

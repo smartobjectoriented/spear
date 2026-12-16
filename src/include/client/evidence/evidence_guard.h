@@ -122,15 +122,6 @@ public:
 	EvidenceLedger *observe_cells(const Vec *cells);
 
 	/**
-	 * @brief Collects the octets the evidence actually places.
-	 *
-	 * @return The octet indexes of every field with an offset and a length, each
-	 *         as decimal text.
-	 */
-
-	Set *positioned_octets() const;
-
-	/**
 	 * @brief Tells whether the ledger holds any structural fact.
 	 *
 	 * @return true when a field, a label, a record or a cell was observed.

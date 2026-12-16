@@ -246,27 +246,6 @@ public:
 
 	static Vec *value_local_pairs(const sp_val *bitfield, const sp_val *table,
 						int64_t word_width, sp_val **refusals);
-
-	/**
-	 * @brief Gives every paired cell, with the pair it belongs to.
-	 *
-	 * @param bitfield    Bitfield candidate payload (dict).
-	 * @param table       Table payload (dict).
-	 * @param word_width  Width of one word; STANDARD_STATED_RANGE_DEFAULT_WORD_WIDTH by default.
-	 * @return Map of cell id to struct standard_value_pair_member *; NULL with a pending
-	 *         error on failure.
-	 * @exception KeyError when the table, a row, a cell or a bit label lacks a required key.
-	 */
-
-	static Map *pair_segments(const sp_val *bitfield, const sp_val *table,
-					    int64_t word_width);
-};
-
-/** @brief A paired cell: its segment and the pair the segment belongs to. */
-
-struct standard_value_pair_member {
-	StandardValuePair *pair;
-	StandardValueSegment *segment;
 };
 
 #endif

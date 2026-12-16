@@ -1023,30 +1023,6 @@ Vec *TrainingJobStore::list()
 }
 
 /**
- * @brief Writes what is known of the remote side of a job, atomically.
- *
- * @param job_id  Identifier of the job.
- * @param value   Dict to store as remote.json.
- * @return 0 on success, -1 with a pending error on failure.
- * @exception TrainingJobError when the identifier is unsafe.
- * @exception OSError when the file cannot be written.
- */
-
-int TrainingJobStore::write_remote(const char *job_id, const sp_val *value)
-{
-	char *directory = job_directory(this, job_id);
-	char *content;
-
-	if (!directory)
-		return -1;
-
-	content = serialize(value);
-
-	return atomic_write(sp_path_div(directory, "remote.json", NULL), content,
-			    strlen(content));
-}
-
-/**
  * @brief Keeps the tail of a job's training log beside its record.
  *
  * @param job_id         Identifier of the job.

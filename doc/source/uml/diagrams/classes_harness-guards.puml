@@ -88,7 +88,6 @@ package "harness/safeguards" {
     + key : sp_val*
     + printed : const char*
     + entry : const sp_val*
-    + {static} binding_load(path) : Map*
     + {static} binding_instance_for(entry, key, ledger_records) : const ProvisionRecord*
     + {static} binding_verify(approvals, records, ledger) : sp_val*
     + {static} binding_status_of(key, approvals, records, ledger) : const char*

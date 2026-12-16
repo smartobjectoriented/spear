@@ -11,20 +11,6 @@
 
 #include <client/evidence/task_contract.h>
 
-static const char *const check_run_status_names[] = { "completed", "blocked" };
-
-/**
- * @brief The wire value of a check run status.
- *
- * @param status  Status to name.
- * @return "completed" or "blocked".
- */
-
-const char *CheckRun::status_str(enum check_run_status status)
-{
-	return check_run_status_names[status];
-}
-
 /**
  * @brief The type name a value is reported under in a type error.
  *
@@ -285,17 +271,6 @@ ContractRunner *ContractRunner::create(TaskContractDeclaration *declaration,
 	self->_cache = Map::create();
 
 	return self;
-}
-
-/**
- * @brief The declaration this runner executes.
- *
- * @return The declaration given at construction.
- */
-
-TaskContractDeclaration *ContractRunner::declaration() const
-{
-	return this->_declaration;
 }
 
 /**

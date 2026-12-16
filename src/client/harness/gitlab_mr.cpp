@@ -66,18 +66,6 @@ static bool one_of(const char *value, const char *const *values, size_t count)
 #define ONE_OF(value, table) one_of(value, table, SP_ARRAY_LEN(table))
 
 /**
- * @brief The value of a mode: "safe", "ask" or "auto".
- *
- * @param mode  The mode.
- * @return Its value, a static string.
- */
-
-const char *mode_str(enum mode mode)
-{
-	return mode_values[mode];
-}
-
-/**
  * @brief Reads a mode from its value, ignoring case and surrounding whitespace.
  *
  * @param value  The mode as text; NULL is not a mode.
@@ -167,17 +155,6 @@ sp_val *TransportReply::json() const
 	}
 
 	return value;
-}
-
-/**
- * @brief Builds the bare interface, whose request is not implemented.
- *
- * @return A transport with no request function.
- */
-
-GitlabMrTransport *GitlabMrTransport::create()
-{
-	return new GitlabMrTransport();
 }
 
 /**
@@ -1859,17 +1836,4 @@ static sp_val *merge_result(GitlabMrClient *self, int64_t iid, const sp_val *aft
 				   state ? state : "None"));
 
 	return result;
-}
-
-/**
- * @brief Convenience for the registry wiring: builds a client from the environment.
- *
- * @param env  A dict standing for the environment; NULL reads the process environment.
- * @return The client; NULL with a pending error on failure.
- * @exception GitLabMRConfigError as for GitlabMrClient::from_env().
- */
-
-GitlabMrClient *gitlab_mr_configure_from_env(const sp_val *env)
-{
-	return GitlabMrClient::from_env(env);
 }

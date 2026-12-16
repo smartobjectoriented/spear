@@ -25,7 +25,7 @@
 # `code` tier does only that: it lays the current code on the content images
 # already built, base and project, without restaging any content.
 #
-# This is the FROM chain of PACKAGING-REWORK.md. The legacy flat profiles
+# Each tier is built FROM the one below it. The legacy flat profiles
 # (public|reds|private) stay in build.sh, untouched; this script only knows the
 # three new tiers and leaves everything else alone.
 #
@@ -114,7 +114,7 @@ while [ $# -gt 0 ]; do
 done
 
 [ -f "$REPO/src/include/client/spear-chat/chat.h" ] || die "no harness sources under $REPO/src"
-[ -d "$APP/runtime" ] || die "no harness data under $APP — set SPEAR_APP"
+[ -f "$APP/agent/tool_schemas.json" ] || die "no harness data under $APP — set SPEAR_APP"
 
 EMPTY="$(mktemp -d)"
 STAGE="$(mktemp -d)"
@@ -279,8 +279,12 @@ base)
 
     write_manifest "$STAGE/manifest/base-manifest.json" "$BASE_CORPORA"
 
+    # The deployment's own rules, skills, benches, content trees and notes are
+    # private: a base carrying any of them is not redistributable either.
+
     REDIST=false
     if [ "$LICENSED" = 0 ] && all_public "$BASE_CORPORA" \
+        && [ ${#CONTENT[@]} = 0 ] && [ "$NOTES" = "$EMPTY" ] \
         && ! grep -qs '"source_origin": *"LICENSED_STANDARD"' "$STAGE"/standards/*/*/manifest.json; then
         REDIST=true
     fi

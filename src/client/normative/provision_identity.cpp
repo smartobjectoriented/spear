@@ -81,10 +81,6 @@ SP_EXC_DEFINE(AmbiguousReference, Exception);
 
 #define TABLE_LABEL "^\\s*table\\s+(?P<label>[0-9]+(?:[.\\-][0-9]+)*)"
 
-/* A fragment that stops mid-clause: the declaration continues elsewhere. */
-
-#define INCOMPLETE "[a-z0-9,;(\\-]\\s*$"
-
 /* The extractor's content type, and the kind an unlabelled unit contributes. */
 
 static const char *const from_content_type[][2] = {
@@ -121,25 +117,6 @@ const Strv *provision_identity_labelled_kinds(void)
 	return Strv::of(PROVISION_IDENTITY_RULE, PROVISION_IDENTITY_RECOMMENDATION,
 			  PROVISION_IDENTITY_PERMISSION, PROVISION_IDENTITY_OBSERVATION,
 			  PROVISION_IDENTITY_DEFINITION, NULL);
-}
-
-/**
- * @brief Gives every kind of evidence the store contains.
- *
- * @return The labelled kinds, then Requirement, Informative, ScopePreamble and
- *         TableRow.
- */
-
-const Strv *provision_identity_kinds(void)
-{
-	Strv *kinds = provision_identity_labelled_kinds()->copy();
-
-	kinds->push(PROVISION_IDENTITY_REQUIREMENT);
-	kinds->push(PROVISION_IDENTITY_INFORMATIVE);
-	kinds->push(PROVISION_IDENTITY_SCOPE_PREAMBLE);
-	kinds->push(PROVISION_IDENTITY_TABLE_ROW);
-
-	return kinds;
 }
 
 /**
@@ -790,20 +767,6 @@ const ProvisionKey *ProvisionKey::of(const ProvisionIdentityKey *key)
 }
 
 /**
- * @brief Gives what a careless citation would write. Not an identity.
- *
- * @return "<section>-<ordinal>", or the section alone without ordinal.
- */
-
-char *ProvisionKey::bare_label() const
-{
-	if (spv_is_none(this->ordinal))
-		return sp_strdup(this->section);
-
-	return sp_fmt("%s-%s", this->section, ordinal_str(this->ordinal));
-}
-
-/**
  * @brief Reads the modality a provision's own words speak.
  *
  * The parent unit's stored modality is a property of the container, and
@@ -1025,45 +988,6 @@ ForceAssessment *ProvisionRecord::force() const
 }
 
 /**
- * @brief Lists every modal verb in the text, whoever it belongs to.
- *
- * @return The modal words in lower case, each once, in order of first occurrence;
- *         NULL with a pending error when the assessment fails.
- */
-
-Strv *ProvisionRecord::lexical_modalities() const
-{
-	ForceAssessment *force = this->force();
-	Strv *words = Strv::create();
-
-	if (!force)
-		return NULL;
-
-	for (size_t i = 0; i < force->lexical->len; i++) {
-		const Modal *item = static_cast<const Modal*>(force->lexical->items[i]);
-		const char *word = sp_lower(item->word);
-
-		if (!words->contains(word))
-			words->push(word);
-	}
-
-	return words;
-}
-
-/**
- * @brief Gives the ceiling: the strongest force this role could ever establish.
- *
- * @return A NORMATIVE_FORCE_*_FORCE level; test sp_err() after the call.
- */
-
-int64_t ProvisionRecord::normative_authority() const
-{
-	ForceAssessment *force = this->force();
-
-	return force ? force->authority : 0;
-}
-
-/**
  * @brief Gives the ceiling and the words together: what grounds a claim.
  *
  * @return A NORMATIVE_FORCE_*_FORCE level; test sp_err() after the call.
@@ -1074,17 +998,6 @@ int64_t ProvisionRecord::effective_force() const
 	ForceAssessment *force = this->force();
 
 	return force ? force->effective() : 0;
-}
-
-/**
- * @brief Gives what the document prints. May not be unique.
- *
- * @return The record's key.
- */
-
-const ProvisionIdentityKey *ProvisionRecord::citation_key() const
-{
-	return this->key;
 }
 
 /**
@@ -1633,160 +1546,6 @@ struct split_group {
 };
 
 /**
- * @brief Gives the page a record sits on, for ordering; 0 without one.
- *
- * @param record  Record.
- * @return Its page number.
- */
-
-static int64_t page_of(const ProvisionRecord *record)
-{
-	return spv_truthy(record->page) ? spv_as_int(record->page, 0) : 0;
-}
-
-/**
- * @brief Orders two records by page.
- *
- * @param a    First record.
- * @param b    Second record.
- * @param ctx  Unused.
- * @return Negative, zero or positive.
- */
-
-static int page_cmp(const void *a, const void *b, void *ctx)
-{
-	return int_cmp(page_of(static_cast<const ProvisionRecord*>(a)), page_of(static_cast<const ProvisionRecord*>(b)));
-}
-
-/**
- * @brief Orders two keys by their printed form.
- *
- * @param a    First key.
- * @param b    Second key.
- * @param ctx  Unused.
- * @return Negative, zero or positive.
- */
-
-static int printed_cmp(const void *a, const void *b, void *ctx)
-{
-	return str_cmp(ProvisionIdentityKey::str(static_cast<const ProvisionIdentityKey*>(a)), ProvisionIdentityKey::str(static_cast<const ProvisionIdentityKey*>(b)));
-}
-
-/**
- * @brief Joins a declaration split across an extraction boundary, read-only.
- *
- * One logical provision occupying two extraction units is one instance with
- * two provenance spans. The conditions are strict: exactly two records share
- * a provision key (or a section and body kind, for unlabelled body text), on
- * adjacent pages, the first one stopping mid-clause and the second not
- * declaring the label again. Anything else stays as it is.
- *
- * @param records  Vector of ProvisionRecord *.
- * @param joined   Receives the keys of the joined records (const struct
- *                 provision_identity_key *), sorted by printed form; may be NULL.
- * @return Vector of ProvisionRecord *: the records, each joined pair
- *         replaced by one record.
- */
-
-Vec *provision_identity_reconstruct_page_splits(const Vec *records,
-							  Vec **joined)
-{
-	Map *grouped = Map::create();
-	Map *joined_keys = Map::create();
-	Vec *found = Vec::create();
-	Vec *sorted_keys;
-
-	for (size_t i = 0; i < records->len; i++) {
-		ProvisionRecord *record = static_cast<ProvisionRecord*>(records->items[i]);
-		const UnlabelledBodyKey *body = UnlabelledBodyKey::of(record->key);
-		struct split_group *group;
-		const char *id;
-
-		/*
-		 * Unlabelled body text is discriminated per unit, so two fragments
-		 * of one split provision are grouped by section and body kind.
-		 */
-
-		if (body)
-			id = sp_json_dumps(spv_list_of(3, spv_str("unlabelled"),
-						       spv_str(body->section),
-						       spv_str(body->body_kind)));
-		else
-			id = ProvisionIdentityKey::id(record->key);
-
-		group = static_cast<struct split_group*>(grouped->get(id));
-
-		if (!group) {
-			group = SP_NEW(struct split_group);
-			group->key = record->key;
-			group->unlabelled = body != NULL;
-			group->records = Vec::create();
-			grouped->set(id, group);
-		}
-
-		group->records->push(record);
-	}
-
-	for (size_t at = 0; at < (grouped)->len; at++) {
-		void *value = (grouped)->entries[at].value;
-		struct split_group *group = static_cast<struct split_group*>(value);
-		const ProvisionRecord *first, *second;
-		ProvisionRecord *merged;
-		Vec *pair;
-		bool declares_again = false;
-		int64_t gap;
-
-		if (group->records->len != 2 ||
-		    !(group->unlabelled || ProvisionKey::of(group->key))) {
-			found->extend(group->records);
-			continue;
-		}
-
-		pair = group->records->copy();
-		pair->sort(page_cmp, NULL);
-		first = static_cast<const ProvisionRecord*>(pair->items[0]);
-		second = static_cast<const ProvisionRecord*>(pair->items[1]);
-		gap = page_of(second) - page_of(first);
-
-		if (!group->unlabelled)
-			declares_again = sp_startswith(second->text,
-						       sp_fmt("%s %s-", group->key->kind,
-							      group->key->section));
-
-		if ((gap == 1 || gap == -1) && Re::search_p(INCOMPLETE, 0, first->text) &&
-		    !declares_again) {
-			merged = ProvisionRecord::create(first->key);
-			merged->source_id = first->source_id;
-			merged->page = first->page;
-			merged->text = sp_cat(first->text, " ", second->text, NULL);
-			merged->modality = modality_of(merged->text);
-			merged->unit_modality = first->unit_modality;
-			merged->content_type = first->content_type;
-			merged->needs_review = first->needs_review || second->needs_review;
-			merged->unit_text = first->unit_text;
-			merged->spans = spv_copy(first->spans);
-			spv_extend(merged->spans, second->spans);
-			merged->standard_id = first->standard_id;
-			merged->revision = first->revision;
-			merged->declaration_status = first->declaration_status;
-			found->push(merged);
-			joined_keys->set(ProvisionIdentityKey::id(first->key),
-				   (void *)first->key);
-		} else {
-			found->extend(group->records);
-		}
-	}
-
-	if (joined) {
-		sorted_keys = Map::values(joined_keys);
-		sorted_keys->sort(printed_cmp, NULL);
-		*joined = sorted_keys;
-	}
-
-	return found;
-}
-
-/**
  * @brief Orders two candidates of an ambiguous reference.
  *
  * @param a    First candidate.
@@ -2007,57 +1766,6 @@ Vec *ProvisionLedger::instances_for(const ProvisionIdentityKey *key) const
 }
 
 /**
- * @brief Tells whether a declaration is in the ledger.
- *
- * @param identity  Instance id.
- * @return true when it is.
- */
-
-bool ProvisionLedger::contains_instance(const ProvisionInstanceId *identity) const
-{
-	return this->instances->has(identity->str());
-}
-
-/**
- * @brief Tells whether this declaration was retrieved and is a proven declaration.
- *
- * @param identity  Instance id.
- * @return true when it is present with status DECLARATION.
- */
-
-bool ProvisionLedger::covers_instance(const ProvisionInstanceId *identity) const
-{
-	const ProvisionRecord *record =
-		static_cast<const ProvisionRecord*>(this->instances->get(identity->str()));
-
-	return record && sp_streq(record->declaration_status, PROVISION_IDENTITY_DECLARATION);
-}
-
-/**
- * @brief Tells whether at least one proven declaration carries this printed label.
- *
- * Weaker than it looks when the label is reused: it says something with that
- * label was read, never which one.
- *
- * @param key   Printed key.
- * @return true when one is present.
- */
-
-bool ProvisionLedger::covers_citation(const ProvisionIdentityKey *key) const
-{
-	Vec *found = this->instances_for(key);
-
-	for (size_t i = 0; i < found->len; i++) {
-		const ProvisionRecord *record = static_cast<const ProvisionRecord*>(found->items[i]);
-
-		if (sp_streq(record->declaration_status, PROVISION_IDENTITY_DECLARATION))
-			return true;
-	}
-
-	return false;
-}
-
-/**
  * @brief Tells whether a printed label was retrieved and is unambiguous.
  *
  * False when the label names several declarations: grounding a claim on it
@@ -2077,31 +1785,6 @@ bool ProvisionLedger::has(const ProvisionIdentityKey *key) const
 }
 
 /**
- * @brief Lists the occurrences that could not be proven declarations.
- *
- * Preserved rather than discarded, so an extraction diagnostic can show them.
- * They ground nothing.
- *
- * @return Map from ProvisionInstanceId::str() to ProvisionRecord *.
- */
-
-Map *ProvisionLedger::candidates() const
-{
-	Map *found = Map::create();
-
-	for (size_t at = 0; at < (this->instances)->len; at++) {
-		void *value = (this->instances)->entries[at].value;
-		const ProvisionRecord *record = static_cast<const ProvisionRecord*>(value);
-
-		if (!sp_streq(record->declaration_status, PROVISION_IDENTITY_DECLARATION))
-			found->set(record->instance_id()->str(),
-				   value);
-	}
-
-	return found;
-}
-
-/**
  * @brief Gives the sole declaration for a label.
  *
  * @param key   Printed key, or NULL.
@@ -2113,57 +1796,6 @@ ProvisionRecord *ProvisionLedger::get(const ProvisionIdentityKey *key) const
 	Vec *found = this->instances_for(key);
 
 	return static_cast<ProvisionRecord*>(found->len == 1 ? found->items[0] : NULL);
-}
-
-/**
- * @brief Lists every provision kind sharing one section and ordinal.
- *
- * @param section  Dotted section number.
- * @param ordinal  Ordinal, or NULL for the provisions without one.
- * @return The kinds, sorted, each once.
- */
-
-Strv *ProvisionLedger::kinds_for(const char *section, const sp_val *ordinal) const
-{
-	Set *kinds = Set::create();
-
-	for (size_t at = 0; at < (this->by_key)->len; at++) {
-		void *value = (this->by_key)->entries[at].value;
-		const struct provision_ledger_citation *citation = static_cast<const struct provision_ledger_citation*>(value);
-		const ProvisionKey *key = ProvisionKey::of(citation->key);
-
-		if (key && sp_streq(key->section, section) &&
-		    ordinal_eq(key->ordinal, ordinal))
-			Set::add(kinds, key->kind);
-	}
-
-	return kinds->sorted();
-}
-
-/**
- * @brief Tells whether something from a section was read. Informational only.
- *
- * It never establishes that the provision an answer relies on was among it,
- * and must not satisfy a provision-level grounding requirement.
- *
- * @param section  Dotted section number.
- * @return true when a key of the ledger sits in the section or below it.
- */
-
-bool ProvisionLedger::covers_section(const char *section) const
-{
-	const char *below = sp_cat(sp_or(section, ""), ".", NULL);
-
-	for (size_t at = 0; at < (this->by_key)->len; at++) {
-		void *value = (this->by_key)->entries[at].value;
-		const struct provision_ledger_citation *citation = static_cast<const struct provision_ledger_citation*>(value);
-
-		if (sp_streq(citation->key->section, sp_or(section, "")) ||
-		    sp_startswith(citation->key->section, below))
-			return true;
-	}
-
-	return false;
 }
 
 /**

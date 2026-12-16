@@ -132,29 +132,6 @@ static const char *trace_provider;
 static const char *trace_model;
 
 /**
- * @brief Gives the provider recorded with the session's turns.
- *
- * @return The provider of the model backend; NULL until the backend exists.
- */
-
-const char *chat_trace_provider(void)
-{
-	return trace_provider;
-}
-
-/**
- * @brief Gives the model recorded with the session's turns.
- *
- * @return The backend's model, else the name the server reported; NULL
- *         until the model is known.
- */
-
-const char *chat_trace_model(void)
-{
-	return trace_model;
-}
-
-/**
  * @brief Gives the per-turn tool budget /budget set for the session.
  *
  * @return A dict whose "session" key holds the int limit, or None to leave

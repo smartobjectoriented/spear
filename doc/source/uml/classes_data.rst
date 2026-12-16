@@ -160,8 +160,7 @@ bound standards. See :ref:`context_selection` and :ref:`projects`.
 
 ``Skill`` (``skill_library.h``) is one Markdown skill with its frontmatter;
 the ``library_*`` operations load the shipped and the user's own libraries
-layered, save, and reconcile them with a ``SkillLibraryCollection``, the
-abstract search index of skills. ``Correction`` (``metadata_overlay.h``) is
+layered and save them. ``Correction`` (``metadata_overlay.h``) is
 a reviewer's correction of one field of a normative provision, keyed by a
 ``ProvisionKey`` and checked against the provision's text hash.
 

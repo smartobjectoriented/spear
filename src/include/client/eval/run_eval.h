@@ -20,14 +20,6 @@
 #include <common/sp.h>
 
 /**
- * @brief Gives the directory of the eval programs in the application tree.
- *
- * @return The eval directory.
- */
-
-const char *run_eval_here(void);
-
-/**
  * @brief Entry point of the retrieval eval.
  *
  * Options: --collection NAME, --questions FILE, --json FILE. Prints the

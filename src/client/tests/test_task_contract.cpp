@@ -130,9 +130,6 @@ static void test_refusals(void)
 	SP_EXPECT(!TaskContract::create("c", checks));
 	SP_EXPECT_STR(sp_err_format(), "ValueError: duplicate check id: 'a'");
 	sp_err_clear();
-	SP_EXPECT(!c->spec_for("zz"));
-	SP_EXPECT(sp_err_is(&KeyError));
-	sp_err_clear();
 }
 
 /**

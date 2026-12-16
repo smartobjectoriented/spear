@@ -189,16 +189,6 @@ char *sp_sha256_hex_bytes(const void *data, size_t len);
 char *sp_md5_hex(const char *text);
 
 /**
- * @brief MD5 of a byte string, in hexadecimal.
- *
- * @param data  Bytes to hash.
- * @param len   Number of bytes.
- * @return 32 hexadecimal digits.
- */
-
-char *sp_md5_hex_bytes(const void *data, size_t len);
-
-/**
  * @brief One-shot BLAKE2b with a key and an output size, in hexadecimal.
  *
  * @param data         Bytes to hash.
@@ -369,19 +359,6 @@ char *sp_uuid4(void);
 char *sp_uuid4_hex(void);
 
 /**
- * @brief Parses a UUID and writes it back in canonical form.
- *
- * Accepts what a UUID constructor accepts: braces, an "urn:uuid:" prefix,
- * dashes anywhere, either letter case.
- *
- * @param text  UUID text.
- * @return The canonical lowercase form with dashes; NULL with a pending error.
- * @exception ValueError when the text is not 32 hexadecimal digits.
- */
-
-char *sp_uuid_parse(const char *text);
-
-/**
  * @brief Standard Base64 with padding.
  *
  * @param data  Bytes to encode.
@@ -390,16 +367,6 @@ char *sp_uuid_parse(const char *text);
  */
 
 char *sp_b64encode(const void *data, size_t len);
-
-/**
- * @brief URL-safe Base64 ('-' and '_') with padding.
- *
- * @param data  Bytes to encode.
- * @param len   Number of bytes.
- * @return The encoded text.
- */
-
-char *sp_urlsafe_b64encode(const void *data, size_t len);
 
 /**
  * @brief Decodes standard Base64.
@@ -416,16 +383,6 @@ char *sp_urlsafe_b64encode(const void *data, size_t len);
  */
 
 struct sp_bytes sp_b64decode(const char *text, bool validate);
-
-/**
- * @brief Decodes URL-safe Base64, without validation.
- *
- * @param text  Encoded text.
- * @return The bytes; data is NULL with a pending error on failure.
- * @exception ValueError on bad padding, bad length or non-ASCII text.
- */
-
-struct sp_bytes sp_urlsafe_b64decode(const char *text);
 
 #define MT_N 624
 
@@ -516,17 +473,6 @@ public:
 	int64_t randrange(int64_t start, int64_t stop, int64_t step);
 
 	/**
-	 * @brief Integer in [a, b], both ends included.
-	 *
-	 * @param a  Lowest value.
-	 * @param b  Highest value.
-	 * @return The integer; test sp_err(), any value being valid.
-	 * @exception ValueError when b < a.
-	 */
-
-	int64_t randint(int64_t a, int64_t b);
-
-	/**
 	 * @brief Index of a random element of a sequence of n items.
 	 *
 	 * @param n  Length of the sequence.
@@ -535,41 +481,6 @@ public:
 	 */
 
 	ssize_t choice(size_t n);
-
-	/**
-	 * @brief Random element of a list of strings.
-	 *
-	 * @param items  List to pick from.
-	 * @return The element; NULL with a pending error when the list is empty.
-	 * @exception IndexError when the list is empty.
-	 */
-
-	const char *choice_str(const Strv *items);
-
-	/**
-	 * @brief Shuffles an array of pointers in place.
-	 *
-	 * @param items  Array to shuffle.
-	 * @param n      Number of items.
-	 */
-
-	void shuffle(void **items, size_t n);
-
-	/**
-	 * @brief Shuffles a list of strings in place.
-	 *
-	 * @param items  List to shuffle.
-	 */
-
-	void shuffle_strv(Strv *items);
-
-	/**
-	 * @brief Shuffles a vector in place.
-	 *
-	 * @param items  Vector to shuffle.
-	 */
-
-	void shuffle_vec(Vec *items);
 
 	/**
 	 * @brief Picks k distinct positions out of a population of n, in selection order.
@@ -581,17 +492,6 @@ public:
 	 */
 
 	size_t *sample(size_t n, size_t k);
-
-	/**
-	 * @brief Picks k distinct elements of a list of strings, in selection order.
-	 *
-	 * @param items  Population.
-	 * @param k      Number of elements wanted.
-	 * @return The sample; NULL with a pending error when k exceeds the population.
-	 * @exception ValueError when the sample is larger than the population.
-	 */
-
-	Strv *sample_strv(const Strv *items, size_t k);
 };
 
 #endif

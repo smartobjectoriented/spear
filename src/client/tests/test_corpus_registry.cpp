@@ -34,7 +34,6 @@ static void test_discovery(void)
 {
 	sp_val *p = registry();
 	Map *below;
-	Strv *candidates;
 
 	SP_EXPECT_STR(corpus_registry_detect_project(p, "/w/a/b/c"), "ab");
 	SP_EXPECT_STR(corpus_registry_detect_project(p, "/w/a/z"), "a");
@@ -43,15 +42,6 @@ static void test_discovery(void)
 	below = corpus_registry_corpora_below(p, "/w");
 	SP_EXPECT_STR(sp_join(",", Map::keys(below)), "a,ab,x");
 	SP_EXPECT_STR(below->get("ab"), "/w/a/b");
-
-	SP_EXPECT(corpus_registry_enclosing_corpus(p, "/w", &candidates) == NULL);
-	SP_EXPECT_STR(sp_join(",", candidates), "a,s,x");
-	SP_EXPECT_STR(corpus_registry_enclosing_corpus(
-			      sp_json_loads("{\"a\": {\"path\": \"/w/a/a\"}, "
-					    "\"b\": {\"path\": \"/w/a/b\"}}"),
-			      "/w/a", &candidates),
-		      "a");
-	SP_EXPECT_STR(sp_join(",", candidates), "a,b");
 }
 
 /**

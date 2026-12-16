@@ -138,9 +138,9 @@ The final states are ``enum tool_result_status`` of
 ``src/include/client/harness/tool_router.h``. ``policy_gate()``
 (``src/client/harness/tool_router.cpp``) refuses before any handler runs; the
 refusals become envelopes through ``early_failure()``. A repeated identical
-action is suppressed as ``DENIED`` too. A handler's text is classified by
-``normalize_handler_result()`` from its prefix and exit code, so ``CACHED``
-(an action already executed) counts as a success. See :ref:`tool_harness`.
+action is suppressed as ``DENIED`` too. A handler's result carries its own
+status, and ``CACHED`` (an action already executed) counts as a success.
+See :ref:`tool_harness`.
 
 .. _uml_state_vector_collection:
 

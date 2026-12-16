@@ -53,16 +53,6 @@ enum disposition {
 
 const char *disposition_str(enum disposition disposition);
 
-/**
- * @brief Reads a disposition from its stored spelling.
- *
- * @param value        Spelling, as disposition_str() gives it.
- * @param disposition  Receives the disposition.
- * @return false when value is not one of the spellings.
- */
-
-bool disposition_parse(const char *value, enum disposition *disposition);
-
 /*
  * How many provisions may be carried when the answer named none of them. A
  * cap, not a judgement: a set this size is a task contract.

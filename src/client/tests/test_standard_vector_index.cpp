@@ -34,13 +34,12 @@ static void test_retrieval_text(void)
 }
 
 /**
- * @brief Labels, matrix bytes and similarity match the reference values.
+ * @brief Labels and matrix bytes match the reference values.
  */
 
 static void test_values(void)
 {
 	static const float rows[] = { 0.6f, 0.8f, 1.0f, 0.0f, 0.0f, -1.0f };
-	const double left[] = { 0.6, 0.8 }, right[] = { 0.8, 0.6 };
 	struct sp_bytes encoded;
 
 	SP_EXPECT_STR(standard_vector_index_offload_label("user@gpu-host"),
@@ -50,14 +49,6 @@ static void test_values(void)
 	SP_EXPECT_INT(encoded.len, 152);
 	SP_EXPECT_STR(sp_sha256_hex_bytes(encoded.data, encoded.len),
 		      "8b21b96362a223c8bb41ddaa4e4bbdf128344577886b6de4c533a79934dcb1a1");
-
-	SP_EXPECT(standard_vector_index_cosine_similarity(left, 2, right, 2) == 0.96);
-	SP_EXPECT(!sp_err());
-
-	standard_vector_index_cosine_similarity(left, 1, right, 2);
-	SP_EXPECT(sp_err_is(&StandardStoreError));
-	SP_EXPECT_STR(sp_err_msg(), "vector dimension mismatch");
-	sp_err_clear();
 }
 
 /**

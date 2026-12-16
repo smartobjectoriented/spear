@@ -129,8 +129,6 @@ The optional LaTeX/PDF build may require an SVG converter on the build host.
 The pages cover the overview, infrastructure, deployment, request routing,
 runtime components, harness, security, sandbox, network, resources, source
 layout, testing, bound workflow, evidence, MIXED, exploration and supervision.
-The old standalone raster overview is retained as a historical asset but is
-not used as the current architecture.
 The opening Architecture illustration,
 ``SPEAR-Architecture-Illustration-01.png``, is the approved generated raster
 image. Its 32 functional directory labels were checked against the actual
@@ -146,8 +144,7 @@ longer referenced.
 The technical overview ``SPEAR-Architecture-01.svg`` is copied from the
 canonical vector source ``doc/design/architecture_overview.svg`` by that
 renderer and remains in the Source architecture section. The detailed
-package map remains editable in the multipage draw.io file. The earlier
-``SPEAR-Architecture-Illustration.png`` is retained as a historical asset.
+package map remains editable in the multipage draw.io file.
 The raster illustration is explanatory; the technical diagrams and source
 code are authoritative for exact control flows.
 

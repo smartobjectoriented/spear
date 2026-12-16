@@ -45,31 +45,6 @@ const char *cancellation_scope_str(enum cancellation_scope scope)
 }
 
 /**
- * @brief Reads a scope from its serialized name.
- *
- * @param text  Serialized name; may be NULL.
- * @param out   Receives the scope when the name is known.
- * @return true for "operation" and "task".
- */
-
-bool cancellation_scope_parse(const char *text, enum cancellation_scope *out)
-{
-	if (sp_streq(text, "operation")) {
-		*out = CANCELLATION_SCOPE_OPERATION;
-
-		return true;
-	}
-
-	if (sp_streq(text, "task")) {
-		*out = CANCELLATION_SCOPE_TASK;
-
-		return true;
-	}
-
-	return false;
-}
-
-/**
  * @brief Raises OperationCancelled with its message and payload.
  *
  * @param reason  Why the work was cancelled.

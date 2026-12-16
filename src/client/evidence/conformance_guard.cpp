@@ -427,34 +427,6 @@ ClauseLedger *ClauseLedger::observe(const sp_val *payload, const char *text)
 }
 
 /**
- * @brief Tells whether this very provision was retrieved.
- *
- * Provision-level grounding. ClauseLedger::covers() is section-level and
- * must never stand in for this: a section holds many provisions.
- *
- * @param key   Printed citation key of the provision.
- * @return true when the label was retrieved and names one declaration.
- */
-
-bool ClauseLedger::covers_provision(ProvisionKey *key) const
-{
-	return this->provisions->has(key);
-}
-
-/**
- * @brief Lists every provision kind retrieved under one section and ordinal.
- *
- * @param section  Section number.
- * @param ordinal  Ordinal within the section, an int; NULL for none.
- * @return The kinds, sorted.
- */
-
-Strv *ClauseLedger::kinds_sharing(const char *section, const sp_val *ordinal) const
-{
-	return this->provisions->kinds_for(section, ordinal);
-}
-
-/**
  * @brief Tells whether a retrieval backs a verdict on this section.
  *
  * A retrieval of §8.4.1 covers a verdict on Rule 8.4.1-2, and one of

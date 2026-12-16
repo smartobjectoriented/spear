@@ -1,6 +1,0 @@
-{
-  "status": "not_accepted",
-  "reason": "V2 mechanism improved but cost above baseline and strict oracle failed",
-  "report": "../EXPLORATION-02/REPORT.md",
-  "runtime_integrated": false
-}

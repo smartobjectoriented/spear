@@ -5,7 +5,6 @@
  * reference implementation on the same inputs.
  */
 
-#include <client/harness/tool_registry.h>
 #include <client/models/model_backend.h>
 #include <client/task/classification/answer_scope.h>
 #include <common/sp_test.h>
@@ -90,23 +89,12 @@ static void test_carried(void)
 }
 
 /**
- * @brief answer_scope_offered(), answer_scope_operator_messages() and the prior scope.
+ * @brief answer_scope_operator_messages() and the prior scope.
  */
 
-static void test_tools_and_conversation(void)
+static void test_conversation(void)
 {
-	Vec *tools = Vec::create(), *conversation = Vec::create();
-	ToolSpec *shell = SP_NEW(ToolSpec), *web = SP_NEW(ToolSpec);
-	Vec *offered;
-
-	shell->category = TOOL_CATEGORY_COMMAND;
-	web->category = TOOL_CATEGORY_WEB;
-	tools->push(shell);
-	tools->push(web);
-	offered = answer_scope_offered(tools, "NORMATIVE", true);
-	SP_EXPECT_INT(offered->len, 1);
-	SP_EXPECT(offered->items[0] == web);
-	SP_EXPECT(answer_scope_offered(tools, "MIXED", true) == tools);
+	Vec *conversation = Vec::create();
 
 	conversation->push(message("user", NULL, "fix main.c", NULL));
 	conversation->push(message("assistant", NULL, "ok", NULL));
@@ -130,7 +118,7 @@ int main(void)
 	sp_init();
 	SP_RUN(test_of);
 	SP_RUN(test_carried);
-	SP_RUN(test_tools_and_conversation);
+	SP_RUN(test_conversation);
 
 	return sp_test_report();
 }

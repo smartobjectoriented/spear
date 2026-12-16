@@ -2628,33 +2628,6 @@ sp_val *Bridge::list_sessions(Bridge *self, const sp_val *arguments)
 }
 
 /**
- * @brief Gathers the completion events of the bridge's sessions.
- *
- * A recent window, per session, as the trackers keep them.
- *
- * @param self  The bridge.
- * @return A list of event dicts, session by session.
- */
-
-sp_val *Bridge::events(Bridge *self)
-{
-	Vec *processes;
-	sp_val *out = spv_list();
-
-	Lock::acquire(self->lock);
-	processes = Map::values(self->sessions);
-	Lock::release(self->lock);
-
-	for (size_t i = 0; i < processes->len; i++) {
-		SpearProcess *process = static_cast<SpearProcess*>(processes->items[i]);
-
-		spv_extend(out, process->tracker->get_events());
-	}
-
-	return out;
-}
-
-/**
  * @brief Tool tool_results: every tool call made, with its complete result.
  *
  * @param self       The bridge.

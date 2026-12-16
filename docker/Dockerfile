@@ -119,7 +119,6 @@ COPY --chmod=0777 --from=index . $APP/vector-store/
 COPY --from=build /out/ /
 COPY *.md $APP/
 COPY agent/ $APP/agent/
-COPY runtime/ $APP/runtime/
 # rules.d/, skills/ and benches/ are CONTENT, and a deployment's own copy is
 # usually not in the repository -- see build.sh, which resolves each to the
 # in-tree directory, to its SPEAR_*_DIR, or to an empty one. An empty context

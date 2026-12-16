@@ -81,23 +81,6 @@ sp_val *build_converse(const sp_val *item, const sp_val *messages, const sp_val 
 		       const char **answer, int64_t *rounds);
 
 /**
- * @brief Samples one completion for a prompt.
- *
- * @param messages  The prompt.
- * @param tools     Tool definitions, from build_tool_view().
- * @param timeout   Seconds to wait for the response; 0 means 300.
- * @param calls     Receives the names of the tools the model called, empty when it answered.
- * @return The answer text, or NULL without a pending error when the model called
- *         tools instead; NULL with a pending error on failure (test sp_err()).
- * @exception OSError when the endpoint cannot be reached or answers with an error status.
- * @exception JSONDecodeError when the response is not JSON.
- * @exception KeyError when the response lacks an expected key.
- */
-
-const char *build_sample(const sp_val *messages, const sp_val *tools, double timeout,
-			 Strv **calls);
-
-/**
  * @brief Samples every authored pair and writes synthetic_samples.json after each one.
  *
  * @param argc  Number of arguments; none is read.

@@ -373,17 +373,6 @@ void spv_append(sp_val *list, sp_val *item);
 void spv_extend(sp_val *list, const sp_val *other);
 
 /**
- * @brief Inserts an item before a position of a list.
- *
- * @param list   List to change; anything else is a fatal error.
- * @param index  Position; negative counts from the end, out of range is
- *               clamped to the nearest end.
- * @param item   Item to insert.
- */
-
-void spv_insert(sp_val *list, int64_t index, sp_val *item);
-
-/**
  * @brief Removes the item at a position of a list and returns it.
  *
  * @param list   List to change; anything else is a fatal error.

@@ -122,27 +122,26 @@ static void test_ansi(void)
 	static const struct {
 		const char *text;
 		const char *no_sgr;
-		size_t vlen;
 		const char *no_ansi;
 		size_t width;
 	} cases[] = {
-		{ "\033[1mbold\033[0m plain", "bold plain", 10, "bold plain", 10 },
+		{ "\033[1mbold\033[0m plain", "bold plain", "bold plain", 10 },
 		{ "\033[38;5;77m✻\033[0m Thinking… \033[2m(3s · ctrl+c to interrupt)\033[0m",
-		  "✻ Thinking… (3s · ctrl+c to interrupt)", 38,
+		  "✻ Thinking… (3s · ctrl+c to interrupt)",
 		  "✻ Thinking… (3s · ctrl+c to interrupt)", 38 },
-		{ "a\033[Kb\033[2Jc\033[?25l", "a\033[Kb\033[2Jc\033[?25l", 16, "abc", 3 },
+		{ "a\033[Kb\033[2Jc\033[?25l", "a\033[Kb\033[2Jc\033[?25l", "abc", 3 },
 		{ "\033]0;title\007text\033]8;;http://x\033\\link",
-		  "\033]0;title\007text\033]8;;http://x\033\\link", 33, "textlink", 8 },
-		{ LEGACY_PROMPT, "\001\002> \001\002", 6, "> ", 2 },
-		{ "日本語 text ｆｕｌｌ", "日本語 text ｆｕｌｌ", 13, "日本語 text ｆｕｌｌ", 20 },
+		  "\033]0;title\007text\033]8;;http://x\033\\link", "textlink", 8 },
+		{ LEGACY_PROMPT, "\001\002> \001\002", "> ", 2 },
+		{ "日本語 text ｆｕｌｌ", "日本語 text ｆｕｌｌ", "日本語 text ｆｕｌｌ", 20 },
 		{ "e\xCC\x81 cafe\xCC\x81 \xE2\x80\x8Bzero\xC2\xADsoft",
-		  "e\xCC\x81 cafe\xCC\x81 \xE2\x80\x8Bzero\xC2\xADsoft", 19,
+		  "e\xCC\x81 cafe\xCC\x81 \xE2\x80\x8Bzero\xC2\xADsoft",
 		  "e\xCC\x81 cafe\xCC\x81 \xE2\x80\x8Bzero\xC2\xADsoft", 16 },
-		{ "\033[31", "\033[31", 4, "\033[31", 3 },
-		{ "\033]unterminated", "\033]unterminated", 14, "\033]unterminated", 13 },
-		{ "\033[1;31;4mX\033[m", "X", 1, "X", 1 },
-		{ "한글 🎉 ok", "한글 🎉 ok", 7, "한글 🎉 ok", 10 },
-		{ "tab\there", "tab\there", 8, "tab\there", 7 },
+		{ "\033[31", "\033[31", "\033[31", 3 },
+		{ "\033]unterminated", "\033]unterminated", "\033]unterminated", 13 },
+		{ "\033[1;31;4mX\033[m", "X", "X", 1 },
+		{ "한글 🎉 ok", "한글 🎉 ok", "한글 🎉 ok", 10 },
+		{ "tab\there", "tab\there", "tab\there", 7 },
 	};
 	static const struct {
 		uint32_t cp;
@@ -156,7 +155,6 @@ static void test_ansi(void)
 
 	for (i = 0; i < SP_ARRAY_LEN(cases); i++) {
 		SP_EXPECT_STR(sp_term_strip_sgr(cases[i].text), cases[i].no_sgr);
-		SP_EXPECT_INT(sp_term_vlen(cases[i].text), cases[i].vlen);
 		SP_EXPECT_STR(sp_term_strip_ansi(cases[i].text), cases[i].no_ansi);
 		SP_EXPECT_INT(sp_term_width(cases[i].text), cases[i].width);
 	}
@@ -168,20 +166,6 @@ static void test_ansi(void)
 	SP_EXPECT_INT(sp_term_width(NULL), 0);
 	SP_EXPECT_STR(SP_TERM_FG256(77) "x" SP_TERM_RESET, "\033[38;5;77mx\033[0m");
 	SP_EXPECT_STR(SP_TERM_BGRGB(37, 59, 80), "\033[48;2;37;59;80m");
-}
-
-/**
- * @brief Ignore markers around the escape sequences of a prompt.
- */
-
-static void test_prompt_escape(void)
-{
-	SP_EXPECT_STR(sp_term_prompt_escape("\033[1m> \033[0m"), LEGACY_PROMPT);
-	SP_EXPECT_STR(sp_term_prompt_escape(LEGACY_PROMPT), LEGACY_PROMPT);
-	SP_EXPECT_STR(sp_term_prompt_escape("plain> "), "plain> ");
-	SP_EXPECT_STR(sp_term_prompt_escape("\033]0;t\007a\033[Kb"),
-		      "\001\033]0;t\007\002a\001\033[K\002b");
-	SP_EXPECT_INT(sp_term_width(sp_term_prompt_escape("\033[1;96m  ❯ YOU\033[K")), 7);
 }
 
 /**
@@ -269,7 +253,7 @@ static void test_keys(void)
 }
 
 /**
- * @brief Unbuffered reads and the non-blocking switch.
+ * @brief Unbuffered reads on a non-blocking descriptor.
  */
 
 static void test_nonblocking(void)
@@ -280,21 +264,14 @@ static void test_nonblocking(void)
 	if (pipe(fds) != 0)
 		sp_panic("pipe: %s", strerror(errno));
 
-	SP_EXPECT(!(fcntl(fds[0], F_GETFL) & O_NONBLOCK));
-
-	SP_EXPECT_INT(sp_term_set_nonblocking(fds[0], true), 0);
+	SP_EXPECT(fcntl(fds[0], F_SETFL, fcntl(fds[0], F_GETFL) | O_NONBLOCK) == 0);
 	SP_EXPECT_INT(sp_term_read(fds[0], &byte, 1), -1);
 	SP_EXPECT(sp_err_is(&BlockingIOError));
 	sp_err_clear();
-	SP_EXPECT_INT(sp_term_set_nonblocking(fds[0], false), 1);
 
 	close(fds[1]);
 	SP_EXPECT_INT(sp_term_read(fds[0], &byte, 1), 0);
 	close(fds[0]);
-
-	SP_EXPECT_INT(sp_term_set_nonblocking(fds[0], true), -1);
-	SP_EXPECT(sp_err_is(&OSError));
-	sp_err_clear();
 }
 
 /**
@@ -307,7 +284,7 @@ static void test_environment(void)
 
 	setenv("COLUMNS", "132", 1);
 	setenv("LINES", "43", 1);
-	sp_term_size(&cols, &lines);
+	sp_term_size_fallback(&cols, &lines, 80, 24);
 	SP_EXPECT_INT(cols, 132);
 	SP_EXPECT_INT(lines, 43);
 
@@ -318,7 +295,7 @@ static void test_environment(void)
 		SP_EXPECT_INT(cols, 100);
 		SP_EXPECT_INT(lines, 30);
 		unsetenv("COLUMNS");
-		sp_term_size(&cols, NULL);
+		sp_term_size_fallback(&cols, NULL, 80, 24);
 		SP_EXPECT_INT(cols, 80);
 		SP_EXPECT_INT(sp_term_fd_size(STDOUT_FILENO, &cols, &lines), -1);
 		SP_EXPECT(sp_err_is(&OSError));
@@ -418,8 +395,6 @@ static void test_history(void)
 	SP_EXPECT_INT(sp_term_history_remove(7), -1);
 	SP_EXPECT_STR(sp_err_msg(), "No history item at position 7");
 	sp_err_clear();
-	SP_EXPECT_INT(sp_term_history_replace(0, "replaced"), 0);
-	SP_EXPECT_STR(sp_term_history_item(1), "replaced");
 
 	SP_EXPECT_INT(sp_term_history_read(sp_cat(dir, "/nope", NULL)), -1);
 	SP_EXPECT(sp_err_is(&FileNotFoundError));
@@ -458,7 +433,7 @@ static char *count_frame(void *ctx, int64_t tick)
 }
 
 /**
- * @brief Status line, status-aware printing, cursor sequences and the ticker.
+ * @brief Status line and the ticker.
  */
 
 static void test_status(void)
@@ -473,20 +448,9 @@ static void test_status(void)
 	sp_term_write("");
 	sp_term_status_clear();
 	sp_term_status_show("working");
-	SP_EXPECT(sp_term_status_pending());
 	sp_term_status_show("still working");
-	sp_term_puts("a line");
-	SP_EXPECT(!sp_term_status_pending());
-	sp_term_printf("%d-%s", 7, "x");
-	sp_term_cursor_up(2);
-	sp_term_cursor_down(0);
-	sp_term_cursor_column(5);
-	sp_term_clear_line();
-	sp_term_clear_eol();
-	sp_term_cursor_visible(false);
 	out = capture_end();
-	SP_EXPECT_STR(out, "\r\033[Kworking\r\033[Kstill working\r\033[Ka line\n7-x\033[2A\033[5G"
-			   "\r\033[K\033[K\033[?25l");
+	SP_EXPECT_STR(out, "\r\033[Kworking\r\033[Kstill working");
 
 	capture_begin();
 	ticker = TermTicker::start(0.01, count_frame, &frames);
@@ -560,7 +524,7 @@ static void test_input_pipe(void)
 }
 
 /**
- * @brief Raw and cbreak modes on a pseudo-terminal, and their restore.
+ * @brief Terminal attributes on a pseudo-terminal, and their restore.
  */
 
 static void test_modes(void)
@@ -576,8 +540,6 @@ static void test_modes(void)
 	SP_EXPECT(sp_err_is(&TermiosError) && !sp_err_is(&OSError));
 	SP_EXPECT_STR(sp_err_msg(), "(25, 'Inappropriate ioctl for device')");
 	SP_EXPECT_STR(sp_err_format(), "termios.error: (25, 'Inappropriate ioctl for device')");
-	sp_err_clear();
-	SP_EXPECT_INT(sp_term_setcbreak(fds[0], &saved), -1);
 	sp_err_clear();
 	SP_EXPECT(!sp_term_isatty(fds[0]));
 	close(fds[0]);
@@ -596,18 +558,12 @@ static void test_modes(void)
 	SP_EXPECT_INT(sp_term_getattr(slave, &before), 0);
 	SP_EXPECT((before.c_lflag & ICANON) && (before.c_lflag & ECHO));
 
-	SP_EXPECT_INT(sp_term_setcbreak(slave, &saved), 0);
-	SP_EXPECT_INT(sp_term_getattr(slave, &now), 0);
-	SP_EXPECT(!(now.c_lflag & (ICANON | ECHO)) && (now.c_lflag & ISIG) && (now.c_oflag & OPOST));
-	SP_EXPECT(now.c_cc[VMIN] == 1 && now.c_cc[VTIME] == 0);
-	SP_EXPECT(saved.c_lflag == before.c_lflag);
+	saved = before;
+	saved.c_lflag &= ~(ICANON | ECHO);
 	SP_EXPECT_INT(sp_term_setattr(slave, TCSANOW, &saved), 0);
-
-	SP_EXPECT_INT(sp_term_setraw(slave, &saved), 0);
 	SP_EXPECT_INT(sp_term_getattr(slave, &now), 0);
-	SP_EXPECT(!(now.c_lflag & (ICANON | ECHO | ISIG | IEXTEN)) && !(now.c_oflag & OPOST));
-	SP_EXPECT(!(now.c_iflag & (ICRNL | IXON)) && (now.c_cflag & CSIZE) == CS8);
-	SP_EXPECT_INT(sp_term_setattr(slave, TCSANOW, &saved), 0);
+	SP_EXPECT(!(now.c_lflag & (ICANON | ECHO)) && (now.c_lflag & ISIG));
+	SP_EXPECT_INT(sp_term_setattr(slave, TCSANOW, &before), 0);
 	SP_EXPECT_INT(sp_term_getattr(slave, &now), 0);
 	SP_EXPECT(now.c_lflag == before.c_lflag && now.c_iflag == before.c_iflag &&
 		  now.c_oflag == before.c_oflag);
@@ -893,7 +849,6 @@ int main(void)
 {
 	sp_init();
 	SP_RUN(test_ansi);
-	SP_RUN(test_prompt_escape);
 	SP_RUN(test_keys);
 	SP_RUN(test_nonblocking);
 	SP_RUN(test_environment);

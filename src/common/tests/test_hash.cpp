@@ -64,7 +64,6 @@ static void test_digests(void)
 	SP_EXPECT_STR(sp_sha256_hex_bytes(FOX, strlen(FOX)), cases[3].fox);
 	SP_EXPECT_STR(sp_md5_hex(FOX), cases[0].fox);
 	SP_EXPECT_STR(sp_slice(sp_md5_hex("docs/readme.md:3"), 0, 16), "3f3b0b0b8f60281a");
-	SP_EXPECT_STR(sp_md5_hex_bytes("", 0), cases[0].empty);
 	SP_EXPECT_STR(sp_hex("\x00\xff\x10", 3), "00ff10");
 }
 
@@ -206,7 +205,6 @@ static void test_base64(void)
 	SP_EXPECT_STR(sp_b64encode("foo", 3), "Zm9v");
 	SP_EXPECT_STR(sp_b64encode("foob", 4), "Zm9vYg==");
 	SP_EXPECT_STR(sp_b64encode("\xfb\xff\xfe\x00\x01", 5), "+//+AAE=");
-	SP_EXPECT_STR(sp_urlsafe_b64encode("\xfb\xff\xfe\x00\x01", 5), "-__-AAE=");
 
 	SP_EXPECT_STR(decoded("Zm9v\nYmFy", false), "foobar");
 	SP_EXPECT_STR(decoded("Zm9v\nYmFy", true), "!Only base64 data is allowed");
@@ -237,12 +235,6 @@ static void test_base64(void)
 
 	raw = sp_b64decode("+/+/", true);
 	SP_EXPECT_STR(sp_hex(raw.data, raw.len), "fbffbf");
-	raw = sp_urlsafe_b64decode("-_-_");
-	SP_EXPECT_STR(sp_hex(raw.data, raw.len), "fbffbf");
-	raw = sp_urlsafe_b64decode("-_-");
-	SP_EXPECT(raw.data == NULL);
-	SP_EXPECT_STR(sp_err_msg(), "Incorrect padding");
-	sp_err_clear();
 }
 
 /**
@@ -258,7 +250,7 @@ static bool all_hex(const char *s)
 }
 
 /**
- * @brief Tokens and UUIDs: lengths, alphabets, version bits and parsing.
+ * @brief Tokens and UUIDs: lengths, alphabets and version bits.
  */
 
 static void test_tokens(void)
@@ -282,24 +274,7 @@ static void test_tokens(void)
 	SP_EXPECT(all_hex(sp_replace(id, "-", "")));
 	SP_EXPECT(strlen(bare) == 32 && all_hex(bare));
 	SP_EXPECT(bare[12] == '4' && strchr("89ab", bare[16]));
-	SP_EXPECT_STR(sp_uuid_parse(id), id);
 	SP_EXPECT(!sp_streq(sp_uuid4(), sp_uuid4()));
-
-	SP_EXPECT_STR(sp_uuid_parse("{12345678-1234-5678-1234-567812345678}"),
-		      "12345678-1234-5678-1234-567812345678");
-	SP_EXPECT_STR(sp_uuid_parse("urn:uuid:12345678-1234-5678-1234-567812345678"),
-		      "12345678-1234-5678-1234-567812345678");
-	SP_EXPECT_STR(sp_uuid_parse("12345678123456781234567812345678"),
-		      "12345678-1234-5678-1234-567812345678");
-	SP_EXPECT_STR(sp_uuid_parse("ABCDEF00-0000-0000-0000-00000000000F"),
-		      "abcdef00-0000-0000-0000-00000000000f");
-	SP_EXPECT(sp_uuid_parse("1234") == NULL && sp_err_is(&ValueError));
-	SP_EXPECT_STR(sp_err_msg(), "badly formed hexadecimal UUID string");
-	sp_err_clear();
-	SP_EXPECT(sp_uuid_parse("1234567812345678123456781234567g") == NULL);
-	SP_EXPECT_STR(sp_err_msg(),
-		      "invalid literal for int() with base 16: '1234567812345678123456781234567g'");
-	sp_err_clear();
 
 	for (i = 0; i < 200; i++)
 		SP_EXPECT(sp_secrets_randbelow(7) >= 0 && sp_secrets_randbelow(7) < 7);
@@ -318,8 +293,6 @@ static void test_tokens(void)
 
 static const char *sequence(Random *r)
 {
-	Strv *letters =
-		Strv::of("a", "b", "c", "d", "e", "f", "g", "h", "i", "j", NULL);
 	Buf *out = Buf::create();
 	size_t *picked;
 	size_t i;
@@ -328,13 +301,9 @@ static const char *sequence(Random *r)
 	out->addf("%s ", sp_float_repr(Random::random(r)));
 	out->addf("%llu ", (unsigned long long)Random::getrandbits(r, 32));
 	out->addf("%llu ", (unsigned long long)Random::getrandbits(r, 64));
-	out->addf("%lld ", (long long)r->randint(1, 6));
 	out->addf("%lld ", (long long)r->randrange(0, 100, 5));
 	out->addf("%lld ", (long long)r->randrange(0, 1000000000000LL, 1));
 	out->addf("%s ", sp_float_repr(Random::uniform(r, 1.5, 9.5)));
-	out->addf("%s ", r->choice_str(letters));
-	r->shuffle_strv(letters);
-	out->addf("%s ", sp_join("", letters));
 
 	picked = r->sample(10, 4);
 
@@ -344,9 +313,7 @@ static const char *sequence(Random *r)
 	picked = r->sample(1000, 12);
 
 	for (i = 0; i < 12; i++)
-		out->addf("%zu%s", picked[i], i < 11 ? "," : " ");
-
-	out->add(sp_join("", r->sample_strv(letters, 10)));
+		out->addf("%zu%s", picked[i], i < 11 ? "," : "");
 
 	return out->str();
 }
@@ -358,35 +325,34 @@ static const char *sequence(Random *r)
 static void test_random(void)
 {
 	Random *r = Random::new_int(1);
-	Vec *vec = Vec::create();
 	double x;
 	int i;
 
 	SP_EXPECT_STR(sequence(Random::new_int(0)),
-		      "0.8444218515250481 0.7579544029403025 1806341205 4776171008201404212 5 75 "
-		      "913899456057 3.9265018086314196 h jeigabhcdf 4,1,8,6 "
-		      "700,338,483,573,103,362,444,323,625,655,934,209 dcfhaijbge");
+		      "0.8444218515250481 0.7579544029403025 1806341205 4776171008201404212 80 "
+		      "444468675045 8.845874654281054 4,7,5,9 "
+		      "913,929,223,516,142,288,143,773,97,633,818,256");
 	SP_EXPECT_STR(sequence(Random::new_int(42)),
-		      "0.6394267984578837 0.025010755222666936 1181241943 4117511471858006928 2 15 "
-		      "814655221101 8.637436541638763 b dfcebihagj 8,3,6,1 "
-		      "459,603,284,828,890,6,777,825,163,714,432,348 bcehgdjfai");
+		      "0.6394267984578837 0.025010755222666936 1181241943 4117511471858006928 20 "
+		      "114832269481 6.91359589938329 8,1,6,0 "
+		      "30,95,223,238,517,616,27,574,203,733,665,718");
 	SP_EXPECT_STR(sequence(Random::new_int(-42)), sequence(Random::new_int(42)));
 	SP_EXPECT_STR(sequence(Random::new_int(1099511627783LL)),
-		      "0.6137037779936511 0.8149162973309487 4058793509 10521851240000246337 6 75 "
-		      "140082890609 5.634516619161959 i eajibcdhgf 2,8,9,0 "
-		      "258,77,772,376,136,133,735,591,601,31,862,579 jecfbigadh");
+		      "0.6137037779936511 0.8149162973309487 4058793509 10521851240000246337 75 "
+		      "140082890609 5.634516619161959 8,5,6,3 "
+		      "460,884,918,381,230,862,915,455,768,608,184,140");
 	SP_EXPECT_STR(sequence(Random::new_str("")),
-		      "0.9602256525641875 0.595411957851699 1666497616 13532181612435214026 2 50 "
-		      "686224820300 1.5581089835198778 j eihbcgdajf 6,0,3,5 "
-		      "942,323,213,248,178,898,949,828,846,332,249,403 faejhbcigd");
+		      "0.9602256525641875 0.595411957851699 1666497616 13532181612435214026 35 "
+		      "377339697177 7.693332828480332 0,5,8,6 "
+		      "49,470,399,314,197,839,172,522,272,401,679,26");
 	SP_EXPECT_STR(sequence(Random::new_str("spear")),
-		      "0.6260917069030331 0.29548612930659957 274324713 18190712103638308650 1 55 "
-		      "751564003553 2.014166309334059 a difachebjg 0,9,6,8 "
-		      "546,846,627,732,27,893,348,629,774,552,810,126 ejdghcibaf");
+		      "0.6260917069030331 0.29548612930659957 274324713 18190712103638308650 5 "
+		      "747098993187 4.474296211429279 1,3,0,5 "
+		      "447,391,93,541,215,981,286,680,655,88,470,495");
 	SP_EXPECT_STR(sequence(Random::new_str("s\xC3\xA9\xE4\xB8\xAD")),
-		      "0.832619876088828 0.14751480649505067 79839666 12166203984377486535 3 55 "
-		      "196423823341 2.1945935310569062 c jadfhcigeb 6,3,5,4 "
-		      "788,342,220,892,918,24,118,454,689,430,358,753 cibaegfhjd");
+		      "0.832619876088828 0.14751480649505067 79839666 12166203984377486535 40 "
+		      "695381142172 4.407765134184671 2,1,9,0 "
+		      "811,875,265,946,408,557,360,839,547,918,725,636");
 
 	r->randrange(5, 5, 1);
 	SP_EXPECT(sp_err_is(&ValueError));
@@ -397,9 +363,6 @@ static void test_random(void)
 	sp_err_clear();
 	r->randrange(1, 5, 0);
 	SP_EXPECT_STR(sp_err_msg(), "zero step for randrange()");
-	sp_err_clear();
-	r->randint(3, 2);
-	SP_EXPECT_STR(sp_err_msg(), "empty range in randrange(3, 3)");
 	sp_err_clear();
 	SP_EXPECT(r->choice(0) == -1 && sp_err_is(&IndexError));
 	SP_EXPECT_STR(sp_err_msg(), "Cannot choose from an empty sequence");
@@ -419,12 +382,6 @@ static void test_random(void)
 
 	x = Random::random(Random::create());
 	SP_EXPECT(x >= 0 && x < 1);
-
-	vec->push((void *)("x"));
-	vec->push((void *)("y"));
-	vec->push((void *)("z"));
-	(Random::new_int(3))->shuffle_vec(vec);
-	SP_EXPECT_INT(vec->len, 3);
 }
 
 /**

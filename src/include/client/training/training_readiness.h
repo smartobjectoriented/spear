@@ -189,18 +189,6 @@ public:
 	static TrainingReadinessPolicy *create();
 
 	/**
-	 * @brief Applies the checks a policy must pass once its fields are set.
-	 *
-	 * Call it after changing a policy, before using it.
-	 *
-	 * @return 0 when the thresholds are coherent, -1 with a pending error otherwise.
-	 * @exception ValueError when a count is negative, a rate is outside [0, 1] or
-	 *            the class ratio is below one.
-	 */
-
-	int validate() const;
-
-	/**
 	 * @brief Gives the policy as a dict of its thresholds.
 	 *
 	 * @return A dict holding every field under its own name.

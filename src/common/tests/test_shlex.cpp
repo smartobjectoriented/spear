@@ -81,13 +81,6 @@ static void test_shlex(void)
 
 	/* Comments dropped. */
 
-	EXPECT_WORDS(sp_shlex_split_comments("a b # comment"), Strv::of("a", "b", NULL));
-	EXPECT_WORDS(sp_shlex_split_comments("a#b c"), Strv::of("a", NULL));
-	EXPECT_WORDS(sp_shlex_split_comments("# all comment\nx y"), Strv::of("x", "y", NULL));
-	EXPECT_WORDS(sp_shlex_split_comments("\"#not\" '#no' # yes"),
-	             Strv::of("#not", "#no", NULL));
-	EXPECT_WORDS(sp_shlex_split_comments("a \\# b"), Strv::of("a", "#", "b", NULL));
-
 	/* Operator tokens. */
 
 	EXPECT_WORDS(sp_shlex_tokens("a&&b", ";&|"), Strv::of("a", "&&", "b", NULL));

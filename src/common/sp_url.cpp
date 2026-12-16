@@ -663,38 +663,6 @@ char *Url::join(const char *base, const char *url)
 }
 
 /**
- * @brief Removes the fragment of a URL.
- *
- * @param url       The URL.
- * @param fragment  Receives the fragment, "" when there is none; may be NULL.
- * @return The URL without its fragment; NULL with a pending error.
- * @exception ValueError as Url::split().
- */
-
-char *Url::defrag(const char *url, char **fragment)
-{
-	Url *u;
-
-	if (fragment)
-		*fragment = sp_strdup("");
-
-	if (!url || !strchr(url, '#'))
-		return sp_strdup(sp_or(url, ""));
-
-	u = Url::parse(url);
-
-	if (!u)
-		return NULL;
-
-	if (fragment)
-		*fragment = sp_strdup(u->fragment);
-
-	u->fragment = "";
-
-	return u->unparse();
-}
-
-/**
  * @brief Percent-encodes bytes.
  *
  * @param data  Bytes to encode.
@@ -767,20 +735,6 @@ char *Url::quote_plus(const char *s, const char *safe)
 	s = sp_or(s, "");
 
 	return quote_impl((const uint8_t *)s, strlen(s), safe ? safe : "", true);
-}
-
-/**
- * @brief Url::quote() of arbitrary bytes.
- *
- * @param data  Bytes to encode.
- * @param len   Their number.
- * @param safe  ASCII characters left as they are; NULL for "/".
- * @return The encoded text, always ASCII.
- */
-
-char *Url::quote_bytes(const uint8_t *data, size_t len, const char *safe)
-{
-	return quote_impl(data, len, safe ? safe : "/", false);
 }
 
 /**
@@ -1068,36 +1022,6 @@ sp_val *Url::parse_qsl(const char *qs, bool keep_blank_values)
 		if (*value || keep_blank_values)
 			spv_append(out, spv_list_of(2, spv_str(Url::unquote_plus(name)),
 						    spv_str(Url::unquote_plus(value))));
-	}
-
-	return out;
-}
-
-/**
- * @brief Parses a query string into a dict of the values of each name.
- *
- * @param qs                 "a=1&b=2", without the '?'.
- * @param keep_blank_values  True keeps the pairs whose value is empty.
- * @return A dict from name to the list of its values, in order of first
- *         appearance.
- */
-
-sp_val *Url::parse_qs(const char *qs, bool keep_blank_values)
-{
-	sp_val *pairs = Url::parse_qsl(qs, keep_blank_values);
-	sp_val *out = spv_dict();
-	sp_val *pair;
-
-	SPV_LIST_FOREACH(pairs, pair) {
-		const char *name = spv_as_str(spv_at(pair, 0));
-		sp_val *values = spv_get(out, name);
-
-		if (!values) {
-			values = spv_list();
-			spv_set(out, name, values);
-		}
-
-		spv_append(values, spv_at(pair, 1));
 	}
 
 	return out;

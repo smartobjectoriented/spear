@@ -77,7 +77,6 @@ static void test_run_basics(void)
 		      "Command '['sh', '-c', 'exit 3']' returned non-zero exit "
 		      "status 3.");
 	SP_EXPECT_INT(spv_as_int(spv_get(sp_err_payload(), "returncode"), 0), 3);
-	SP_EXPECT(sp_proc_err_result() && sp_proc_err_result()->returncode == 3);
 	sp_err_clear();
 
 	SP_EXPECT(!sh("kill -9 $$", &opts));
@@ -365,10 +364,6 @@ static void test_signals(void)
 	SP_EXPECT_STR(sp_signal_name(34), "SIGRTMIN");
 	SP_EXPECT_STR(sp_signal_name(64), "SIGRTMAX");
 	SP_EXPECT(sp_signal_name(35) == NULL);
-	SP_EXPECT_INT(sp_signal_number("SIGTERM"), 15);
-	SP_EXPECT_INT(sp_signal_number("TERM"), 15);
-	SP_EXPECT_INT(sp_signal_number("SIGCLD"), 17);
-	SP_EXPECT_INT(sp_signal_number("SIGNOPE"), -1);
 
 	previous = sp_signal_handle(SIGUSR1, on_usr1, NULL);
 	SP_EXPECT(previous != NULL);

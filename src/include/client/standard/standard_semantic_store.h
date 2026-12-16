@@ -334,17 +334,6 @@ public:
 
 	int load(const char *standard_id, const char *revision,
 		 StandardSemanticManifest **manifest, sp_val **payload);
-
-	/**
-	 * @brief Whether the definitions of a revision can be used.
-	 *
-	 * @param standard_id  Standard identifier.
-	 * @param revision     Revision label.
-	 * @return "READY", or "UNAVAILABLE (" the reason ")"; NULL with a pending
-	 *         error when the load fails in a way that is not a refusal.
-	 */
-
-	char *state(const char *standard_id, const char *revision);
 };
 
 #endif

@@ -6,8 +6,6 @@
  * latency of the store operations. The records are invented.
  */
 
-#include <pthread.h>
-
 #include <client/eval/knowledge/knowledge_bench.h>
 #include <common/sp_args.h>
 #include <common/sp_fs.h>
@@ -50,28 +48,6 @@ static const struct knowledge_bench_case cases[] = {
 	{ "How does an update recover if the new version fails to start?", 8 },
 	{ "What has to be started before the cellular service?", 9 },
 };
-
-static pthread_once_t once = PTHREAD_ONCE_INIT;
-static Vec *fact_table;
-static Vec *case_table;
-
-/**
- * @brief Fills the shared tables of facts and cases.
- */
-
-static void build_tables(void)
-{
-	size_t i;
-
-	fact_table = Vec::create();
-	case_table = Vec::create();
-
-	for (i = 0; i < SP_ARRAY_LEN(::facts); i++)
-		fact_table->push((void *)&::facts[i]);
-
-	for (i = 0; i < SP_ARRAY_LEN(::cases); i++)
-		case_table->push((void *)&::cases[i]);
-}
 
 /**
  * @brief Orders two doubles held by pointer.
@@ -179,48 +155,6 @@ static char *base_url(const char *url)
 		return static_cast<char*>(sp_raise(&AttributeError, "'NoneType' object has no attribute 'rstrip'"));
 
 	return sp_rstrip_chars(url, "/");
-}
-
-/**
- * @brief Gives the directory of this bench in the application tree.
- *
- * @return The directory, two levels below the application directory.
- */
-
-const char *KnowledgeBench::here(void)
-{
-	static const char *here;
-
-	if (!here)
-		here = sp_app_file("eval/knowledge");
-
-	return here;
-}
-
-/**
- * @brief Gives the ten invented facts.
- *
- * @return The shared table (struct knowledge_bench_fact *); not to be modified.
- */
-
-const Vec *KnowledgeBench::facts(void)
-{
-	pthread_once(&once, build_tables);
-
-	return fact_table;
-}
-
-/**
- * @brief Gives the labelled discovery cases, one per fact.
- *
- * @return The shared table (struct knowledge_bench_case *); not to be modified.
- */
-
-const Vec *KnowledgeBench::cases(void)
-{
-	pthread_once(&once, build_tables);
-
-	return case_table;
 }
 
 /**

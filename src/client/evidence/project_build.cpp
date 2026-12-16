@@ -15,7 +15,6 @@
 #include <common/sp_fs.h>
 #include <common/sp_proc.h>
 #include <common/sp_re.h>
-#include <common/sp_shlex.h>
 
 /**
  * @brief Tells whether commands from this source count as declared.
@@ -785,24 +784,4 @@ char *project_build_note(const char *command, const char *output)
 	lines = sp_splitlines(output, false);
 
 	return sp_cat(head, "\n", sp_cpslice(lines->len ? lines->items[0] : "", 0, 200), NULL);
-}
-
-/**
- * @brief Tells whether a command is one the sandbox can be asked to run at all.
- *
- * @param command  The command.
- * @return true when it splits into at least one shell word.
- */
-
-bool project_build_shlex_ok(const char *command)
-{
-	Strv *parts = sp_shlex_split(command);
-
-	if (!parts) {
-		sp_err_clear();
-
-		return false;
-	}
-
-	return parts->len > 0;
 }

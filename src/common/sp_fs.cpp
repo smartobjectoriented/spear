@@ -1051,33 +1051,6 @@ char *sp_path_stem(const char *path)
 }
 
 /**
- * @brief Every suffix of the name: "a.tar.gz" gives ".tar", ".gz".
- *
- * @param path  Path.
- * @return The suffixes, dots included.
- */
-
-Strv *sp_path_suffixes(const char *path)
-{
-	const char *name = sp_path_name(path);
-	Strv *out = Strv::create(), *pieces;
-	size_t i;
-
-	if (sp_endswith(name, "."))
-		return out;
-
-	while (*name == '.')
-		name++;
-
-	pieces = sp_split(name, ".");
-
-	for (i = 1; i < pieces->len; i++)
-		out->push(sp_cat(".", pieces->items[i], NULL));
-
-	return out;
-}
-
-/**
  * @brief Components of a path object, the root first when there is one.
  *
  * @param path  Path.
@@ -1136,20 +1109,6 @@ char *sp_path_with_name(const char *path, const char *name)
 	p.tail->items[p.tail->len - 1] = name;
 
 	return pure_format(p.root, p.tail, p.tail->len);
-}
-
-/**
- * @brief Path with the stem of its name replaced, the suffix kept.
- *
- * @param path  Path.
- * @param stem  New stem.
- * @return The new path; NULL with a pending error.
- * @exception ValueError as sp_path_with_name().
- */
-
-char *sp_path_with_stem(const char *path, const char *stem)
-{
-	return sp_path_with_name(path, sp_cat(nn(stem), sp_path_suffix(path), NULL));
 }
 
 /**
@@ -1728,87 +1687,6 @@ Strv *sp_fnmatch_filter(const Strv *names, const char *pattern)
 
 	return out;
 }
-
-/**
- * @brief Code points of a path with "/" and newline exchanged.
- *
- * With one component per line, a wildcard that stops at a newline stays
- * inside its component.
- *
- * @param path  Path in normal form.
- * @return Its lines; empty for ".".
- */
-
-static struct cps path_lines(const char *path)
-{
-	struct cps out = cps_decode(sp_streq(path, ".") ? "" : path);
-	size_t i;
-
-	for (i = 0; i < out.len; i++) {
-		if (out.v[i] == '/')
-			out.v[i] = '\n';
-		else if (out.v[i] == '\n')
-			out.v[i] = '/';
-	}
-
-	return out;
-}
-
-/**
- * @brief Matches a path against a glob pattern, from the right.
- *
- * A relative pattern must match the last components of the path, an
- * absolute one the whole path. "*" and "?" stay inside one component.
- *
- * @param path     Path.
- * @param pattern  Glob pattern.
- * @return true on a match; false with a pending error for an empty pattern.
- * @exception ValueError "empty pattern".
- */
-
-bool sp_path_match(const char *path, const char *pattern)
-{
-	struct pure pp = pure_parse(pattern);
-	struct cps text = path_lines(sp_path_pure(path));
-	struct cps source = path_lines(pure_format(pp.root, pp.tail, pp.tail->len));
-	struct pat pat = { NULL, 0, 0 };
-	size_t start = 0, end, i;
-
-	if (!*pp.root && !pp.tail->len) {
-		sp_raise(&ValueError, "empty pattern");
-
-		return false;
-	}
-
-	while (start < source.len) {
-		for (end = start; end < source.len && source.v[end] != '\n'; end++)
-			;
-
-		if (end - start == 1 && source.v[start] == '*') {
-			/* A whole component: it may not be empty. */
-
-			pat_add(&pat, TOK_ANY, 0);
-			pat_add(&pat, TOK_STAR, 0);
-		} else {
-			pat_compile(&pat, source.v + start, end - start);
-		}
-
-		if (end < source.len)
-			pat_add(&pat, TOK_LIT, '\n');
-
-		start = end + 1;
-	}
-
-	if (*pp.root)
-		return pat_match(&pat, &text, 0, false);
-
-	for (i = 0; i <= text.len; i++)
-		if ((i == 0 || text.v[i - 1] == '\n') && pat_match(&pat, &text, i, false))
-			return true;
-
-	return false;
-}
-
 
 /**
  * @brief Fills a struct sp_stat from what the system returned.
@@ -2629,34 +2507,6 @@ int sp_fs_chmod(const char *path, int mode)
 }
 
 /**
- * @brief Creates an empty file, or updates the times of an existing one.
- *
- * @param path      File to touch.
- * @param mode      Permission bits of a created file (0666 by default).
- * @param exist_ok  When false, an existing file is an error.
- * @return 0, or -1 with a pending error.
- * @exception OSError from open() (FileExistsError when exist_ok is false).
- */
-
-int sp_fs_touch(const char *path, int mode, bool exist_ok)
-{
-	int flags = O_CREAT | O_WRONLY, fd;
-
-	if (exist_ok && utimensat(AT_FDCWD, nn(path), NULL, 0) == 0)
-		return 0;
-
-	if (!exist_ok)
-		flags |= O_EXCL;
-
-	fd = sp_fd_open(path, flags, mode ? mode : 0666);
-
-	if (fd < 0)
-		return -1;
-
-	return sp_fd_close(fd);
-}
-
-/**
  * @brief Sets the size of a file.
  *
  * @param path  File to resize.
@@ -2947,50 +2797,6 @@ int sp_fd_flock(int fd, int op)
 }
 
 /**
- * @brief Takes or releases a POSIX record lock on the whole file (lockf).
- *
- * @param fd  Descriptor.
- * @param op  LOCK_SH, LOCK_EX or LOCK_UN, optionally with LOCK_NB.
- * @return 0, or -1 with a pending error.
- * @exception BlockingIOError or PermissionError when LOCK_NB is set and the
- *            lock is held.
- * @exception OSError from fcntl().
- * @exception KeyboardInterrupt when SIGINT arrived while waiting.
- */
-
-int sp_fd_lockf(int fd, int op)
-{
-	struct flock lk = { 0 };
-	int cmd = (op & LOCK_NB) ? F_SETLK : F_SETLKW;
-
-	switch (op & ~LOCK_NB) {
-	case LOCK_UN:
-		lk.l_type = F_UNLCK;
-		break;
-	case LOCK_SH:
-		lk.l_type = F_RDLCK;
-		break;
-	case LOCK_EX:
-		lk.l_type = F_WRLCK;
-		break;
-	default:
-		return SP_RAISE_INT(&ValueError, "unrecognized lockf argument");
-	}
-
-	lk.l_whence = SEEK_SET;
-
-	while (fcntl(fd, cmd, &lk) < 0) {
-		if (errno != EINTR)
-			return fail(errno, NULL);
-
-		if (sp_check_interrupt() < 0)
-			return -1;
-	}
-
-	return 0;
-}
-
-/**
  * @brief Flushes a directory to disk, so that a rename in it survives a crash.
  *
  * @param path  Directory.
@@ -3154,25 +2960,6 @@ struct sp_bytes *sp_file_read_all(FILE *stream)
 }
 
 /**
- * @brief Reads the whole standard input as UTF-8 text, newlines translated.
- *
- * @return The text; NULL with a pending error.
- * @exception OSError from the read.
- * @exception UnicodeDecodeError on malformed UTF-8.
- * @exception KeyboardInterrupt when SIGINT arrived while blocked.
- */
-
-char *sp_stdin_read(void)
-{
-	struct sp_bytes *data = sp_file_read_all(stdin);
-
-	if (!data)
-		return NULL;
-
-	return decode_text(data->data, data->len, SP_DECODE_STRICT, false, -1);
-}
-
-/**
  * @brief Writes a string to a stream.
  *
  * @param stream  Destination.
@@ -3205,22 +2992,6 @@ int sp_file_flush(FILE *stream)
 		return fail(errno, NULL);
 
 	return 0;
-}
-
-/**
- * @brief Flushes a stream and its file to stable storage.
- *
- * @param stream  Stream to flush.
- * @return 0, or -1 with a pending error.
- * @exception OSError from the write or fsync().
- */
-
-int sp_file_sync(FILE *stream)
-{
-	if (sp_file_flush(stream) < 0)
-		return -1;
-
-	return sp_fd_fsync(fileno(stream));
 }
 
 /**
@@ -3987,27 +3758,6 @@ static char *copy_target(const char *src, const char *dst)
 }
 
 /**
- * @brief Copies the permission bits of a file to another.
- *
- * @param src  Source file.
- * @param dst  Destination file.
- * @return 0, or -1 with a pending error.
- */
-
-static int copy_mode(const char *src, const char *dst)
-{
-	struct stat st;
-
-	if (stat(src, &st) < 0)
-		return fail(errno, src);
-
-	if (chmod(dst, st.st_mode & 07777) < 0)
-		return fail(errno, dst);
-
-	return 0;
-}
-
-/**
  * @brief Copies the extended attributes of a file, as far as they can be.
  *
  * @param src     Source path.
@@ -4085,25 +3835,6 @@ static int copy_stat(const char *src, const char *dst, bool follow)
 		return fail(errno, dst);
 
 	return 0;
-}
-
-/**
- * @brief Copies a file and its permission bits.
- *
- * @param src  Source file.
- * @param dst  Destination file, or a directory to copy into.
- * @return The path written; NULL with a pending error.
- * @exception OSError as sp_fs_copyfile().
- */
-
-char *sp_fs_copy(const char *src, const char *dst)
-{
-	char *target = copy_target(src, dst);
-
-	if (sp_fs_copyfile(src, target) < 0 || copy_mode(nn(src), target) < 0)
-		return NULL;
-
-	return target;
 }
 
 /**
@@ -4285,106 +4016,6 @@ char *sp_fs_copytree(const char *src, const char *dst, const struct sp_copytree_
 		return static_cast<char*>(sp_raise_with(&ShutilError, errors, "%s", copy_errors_text(errors)));
 
 	return sp_strdup(nn(dst));
-}
-
-/**
- * @brief Last component of a path, trailing slashes ignored.
- *
- * @param path  Path.
- * @return The component.
- */
-
-static char *base_name(const char *path)
-{
-	return sp_path_basename(sp_rstrip_chars(path, "/"));
-}
-
-/**
- * @brief Whether dst lies inside the directory src.
- *
- * @param src  Directory.
- * @param dst  Candidate path.
- * @return true when the absolute dst starts with the absolute src.
- */
-
-static bool dest_in_src(const char *src, const char *dst)
-{
-	char *s = sp_path_abspath(src), *d = sp_path_abspath(dst);
-
-	if (!s || !d) {
-		sp_err_clear();
-
-		return false;
-	}
-
-	if (!sp_endswith(s, "/"))
-		s = sp_cat(s, "/", NULL);
-
-	if (!sp_endswith(d, "/"))
-		d = sp_cat(d, "/", NULL);
-
-	return sp_startswith(d, s);
-}
-
-/**
- * @brief Moves a file or a directory, across file systems if needed.
- *
- * When dst is an existing directory the source is moved inside it.
- *
- * @param src  Source.
- * @param dst  Destination.
- * @return The final path; NULL with a pending error.
- * @exception ShutilError "Destination path '...' already exists", or
- *            "Cannot move a directory '...' into itself '...'.".
- * @exception OSError from the copy or the removal.
- */
-
-char *sp_fs_move(const char *src, const char *dst)
-{
-	char *real_dst = sp_strdup(nn(dst));
-	struct sp_copytree_opts opts = { .symlinks = true };
-
-	src = nn(src);
-
-	if (sp_fs_is_dir(dst)) {
-		bool same = sp_fs_samefile(src, dst);
-
-		sp_err_clear();
-
-		if (same && !sp_fs_is_link(src)) {
-			if (sp_fs_rename(src, dst) < 0)
-				return NULL;
-
-			return real_dst;
-		}
-
-		real_dst = sp_path_join(dst, base_name(src), NULL);
-
-		if (sp_fs_exists(real_dst))
-			return static_cast<char*>(sp_raise(&ShutilError, "Destination path '%s' already exists", real_dst));
-	}
-
-	if (rename(src, real_dst) == 0)
-		return real_dst;
-
-	if (sp_fs_is_link(src)) {
-		char *linkto = sp_fs_readlink(src);
-
-		if (!linkto || sp_fs_symlink(linkto, real_dst) < 0 || sp_fs_remove(src) < 0)
-			return NULL;
-	} else if (sp_fs_is_dir(src)) {
-		if (dest_in_src(src, dst))
-			return static_cast<char*>(sp_raise(&ShutilError, "Cannot move a directory '%s' into itself '%s'.",
-					src, dst));
-
-		if (!sp_fs_copytree(src, real_dst, &opts) || sp_fs_rmtree(src, false) < 0)
-			return NULL;
-	} else {
-		if (!sp_fs_copy2(src, real_dst) || sp_fs_remove(src) < 0)
-			return NULL;
-	}
-
-	return real_dst;
 }
 
 /**
@@ -5207,35 +4838,6 @@ int sp_fs_mkstemp(const char *prefix, const char *suffix, const char *dir, char 
 }
 
 /**
- * @brief sp_fs_mkstemp() wrapped in a stream open for reading and writing.
- *
- * The file is not removed when the stream is closed.
- *
- * @param prefix  Start of the name; NULL is "tmp".
- * @param suffix  End of the name; NULL is "".
- * @param dir     Where to create it; NULL is sp_fs_gettempdir().
- * @param path    Receives the absolute path of the file.
- * @return The stream; NULL with a pending error.
- * @exception OSError from open().
- */
-
-FILE *sp_fs_named_tempfile(const char *prefix, const char *suffix, const char *dir, char **path)
-{
-	int fd = sp_fs_mkstemp(prefix, suffix, dir, path);
-	FILE *stream;
-
-	if (fd < 0)
-		return NULL;
-
-	stream = sp_fd_fdopen(fd, "w+");
-
-	if (!stream)
-		close(fd);
-
-	return stream;
-}
-
-/**
  * @brief Value of an environment variable.
  *
  * @param name  Variable name.
@@ -5398,17 +5000,6 @@ int sp_fs_chdir(const char *path)
 int64_t sp_os_getpid(void)
 {
 	return (int64_t)getpid();
-}
-
-/**
- * @brief Identifier of the parent process.
- *
- * @return The parent's pid.
- */
-
-int64_t sp_os_getppid(void)
-{
-	return (int64_t)getppid();
 }
 
 /**

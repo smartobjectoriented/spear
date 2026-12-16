@@ -226,17 +226,6 @@ StandardNormativeRangeLink *StandardNormativeRangeLink::create()
 }
 
 /**
- * @brief Whether a link may position its field.
- *
- * @return true when linked and free of warnings.
- */
-
-bool StandardNormativeRangeLink::usable() const
-{
-	return this->status == LINK_STATUS_LINKED && this->warnings->len == 0;
-}
-
-/**
  * @brief Serializes a link.
  *
  * @return A dict with one key per field, enums as their names, warnings as a list.

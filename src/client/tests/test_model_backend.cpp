@@ -117,7 +117,6 @@ static OpenaiClientTransport *openai_transport(struct script *s)
 	return transport;
 }
 
-
 /**
  * @brief Sleep that records nothing and returns at once.
  *
@@ -142,26 +141,6 @@ static void test_textual_tool_call(void)
 	SP_EXPECT(ModelBackend::textual_tool_call("<function=\xC3\xA9>"));
 	SP_EXPECT(!ModelBackend::textual_tool_call("{\"name\":\"x\"}"));
 	SP_EXPECT(!ModelBackend::textual_tool_call(NULL));
-}
-
-/**
- * @brief Tool declarations adapt, and a function that is not an object is refused.
- */
-
-static void test_canonical_tools(void)
-{
-	Vec *tools = ModelBackend::canonical_tools_from_openai(sp_json_loads(
-		"[{\"type\":\"function\",\"function\":{\"name\":\"standard.search\","
-		"\"parameters\":{\"type\":\"object\"}}}]"));
-
-	SP_EXPECT_INT(tools->len, 1);
-	SP_EXPECT_STR(SP_VEC_AT(ToolDefinition, tools, 0)->description, "");
-	SP_EXPECT(!ModelBackend::canonical_tools_from_openai(sp_json_loads("[{\"function\":1}]")));
-	SP_EXPECT(sp_err_is(&ValueError));
-	sp_err_clear();
-	SP_EXPECT(!ModelBackend::canonical_tools_from_openai(sp_json_loads("[{}]")));
-	SP_EXPECT(sp_err_is(&KeyError));
-	sp_err_clear();
 }
 
 /**
@@ -435,7 +414,6 @@ static AnthropicClientTransport *anthropic_transport(struct anthropic_script *s)
 	return transport;
 }
 
-
 /**
  * @brief The OpenAI-format history converts, tools are renamed and named back.
  */
@@ -505,7 +483,6 @@ int main(void)
 {
 	sp_init();
 	SP_RUN(test_textual_tool_call);
-	SP_RUN(test_canonical_tools);
 	SP_RUN(test_message_roles);
 	SP_RUN(test_thinking);
 	SP_RUN(test_status_error);

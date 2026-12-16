@@ -70,7 +70,6 @@ static pthread_once_t tables_once = PTHREAD_ONCE_INIT;
 static Map *policy;
 static Map *rule_tasks;
 static Set *default_rule_tasks;
-static Set *coding_phases;
 
 /**
  * @brief Gives the recorded name of a source type.
@@ -85,29 +84,6 @@ const char *source_type_str(enum source_type type)
 		return NULL;
 
 	return source_type_names[type];
-}
-
-/**
- * @brief Reads a source type from its recorded name.
- *
- * @param value  Recorded name.
- * @param out    Receives the source type.
- * @return false when the name is not a source type.
- */
-
-bool source_type_parse(const char *value, enum source_type *out)
-{
-	size_t i;
-
-	for (i = 0; i < SP_ARRAY_LEN(source_type_names); i++) {
-		if (sp_streq(value, source_type_names[i])) {
-			*out = (enum source_type)i;
-
-			return true;
-		}
-	}
-
-	return false;
 }
 
 /**
@@ -186,8 +162,6 @@ static void build_tables(void)
 	rule_tasks->set(CONTEXT_SELECTION_MIXED_POSTCHECK, Set::create());
 
 	default_rule_tasks = Set::of("implementation", "mixed", NULL);
-	coding_phases = Set::of(CONTEXT_SELECTION_IMPLEMENTATION, CONTEXT_SELECTION_GENERAL,
-				  CONTEXT_SELECTION_MIXED_IMPLEMENTATION, NULL);
 }
 
 /**
@@ -242,19 +216,6 @@ int64_t ContextSelection::priority(enum source_type type)
 		return 0;
 
 	return priorities[type];
-}
-
-/**
- * @brief Gives the phases that run on the coding core.
- *
- * @return The set IMPLEMENTATION, GENERAL, MIXED_IMPLEMENTATION.
- */
-
-const Set *ContextSelection::coding_phases()
-{
-	pthread_once(&tables_once, build_tables);
-
-	return ::coding_phases;
 }
 
 /**
@@ -398,27 +359,6 @@ Strv *ContextSelection::ids() const
 		ids->push(SP_VEC_AT(struct candidate, this->selected, i)->item_id);
 
 	return ids;
-}
-
-/**
- * @brief Lists the decisions that rejected a candidate.
- *
- * @return The ContextSelectionDecision * that are not selected.
- */
-
-Vec *ContextSelection::rejected() const
-{
-	Vec *rejected = Vec::create();
-	size_t i;
-
-	for (i = 0; i < this->decisions->len; i++) {
-		ContextSelectionDecision *decision = static_cast<ContextSelectionDecision*>(this->decisions->items[i]);
-
-		if (!decision->selected)
-			rejected->push(decision);
-	}
-
-	return rejected;
 }
 
 /**

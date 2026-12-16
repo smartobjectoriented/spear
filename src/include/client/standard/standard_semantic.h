@@ -439,14 +439,6 @@ public:
 	static StandardFieldDefinition *create();
 
 	/**
-	 * @brief Tells whether the field's own label states bits in value coordinates.
-	 *
-	 * @return true when the coordinate domain is value-local.
-	 */
-
-	bool value_local() const;
-
-	/**
 	 * @brief Serializes a field definition.
 	 *
 	 * @return A dict with one key per field, in declaration order, enums by name.

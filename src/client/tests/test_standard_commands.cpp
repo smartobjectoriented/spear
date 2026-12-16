@@ -162,7 +162,6 @@ static void test_binding_file(void)
 	SP_EXPECT(stat(op->active_path, &st) == 0 && (st.st_mode & 0777) == 0600);
 	SP_EXPECT(op->active_binding() == NULL && !sp_err());
 	SP_EXPECT_INT(op->bound_names()->len, 0);
-	SP_EXPECT(op->session_binding() == NULL && !sp_err());
 
 	sp_fs_write_text(op->active_path, "{\"active\": null, \"companions\": "
 			 "[{\"standard_id\": \"X\", \"revision\": \"1\"}, 3]}");

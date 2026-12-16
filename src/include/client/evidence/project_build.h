@@ -249,13 +249,4 @@ char *project_build_demand(const char *command, const char *output, const char *
 
 char *project_build_note(const char *command, const char *output);
 
-/**
- * @brief Tells whether a command is one the sandbox can be asked to run at all.
- *
- * @param command  The command.
- * @return true when it splits into at least one shell word.
- */
-
-bool project_build_shlex_ok(const char *command);
-
 #endif

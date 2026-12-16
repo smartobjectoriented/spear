@@ -101,9 +101,6 @@ static void test_texts(void)
 		      "\n\n\xE2\x9A\xA0 The project does not build after this turn: `make` fails.");
 	SP_EXPECT_STR(project_build_kind("make check"), "tests");
 	SP_EXPECT_STR(project_build_kind("cmake --build"), "build");
-	SP_EXPECT(!project_build_shlex_ok("a \"b"));
-	SP_EXPECT(!project_build_shlex_ok("  "));
-	SP_EXPECT(project_build_shlex_ok("ls -l"));
 }
 
 /**

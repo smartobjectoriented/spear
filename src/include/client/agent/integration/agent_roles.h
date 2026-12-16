@@ -33,16 +33,6 @@ enum agent_role {
 const char *agent_role_str(enum agent_role role);
 
 /**
- * @brief Reads a role from its wire value.
- *
- * @param value  Text to read; NULL matches nothing.
- * @param role   Receives the role when the text names one.
- * @return false when the text names no role, and then *role is untouched.
- */
-
-bool agent_role_parse(const char *value, enum agent_role *role);
-
-/**
  * @brief What one role is given: its prompt, its tools and its budgets.
  *
  * Immutable once built. Every role but MAIN is read-only by construction:
@@ -190,36 +180,5 @@ struct agent_roles_reviewer_role_opts {
 
 AgentRoleSpec *
 agent_roles_reviewer_role(const struct agent_roles_reviewer_role_opts *opts);
-
-/** @brief System prompt addition of the Planning role. */
-
-#define AGENT_ROLES_PLANNING_INSTRUCTIONS \
-	"Create a small ordered plan from grounded requirements and repository evidence.\n" \
-	"You are read-only and must not claim implementation, verification, or review has\n" \
-	"completed. Return structured plan steps without hidden reasoning.\n"
-
-/**
- * @brief Budgets of the Planning role.
- *
- * A field left at 0 takes its default: 2 model turns, 6 tool calls and a
- * context of 16384 tokens.
- */
-
-struct agent_roles_planning_role_opts {
-	int64_t max_model_turns;
-	int64_t max_tool_calls;
-	int64_t context_limit;
-};
-
-/**
- * @brief The read-only role that turns grounded requirements into a plan.
- *
- * @param opts  Budgets; NULL takes every default.
- * @return The role specification; NULL with a pending error.
- * @exception ValueError when a budget is negative.
- */
-
-AgentRoleSpec *
-agent_roles_planning_role(const struct agent_roles_planning_role_opts *opts);
 
 #endif

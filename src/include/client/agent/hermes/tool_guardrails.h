@@ -263,7 +263,6 @@ public:
 	const char *identical_streak_result_hash;
 	int64_t identical_streak_count;
 	const char *identical_streak_first_call_id; /**< Call that carries the full result. */
-	sp_val *persisted_result_paths;   /**< Call id to the file its result went to. */
 	int64_t turn_web_search_count;
 	int64_t turn_subagent_count;
 
@@ -276,18 +275,6 @@ public:
 	 */
 
 	void reset_for_turn();
-
-	/**
-	 * @brief Remembers the file a result was persisted to, out of the context.
-	 *
-	 * A later stub that refers to this result then carries the path, so that the
-	 * reference cannot dangle. Ignored when either argument is empty.
-	 *
-	 * @param tool_call_id  Identifier of the call whose result was persisted.
-	 * @param file_path     Path of the file.
-	 */
-
-	void record_persisted_result(const char *tool_call_id, const char *file_path);
 
 	/**
 	 * @brief The blocking decision reached in this turn.
@@ -335,21 +322,6 @@ public:
 
 	ToolGuardrailDecision *after_call(const char *tool_name, const sp_val *args,
 					  const char *result, const sp_val *failed);
-
-	/**
-	 * @brief Tracks the consecutive identical calls, for the loop notice only.
-	 *
-	 * tool_call_guardrail_controller_observe_call() without a call identifier
-	 * and for a call that did not fail.
-	 *
-	 * @param tool_name  Name of the tool that ran.
-	 * @param args       Its parsed arguments; anything but a dict reads as {}.
-	 * @param result     Its result text; NULL never forms a streak.
-	 * @return The notice; NULL when there is none.
-	 */
-
-	const char *observe_identical_call(const char *tool_name, const sp_val *args,
-					   const char *result);
 
 	/**
 	 * @brief Tracks the consecutive identical calls: loop notice and duplicate stub.

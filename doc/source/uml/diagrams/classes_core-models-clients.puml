@@ -10,10 +10,8 @@ package "models" {
     +transport : OpenaiClientTransport*
     +{static} create(const openai_client_opts*) : OpenaiClient*
     +{static} with_transport(OpenaiClientTransport*, const char*) : OpenaiClient*
-    +chat_completions_create(const sp_val*) : sp_val*
     +chat_completions_stream(const sp_val*, openai_client_chunk_fn, void*, bool*) : int
     +models_list() : sp_val*
-    +embeddings_create(const sp_val*) : sp_val*
     +{static} should_retry(int64_t, const sp_val*) : bool
     +{static} retry_delay(int64_t, const sp_val*, double) : double
   }
@@ -40,7 +38,6 @@ package "models" {
     +transport : AnthropicClientTransport*
     +{static} create(const anthropic_client_opts*) : AnthropicClient*
     +{static} default_credentials(const char*) : AnthropicCredentials*
-    +messages_create(const sp_val*) : sp_val*
     +messages_stream(const sp_val*, anthropic_client_text_fn, void*, anthropic_client_event_fn, void*) : sp_val*
     +{static} accumulate_event(sp_val*, const sp_val*) : sp_val*
   }

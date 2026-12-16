@@ -195,6 +195,14 @@ A document that declares nothing gets ``hybrid`` with completion 0.
 still override the document for one session; ``/standard status`` and the
 startup banner say when they do.
 
+``hybrid`` fuses the BM25 and vector rankings by reciprocal rank (constant
+60), and a query naming a section (``section 5.3.2``) puts that section first.
+When the vector index is missing or does not match, the search runs lexical
+and reports ``lexical_fallback`` rather than claiming a hybrid result.  A
+unit's ``source_id`` (``std-`` and 32 hex digits) hashes the standard,
+revision, page, section, position and text, never an index row: re-ingesting
+the same PDF keeps every identifier, and so every citation.
+
 The manifest is the report:
 
 .. code-block:: text

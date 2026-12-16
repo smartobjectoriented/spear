@@ -107,27 +107,6 @@ const char *disposition_str(enum disposition disposition)
 }
 
 /**
- * @brief Reads a disposition from its stored spelling.
- *
- * @param value        Spelling, as disposition_str() gives it.
- * @param disposition  Receives the disposition.
- * @return false when value is not one of the spellings.
- */
-
-bool disposition_parse(const char *value, enum disposition *disposition)
-{
-	for (size_t i = 0; i < SP_ARRAY_LEN(disposition_names); i++) {
-		if (sp_streq(value, disposition_names[i])) {
-			*disposition = (enum disposition)i;
-
-			return true;
-		}
-	}
-
-	return false;
-}
-
-/**
  * @brief Gives the dispositions that leave work unfinished.
  *
  * Done is not honest while a requirement is still in one of them.

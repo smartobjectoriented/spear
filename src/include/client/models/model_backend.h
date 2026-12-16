@@ -426,20 +426,6 @@ public:
 	static sp_val *get_attr(const ModelBackend *self, const char *name);
 
 	/**
-	 * @brief Adapts the existing SPEAR tool declarations without duplicating schemas.
-	 *
-	 * @param tools  List of OpenAI tool declarations: {"type": "function",
-	 *               "function": {"name", "description", "parameters"}}.
-	 * @return Vector of ToolDefinition *, sharing the schemas; NULL with
-	 *         a pending error.
-	 * @exception KeyError when an item has no "function", or the function no
-	 *            "name" or "parameters".
-	 * @exception ValueError when "function" is not an object.
-	 */
-
-	static Vec *canonical_tools_from_openai(const sp_val *tools);
-
-	/**
 	 * @brief Does this model text imitate a tool call?
 	 *
 	 * Recognises a call the model wrote instead of making: Qwen's XML form, with

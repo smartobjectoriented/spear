@@ -47,11 +47,6 @@
 
 #define MULTI_LINE_HEIGHT 1.5
 
-const enum association_source standard_word_association_explicit_sources[2] = {
-	ASSOCIATION_SOURCE_EXPLICIT_WORD_INDEX,
-	ASSOCIATION_SOURCE_EXPLICIT_WORD_LABEL,
-};
-
 /**
  * @brief Serialized name of an association source.
  *
@@ -103,36 +98,6 @@ StandardWordAssociation *StandardWordAssociation::create()
 bool StandardWordAssociation::resolved() const
 {
 	return this->association_source != ASSOCIATION_SOURCE_UNKNOWN;
-}
-
-/**
- * @brief Whether the word comes from the document's own numbering or labelling.
- *
- * @return true for an explicit word index or word label.
- */
-
-bool StandardWordAssociation::explicit_() const
-{
-	size_t i;
-
-	for (i = 0; i < SP_ARRAY_LEN(standard_word_association_explicit_sources); i++)
-		if (this->association_source == standard_word_association_explicit_sources[i])
-			return true;
-
-	return false;
-}
-
-/**
- * @brief Gives what two fields must share to be able to overlap at all.
- *
- * @return A list of two items: the word index (int or None) and the word label
- *         (str or None).
- */
-
-sp_val *StandardWordAssociation::key() const
-{
-	return spv_list_of(2, spv_copy(this->word_index),
-			   this->word_label ? spv_str(this->word_label) : NULL);
 }
 
 /**
@@ -1446,39 +1411,6 @@ static sp_val *span_cell(const sp_val *table, const sp_val *span)
 			if (sp_err())
 				return NULL;
 		}
-	}
-
-	return NULL;
-}
-
-/**
- * @brief Finds a cell of the table by its identifier.
- *
- * Kept for callers that hold only an identifier.
- *
- * @param table    Table payload.
- * @param cell_id  Identifier looked for.
- * @return The cell; NULL when there is none. NULL is also the error return:
- *         test sp_err().
- * @exception KeyError when the table, a row or a cell lacks a key.
- */
-
-static __attribute__((unused)) sp_val *cell_of(const sp_val *table, const char *cell_id)
-{
-	sp_val *cells = all_cells(table);
-	size_t i;
-
-	if (!cells)
-		return NULL;
-
-	for (i = 0; i < spv_len(cells); i++) {
-		char *id = cell_id_of(spv_at(cells, (int64_t)i));
-
-		if (!id)
-			return NULL;
-
-		if (sp_streq(id, cell_id))
-			return spv_at(cells, (int64_t)i);
 	}
 
 	return NULL;

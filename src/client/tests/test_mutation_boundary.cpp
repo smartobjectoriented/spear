@@ -153,7 +153,6 @@ static void test_observe(void)
 	const char *q = sp_path_join(top, "tree/a", NULL);
 	struct io io = { .path = q, .verdict = "rejected" };
 	MutationOutcome *o;
-	enum mutation_effect effect;
 
 	o = mutation_boundary_observe_change(q, run_change, &io);
 	EXPECT_OUTCOME(o, "failed", false, "rejected", false);
@@ -171,8 +170,6 @@ static void test_observe(void)
 
 	o = MutationOutcome::create(MUTATION_EFFECT_CHANGED, "x", true, "", true);
 	SP_EXPECT(!o->verified());
-	SP_EXPECT(mutation_effect_parse("partial", &effect) && effect == MUTATION_EFFECT_PARTIAL);
-	SP_EXPECT(!mutation_effect_parse("PARTIAL", &effect));
 }
 
 /**

@@ -223,7 +223,6 @@ static void test_missing_key(void)
 	SP_EXPECT(sp_err_is(&KeyError));
 	sp_err_clear();
 	SP_EXPECT(Set::has(validate_failure_classes(), "GUESS_THEN_ABSTAIN"));
-	SP_EXPECT_INT((int64_t)validate_required_fields()->len, 12);
 }
 
 /**

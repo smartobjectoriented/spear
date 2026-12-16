@@ -106,9 +106,6 @@ static void test_str(void)
 	SP_EXPECT_STR(sp_join("|", sp_split_n("a b c d", NULL, 2)), "a|b|c d");
 	SP_EXPECT_STR(sp_join("|", sp_splitlines("x\ny\r\nz\n", false)), "x|y|z");
 	SP_EXPECT_STR(sp_join("|", sp_splitlines("x\ny\r\nz\n", true)), "x\n|y\r\n|z\n");
-	SP_EXPECT_STR(sp_center("abc", 8, '*'), "**abc***");
-	SP_EXPECT_STR(sp_center("ab", 5, '*'), "**ab*");
-	SP_EXPECT_STR(sp_center("abc", 6, '*'), "*abc**");
 	SP_EXPECT_STR(sp_zfill("-42", 6), "-00042");
 	SP_EXPECT_STR(sp_thousands(1234567), "1,234,567");
 	SP_EXPECT_STR(sp_title("h\xC3\xA9llo w\xC3\xB6rld"), "H\xC3\xA9llo W\xC3\xB6rld");
@@ -230,7 +227,6 @@ static void test_errors(void)
 	sp_err_clear();
 
 	sp_raise(&KeyError, "%s", sp_repr("k"));
-	SP_EXPECT_STR(sp_err_repr(), "KeyError(\"'k'\")");
 	sp_err_clear();
 }
 

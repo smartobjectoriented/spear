@@ -81,8 +81,7 @@ class Stdio:
 
 class EmbeddedBrowser(policy.Gateway):
     def __init__(self):
-        # Gateway's socket-serving loop is not used in embedded mode.
-        super().__init__(str(REQUESTS / "unused.sock"))
+        super().__init__()
         self._pair_stop = None
         self._pair_thread = None
 

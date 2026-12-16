@@ -41,19 +41,6 @@ SP_EXC_DECLARE(StandardLayoutError);
 sp_val *standard_layout_extract_layout(const char *pdf_path, const char *pdf_sha256);
 
 /**
- * @brief Fails closed on an artifact that is malformed or from another PDF.
- *
- * @param artifact    Value read back from a stored artifact.
- * @param pdf_sha256  Hash the artifact must belong to; NULL skips that check.
- * @return The artifact itself; NULL with a pending error on failure.
- * @exception StandardLayoutError when the artifact is not a dict, its version
- *            is unsupported, a page, block, line, word or box is malformed,
- *            it belongs to another PDF or its fingerprint does not match.
- */
-
-sp_val *standard_layout_validate_layout(sp_val *artifact, const char *pdf_sha256);
-
-/**
  * @brief Serializes an artifact the way it is stored.
  *
  * @param artifact  Artifact to serialize.

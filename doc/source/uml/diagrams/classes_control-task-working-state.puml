@@ -20,7 +20,6 @@ package "task" <<Frame>> {
     + verification_outcome() : verification_outcome
     + current_review_accepted() : bool
     + to_json() : char*
-    + {static} replay_state(const char*, const Vec*) : WorkingState*
   }
   class StateEvent {
     + event_type : state_event_type

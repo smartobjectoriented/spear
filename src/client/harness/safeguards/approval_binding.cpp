@@ -234,34 +234,6 @@ static const char *identity_text(const sp_val *key)
 }
 
 /**
- * @brief Reads the approvals of a file, keyed by identity not by unit.
- *
- * @param path  JSON document holding an "approvals" list.
- * @return The approvals, see Approval::binding_load_document(); NULL with a
- *         pending error on failure.
- * @exception OSError when the file cannot be read.
- * @exception JSONDecodeError when the file is not JSON.
- * @exception KeyError, ValueError, TypeError, AttributeError as
- *            Approval::binding_key_of() and Approval::binding_load_document().
- */
-
-Map *Approval::binding_load(const char *path)
-{
-	const char *text = sp_fs_read_text(path);
-	sp_val *document;
-
-	if (!text)
-		return NULL;
-
-	document = sp_json_loads(text);
-
-	if (!document && sp_err())
-		return NULL;
-
-	return Approval::binding_load_document(document);
-}
-
-/**
  * @brief The approvals of a document already read, keyed by identity not by unit.
  *
  * Two records naming the same identity leave the later one, at the place of
@@ -388,7 +360,7 @@ static int approval_cmp(const void *a, const void *b, void *ctx)
  * ledger, where it is the single declaration the approval picks. Exactly one
  * of the two is given.
  *
- * @param approvals  What Approval::binding_load() returned.
+ * @param approvals  What Approval::binding_load_document() returned.
  * @param records    Printed key -> ProvisionRecord *, from the live
  *                   store; NULL when a ledger is given.
  * @param ledger     Vector of ProvisionRecord *; NULL when a store
@@ -493,7 +465,7 @@ sp_val *Approval::binding_verify(const Map *approvals, const Map *records,
  * @brief One provision's status. Never inferred from a neighbour.
  *
  * @param key        Identity of the provision.
- * @param approvals  What Approval::binding_load() returned.
+ * @param approvals  What Approval::binding_load_document() returned.
  * @param records    As Approval::binding_verify().
  * @param ledger     As Approval::binding_verify().
  * @return One of the APPROVAL_BINDING_ statuses, UNREVIEWED when no approval

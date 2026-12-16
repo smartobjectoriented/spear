@@ -90,28 +90,6 @@ const char *evidence_status_str(enum evidence_status status)
 }
 
 /**
- * @brief Reads an evidence status from its stored name.
- *
- * @param text    The stored name.
- * @param status  Receives the evidence status.
- * @return false when text names no evidence status.
- */
-
-bool evidence_status_parse(const char *text, enum evidence_status *status)
-{
-	size_t i;
-
-	for (i = 0; i < SP_ARRAY_LEN(EVIDENCE_STATUS_NAMES); i++) {
-		if (sp_streq(text, EVIDENCE_STATUS_NAMES[i])) {
-			*status = (enum evidence_status)i;
-			return true;
-		}
-	}
-
-	return false;
-}
-
-/**
  * @brief The current UTC time to the second, as "YYYY-MM-DDTHH:MM:SS+00:00".
  *
  * @return The timestamp.
@@ -833,22 +811,6 @@ StandardApprovalEvent *StandardApprovalHistory::tip(const char *standard_id,
 				"ambiguous", candidate_id, tips->len));
 
 	return static_cast<StandardApprovalEvent*>(tips->items[0]);
-}
-
-/**
- * @brief A candidate's decisions, oldest first, ending at the tip.
- *
- * @param standard_id   Standard identifier.
- * @param revision      Revision label.
- * @param candidate_id  Candidate whose chain is read.
- * @return Elements: StandardApprovalEvent *; NULL with a pending error on failure.
- * @exception StandardApprovalHistoryError when the log cannot be trusted.
- */
-
-Vec *StandardApprovalHistory::chain(const char *standard_id, const char *revision,
-					      const char *candidate_id)
-{
-	return this->events(standard_id, revision, candidate_id);
 }
 
 /**

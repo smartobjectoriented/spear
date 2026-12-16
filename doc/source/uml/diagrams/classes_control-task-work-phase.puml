@@ -16,7 +16,6 @@ package "task" <<Frame>> {
     + {static} create() : WorkPhaseLedger*
     + engage(bool, bool, const char*, const Strv*, RequirementSet*) : bool
     + observe_call(const Strv*, int64_t, const Strv*) : WorkPhaseLedger*
-    + investigation_complete() : bool
     + record_plan(const sp_val*, const char*, const char*, const char*) : PlanAcceptance*
     + may_write(const char*) : WriteDecision*
     + invalidate(const char*, const char*, const char*) : WorkPhaseLedger*

@@ -87,27 +87,6 @@ public:
 	StandardStore *store;
 
 	/**
-	 * @brief Summarises a structure set, pinning what it was derived from.
-	 *
-	 * @param structures          The structure set.
-	 * @param standard_id         Standard identifier.
-	 * @param revision            Revision label.
-	 * @param corpus_fingerprint  Fingerprint of the corpus the set was derived from.
-	 * @param layout_fingerprint  Fingerprint of the layout it was read with.
-	 * @param extractor_version   Version of the corpus extractor.
-	 * @param created_at          Creation time; NULL for the current UTC time, to the second.
-	 * @return The manifest.
-	 */
-
-	static StandardStructureManifest *build_manifest(const StandardStructureSet *structures,
-								  const char *standard_id,
-								  const char *revision,
-								  const char *corpus_fingerprint,
-								  const char *layout_fingerprint,
-								  const char *extractor_version,
-								  const char *created_at);
-
-	/**
 	 * @brief The structure store over a standard store.
 	 *
 	 * @param store  The standard store holding the revisions.
@@ -147,23 +126,6 @@ public:
 	static int atomic_write(const char *path, const uint8_t *content, size_t len);
 
 	/**
-	 * @brief Writes a structure set, but only if its manifest is true of it.
-	 *
-	 * Three things are established before anything is written: the fingerprints
-	 * are well formed, the manifest describes these structures, and they were
-	 * derived from the corpus now active.
-	 *
-	 * @param manifest    Manifest of the set.
-	 * @param structures  The structure set.
-	 * @return The directory written to; NULL with a pending error on failure.
-	 * @exception StandardStructureError when one of the three does not hold.
-	 * @exception StandardStoreError when the active corpus fails its check.
-	 */
-
-	char *save(const StandardStructureManifest *manifest,
-		   const StandardStructureSet *structures);
-
-	/**
 	 * @brief Reads the manifest of a revision's structures.
 	 *
 	 * @param standard_id  Standard identifier.
@@ -196,19 +158,6 @@ public:
 
 	int load(const char *standard_id, const char *revision,
 		 StandardStructureManifest **manifest, sp_val **structures);
-
-	/**
-	 * @brief Whether the structures of a revision can be used.
-	 *
-	 * A full load is the only honest test: every staleness check lives there.
-	 *
-	 * @param standard_id  Standard identifier.
-	 * @param revision     Revision label.
-	 * @return "READY", or "UNAVAILABLE (" the reason ")"; NULL with a pending
-	 *         error when the load fails in a way that is not a refusal.
-	 */
-
-	char *state(const char *standard_id, const char *revision);
 };
 
 #endif

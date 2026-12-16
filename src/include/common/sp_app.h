@@ -194,13 +194,4 @@ const char *sp_app_state_dir(void);
 
 char *sp_app_config_file(const char *name);
 
-/**
- * @brief The server directory.
- *
- * @return SPEAR_SERVER_DIR when set and not empty, else server/ under
- *         sp_app_root().
- */
-
-const char *sp_app_server_dir(void);
-
 #endif

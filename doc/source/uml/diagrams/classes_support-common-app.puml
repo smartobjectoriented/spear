@@ -73,15 +73,11 @@ package "common: programs" as common_app {
 package "common: logging and terminal" as common_term {
   class "sp_log.h" as sp_log_h <<(H,#E8E8E8) header>> {
     +sp_log_get(name) : Logger*
-    +sp_log_basic_config(int)
-    +sp_log_set_sink(sp_log_sink_fn, ctx)
   }
   class Logger {
     +name : const char*
     +level : int
     +is_root : bool
-    +set_level(int)
-    +effective_level() : int
     +log(int, fmt, ...)
     +info(fmt, ...)
     +warning(fmt, ...)

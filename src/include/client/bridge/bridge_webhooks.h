@@ -102,14 +102,6 @@ typedef void (*bridge_webhooks_task_fn)(void *ctx);
 extern const double bridge_webhooks_backoff[BRIDGE_WEBHOOKS_BACKOFF_LEN];
 
 /**
- * @brief Lists the failure categories.
- *
- * @return The six BRIDGE_WEBHOOKS_ category values; shared, never modified.
- */
-
-const Strv *bridge_webhooks_categories(void);
-
-/**
  * @brief One attempt that reached no 2xx.
  *
  * The message is the category, which is all that is told. The payload is a

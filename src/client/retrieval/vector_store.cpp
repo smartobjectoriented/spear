@@ -553,51 +553,6 @@ bool VectorStore::space_parse(const char *text, enum vector_store_space *space)
 }
 
 /**
- * @brief Converts field names into a selection.
- *
- * @param names    Any of "documents", "metadatas", "embeddings", "distances";
- *                 NULL gives VECTOR_STORE_INCLUDE_DEFAULT and an empty list
- *                 VECTOR_STORE_INCLUDE_NOTHING.
- * @param include  Receives the enum vector_store_include bits.
- * @return 0; -1 with a pending error on failure.
- * @exception ValueError when a name is not a field.
- */
-
-int VectorStore::include_parse(const Strv *names, unsigned *include)
-{
-	size_t i;
-	unsigned bits = 0;
-
-	if (!names) {
-		*include = VECTOR_STORE_INCLUDE_DEFAULT;
-
-		return 0;
-	}
-
-	for (i = 0; i < names->len; i++) {
-		const char *n = names->items[i];
-
-		if (sp_streq(n, "documents"))
-			bits |= VECTOR_STORE_INCLUDE_DOCUMENTS;
-		else if (sp_streq(n, "metadatas"))
-			bits |= VECTOR_STORE_INCLUDE_METADATAS;
-		else if (sp_streq(n, "embeddings"))
-			bits |= VECTOR_STORE_INCLUDE_EMBEDDINGS;
-		else if (sp_streq(n, "distances"))
-			bits |= VECTOR_STORE_INCLUDE_DISTANCES;
-		else
-			return SP_RAISE_INT(&ValueError,
-					    "Expected include item to be one of documents, "
-					    "embeddings, metadatas, distances, got %s",
-					    n ? n : "None");
-	}
-
-	*include = bits ? bits : (int)VECTOR_STORE_INCLUDE_NOTHING;
-
-	return 0;
-}
-
-/**
  * @brief Gives one vector of a batch.
  *
  * @param vectors  Batch.
@@ -2505,28 +2460,6 @@ void VectorStore::close(VectorStore *store)
 }
 
 /**
- * @brief Gives the directory a store was opened on.
- *
- * @return The path given at opening.
- */
-
-const char *VectorStore::get_path() const
-{
-	return this->path;
-}
-
-/**
- * @brief Tells whether a store was opened read-only.
- *
- * @return true when no call may change it.
- */
-
-bool VectorStore::get_readonly() const
-{
-	return this->readonly;
-}
-
-/**
  * @brief Replaces the function that embeds texts given without vectors.
  *
  * Applies to the collections obtained from this store, before and after the
@@ -3032,17 +2965,6 @@ const char *VectorCollection::get_id() const
 sp_val *VectorCollection::get_metadata() const
 {
 	return this->metadata;
-}
-
-/**
- * @brief Gives the distance a collection ranks by.
- *
- * @return The distance chosen at creation.
- */
-
-enum vector_store_space VectorCollection::get_space() const
-{
-	return this->space;
 }
 
 /* ---------------------------------------------------------------------- */

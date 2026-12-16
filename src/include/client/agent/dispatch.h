@@ -198,15 +198,6 @@ const char *dispatch_fetch_url(Host *host, sp_val *state, const char *call_id,
 			       sp_val *args, ToolRecord **record);
 
 /**
- * @brief The tools the core executes, in their declaration order.
- *
- * @param count  Receives the number of entries; may be NULL.
- * @return The table, which must not be modified.
- */
-
-const struct dispatch_handler *dispatch_handlers(size_t *count);
-
-/**
  * @brief The handler of one tool.
  *
  * @param name  Tool name; NULL gives NULL.

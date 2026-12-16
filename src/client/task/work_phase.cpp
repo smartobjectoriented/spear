@@ -1288,17 +1288,6 @@ Strv *WorkPhaseLedger::investigation_gaps() const
 	return missing;
 }
 
-/**
- * @brief Whether both halves of the gap are in hand.
- *
- * @return True when no investigation gap remains.
- */
-
-bool WorkPhaseLedger::investigation_complete() const
-{
-	return this->investigation_gaps()->len == 0;
-}
-
 static GapItem *bound(WorkPhaseLedger *self, GapItem *item);
 static ItemVerdict *judge(WorkPhaseLedger *self, GapItem *item,
 				  bool declared);
@@ -1581,43 +1570,6 @@ sp_val *WorkPhaseLedger::local_gaps(const WorkItem *work) const
 	}
 
 	return missing;
-}
-
-/**
- * @brief Open work items waiting on another that is not finished yet.
- *
- * @return Unfinished dependency key -> keys of the work items waiting on it
- *         (Set *).
- */
-
-Map *WorkPhaseLedger::blocked_work_items() const
-{
-	Set *closed = Set::create();
-	Map *blocked = Map::create();
-	Vec *open = this->open_work_items();
-	size_t i, j;
-
-	for (i = 0; i < this->work_items->len; i++) {
-		const WorkItem *work = SP_VEC_AT(WorkItem, this->work_items, i);
-
-		if (work->closed)
-			Set::add(closed, work->key);
-	}
-
-	for (i = 0; i < open->len; i++) {
-		const WorkItem *work = SP_VEC_AT(WorkItem, open, i);
-		Strv *waiting = Set::items(work->depends_on->difference(closed));
-
-		for (j = 0; j < waiting->len; j++) {
-			Set *waiters = static_cast<Set*>(blocked->get(waiting->items[j]));
-
-			waiters = waiters ? waiters->copy() : Set::create();
-			Set::add(waiters, work->key);
-			blocked->set(waiting->items[j], waiters);
-		}
-	}
-
-	return blocked;
 }
 
 /**
@@ -2162,19 +2114,6 @@ static const char *rejection_hint(const WorkPhaseLedger *self)
 }
 
 /**
- * @brief Records that the gate turned a write away.
- *
- * @return self.
- */
-
-WorkPhaseLedger *WorkPhaseLedger::refuse_write()
-{
-	this->refusals++;
-
-	return this;
-}
-
-/**
  * @brief Records a mutation that reached the tree, and the phase it landed in.
  *
  * A planned requirement whose files were touched becomes "code changed,
@@ -2612,22 +2551,6 @@ Vec *WorkPhaseLedger::awaiting_validation() const
 	}
 
 	return result;
-}
-
-/**
- * @brief The requirements a failing project build leaves unproven.
- *
- * @param command  The failing command; unused, may be NULL.
- * @return The requirements awaiting validation (Requirement *) while a
- *         validation is failing, else empty.
- */
-
-Vec *WorkPhaseLedger::build_broken_for(const char *command) const
-{
-	if (!spv_len(this->failed_validations))
-		return Vec::create();
-
-	return this->awaiting_validation();
 }
 
 /**

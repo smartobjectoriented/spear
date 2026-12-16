@@ -172,19 +172,6 @@ sp_val *build_pairs_render_dpo_strings(const sp_val *record,
 				       const BuildPairsTokenizer *tokenizer);
 
 /**
- * @brief Renders the whole conversation with one answer attached, for equivalence checks.
- *
- * @param record     Trainer record.
- * @param side       "chosen" or "rejected".
- * @param tokenizer  Chat template to render with.
- * @return The rendered conversation; NULL with a pending error on failure.
- * @exception KeyError when the record lacks "prompt" or the side.
- */
-
-char *build_pairs_conversational_reference(const sp_val *record, const char *side,
-					   const BuildPairsTokenizer *tokenizer);
-
-/**
  * @brief Builds every audited pair the specifications and the traces allow.
  *
  * A specification without a trace, whose negative is entailed by the

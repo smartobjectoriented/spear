@@ -50,16 +50,6 @@ enum geometry_status {
 
 const char *geometry_status_str(enum geometry_status value);
 
-/**
- * @brief Reads a geometry status from its stored name.
- *
- * @param text  Name to read; NULL matches nothing.
- * @param out   Receives the geometry status.
- * @return false when the name is not a geometry status.
- */
-
-bool geometry_status_parse(const char *text, enum geometry_status *out);
-
 /** Why a cell carries the canonical sources it does. */
 
 enum provenance_quality {
@@ -78,16 +68,6 @@ enum provenance_quality {
 
 const char *provenance_quality_str(enum provenance_quality value);
 
-/**
- * @brief Reads a provenance quality from its stored name.
- *
- * @param text  Name to read; NULL matches nothing.
- * @param out   Receives the provenance quality.
- * @return false when the name is not a provenance quality.
- */
-
-bool provenance_quality_parse(const char *text, enum provenance_quality *out);
-
 /** Whether a row reads as the header of its table. */
 
 enum header_candidate {
@@ -104,16 +84,6 @@ enum header_candidate {
  */
 
 const char *header_candidate_str(enum header_candidate value);
-
-/**
- * @brief Reads a header verdict from its stored name.
- *
- * @param text  Name to read; NULL matches nothing.
- * @param out   Receives the header verdict.
- * @return false when the name is not a header verdict.
- */
-
-bool header_candidate_parse(const char *text, enum header_candidate *out);
 
 /** One proposed cell of a table candidate. */
 
@@ -329,15 +299,6 @@ public:
 	 */
 
 	sp_val *to_val() const;
-
-	/**
-	 * @brief Lays the table out as text, for an operator to read at a glance.
-	 *
-	 * @return One Strv * per row, column_count texts each; a column no
-	 *         cell of the row occupies holds "".
-	 */
-
-	Vec *grid() const;
 };
 
 /** Everything the geometry pass proposes for one revision. */
@@ -385,22 +346,6 @@ StandardStructureSet *standard_structure_extract_structures(
 	const char *revision, const char *corpus_fingerprint);
 
 /**
- * @brief Checks geometry and provenance integrity. Not normative compliance.
- *
- * @param structures  Structures to check.
- * @param artifact    Layout artifact they were derived from, a dict.
- * @param source_ids  Every source id of the corpus.
- * @return 0, or -1 with a pending error.
- * @exception StandardStructureError when a box is not finite, inverted or
- *            off its page, rows or columns are out of order, a source or a
- *            table is unknown, or bit labels are not a consecutive run.
- */
-
-int standard_structure_validate_structures(const StandardStructureSet *structures,
-					   const sp_val *artifact,
-					   const Set *source_ids);
-
-/**
  * @brief Lists the text-bearing cells that carry no canonical source at all.
  *
  * @param table  Table to inspect.
@@ -410,29 +355,6 @@ int standard_structure_validate_structures(const StandardStructureSet *structure
 
 Vec *standard_structure_unresolved_semantic_cells(
 	const StandardTableCandidate *table);
-
-/**
- * @brief Says whether a later phase could promote this geometry to meaning.
- *
- * Provenance is the gate: a semantic cell with no canonical source behind it
- * would become an uncited assertion, so the table stays blocked. Blank and
- * punctuation-only cells are structural and carry no meaning to cite.
- *
- * @param table  Table to judge.
- * @return "BLOCKED_UNRESOLVED_PROVENANCE" or "PROVENANCE_SUFFICIENT".
- */
-
-const char *standard_structure_promotion_state(const StandardTableCandidate *table);
-
-/**
- * @brief Counts the cells of some tables by provenance quality.
- *
- * @param tables  Tables to count (StandardTableCandidate *).
- * @return A dict of int: one key per quality met, "UNRESOLVED_SEMANTIC" when
- *         a semantic cell has no source, and "TOTAL" last.
- */
-
-sp_val *standard_structure_provenance_counts(const Vec *tables);
 
 /**
  * @brief Fingerprints a structure set together with the extractor that made it.

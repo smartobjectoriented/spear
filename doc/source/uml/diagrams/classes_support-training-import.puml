@@ -29,15 +29,10 @@ package "training: governance and import" as training_gov {
   class "trajectory_episodes.h" as traj_h <<(H,#E8E8E8) header>> {
     +trajectory_episodes_episode_from_row(const sp_val*, opts) : TrainingEpisode*
     +trajectory_episodes_rows_from_file(path) : Vec*
-    +trajectory_episodes_episodes_from_file(path, system, session_id, ...) : Vec*
   }
   class trajectory_episodes_episode_from_row_opts <<struct>>
   class trajectory_episodes_rows_from_file_result <<struct>> {
     +row : sp_val*
-    +error : const char*
-  }
-  class trajectory_episodes_episodes_from_file_result <<struct>> {
-    +episode : TrainingEpisode*
     +error : const char*
   }
   class "training_promotion.h" as promo_h <<(H,#E8E8E8) header>> {
@@ -54,11 +49,9 @@ TrainingDataGovernancePolicy ..> GovernanceDecision : assess()
 TrainingDataGovernancePolicy ..> TrainingEpisode
 traj_h ..> trajectory_episodes_episode_from_row_opts
 traj_h ..> trajectory_episodes_rows_from_file_result
-traj_h ..> trajectory_episodes_episodes_from_file_result
 traj_h ..> TrainingEpisode : builds
 promo_h ..> traj_h
 promo_h ..> PromotionDecision
 promo_h ..> training_promotion_promote_opts
 training_promotion_promote_opts --> TrainingRedactionPolicy : policy
-trajectory_episodes_episodes_from_file_result --> TrainingEpisode : episode
 @enduml

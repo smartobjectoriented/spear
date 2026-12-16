@@ -113,57 +113,12 @@ SP_EXC_DECLARE(ProtocolError);
 SP_EXC_DECLARE(EncodingError);
 
 /**
- * @brief The fields of a request, each of them named.
- *
- * Named rather than positional: a call that transposed the prefix and the
- * model would be a valid request and a wrong encoding.
- */
-
-struct embed_request_fields {
-	const char *model;            /**< The identifier to load. */
-	const Strv *texts;  /**< Texts to encode. */
-	const char *prefix;           /**< Prepended to every text, verbatim. */
-	const sp_val *max_seq_length; /**< An int, or NULL for the model's own. */
-	bool normalize;               /**< Whether the vectors are scaled to unit length. */
-	int64_t batch_size;           /**< Texts encoded together. */
-	bool trust_remote_code;       /**< Whether the model may run code of its own. */
-};
-
-/**
  * @brief The wire format the embedding worker and its clients share: one JSON
  *        request line in, one JSON header line and float32 vectors out.
  */
 
 class EmbedProtocol {
 public:
-	/**
-	 * @brief Gives the `kind` a failure of this type is reported under.
-	 *
-	 * @param type  ProtocolError or EncodingError.
-	 * @return EMBED_PROTOCOL_KIND_PROTOCOL or EMBED_PROTOCOL_KIND_ENCODING; NULL for any
-	 *         other type.
-	 */
-
-	static const char *error_kind(const struct sp_exc_type *type);
-
-	/**
-	 * @brief Gives the exit status of a failure of this type.
-	 *
-	 * @param type  ProtocolError or EncodingError.
-	 * @return EMBED_PROTOCOL_EXIT_PROTOCOL or EMBED_PROTOCOL_EXIT_ENCODING; -1 for any
-	 *         other type.
-	 */
-
-	static int error_exit_status(const struct sp_exc_type *type);
-
-	/**
-	 * @brief Builds a request.
-	 *
-	 * @param fields  The fields of the request.
-	 * @return The JSON object as bytes, with EMBED_PROTOCOL_VERSION_KEY first.
-	 */
-
-	static struct sp_bytes encode_request(const struct embed_request_fields *fields);
 
 	/**
 	 * @brief Parses and validates a request.

@@ -89,15 +89,11 @@ path are unchanged. The policy gate still owns the security boundary: scope
 refusals, execution mode denials and target protections stop a command
 before it reaches either the handler or the executor.
 
-The next migration step has a tested, typed ``tool_routing_envelope_to_record()`` adapter in
-``cli/tool_routing.cpp``. It projects the router's model-visible
-``model_content``, status, exit code, read/affected paths and metadata into
-``ToolRecord``. It is not yet called by the live coding dispatch path:
-``agent/dispatch.cpp`` remains authoritative until command execution,
-preflight ordering, repeat policy and result parity are migrated together.
+The live coding dispatch path, ``agent/dispatch.cpp``, remains authoritative
+for command execution, preflight ordering, repeat policy and results.
 Coding specs reserve a 120k-character model/result budget (above the current
-Hermes tool output caps) and do not store large outputs by reference, so the
-future adapter can preserve the exact string shown to the model.
+Hermes tool output caps) and do not store large outputs by reference, so a
+result keeps the exact string shown to the model.
 
 .. _host-execution-port:
 

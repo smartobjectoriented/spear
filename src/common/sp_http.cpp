@@ -176,24 +176,6 @@ const char *HttpResp::header(const char *name) const
 }
 
 /**
- * @brief Every value of a repeated response header, whatever its case.
- *
- * @param name  Header name.
- * @return The values in order; empty when absent.
- */
-
-Strv *HttpResp::header_all(const char *name) const
-{
-	Strv *out = Strv::create();
-	ssize_t i = -1;
-
-	while ((i = header_index(this->headers, name, (size_t)(i + 1))) >= 0)
-		out->push(header_value(this->headers->items[i]));
-
-	return out;
-}
-
-/**
  * @brief The body parsed as JSON.
  *
  * @return The value; NULL with a pending error.

@@ -5,9 +5,7 @@ package "runtime" <<Frame>> {
   class ExplorationService {
     + runtime : AgentRuntime*
     + role : AgentRoleSpec*
-    + active_cancellation : CancellationSource*
     + {static} create(AgentRuntime*, AgentRoleSpec*, orchestration_child_session_factory_fn, void*, ...) : ExplorationService*
-    + cancel_active(const char*) : bool
     + explore(const ExplorationRequest*, AgentContext*, const Vec*, orchestration_tool_executor_fn, void*, BudgetManager*) : ExplorationReport*
     + {static} ingest(AgentContext*, const ExplorationReport*) : int
   }
@@ -52,7 +50,6 @@ package "runtime" <<Frame>> {
     EXPLORATION_STATUS_STALLED
     EXPLORATION_STATUS_BUDGET_EXHAUSTED
   }
-  class CancellationSource
   class BudgetManager
 }
 
@@ -67,7 +64,6 @@ package "context" <<Frame>> {
 
 ExplorationService o--> "1" AgentRuntime : runtime
 ExplorationService o--> "1" AgentRoleSpec : role
-ExplorationService o--> "0..1" CancellationSource : active_cancellation
 ExplorationService ..> ExplorationRequest : explore()
 ExplorationService ..> ExplorationReport : <<create>>
 ExplorationService ..> BudgetManager

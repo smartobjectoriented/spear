@@ -368,7 +368,8 @@ tools keep running in ``opencn-ng``, and retrieved paths come prefixed with
 there would, except that a directory its corpus excludes is not part of it:
 ``/cd linux`` federates the corpora below ``linux/`` rather than falling back
 on ``opencn-ng``. A target outside the launch directory is refused; ``/cd``
-alone returns to it.
+alone returns to it. A lone ``!cd DIR`` does the same as ``/cd DIR``: as a
+shell command it would only move a shell that ends at once.
 
 Indexing is not optional in practice. See :ref:`Retrieval <retrieval>` for what
 it measurably buys, and :ref:`Troubleshooting <troubleshooting>` for the

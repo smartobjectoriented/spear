@@ -1165,8 +1165,13 @@ static int open_corpus(struct session *s)
 	return 0;
 }
 
+static enum step cd_command(struct session *s, const char *user_input);
+
 /**
  * @brief Runs a !command: direct tool use, no model.
+ *
+ * A lone "!cd DIR" moves the session, as /cd does: run as a command, it
+ * would change only the directory of a shell that ends at once.
  *
  * @param s           The session.
  * @param user_input  The line.
@@ -1175,11 +1180,14 @@ static int open_corpus(struct session *s)
 
 static enum step bang_command(struct session *s, const char *user_input)
 {
-	char *result = operator_input_handle_bang_command(user_input, s->local_shell);
 	const char *verb = sp_split_n(user_input, NULL, 1)->items[0];
 	bool reading = sp_streq(verb, "!read") || sp_streq(verb, "!cat");
-	char *entry;
+	char *result, *entry;
 
+	if (sp_streq(verb, "!cd") && !strpbrk(user_input, ";&|<>`$("))
+		return cd_command(s, sp_cat("/", user_input + 1, NULL));
+
+	result = operator_input_handle_bang_command(user_input, s->local_shell);
 	SP_PROPAGATE(STEP_ERROR);
 
 	/* A file read here may be the only place the next turn names the standard. */
@@ -1517,6 +1525,12 @@ static enum step cd_command(struct session *s, const char *user_input)
 		sp_print("%s  ⎿  %s%s\nCorpus: %s (%s)\n", C_DIM, target, C_RST,
 			 session_workspace_project(), session_workspace_corpus_root());
 	}
+
+	/* Retrieval moved; the tools did not, and a !ls must not surprise. */
+
+	if (!sp_streq(target, launch))
+		sp_print("%sTools still run in %s, where the session was launched; paths are "
+			 "relative to it.%s\n", C_DIM, launch, C_RST);
 
 	return STEP_NEXT;
 }

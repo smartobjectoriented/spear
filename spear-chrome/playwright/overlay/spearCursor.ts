@@ -67,12 +67,37 @@ export async function spearPause(): Promise<void> {
 
 const POINTED = new Set(['click', 'dblclick', 'hover', 'fill', 'pressSequentially', 'press',
   'selectOption', 'check', 'uncheck', 'setChecked', 'dragTo', 'setInputFiles']);
+const CLICKED = new Set(['click', 'dblclick', 'hover', 'check', 'uncheck', 'setChecked', 'dragTo']);
+
+// What covers the middle of the element, if anything does: a click there
+// would wait for the action timeout, then fail without saying why.
+function coveringElement(element: Element): string {
+  const box = element.getBoundingClientRect();
+  const x = box.left + box.width / 2;
+  const y = box.top + box.height / 2;
+  if (!box.width || !box.height || x < 0 || y < 0 || x >= innerWidth || y >= innerHeight)
+    return '';
+  const hit = document.elementFromPoint(x, y);
+  if (!hit || element.contains(hit) || hit.contains(element))
+    return '';
+  // A styled checkbox lies under its own label, which takes the click.
+  const labels = (element as HTMLInputElement).labels;
+  if (labels && Array.from(labels).some(label => label.contains(hit)))
+    return '';
+  const label = hit.getAttribute('aria-label') || hit.getAttribute('role') || hit.tagName.toLowerCase();
+  const name = (hit.textContent || '').trim().slice(0, 60);
+  return name ? `${label} "${name}"` : label;
+}
+
+async function checkUncovered(locator: playwright.Locator): Promise<void> {
+  const cover = await locator.evaluate(coveringElement, undefined, { timeout: 3000 }).catch(() => '');
+  if (cover)
+    throw new Error(`The element is covered by ${cover}, likely an open panel or dialog: act inside it or close it first, then take a new snapshot.`);
+}
 
 // The cursor goes to an element only when SPEAR acts on it: a snapshot or a
 // check of an element moves nothing.
 export function spearPointing(page: playwright.Page, locator: playwright.Locator): playwright.Locator {
-  if (!STEP_MS)
-    return locator;
   return new Proxy(locator, {
     get(target, property, receiver) {
       const value = Reflect.get(target, property, receiver);
@@ -80,6 +105,8 @@ export function spearPointing(page: playwright.Page, locator: playwright.Locator
         return value;
       return async (...args: unknown[]) => {
         await spearPoint(page, target);
+        if (CLICKED.has(property))
+          await checkUncovered(target);
         return await value.apply(target, args);
       };
     },

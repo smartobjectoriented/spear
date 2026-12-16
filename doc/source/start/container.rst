@@ -365,8 +365,9 @@ instead (:ref:`container_run`).
 :term:`workspace knowledge`, trajectories and the audit trail accumulate; ``docker run --rm``
 would throw them away, and a container running as root would leave them
 owned by root and unreadable to the harness running natively.  The default is
-``~/.spear/state``, mounted on ``/state``, overridable with ``--state DIR`` or
-``SPEAR_STATE_DIR``.  What that directory holds is listed in
+``~/.local/state/spear`` (the programs' own), mounted on ``/state``, overridable with ``--state DIR`` or
+``SPEAR_STATE_DIR``; a former ``~/.spear/state`` is moved there when that
+place is still free.  What that directory holds is listed in
 :doc:`/operations/directory_layout`; evidence kept inside the image would be
 lost with the container that produced it.
 

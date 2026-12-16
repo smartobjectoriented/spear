@@ -9,7 +9,7 @@ node "Developer workstation" as ws {
   artifact "spear\n(scripts/docker/spear)" as launcher
   component "ssh tunnel (ControlMaster)\n-L 8082:localhost:8010" as tunnel
   component "spear-network-watch" as netw
-  folder "$HOME/.spear/state" as hstate
+  folder "~/.local/state/spear" as hstate
   folder "working tree" as htree
   component "Chrome\n+ SPEAR Chrome extension" as chrome
   component "native-host.py\n(snapshot of native_messaging.py,\nch.spear.chrome)" as nhost

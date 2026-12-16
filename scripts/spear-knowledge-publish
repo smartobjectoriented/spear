@@ -6,7 +6,7 @@
 #     spear-knowledge-publish [--apply] [--state DIR] [--image IMAGE]
 #
 # Merges the active knowledge records of your own state (the one the spear
-# launcher mounts, ~/.spear/state by default) on the project's corpora into
+# launcher mounts, ~/.local/state/spear by default) on the project's corpora into
 # spear-private/knowledge.sqlite3. Without --apply it only reports what would
 # change. Then commit that file: a colleague's container merges it over the
 # image's knowledge at its next start, after a git pull, without a new image.
@@ -42,7 +42,7 @@ PRIVATE="$ROOT/spear-private"
 CONF="${SPEAR_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/spear}/local.conf"
 if [ -z "$STATE" ]; then
     STATE="$( [ -r "$CONF" ] && . "$CONF" >/dev/null 2>&1; printf '%s' "${SPEAR_STATE_DIR:-}")"
-    STATE="${STATE:-$HOME/.spear/state}"
+    STATE="${STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/spear}"
 fi
 [ -f "$STATE/knowledge.sqlite3" ] || die "no knowledge in $STATE (--state names another directory)"
 

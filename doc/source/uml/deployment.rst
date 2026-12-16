@@ -34,7 +34,7 @@ Nodes and connections
 
 The operator runs the launcher ``scripts/docker/spear`` (``spear`` on the
 PATH) from a host terminal in the tree to work on. It runs the container with
-``--network host``, binds ``$HOME/.spear/state`` at ``/state`` and the tree
+``--network host``, binds the state directory (``~/.local/state/spear`` by default) at ``/state`` and the tree
 under ``/corpora``, and keeps the image's index in a named volume
 ``spear-index-*`` so that it is not copied at every start. Inside,
 ``spear-chat`` goes through ``docker/entrypoint.sh``, which starts a CPU

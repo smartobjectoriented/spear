@@ -130,6 +130,11 @@ async function focusTab(tabId: number): Promise<void> {
 
   if (tab?.windowId !== undefined)
     await chrome.windows.update(tab.windowId, { focused: true });
+
+  // GNOME on Wayland ignores the request above: the host raises the window.
+  await chrome.runtime.sendNativeMessage('ch.spear.chrome', {
+    action: 'focus', title: tab?.title ?? ''
+  }).catch(() => undefined);
 }
 
 const ConnectApp: React.FC = () => {""")

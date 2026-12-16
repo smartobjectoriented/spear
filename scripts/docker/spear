@@ -883,6 +883,23 @@ if mkdir -p "$CHROME_DIR" 2>/dev/null && chmod 700 "$CHROME_DIR"; then
     unset _id _c _tmp
 fi
 
+# GNOME on Wayland keeps Chrome behind when SPEAR asks for its window: the
+# Window Calls extension of GNOME Shell lets the pairing host raise it.
+# GNOME asks the user to confirm the install; SPEAR offers it only once.
+
+WINDOW_CALLS="window-calls@domandoman.xyz"
+if [ -n "${WAYLAND_DISPLAY:-}" ] && [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]] &&
+        command -v gnome-extensions >/dev/null && [ -d "$CHROME_DIR" ] &&
+        [ ! -e "$CHROME_DIR/.window-calls-offered" ] &&
+        ! gnome-extensions info "$WINDOW_CALLS" >/dev/null 2>&1; then
+    touch "$CHROME_DIR/.window-calls-offered"
+    echo "spear: GNOME asks to install Window Calls, which lets SPEAR bring Chrome to the front" >&2
+    gdbus call --session --dest org.gnome.Shell.Extensions \
+        --object-path /org/gnome/Shell/Extensions \
+        --method org.gnome.Shell.Extensions.InstallRemoteExtension "$WINDOW_CALLS" \
+        >/dev/null 2>&1 || true
+fi
+
 # Automatic browser pairing is an optional operator-side transport. The
 # native host is temporary, and its registry never enters a container bind.
 NATIVE_SESSION=""

@@ -274,6 +274,55 @@ def start_browser(url):
     return False
 
 
+def gnome_windows(method, *args):
+    # GNOME on Wayland refuses Chrome's own request to come to the front:
+    # the Window Calls extension of GNOME Shell does it over D-Bus.
+    try:
+        result = subprocess.run(
+            ["gdbus", "call", "--session", "--dest", "org.gnome.Shell",
+             "--object-path", "/org/gnome/Shell/Extensions/Windows",
+             "--method", "org.gnome.Shell.Extensions.Windows." + method, *args],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            timeout=3, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0:
+        return None
+    return result.stdout.decode("utf-8", "replace").strip()
+
+
+def window_list():
+    out = gnome_windows("List")
+    if not out or not out.startswith("('") or not out.endswith("',)"):
+        return []
+    try:
+        windows = json.loads(re.sub(r"\\(.)", r"\1", out[2:-3]))
+    except ValueError:
+        return []
+    return windows if isinstance(windows, list) else []
+
+
+def focus_browser(title):
+    # The browser window showing the tab SPEAR works in: its title starts
+    # with the tab's title. The window title follows the tab a moment later.
+    browser = browser_process()
+    if browser is None:
+        return False
+    pid = browser[1]
+    for _ in range(5):
+        windows = [w for w in window_list() if isinstance(w, dict) and w.get("pid") == pid
+                   and str(w.get("wm_class", "")).lower() in ("google-chrome", "chromium", "chromium-browser")]
+        chosen = [w for w in windows if title and str(w.get("title", "")).startswith(title)]
+        if chosen or (windows and not title):
+            break
+        time.sleep(0.2)
+    if not chosen:
+        chosen = windows
+    if not chosen or not isinstance(chosen[0].get("id"), int):
+        return False
+    return gnome_windows("Activate", str(chosen[0]["id"])) is not None
+
+
 def open_request(route):
     # This URL contains routing metadata only. No WebSocket address/token
     # is passed to Chrome in its argv, URL history or desktop launcher.
@@ -336,6 +385,11 @@ def claim(root, request):
 
 
 def reply(root, data):
+    if isinstance(data, dict) and data.get("action") == "focus" and set(data) == {"action", "title"}:
+        title = data["title"]
+        if isinstance(title, str) and len(title) <= 1024:
+            return {"focused": focus_browser(title)}
+        return {"focused": False}
     if not isinstance(data, dict) or set(data) != {"request", "action"}:
         return {"error": "SPEAR pairing unavailable"}
     if data["action"] == "ready":

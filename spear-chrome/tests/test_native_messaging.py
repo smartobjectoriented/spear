@@ -187,5 +187,32 @@ class TestPendingRequests(unittest.TestCase):
             self.assertEqual(list(pairing.pending_requests()), [])
 
 
+class TestFocus(unittest.TestCase):
+    def test_window_list_reads_gdbus_text(self):
+        windows = [{"id": 7, "pid": 3, "wm_class": "google-chrome", "title": "d\u2019admin \"x\" it's"}]
+        text = json.dumps(windows, ensure_ascii=False).replace("\\", "\\\\").replace("'", "\\'")
+        with mock.patch.object(nm, "gnome_windows", return_value="('" + text + "',)"):
+            self.assertEqual(nm.window_list(), windows)
+        with mock.patch.object(nm, "gnome_windows", return_value=None):
+            self.assertEqual(nm.window_list(), [])
+
+    def test_focus_raises_the_window_of_the_tab(self):
+        windows = [{"id": 1, "pid": 3, "wm_class": "chrome-app-Default", "title": "Teams"},
+                   {"id": 2, "pid": 3, "wm_class": "google-chrome", "title": "Other - Google Chrome"},
+                   {"id": 4, "pid": 3, "wm_class": "google-chrome", "title": "Admin - Google Chrome"}]
+        with mock.patch.object(nm, "browser_process", return_value=(False, 3, "chrome", [], 1)), \
+                mock.patch.object(nm, "window_list", return_value=windows), \
+                mock.patch.object(nm, "gnome_windows", return_value="()") as call:
+            self.assertEqual(nm.reply(Path("/nonexistent"), {"action": "focus", "title": "Admin"}),
+                             {"focused": True})
+            call.assert_called_once_with("Activate", "4")
+
+    def test_focus_refuses_other_fields(self):
+        with mock.patch.object(nm, "focus_browser") as focus:
+            self.assertEqual(nm.reply(Path("/x"), {"action": "focus", "title": 3}), {"focused": False})
+            self.assertIn("error", nm.reply(Path("/x"), {"action": "focus", "title": "a", "request": "b"}))
+            focus.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

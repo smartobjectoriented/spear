@@ -79,14 +79,14 @@ spear_state_dir() {
 # nothing is.
 
 _spear_migrate_client() {
-	local tree="$1" client="$1/client" config state had_state stamp backup="" name src
+	local tree="$1" client="$1/client" config state had_state stamp backup="" name src adopted=""
 	local found=() pending=() tracked globbing
 	local conf_names=(local.conf machine.env local.conf.bak machine.env.bak projects.json
 		pod.conf reds.conf reds.local.conf capabilities.json active-model.conf
 		active-embedder.conf active-gpu.conf active-embed-remote.conf
 		active-embed-remote-cmd.conf active-embed-url.conf active-lora.conf)
 	local index_names=(vector-store chromadb)
-	local state_globs=('history*.json' 'history*.jsonl' 'memories-*.md' '*.migrated.json'
+	local state_globs=('history*.json' 'history*.json.lock' 'history*.jsonl' 'memories-*.md' '*.migrated.json'
 		.input_history audit trajectories.jsonl standards rules-learned.md
 		experience.jsonl 'trajectory-learning.sqlite3*' 'knowledge.sqlite3*'
 		training-execution.json projects active-backend.conf llama-server.log)
@@ -134,10 +134,18 @@ _spear_migrate_client() {
 	# configuration directory already holds stays first; the client copy is
 	# appended to it.
 
+	# The old code read machine.env only when there was no local.conf: beside
+	# one, it is a stale copy and goes to the backup like the others.
+
 	mkdir -p "$config" || return 0
 	for name in local.conf machine.env; do
 		_spear_mig_untracked "$name" || continue
 		src="$client/$name"
+		if [ "$name" = machine.env ] && [ -e "$client/local.conf" -o -n "$adopted" ]; then
+			pending+=("$src")
+			continue
+		fi
+		adopted=1
 		if [ ! -e "$config/local.conf" ]; then
 			_spear_mig_move "$src" "$config/local.conf"
 		else

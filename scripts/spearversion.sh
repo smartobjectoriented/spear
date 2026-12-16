@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Print the SPEAR release version, e.g. "0.4.0".
 #
 # SPEAR_VERSION below is the version this tree is released as: the release

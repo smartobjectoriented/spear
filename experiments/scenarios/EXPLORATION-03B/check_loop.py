@@ -1,3 +1,4 @@
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
 from pathlib import Path
 import sys,runpy,types,json
 from unittest.mock import patch

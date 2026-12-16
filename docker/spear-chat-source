@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # SPEAR running the code of a checkout of SPEAR as it is now -- the programs
 # of its build and the data files beside its sources -- on the image's
 # libraries and content (registry, index, rules, skills). It is what a session

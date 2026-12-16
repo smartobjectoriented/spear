@@ -1,3 +1,5 @@
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Sourced by the image's entry points before they start a harness program.
 #
 # The vectors of a search come from an OpenAI-compatible /v1/embeddings

@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Build llama.cpp with CUDA on this machine, and optionally fetch the weights.
 #
 #     install-llamacpp.sh [--no-model]

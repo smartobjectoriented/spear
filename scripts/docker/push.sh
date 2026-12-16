@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Publish an image, unless it is one that must not be published.
 #
 # Whether an image's contents may leave is a LABEL written at build time, not

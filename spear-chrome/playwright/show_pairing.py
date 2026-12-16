@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
 """Operator-only pairing display; use from a local docker exec -it.
 
 Never invoke through a model tool or forward the address to chat/logs.

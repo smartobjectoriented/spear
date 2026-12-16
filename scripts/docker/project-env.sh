@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Source from the project root (or a subdirectory): . spear-private/env.sh
 _spear_dir=$(pwd -P)
 while [ "$_spear_dir" != / ] && [ ! -f "$_spear_dir/spear-private/image.env" ]; do

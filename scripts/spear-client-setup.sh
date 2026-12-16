@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Prepares a workstation to run a SPEAR image from a private registry: trusts
 # the registry, logs in, pulls the image, installs the spear launcher and
 # writes its configuration.

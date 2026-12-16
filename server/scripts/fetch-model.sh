@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Fetch a GGUF, shards and all, into the models directory.
 #
 #     fetch-model.sh [repo] [file] [dest]

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Sourced by the scripts that start harness programs. Finds the programs and
 # the tree whose data files they read, and exports both:
 #

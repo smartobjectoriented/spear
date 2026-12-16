@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
 """Render the UML chapter's diagrams to the SVG files its pages show.
 
     doc/utils/uml.py           render every diagram, in one PlantUML run

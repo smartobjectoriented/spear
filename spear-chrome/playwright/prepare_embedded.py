@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # SPEAR adaptations, applied only to a build copy of the pristine vendor tree.
 import json
 from pathlib import Path

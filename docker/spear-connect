@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Make SPEAR in this container reachable from ChatGPT: the MCP bridge on the
 # loopback, serving the SPEAR checkout, and OpenAI's tunnel-client carrying
 # the plugin's traffic to it.

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
 """Controller-owned stdio filter for the embedded Playwright MCP.
 
 This is NOT a host gateway or a TCP MCP server. It reuses the tested

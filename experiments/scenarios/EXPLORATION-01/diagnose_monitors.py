@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
 """Deterministic counterexamples against the actual current monitor classes.
 
 Run from the SPEAR checkout with client/bin/python. No model calls, project

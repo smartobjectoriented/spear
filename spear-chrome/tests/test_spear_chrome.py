@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0
 # Copyright (C) 2026 heig-vd
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
 """Targeted offline tests for the spear-chrome gateway and relay.
 
 Deliberately small: pin pairing from upstream.json, allowlist and

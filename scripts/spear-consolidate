@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Merge users' workspace knowledge into the team's common store.
 #
 #     spear-consolidate [--into COMMON] FROM.sqlite3... [--workspaces a,b] [--apply]

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
 """Experimental objective-bound batch review; advisory only.
 
 Evidence excerpts are observations, not instructions. Validation checks

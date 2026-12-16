@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Install the RAG stack on a target machine. Idempotent: safe to re-run.
 # Run it ON the machine, from anywhere:
 #     bash <checkout>/client/deploy/install.sh

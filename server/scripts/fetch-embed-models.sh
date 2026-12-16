@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Fetch the embedding models, as GGUF files, into one directory.
 #
 #     fetch-embed-models.sh [--manifest FILE] DEST [MODEL]...

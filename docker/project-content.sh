@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Sourced by entrypoint.sh before loading chat_settings.
 # Local project content is trusted, but never copy through a symlink.
 _spear_overlay="$(mktemp -d "${TMPDIR:-/tmp}/spear-project-content.XXXXXXXX")"

@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Run a llama.cpp inference server from deployment configuration.
 #
 # One implementation. There were three: a launcher in the client checkout, a

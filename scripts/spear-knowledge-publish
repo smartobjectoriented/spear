@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Publish what SPEAR learned on this project to the colleagues working on it.
 #
 #     spear-knowledge-publish [--apply] [--state DIR] [--image IMAGE]

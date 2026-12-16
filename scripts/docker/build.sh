@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Build the harness image.
 #
 # Contexts, deliberately not the obvious ones: the DEFAULT one is client/

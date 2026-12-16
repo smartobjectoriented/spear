@@ -35,13 +35,6 @@ package "eval: benches" as benches {
     +question : const char*
     +target : int64_t
   }
-  class ModeluseHarness {
-    +{static} inference() : sp_val*
-    +{static} build_registry(sp_val**) : ToolRegistry*
-    +{static} tool_specs(ToolRegistry*) : sp_val*
-    +{static} run_case(question, ToolRegistry*, sp_val*, system, int64_t) : sp_val*
-    +{static} record_sources(sp_val*, const sp_val*) : int
-  }
   class StoreEmbedder {
     +function : void*
     +cache : Map*
@@ -70,7 +63,6 @@ package "eval: benches" as benches {
 package "other packages" as ext {
   class ProviderConfig
   class KnowledgeStore
-  class ToolRegistry
   class Skill
   class VectorStore
 }
@@ -81,7 +73,6 @@ CapabilitiesBench ..> ProviderConfig
 KnowledgeBench ..> "*" knowledge_bench_fact : facts()
 KnowledgeBench ..> "*" knowledge_bench_case : cases()
 KnowledgeBench ..> KnowledgeStore
-ModeluseHarness ..> ToolRegistry
 sg_h ..> StoreEmbedder
 sg_h ..> Skill
 be_h ..> "*" bench_embedders_model

@@ -7,7 +7,7 @@ state "policy_gate()" as Gate {
 }
 state "suppressed repeat check" as Repeat
 state "run_handler()" as Handler : hooks->before_tool()\nhandler(...)
-state "normalize_handler_result()" as Norm
+state "ToolHandlerResult::status" as Norm
 state OK
 state CACHED
 state FAILED
@@ -28,12 +28,12 @@ Repeat --> Handler : [new action]
 Handler --> DENIED : [no command_executor]
 Handler --> FAILED : [handler raised]
 Handler --> CANCELLED : [interrupted]
-Handler --> Norm : [text returned]
-Norm --> CANCELLED : "CANCELLED..."
-Norm --> TIMEOUT : "ERROR ... timed out"
-Norm --> FAILED : "ERROR...", or exit code != 0
-Norm --> CACHED : "(ALREADY EXECUTED..."
-Norm --> OK : [otherwise]
+Handler --> Norm : [result returned]
+Norm --> CANCELLED : [cancelled]
+Norm --> TIMEOUT : [timed out]
+Norm --> FAILED : [failed]
+Norm --> CACHED : [already executed]
+Norm --> OK : [ok]
 OK --> [*] : success
 CACHED --> [*] : success
 FAILED --> [*] : on_tool_failure

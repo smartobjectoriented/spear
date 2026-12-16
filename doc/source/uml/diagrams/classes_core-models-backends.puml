@@ -8,7 +8,6 @@ package "models" {
     +discover_model_name() : const char*
     +attr(const char*) : sp_val*
     +kind() : const char*
-    +{static} canonical_tools_from_openai(const sp_val*) : Vec*
     +{static} anthropic_credentials_available() : bool
   }
 

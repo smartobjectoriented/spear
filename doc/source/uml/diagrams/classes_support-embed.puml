@@ -24,7 +24,6 @@ package "server/embed (spear-embed-server)" as embed {
 
 package "common" as cref {
   class EmbedProtocol
-  class embed_request_fields
   class HttpResp
   class Map
 }
@@ -43,5 +42,4 @@ EmbedServer ..> EmbedProtocol : decode_request(), encode_*()
 EmbedServer ..> HttpResp : sp_http_post_json()
 EmbedServer ..> Map : environment
 emb_h ..> EmbedProtocol : unpack_floats()
-EmbedProtocol ..> embed_request_fields
 @enduml

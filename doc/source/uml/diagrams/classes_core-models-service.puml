@@ -40,13 +40,6 @@ package "models" {
     +detail : const char*
   }
 
-  enum inference_service_status {
-    INFERENCE_SERVICE_STATUS_RUNNING
-    INFERENCE_SERVICE_STATUS_STOPPED
-    INFERENCE_SERVICE_STATUS_STARTING
-    INFERENCE_SERVICE_STATUS_STOPPING
-    INFERENCE_SERVICE_STATUS_UNKNOWN
-  }
 
   enum gpu_workload_owner {
     GPU_WORKLOAD_OWNER_AVAILABLE
@@ -65,7 +58,6 @@ SshInferenceServiceController --|> InferenceServiceController
 FakeInferenceServiceController --|> InferenceServiceController
 FakeInferenceServiceController ..> fake_inference_service_controller_opts : create()
 InferenceServiceController ..> InferenceServiceResult : returns
-InferenceServiceResult ..> inference_service_status : status text
 InferenceServiceController ..> gpu_workload_owner
 SshInferenceServiceController o--> TrainingExecutionConfiguration
 SshInferenceServiceController o--> TrainingLauncherCommandRunner

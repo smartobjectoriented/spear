@@ -7,7 +7,6 @@ package "common: values" as common_values {
     +offset : int32_t
     +aware : bool
     +{static} now(bool) : Datetime
-    +{static} fromisoformat(text, Datetime*) : int
     +isoformat(char, timespec) : char*
     +strftime(fmt) : char*
     +diff(const Datetime*) : double
@@ -23,7 +22,6 @@ package "common: values" as common_values {
     +hostname() : const char*
     +{static} join(base, url) : char*
     +{static} quote(s, safe) : char*
-    +{static} parse_qs(qs, bool) : sp_val*
   }
 
   class Hash {
@@ -45,15 +43,11 @@ package "common: values" as common_values {
     +index : int
     +{static} create() : Random*
     +{static} new_str(seed) : Random*
-    +randint(int64_t, int64_t) : int64_t
-    +shuffle_strv(Strv*)
-    +sample_strv(const Strv*, size_t) : Strv*
   }
 }
 
 package "common: core" as core_ext {
   class Strv
-  class sp_val
   class sp_bytes
 }
 
@@ -61,6 +55,5 @@ Datetime -[hidden]down- Url
 Hash *-- blake2b : b2
 Hash -[hidden]right- Hmac
 Hmac ..> sp_bytes : digest()
-Url ..> sp_val : parse_qs()
 Random ..> Strv
 @enduml

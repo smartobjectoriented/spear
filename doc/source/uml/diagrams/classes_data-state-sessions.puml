@@ -17,10 +17,6 @@ package "runtime" #EEEEEE {
   class CompactionArtifact
 }
 
-package "standard" #EEEEEE {
-  class StandardStore
-}
-
 package "context" #EEEEEE {
   class ContextItem
 }
@@ -32,7 +28,6 @@ package "state" {
     +{abstract} events(const char*, int64_t) : Vec*
     +{abstract} save_snapshot(const SessionSnapshot*) : int
     +{abstract} load_snapshot(const char*) : SessionSnapshot*
-    +restore_session(const char*, SessionConfiguration*, StandardStore*, ...) : int
   }
 
   class FileSessionStore {
@@ -48,7 +43,6 @@ package "state" {
     +sequence : int64_t
     +append(session_event_type, const char*, const sp_val*) : SessionEvent*
     +save(const SessionSnapshot*) : int
-    +assert_compatible(const SessionConfiguration*) : int
   }
 
   class SessionConfiguration {
@@ -59,7 +53,6 @@ package "state" {
     +tool_registry_version : const char*
     +provider : const char*
     +model : const char*
-    +compatible_with(const SessionConfiguration*) : bool
   }
 
   class SessionEvent {
@@ -112,7 +105,6 @@ SessionStore <|-- FileSessionStore
 SessionHandle --> "1" SessionStore : store
 SessionHandle --> "1" SessionConfiguration : configuration
 SessionStore ..> SessionEvent
-SessionStore ..> StandardStore : restore_session()
 SessionEvent --> session_event_type
 SessionSnapshot *-- "1" SessionConfiguration : configuration
 SessionSnapshot *-- "0..1" InFlightOperation : in_flight

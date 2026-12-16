@@ -218,8 +218,7 @@ Working state
 (31 ``state_event_type`` values, each tagged with a ``state_source``) is
 applied with ``apply()``, and every record is derived from those events:
 plan steps and revisions, discoveries, decisions, actions, failures,
-verifications and reviews. ``replay_state()`` rebuilds a state from its
-events. ``mutation_generation`` counts the edits, and a
+verifications and reviews. ``mutation_generation`` counts the edits, and a
 ``VerificationRecord`` or ``ReviewRecord`` is only current for the
 generation it was made for. ``terminal_status`` is the state's own view of
 how the task ended.
@@ -602,8 +601,7 @@ Runtime Services: exploration
 ``ExplorationService`` then runs an ``ExplorationRequest`` in a child
 session of the explorer role (see :ref:`exploration`), within a
 ``BudgetManager``, and returns an ``ExplorationReport``. ``ingest()`` puts
-the report into the parent's ``AgentContext`` as a ``ContextItem``. The
-active child can be cancelled through ``cancel_active()``.
+the report into the parent's ``AgentContext`` as a ``ContextItem``.
 
 Runtime Services: planning
 --------------------------

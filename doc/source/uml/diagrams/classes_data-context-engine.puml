@@ -59,7 +59,6 @@ package "context" {
     +estimated_input_tokens : int64_t
     +available_input_tokens : int64_t
     +overflow_tokens : int64_t
-    +within_budget() : bool
   }
 
   class ExcludedContextItem {

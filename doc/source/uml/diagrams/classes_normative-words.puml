@@ -49,10 +49,6 @@ package "standard (Standards): words, value pairs and packed sub-fields" {
     +value_local() : bool
     +coordinate_domain() : coordinate_domain
   }
-  struct standard_value_pair_member {
-    +pair : StandardValuePair*
-    +segment : StandardValueSegment*
-  }
   enum segment_role {
     SEGMENT_ROLE_HIGH
     SEGMENT_ROLE_LOW
@@ -102,8 +98,6 @@ StandardWordAssociation ..> FieldCandidate : field_candidates
 StandardValuePair *--> "high, low" StandardValueSegment
 StandardValueSegment ..> segment_role
 StandardValueSegment ..> coordinate_domain
-standard_value_pair_member o--> "pair" StandardValuePair
-standard_value_pair_member o--> "segment" StandardValueSegment
 StandardSubfieldAssignment ..> packing_slot
 StandardSubfieldAssignment ..> assignment_form
 StandardSubfieldAssignment ..> StandardQuantityAlias : aliases

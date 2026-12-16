@@ -105,7 +105,6 @@ package "harness" {
     + external : Strv*
     + reason : const char*
     + {static} check_contract(definitions, ToolRegistry*, coding) : int
-    + {static} phase_of(task_class, mixed_phase) : const char*
   }
 }
 

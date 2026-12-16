@@ -101,8 +101,15 @@ function coveringElement(element: Element): string {
   // Name the panel the hit belongs to: a bare "div" tells the model nothing.
   // A backdrop lies outside its dialog: fall back to the open dialog.
   const dialogs = '[role="dialog"],[role="alertdialog"],[aria-modal="true"]';
+  const hitPanel = hit.closest(dialogs);
+
+  // Part of the element's own panel, such as a sticky header, lies over it:
+  // Playwright scrolls the element clear of it, so let the click go on.
+  if (hitPanel && hitPanel.contains(element))
+    return '';
+
   const shown = Array.from(document.querySelectorAll(dialogs)).find(d => d.getClientRects().length);
-  const panel = hit.closest(dialogs) || shown || hit;
+  const panel = hitPanel || shown || hit;
   const titleId = panel.getAttribute('aria-labelledby');
   const title = titleId ? document.getElementById(titleId.split(' ')[0])?.textContent : null;
   const kind = panel.getAttribute('role') || panel.tagName.toLowerCase();

@@ -64,3 +64,24 @@ export async function spearPause(): Promise<void> {
   if (STEP_MS)
     await new Promise(f => setTimeout(f, STEP_MS));
 }
+
+const POINTED = new Set(['click', 'dblclick', 'hover', 'fill', 'pressSequentially', 'press',
+  'selectOption', 'check', 'uncheck', 'setChecked', 'dragTo', 'setInputFiles']);
+
+// The cursor goes to an element only when SPEAR acts on it: a snapshot or a
+// check of an element moves nothing.
+export function spearPointing(page: playwright.Page, locator: playwright.Locator): playwright.Locator {
+  if (!STEP_MS)
+    return locator;
+  return new Proxy(locator, {
+    get(target, property, receiver) {
+      const value = Reflect.get(target, property, receiver);
+      if (typeof property !== 'string' || !POINTED.has(property) || typeof value !== 'function')
+        return value;
+      return async (...args: unknown[]) => {
+        await spearPoint(page, target);
+        return await value.apply(target, args);
+      };
+    },
+  });
+}

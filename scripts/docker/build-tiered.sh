@@ -279,8 +279,12 @@ base)
 
     write_manifest "$STAGE/manifest/base-manifest.json" "$BASE_CORPORA"
 
+    # The deployment's own rules, skills, benches, content trees and notes are
+    # private: a base carrying any of them is not redistributable either.
+
     REDIST=false
     if [ "$LICENSED" = 0 ] && all_public "$BASE_CORPORA" \
+        && [ ${#CONTENT[@]} = 0 ] && [ "$NOTES" = "$EMPTY" ] \
         && ! grep -qs '"source_origin": *"LICENSED_STANDARD"' "$STAGE"/standards/*/*/manifest.json; then
         REDIST=true
     fi

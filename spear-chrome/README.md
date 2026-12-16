@@ -31,17 +31,3 @@ manual's chapter *SPEAR Chrome (Browser)*: `doc/source/harness/browser.rst`.
   ID, `iphfnodckehefkbbogbehalibopiehml`.
 - `tests/` holds the offline checks:
   `cd spear-chrome && python3 -m unittest discover -s tests -t .`
-
-## Remains of the host gateway
-
-Before the browser was embedded in the image, SPEAR reached a Playwright MCP
-server installed on the host through a Unix socket. Nothing runs that path
-any more; its files remain:
-
-- `host/gateway.py` still provides the allowlist and MCP filter the
-  controller uses; its socket server, `main()` and installation check are
-  unused.
-- `host/relay.py`, `installer/prepare.py`, `playwright/package.json` and
-  `playwright/package-lock.json` (the `@playwright/mcp` 0.0.86 pin), and the
-  revision and version fields of `extension/upstream.json`, belong to the
-  host install only.

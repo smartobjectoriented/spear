@@ -161,8 +161,9 @@ is described in ``server/config/server.conf.example``.  The ones to review:
    fewer slots fit a smaller card.
 
 ``SPEAR_SERVER_NATIVE_CTX=1048576`` and ``SPEAR_SERVER_ARCH=qwen4exp``
-   The trained length and the model architecture.  Only a slot's window
-   (``SPEAR_SERVER_CTX / SPEAR_SERVER_PARALLEL``) past the first uses them: ``serve.sh`` then adds YaRN RoPE scaling **and** overrides
+   The trained length and the model architecture.  They matter only when a
+   slot's window (``SPEAR_SERVER_CTX / SPEAR_SERVER_PARALLEL``) exceeds the
+   trained length: ``serve.sh`` then adds YaRN RoPE scaling **and** overrides
    ``qwen4exp.context_length``, because ``llama-server`` caps each slot at the
    trained length it reads from the GGUF.  YaRN is static — it applies to
    short prompts too — which is why it is switched on only past that length.
@@ -300,7 +301,9 @@ tunnel with ``SPEAR_API_BASE=http://127.0.0.1:8082/v1``
    $ ssh -o ExitOnForwardFailure=yes -L 8082:localhost:8010 -N -f spear-host
    $ curl -s http://127.0.0.1:8082/v1/models
 
-**The embedder.**  Two files in the ``client/`` directory:
+**The embedder.**  Two files in the configuration directory
+(``~/.config/spear``; ``client/active-embed-remote-cmd.conf.example``
+describes them):
 
 .. code-block:: text
 
@@ -309,7 +312,7 @@ tunnel with ``SPEAR_API_BASE=http://127.0.0.1:8082/v1``
    active-embed-remote-cmd.conf   ~/spear-runtime/embed/run-worker.sh
 
 A leading ``~/`` is expanded on the host.  Indexing (``/reindex``,
-``spear-index``) then encodes on the host's GPU.
+``spear-chat corpus index``) then encodes on the host's GPU.
 
 9. Verifying the whole
 ======================

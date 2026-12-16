@@ -48,8 +48,10 @@ OPTIONAL
 * runtime tracing, when ``SPEAR_TRACE`` turns it on (``tracing.cpp``)
 * external capabilities, when a deployment registers MCP providers
   (``capability_gateway.cpp``)
+* Browser Use: ``browser_list`` and ``browser_call``, in ``ASK`` and ``AUTO``
+  when the image's embedded browser is intact (:ref:`browser`)
 * compatibility code-block mutation fallback
-* legacy ``chat_once`` and ``execute_tool`` APIs
+* legacy ``model_io_chat_once()`` and ``tool_routing_execute_tool()`` APIs
 
 EXPERIMENTAL / DEFAULT OFF
 
@@ -87,7 +89,9 @@ CommandPolicy/CommandRunner/Bubblewrap boundary — the coding core's included,
 through :term:`SpearHost`. The host commands, including ``spear-capability`` and
 ``spear-knowledge``, are answered by SpearHost and never reach a shell; the MCP
 providers behind the first run on the host, outside the sandbox, under the
-gateway's read/write policy. Read-only child roles receive
+gateway's read/write policy. The browser controller runs in the container,
+outside the sandbox, behind its own tool allowlist and the main role only.
+Read-only child roles receive
 no checkpoint, memory-write, web or mutating-tool capability. Lower runtime
 modules do not import the CLI, and provider-specific protocol details remain
 inside backend adapters.
@@ -95,8 +99,8 @@ inside backend adapters.
 Known limitations and future candidates
 ========================================
 
-The code-block fallback, ``chat_once``/``enforce_ctx_budget`` compatibility
-path and string ``execute_tool`` facade remain maintenance debt because tests
+The code-block fallback, ``model_io_chat_once()``/``model_io_enforce_ctx_budget()``
+compatibility path and string ``tool_routing_execute_tool()`` facade remain maintenance debt because tests
 and legacy callers still reach them.
 
 ``ToolSpec.execution_modes`` is enforced by ``ToolRouter``: a tool called in a

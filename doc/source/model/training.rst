@@ -19,8 +19,8 @@ a human to run.
 The five stages
 ===============
 
-The stage names appear in the module docstrings and in bundle metadata, so
-they are worth learning once.
+The modules are files of ``src/client/training/``, except
+``finetune_commands`` in ``src/client/cli/``.
 
 .. list-table::
    :header-rows: 1
@@ -129,12 +129,13 @@ The frozen bundle
 
 .. code-block:: console
 
-   $ cd ~/spear/client
-   $ spear-chat training readiness --source audit/training-data
-   $ spear-chat training freeze --source audit/training-data --output /tmp/out
+   $ store=~/.local/state/spear/audit/training-data
+   $ spear-chat training readiness --source $store
+   $ spear-chat training freeze --source $store --output /tmp/out
    $ spear-chat training validate-bundle /tmp/out/bundles/<id>
 
-``--source`` is the episode store, ``audit/training-data`` under ``STATE_DIR``.
+``--source`` is the episode store, ``audit/training-data`` under the state
+directory (``$SPEAR_STATE_DIR``, else ``~/.local/state/spear``).
 It is required rather than defaulted: freezing the wrong store is not a mistake
 worth making convenient.
 
@@ -172,7 +173,7 @@ recovered from.
 Will it fit?
 ============
 
-``training_hardware_report_classify()`` gives a coarse verdict for a 4-bit QLoRA
+``TrainingHardwareReport::classify()`` gives a coarse verdict for a 4-bit QLoRA
 run of the base model: ``LIKELY_FITS`` from 96 GiB; ``MAY_FIT`` from 48 GiB, which means *try a short run
 first*, not *go*; below that, ``LIKELY_DOES_NOT_FIT``.
 

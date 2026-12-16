@@ -31,9 +31,9 @@ described below.
    Mutation and network without confirmation.  ``--no-network`` takes the
    network away from any mode, the web tools included.
 
-The flags pass straight through the ``spear-chat`` launcher to the program
-``spear-chat``, and the startup banner names the active mode plus the flags that reach the other two —
-that line is the only place most users will ever read them.
+The ``spear`` launcher passes the flags to ``spear-chat``, and the startup
+banner names the active mode plus the flags that reach the other two — that
+line is the only place most users will ever read them.
 
 Local operator boundary
 =======================
@@ -151,7 +151,7 @@ write are refused it (``harness/safeguards/target_policy.cpp``). Since a termina
 may run a program whose writes no parser sees — a script, ``patch`` fed on
 stdin, a Makefile rule — the sandbox also binds every ``.git`` and the git
 directories they name read-only, on top of the writable tree, for every
-command granted workspace write (``harness/safeguards/write_protection.cpp``, :doc:`sandbox`).
+command granted workspace write (``harness/safeguards/write_protection.cpp``, :doc:`/harness/sandbox`).
 ``git status``, ``log``, ``diff`` and ``show`` keep working.
 
 Git itself keeps its records. ``add``, ``checkout``, ``restore``,
@@ -178,15 +178,16 @@ or interactive flag — and ``merge --ff-only`` of one named ref. Every other
 
 One publication is allowed as well, and keeps its records: the exact form
 ``git push [--dry-run] origin HEAD:refs/heads/fix/<name>`` -- also
-``feature/`` and ``feat/`` -- of a plain branch name, and the same branch
+``feature/`` and ``feat/`` -- of a plain branch name, optionally with
+GitLab's ``-o merge_request.create``, ``-o merge_request.target=main`` and
+``-o merge_request.merge_when_pipeline_succeeds``, and the same branch
 named directly, ``git push [-u] origin fix/<name>``: no force, no delete, no
 ``--all``, no tags, no other flag, remote or refspec. It carries the separate
-``git:publish``
-capability (confirmed in ASK, granted in AUTO, taken away with the network
-by ``--no-network``); every other ``push`` form and any other write to a
-remote (a ``curl`` POST included) carries ``remote:write``: confirmed in
-ASK, granted in AUTO, refused in SAFE, and removed with the network by
-``--no-network``.
+``git:publish`` capability, and ``git fetch origin main``, the one fetch
+that verifies a merge, carries ``git:fetch-verify``; every other ``push``
+form and any other write to a remote (a ``curl`` POST included) carries
+``remote:write``. All three are confirmed in ASK, granted in AUTO, refused
+in SAFE, and taken away with the network by ``--no-network``.
 
 **Read-only and advisory turns.** A turn that only asks to be told something,
 or is told not to change anything, keeps its reading tools and runs its
@@ -234,6 +235,7 @@ Capabilities
        "git:fetch-verify",
        "gitlab:merge",
        "github:merge",
+       "browser",
        "container-runtime",
        "secrets",
    };
@@ -276,6 +278,24 @@ The default policy:
      - no
      - **confirmed**
      - **yes**
+   * - ``git:fetch-verify``
+     - no
+     - **confirmed**
+     - **yes**
+   * - ``gitlab:merge``, ``github:merge``
+     - no
+     - **confirmed**
+     - **yes**
+   * - ``browser``
+     - no
+     - changes **confirmed**
+     - **yes**
+
+``gitlab:merge`` and ``github:merge`` gate the ``gitlab_mr_merge`` and
+``github_mr_merge`` tools, which merge one green, mergeable request of the
+configured project only after re-reading its head.  ``browser`` gates
+``browser_list`` and ``browser_call``, which drive the user's Chrome
+(:ref:`browser`); a browser call that only reads is not confirmed.
 
 Why reading outside the workspace is a grant, not a hole
 --------------------------------------------------------
@@ -335,8 +355,9 @@ reviewed afterwards from the workspace diff, is confirmed in ``ASK`` and
 granted in ``AUTO``.
 
 ``--no-network`` is the way to an offline session, and it means the whole
-session: ``CapabilityPolicy::without_network()`` drops the capability from every
-mode, and the chat (``spear-chat/chat.cpp``) also withholds ``search_internet`` and ``fetch_url``.
+session: ``CapabilityPolicy::without_network()`` drops it from every mode,
+with ``remote:write``, ``git:publish``, ``git:fetch-verify``, the two merges
+and ``browser``, and the chat (``spear-chat/chat.cpp``) also withholds ``search_internet`` and ``fetch_url``.
 Those two reach the internet from the chat process, outside the capability
 policy entirely, so a flag that only emptied the execution modes would have
 read as offline without being it.
@@ -426,7 +447,7 @@ launch-directory-only boundary.  Because widening
 the write boundary must never be silent, the startup banner names the count.
 
 Each root is bind-mounted in the sandbox at its own host path, so an
-absolute path means the same file inside and outside (:doc:`sandbox`); where
+absolute path means the same file inside and outside (:doc:`/harness/sandbox`); where
 that path is unsafe to mirror, or with ``SPEAR_SANDBOX_IDENTITY_MOUNT=0``, the
 primary falls back to ``/workspace`` and the others to ``/workspaces/<name>``.
 Every root has the same access as the primary (read only in ``SAFE``,
@@ -495,7 +516,7 @@ The fail-closed rule in practice
    * ``prlimit`` absent while resource limits are active;
    * ``systemd-run`` or ``systemctl`` absent while cgroup limits are active
      (unless an outer container runtime owns the cgroup,
-     :doc:`resource_control`);
+     :doc:`/harness/resource_control`);
    * the systemd user bus unavailable;
    * a required cgroup controller not delegated;
    * ``slirp4netns`` absent, or unable to attach through pinned namespaces;

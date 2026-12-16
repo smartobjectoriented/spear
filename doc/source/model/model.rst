@@ -31,7 +31,6 @@ what the harness does when it is not.
 harness turns its own usage into a governed dataset, and what it takes to run
 a job on the card that is also serving the model.
 
-:doc:`model_history` is the record of what was tried and what it cost —
-including the experiment that rented a B200 to learn something a smaller run
-would have shown. It is kept because a choice whose alternatives are
-forgotten gets re-litigated every year.
+:doc:`model_history` is the record of what was tried and why it changed.
+It is kept because a choice whose alternatives are forgotten gets
+re-litigated every year.

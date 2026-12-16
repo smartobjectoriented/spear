@@ -8,8 +8,14 @@ import type * as playwright from '../../..';
 
 const STEP_MS = Math.max(0, Number(process.env.SPEAR_BROWSER_STEP_MS ?? 2000) || 0);
 
+// The cursor fades out once SPEAR stops acting, so that it does not stay in
+// the user's page after the turn: SPEAR has no hook in the page by then.
+const IDLE_MS = 3 * STEP_MS + 2000;
+
 // Built with DOM calls only: pages enforcing Trusted Types refuse innerHTML.
-function drawCursor({ x, y, moveMs }: { x: number, y: number, moveMs: number }) {
+type CursorMove = { x: number, y: number, moveMs: number, idleMs: number };
+
+function drawCursor({ x, y, moveMs, idleMs }: CursorMove) {
   const id = '__spear_cursor';
   let cursor = document.getElementById(id);
   if (!cursor) {
@@ -39,15 +45,23 @@ function drawCursor({ x, y, moveMs }: { x: number, y: number, moveMs: number }) 
     // Lay out the start position first, or the first move would jump.
     cursor.getBoundingClientRect();
   }
-  cursor.style.transition = `transform ${moveMs}ms ease-in-out`;
+  cursor.style.transition = `transform ${moveMs}ms ease-in-out, opacity 400ms`;
+  cursor.style.opacity = '1';
   cursor.style.transform = `translate(${x - 3}px, ${y - 2}px)`;
+
+  const shown = cursor;
+  const timers = window as unknown as { __spear_cursor_idle?: number };
+  clearTimeout(timers.__spear_cursor_idle);
+  timers.__spear_cursor_idle = window.setTimeout(() => {
+    shown.style.opacity = '0';
+  }, idleMs);
 }
 
 export async function spearPointAt(page: playwright.Page, x: number, y: number): Promise<void> {
   if (!STEP_MS)
     return;
   const moveMs = Math.min(450, STEP_MS / 2);
-  await page.evaluate(drawCursor, { x, y, moveMs }).catch(() => {});
+  await page.evaluate(drawCursor, { x, y, moveMs, idleMs: IDLE_MS }).catch(() => {});
   await new Promise(f => setTimeout(f, STEP_MS));
 }
 
@@ -84,9 +98,16 @@ function coveringElement(element: Element): string {
   const labels = (element as HTMLInputElement).labels;
   if (labels && Array.from(labels).some(label => label.contains(hit)))
     return '';
-  const label = hit.getAttribute('aria-label') || hit.getAttribute('role') || hit.tagName.toLowerCase();
-  const name = (hit.textContent || '').trim().slice(0, 60);
-  return name ? `${label} "${name}"` : label;
+  // Name the panel the hit belongs to: a bare "div" tells the model nothing.
+  // A backdrop lies outside its dialog: fall back to the open dialog.
+  const dialogs = '[role="dialog"],[role="alertdialog"],[aria-modal="true"]';
+  const shown = Array.from(document.querySelectorAll(dialogs)).find(d => d.getClientRects().length);
+  const panel = hit.closest(dialogs) || shown || hit;
+  const titleId = panel.getAttribute('aria-labelledby');
+  const title = titleId ? document.getElementById(titleId.split(' ')[0])?.textContent : null;
+  const kind = panel.getAttribute('role') || panel.tagName.toLowerCase();
+  const name = (panel.getAttribute('aria-label') || title || panel.textContent || '').trim().slice(0, 60);
+  return name ? `${kind} "${name}"` : kind;
 }
 
 async function checkUncovered(locator: playwright.Locator): Promise<void> {

@@ -6,21 +6,23 @@ Architecture
 
 .. figure:: /img/SPEAR-Architecture-Illustration-01.png
    :width: 100%
-   :alt: Illustrated SPEAR Client and SPEAR Server architecture with all 26
-         implemented functional source directories
+   :alt: Illustrated SPEAR Client and SPEAR Server architecture with all 32
+         implemented functional source directories and the user's Chrome
 
-   Illustrated overview of ARCHITECTURE-01. The 26 labeled functional
+   Illustrated overview of ARCHITECTURE-01. The 32 labeled functional
    blocks correspond one-to-one to implemented source directories; the
    ``agent/`` Coding Core block owns the nested ``agent/integration/``
    adapter and the copied ``agent/hermes/`` code. External actors, data
-   sources, the spear-chat launch and the General Implementation Path are
-   routes and actors, not source directories and not directory blocks.
+   sources, the user's Chrome with SPEAR Chrome, the spear-chat launch and
+   the General Implementation Path are routes and actors, not source
+   directories and not directory blocks.
    The local operator runs spear-chat inside the container; ChatGPT and
    the local supervisor use the Session Bridge. The technical diagrams
    below specify the actual control flows. EXPLORATION-03C is not active.
    The editable source of this illustration is
    ``doc/design/illustration_spec.json`` rendered by
-   ``spear-tools render-illustration``; edit both in the same change.
+   ``spear-tools render-illustration``; edit both, and this raster, in the
+   same change.
 
 The **SPEAR Client** runs in the operator container. From the host terminal,
 run ``spear`` to enter the container, then ``spear-chat`` to start a local
@@ -49,15 +51,15 @@ Source architecture
    :alt: Technical source architecture and selected control and data flows
 
    Technical overview of the implemented source architecture. Paths are
-   relative to ``client/`` unless prefixed by ``server/``. The arrows show
+   relative to ``src/client/`` unless prefixed by ``server/``. The arrows show
    selected functional flows rather than every import.
 
 .. figure:: /img/SPEAR-Source_architecture.svg
    :width: 100%
    :alt: Implemented SPEAR source packages, one directory per functional block
 
-   Implemented package boundaries. Paths are relative to ``client/`` unless
-   explicitly prefixed by ``server/``. The functional flow diagrams below
+   Implemented package boundaries. Paths are relative to ``src/client/``
+   unless explicitly prefixed by ``server/``. The functional flow diagrams below
    describe how the blocks communicate.
 
 The source tree follows the functional decomposition, including the
@@ -226,7 +228,7 @@ Runtime components
    Component ownership and feedback paths. The coding model selects actions;
    deterministic monitors observe them and return advisory guidance.
 
-The coding core (``client/agent/``) is separated from SPEAR policy: it calls a
+The coding core (``src/client/agent/``) is separated from SPEAR policy: it calls a
 ``Host`` interface for every read, write and command, and ``SpearHost``
 implements that interface with SPEAR's policy. Its evidence is turned into the
 implementation verdict by ``completion/verdict.cpp``. In front of every mutation,

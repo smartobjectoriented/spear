@@ -37,6 +37,7 @@ package "agent" {
     +delete_file(const char*, const char*) : const char*
     +run_command(const char*, const char*, int64_t, int64_t) : CommandOutcome*
     +web(const char*, sp_val*, const char**) : const char*
+    +browser(const char*, sp_val*, const char**) : const char*
     +after_tool(ToolRecord*) : void
     +execute_tool(sp_val*, const char*, const char*, sp_val*, const Strv*, ToolRecord**) : const char*
     +has_web() : bool

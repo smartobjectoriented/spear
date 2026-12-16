@@ -76,14 +76,19 @@ Command line
    * - ``spear-chat --record FILE`` / ``--replay FILE``
      - write down every model turn, or answer from a recording while the
        tools, files and gates still run for real
-   * - ``spear-chat corpus list|add|rm|scan``
+   * - ``spear-chat corpus list|add|rm|scan|where``
      - manage the corpus registry (``/corpus`` in the chat)
-   * - ``spear-server``
-     - ``llama-server`` alone
-   * - ``spear-reindex [path]``
-     - rebuild a corpus with the curated walk
-   * - ``spear-index [dir] [--max-files N] [--exclude D]``
+   * - ``spear-chat corpus reindex [NAME…]``
+     - rebuild the index of registered corpora from a shell, as ``/reindex``
+       does
+   * - ``spear-chat corpus index-dir [dir] [--max-files N] [--exclude D]``
      - index any tree
+   * - ``spear-chat corpus status``
+     - the active embedder and every collection of the index
+   * - ``spear-chat <group> --help``
+     - the commands of a group (``corpus``, ``eval``, ``setup``,
+       ``standard``, ``supervisor``, ``training``, ``bridge``, ``claude``);
+       ``spear-chat <group> <command> --help`` describes one
 
 .. note::
 
@@ -177,8 +182,15 @@ A running container must be relaunched to add an import.
 
 Session commands:
 
-   ``/search <q>`` ``/reindex`` ``/history`` ``/skills`` ``/undo``
-   ``/clear`` (``/new``) ``/session`` ``/tools`` ``/model`` (``/switch``)
+   ``/search <q>`` ``/cd`` ``/reindex`` ``/corpus`` ``/history``
+   ``/skills`` ``/undo`` ``/clear`` (``/new``) ``/session`` ``/tools``
+   ``/model`` (``/switch``)
+
+``/cd [DIR]``
+   Move the session's corpus — index, history, workspace knowledge, rules — to
+   a directory inside the launch directory; ``/cd`` alone returns to it.  The
+   tools stay in the launch directory.  A lone ``!cd DIR`` does the same
+   (:doc:`/using/projects`).
 
 ``/model`` (or ``/switch``)
    Change backend or model without leaving the session.
@@ -279,6 +291,26 @@ provider selection (Brave when ``SPEAR_BRAVE_API_KEY`` is configured, the
 keyless DDGS backends otherwise) and the evidence limitations are described in
 :doc:`/using/web_research`; from the :term:`harness` side, in :ref:`the-web-pair`.
 
+Browser Use
+===========
+
+In a container started by ``spear`` (:ref:`container_run`), SPEAR can drive
+your own Chrome through the SPEAR Chrome extension: read and act on pages,
+list and manage tabs, bookmarks, downloads and site settings.  The image
+carries the browser stack; the launcher copies the extension to
+``~/.local/share/spear-chrome/extension``, which you load once, unpacked, from
+``chrome://extensions`` (the launcher says when it changed and must be
+reloaded).  On the first browser action of a session the launcher opens
+SPEAR Chrome's connect page — starting Chrome if needed — and SPEAR waits
+until you choose the tabs and click *Allow*; the approval lasts until Chrome
+closes.  When automatic pairing is unavailable, an interactive ``spear-chat``
+prints a one-use pairing address to paste into the extension; never paste it
+into the chat.  The browser tools exist in ``--ask`` and ``--auto`` only,
+never in ``--safe`` or with ``--no-network``; ``--ask`` confirms every action
+that is not a read.  A tab SPEAR controls is framed in green, and Chrome is
+handed back after each turn.  :ref:`browser` covers the extension and its
+security boundary.
+
 What the assistant learns
 =========================
 
@@ -316,6 +348,11 @@ On every path:
 * writes must resolve inside authorized roots; eligible outside reads are read-only and credentials are protected. A shell
   command is held to the same write scope as the file tools;
 * generated files and snapshot or third-party copies are never written;
+* a push to a remote, or any other write to one, is refused in ``--safe``,
+  confirmed in ``--ask`` and granted in ``--auto``, and ``--no-network``
+  removes it; merging a pull or merge request goes through its own gated
+  adapter (``!github merge``, ``!gitlab merge``)
+  (:doc:`/harness/security_model`);
 * every mutation is checkpointed (the file's earlier content is kept under the
   state directory) and recorded in the audit trail;
 * a turn that keeps repeating a refused operation is stopped by the refusal

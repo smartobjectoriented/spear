@@ -5,7 +5,12 @@ package "common: programs" as common_app {
   class "sp_app.h" as sp_app_h <<(H,#E8E8E8) header>> {
     +sp_app_init(argc, argv)
     +sp_app_run_commands(argc, argv, const sp_command*) : int
+    +sp_app_list_commands(FILE*, prog, const sp_command*)
+    +sp_app_help(argc, argv, usage) : bool
     +sp_app_root() : const char*
+    +sp_app_config_dir() : const char*
+    +sp_app_state_dir() : const char*
+    +sp_app_config_file(name) : char*
   }
   class sp_command <<struct>> {
     +name : const char*

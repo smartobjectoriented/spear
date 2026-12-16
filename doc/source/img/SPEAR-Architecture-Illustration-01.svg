@@ -1,27 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1690" height="1310" viewBox="0 0 1690 1310" role="img">
+<svg xmlns="http://www.w3.org/2000/svg" width="1690" height="1454" viewBox="0 0 1690 1454" role="img">
 <title>SPEAR architecture</title>
-<desc>ARCHITECTURE-01: SPEAR Client in the operator container, SPEAR Server on the inference host Every labelled directory block is one source directory. The operator terminal, the spear-chat launch and the General Implementation Path are routes and external actors, not directory blocks. SpearHost (harness/) is the client-side tool-execution and control-policy boundary, not the SPEAR Server and not the client/server boundary. exploration/ advises; learning/ guides causally; neither authorizes. EXPLORATION-03C is not active.</desc>
+<desc>ARCHITECTURE-01: SPEAR Client in the operator container, SPEAR Server on the inference host Every labelled directory block is one source directory (src/client/, or src/server/ and server/ for the SPEAR Server). The operator terminal, SPEAR Chrome in the user&#x27;s Chrome and the General Implementation Path are routes and external actors, not directory blocks. SpearHost (harness/) is the client-side tool-execution and control-policy boundary, not the SPEAR Server and not the client/server boundary. exploration/ advises; learning/ guides causally; neither authorizes. EXPLORATION-03C is not active.</desc>
 <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#64788D"/></marker></defs>
-<rect width="1690" height="1310" rx="12" fill="#FFFFFF"/>
+<rect width="1690" height="1454" rx="12" fill="#FFFFFF"/>
 <rect x="0" y="0" width="1690" height="6" rx="3" fill="#254C70"/>
 <text x="40" y="46" font-family="DejaVu Sans, Arial, sans-serif" font-size="26" font-weight="700" fill="#16395C" text-anchor="start">SPEAR architecture</text>
 <text x="40" y="72" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="400" fill="#536579" text-anchor="start">ARCHITECTURE-01: SPEAR Client in the operator container, SPEAR Server on the inference host</text>
-<rect x="26" y="100" width="1228" height="1090" rx="14" fill="none" stroke="#B7C3CF" stroke-width="2" stroke-dasharray="10 6"/>
+<rect x="26" y="100" width="1228" height="1234" rx="14" fill="none" stroke="#B7C3CF" stroke-width="2" stroke-dasharray="10 6"/>
 <text x="42" y="130" font-family="DejaVu Sans, Arial, sans-serif" font-size="18" font-weight="700" fill="#16395C" text-anchor="start">SPEAR Client - operator container</text>
-<text x="42" y="1176" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#536579" text-anchor="start">spear -&gt; container shell -&gt; spear-chat inside the container</text>
-<text x="42" y="1158" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#536579" text-anchor="start">General Implementation Path: classification -&gt; coding core -&gt; SpearHost</text>
+<text x="42" y="1320" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#536579" text-anchor="start">spear -&gt; container shell -&gt; spear-chat inside the container</text>
+<text x="42" y="1302" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#536579" text-anchor="start">General Implementation Path: classification -&gt; coding core -&gt; SpearHost</text>
 <rect x="40" y="150" width="250" height="96" rx="9" fill="#F2F4F6" stroke="#8A97A5" stroke-width="1.5" stroke-dasharray="6 4"/>
 <rect x="41" y="158" width="4" height="80" rx="2" fill="#8A97A5"/>
 <text x="54" y="174" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#3D4A57" text-anchor="start">Operator terminal</text>
 <text x="54" y="195" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">spear -&gt; container shell</text>
-<rect x="330" y="150" width="250" height="96" rx="9" fill="#F2F4F6" stroke="#8A97A5" stroke-width="1.5" stroke-dasharray="6 4"/>
-<rect x="331" y="158" width="4" height="80" rx="2" fill="#8A97A5"/>
-<text x="344" y="174" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#3D4A57" text-anchor="start">spear-chat</text>
-<text x="344" y="195" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">launched inside the container</text>
+<rect x="330" y="150" width="250" height="96" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
+<rect x="331" y="158" width="4" height="80" rx="2" fill="#4875A5"/>
+<text x="344" y="174" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Client Program</text>
+<text x="344" y="195" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">spear-chat: the chat and its</text>
+<text x="344" y="212" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">command groups</text>
 <rect x="620" y="150" width="250" height="96" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
 <rect x="621" y="158" width="4" height="80" rx="2" fill="#4875A5"/>
 <text x="634" y="174" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Interactive CLI</text>
-<text x="634" y="195" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">turn_context.cpp</text>
+<text x="634" y="195" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">turn_context.cpp; commands;</text>
+<text x="634" y="212" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">tools</text>
 <rect x="910" y="150" width="250" height="96" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
 <rect x="911" y="158" width="4" height="80" rx="2" fill="#4875A5"/>
 <text x="924" y="174" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Session Bridge</text>
@@ -108,41 +110,68 @@
 <text x="634" y="894" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#70420F" text-anchor="start">Enforced Safeguards</text>
 <text x="634" y="915" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">command_policy.cpp;</text>
 <text x="634" y="932" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">refusal_breaker.cpp</text>
-<rect x="910" y="870" width="250" height="96" rx="9" fill="#EDF3E4" stroke="#708B45" stroke-width="1.5"/>
-<rect x="911" y="878" width="4" height="80" rx="2" fill="#708B45"/>
-<text x="924" y="894" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#425D25" text-anchor="start">Verification &amp; Evidence</text>
-<text x="924" y="915" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">agent_recording.cpp</text>
+<rect x="910" y="870" width="250" height="96" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
+<rect x="911" y="878" width="4" height="80" rx="2" fill="#45897E"/>
+<text x="924" y="894" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Browser Use</text>
+<text x="924" y="915" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">embedded Playwright MCP;</text>
+<text x="924" y="932" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">drives the user&#x27;s Chrome</text>
 <rect x="40" y="1014" width="250" height="96" rx="9" fill="#EDF3E4" stroke="#708B45" stroke-width="1.5"/>
 <rect x="41" y="1022" width="4" height="80" rx="2" fill="#708B45"/>
-<text x="54" y="1038" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#425D25" text-anchor="start">Completion / Finalization</text>
-<text x="54" y="1059" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">verdict.cpp</text>
+<text x="54" y="1038" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#425D25" text-anchor="start">Verification &amp; Evidence</text>
+<text x="54" y="1059" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">agent_recording.cpp</text>
 <rect x="330" y="1014" width="250" height="96" rx="9" fill="#EDF3E4" stroke="#708B45" stroke-width="1.5"/>
 <rect x="331" y="1022" width="4" height="80" rx="2" fill="#708B45"/>
-<text x="344" y="1038" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#425D25" text-anchor="start">Persistent State</text>
-<text x="344" y="1059" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">session_store.cpp</text>
-<rect x="620" y="1014" width="250" height="96" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
-<rect x="621" y="1022" width="4" height="80" rx="2" fill="#8063AA"/>
-<text x="634" y="1038" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Offline Training</text>
-<text x="634" y="1059" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">training_controller.cpp</text>
-<rect x="1306" y="100" width="358" height="370" rx="14" fill="none" stroke="#B7C3CF" stroke-width="2" stroke-dasharray="10 6"/>
+<text x="344" y="1038" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#425D25" text-anchor="start">Completion / Finalization</text>
+<text x="344" y="1059" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">verdict.cpp</text>
+<rect x="620" y="1014" width="250" height="96" rx="9" fill="#EDF3E4" stroke="#708B45" stroke-width="1.5"/>
+<rect x="621" y="1022" width="4" height="80" rx="2" fill="#708B45"/>
+<text x="634" y="1038" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#425D25" text-anchor="start">Persistent State</text>
+<text x="634" y="1059" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">session_store.cpp</text>
+<rect x="910" y="1014" width="250" height="96" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
+<rect x="911" y="1022" width="4" height="80" rx="2" fill="#8063AA"/>
+<text x="924" y="1038" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Offline Training</text>
+<text x="924" y="1059" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">training_controller.cpp</text>
+<rect x="40" y="1158" width="250" height="96" rx="9" fill="#EDF3E4" stroke="#708B45" stroke-width="1.5"/>
+<rect x="41" y="1166" width="4" height="80" rx="2" fill="#708B45"/>
+<text x="54" y="1182" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#425D25" text-anchor="start">Evaluation</text>
+<text x="54" y="1203" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">run_eval.cpp; spear-chat eval</text>
+<rect x="330" y="1158" width="250" height="96" rx="9" fill="#EDF3E4" stroke="#708B45" stroke-width="1.5"/>
+<rect x="331" y="1166" width="4" height="80" rx="2" fill="#708B45"/>
+<text x="344" y="1182" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#425D25" text-anchor="start">Benchmarks</text>
+<text x="344" y="1203" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">acceptance.cpp; tasks; scoring</text>
+<rect x="620" y="1158" width="250" height="96" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
+<rect x="621" y="1166" width="4" height="80" rx="2" fill="#4875A5"/>
+<text x="634" y="1182" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Tunnel Watcher</text>
+<text x="634" y="1203" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">network_watch.cpp; host side,</text>
+<text x="634" y="1220" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">beside the launcher</text>
+<rect x="1306" y="100" width="358" height="514" rx="14" fill="none" stroke="#B7C3CF" stroke-width="2" stroke-dasharray="10 6"/>
 <text x="1322" y="130" font-family="DejaVu Sans, Arial, sans-serif" font-size="18" font-weight="700" fill="#16395C" text-anchor="start">SPEAR Server - inference host</text>
-<text x="1322" y="456" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#536579" text-anchor="start">llama-server on :8010; embedding over SSH</text>
+<text x="1322" y="600" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#536579" text-anchor="start">llama-server on :8010; embedding over SSH</text>
 <rect x="1320" y="150" width="250" height="96" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
 <rect x="1321" y="158" width="4" height="80" rx="2" fill="#8063AA"/>
 <text x="1334" y="174" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Inference Service</text>
 <text x="1334" y="195" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">llama-server; spear-inference</text>
 <rect x="1320" y="294" width="250" height="96" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
 <rect x="1321" y="302" width="4" height="80" rx="2" fill="#8063AA"/>
-<text x="1334" y="318" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Embedding Worker</text>
-<text x="1334" y="339" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">worker.cpp</text>
-<rect x="1320" y="478" width="250" height="96" rx="9" fill="#F2F4F6" stroke="#8A97A5" stroke-width="1.5" stroke-dasharray="6 4"/>
-<rect x="1321" y="486" width="4" height="80" rx="2" fill="#8A97A5"/>
-<text x="1334" y="502" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#3D4A57" text-anchor="start">ChatGPT</text>
-<text x="1334" y="523" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">MCP bridge client</text>
+<text x="1334" y="318" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Embedding Server</text>
+<text x="1334" y="339" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">program the SSH call runs</text>
+<rect x="1320" y="438" width="250" height="96" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
+<rect x="1321" y="446" width="4" height="80" rx="2" fill="#8063AA"/>
+<text x="1334" y="462" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Embedding Worker</text>
+<text x="1334" y="483" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">worker.cpp</text>
 <rect x="1320" y="622" width="250" height="96" rx="9" fill="#F2F4F6" stroke="#8A97A5" stroke-width="1.5" stroke-dasharray="6 4"/>
 <rect x="1321" y="630" width="4" height="80" rx="2" fill="#8A97A5"/>
-<text x="1334" y="646" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#3D4A57" text-anchor="start">Model endpoints</text>
-<text x="1334" y="667" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">OpenAI-compatible</text>
+<text x="1334" y="646" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#3D4A57" text-anchor="start">ChatGPT</text>
+<text x="1334" y="667" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">MCP bridge client</text>
+<rect x="1320" y="766" width="250" height="96" rx="9" fill="#F2F4F6" stroke="#8A97A5" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="1321" y="774" width="4" height="80" rx="2" fill="#8A97A5"/>
+<text x="1334" y="790" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#3D4A57" text-anchor="start">Model endpoints</text>
+<text x="1334" y="811" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">OpenAI-compatible</text>
+<rect x="1320" y="910" width="250" height="96" rx="9" fill="#F2F4F6" stroke="#8A97A5" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="1321" y="918" width="4" height="80" rx="2" fill="#8A97A5"/>
+<text x="1334" y="934" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#3D4A57" text-anchor="start">User&#x27;s Chrome</text>
+<text x="1334" y="955" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">SPEAR Chrome extension;</text>
+<text x="1334" y="972" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">approved tabs</text>
 <path d="M290.0 198.0 L330.0 198.0" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <path d="M580.0 198.0 L620.0 198.0" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <path d="M910.0 198.0 L870.0 198.0" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
@@ -156,20 +185,24 @@
 <path d="M745.0 534.0 L745.0 726.0" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <path d="M910.0 486.0 L580.0 486.0" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <path d="M261.7 582.0 L358.3 534.0" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
-<path d="M551.7 678.0 L938.3 870.0" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M422.8 678.0 L197.2 1014.0" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <path d="M910.0 599.0 L580.0 517.0" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <path d="M165.0 726.0 L165.0 534.0" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <path d="M870.0 774.0 L910.0 774.0" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <path d="M620.0 805.0 L290.0 887.0" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <path d="M648.3 822.0 L551.7 870.0" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <path d="M745.0 822.0 L745.0 870.0" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
-<path d="M290.0 1041.3 L910.0 938.7" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
-<path d="M455.0 390.0 L455.0 1014.0" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M330.0 1062.0 L290.0 1062.0" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M474.3 390.0 L725.7 1014.0" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M841.7 822.0 L938.3 870.0" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <path d="M1080.6 582.0 L1399.4 246.0" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <text x="1246.0" y="408.0" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">SSH tunnel: chat completions</text>
 <path d="M290.0 731.8 L1320.0 384.2" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <text x="811.0" y="552.0" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">SSH: document chunks to embed</text>
-<text x="40" y="1190" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">Every labelled directory block is one source directory. The operator terminal, the spear-chat launch and the General Implementation Path are routes</text>
-<text x="40" y="1209" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">and external actors, not directory blocks. SpearHost (harness/) is the client-side tool-execution and control-policy boundary, not the SPEAR Server</text>
-<text x="40" y="1228" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">and not the client/server boundary. exploration/ advises; learning/ guides causally; neither authorizes. EXPLORATION-03C is not active.</text>
+<path d="M1160.0 930.2 L1320.0 945.8" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="1246.0" y="932.0" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">paired</text>
+<text x="40" y="1334" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">Every labelled directory block is one source directory (src/client/, or src/server/ and server/ for the SPEAR Server). The operator terminal, SPEAR</text>
+<text x="40" y="1353" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">Chrome in the user&#x27;s Chrome and the General Implementation Path are routes and external actors, not directory blocks. SpearHost (harness/) is the</text>
+<text x="40" y="1372" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">client-side tool-execution and control-policy boundary, not the SPEAR Server and not the client/server boundary. exploration/ advises; learning/</text>
+<text x="40" y="1391" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">guides causally; neither authorizes. EXPLORATION-03C is not active.</text>
 </svg>

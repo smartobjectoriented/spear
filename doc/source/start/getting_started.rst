@@ -40,7 +40,7 @@ only prerequisite:
 
    $ git clone https://github.com/smartobjectoriented/spear ~/spear
    $ cd ~/spear
-   $ scripts/docker/build.sh        # spear:<version>-public: builds the harness and llama.cpp, fetches the embedding models
+   $ scripts/docker/build.sh        # spear:<version>-public: builds the harness and llama.cpp, fetches the embedding model
 
 Then run it as :doc:`/start/container_run` shows: the image carries the harness
 and the embedder, and you mount your own checkouts and point it at a model
@@ -175,6 +175,17 @@ each applicable requirement holds.  ``COMPLIANCE NOT DEMONSTRATED`` does *not*
 mean non-compliant: it means that evidence is missing, and a project can
 supply it (:ref:`normative_checks`).  :doc:`/reasoning/evidence` explains every
 verdict and :ref:`mixed_mode` shows a complete one.
+
+Let it use your browser
+=======================
+
+In a container started by ``spear``, SPEAR can also drive your own Chrome
+(Browser Use) through the SPEAR Chrome extension.  Load the extension once,
+unpacked, from the directory the launcher names
+(``~/.local/share/spear-chrome/extension``) in ``chrome://extensions``; on
+the first browser action of a session, click *Allow* on the connect page it
+opens.  The browser is offered in ``--ask`` and ``--auto`` only
+(:ref:`usage`); :ref:`browser` has the details.
 
 Retrieval is not a detail
 =========================

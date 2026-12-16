@@ -86,6 +86,54 @@ refused ones included, ends as a ``ToolRecord``. ``record()`` in
 implementation verdict is computed from these records, never from the model's
 account. See :ref:`tool_harness` and :ref:`sandbox`.
 
+.. _uml_seq_browser:
+
+A browser call and the pairing of SPEAR Chrome
+----------------------------------------------
+
+.. raw:: html
+
+   <div class="uml-diagram" style="overflow-x: auto; text-align: center">
+
+.. raw:: html
+   :file: svg/sequences-browser.svg
+
+.. raw:: html
+
+   </div>
+
+.. only:: latex
+
+   .. image:: /uml/svg/sequences-browser.svg
+
+.. rst-class:: center
+
+*browser_call from the coding core to the user's Chrome, with the first pairing*
+
+``browser_list`` and ``browser_call`` (:ref:`browser`) leave the coding core as the other
+tools do, but ``SpearHost`` hands them to ``port_browser()``
+(``src/client/cli/tool_routing.cpp``), which gives the step its own
+liveness allowance: the user may take five minutes to approve.
+``tool_handlers_registered_browser_call()``
+(``src/client/cli/tool_handlers.cpp``) stands every gate before the browser
+is reached: the turn's restriction for a call that changes something, the
+session's ``browser`` capability, the image's own files under
+``/run/spear-browser``, the tool's declaration in the listing, its arguments
+checked against it, and the operator's confirmation in ASK.  The
+``McpProvider`` runs ``controller.py`` (``spear-chrome/playwright/``), whose
+``EmbeddedBrowser`` checks the arguments once more against its allowlist and
+starts Playwright's MCP server.  That server publishes a one-use loopback
+address in a private ``pairing.txt``, never in an MCP answer.  On the host,
+the watcher of ``native-host.py`` (``spear-chrome/host/native_messaging.py``)
+lists the pending requests through ``show_pairing.py`` and opens the
+extension's approval page; only the user's *Allow* makes the extension claim
+the address through native messaging.  When the extension has not answered
+``ready`` after twelve seconds, the controller of an interactive
+``spear-chat`` prints the address on its terminal for a manual pairing.
+After every turn ``tool_handlers_browser_release()`` closes the controller,
+so the next turn pairs again, without a prompt when the user already
+approved this Chrome session.
+
 .. _uml_seq_retrieval:
 
 A retrieval query against the vector index

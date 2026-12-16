@@ -1,15 +1,16 @@
 # SPEAR Chrome extension
 
 Derived from Microsoft Playwright's Apache-2.0 licensed `packages/extension`.
-The upstream revision, extension version, paired npm versions and our
-distinct public extension key are in upstream.json. The upstream publish
-workflow is linked there. No private signing key is shipped.
+It is built in the image from the vendored Playwright source
+(`src/client/browser/playwright/`) by the `browser-build` stage of
+`docker/Dockerfile.harness`, which applies
+`spear-chrome/playwright/prepare_embedded.py`: SPEAR's name, the public key
+of `upstream.json` (which fixes the ID `iphfnodckehefkbbogbehalibopiehml`),
+the extra permissions, the pairing flow and the `SPEAR.*` commands. The
+build keeps Playwright's LICENSE and NOTICE beside it. No private signing key
+is shipped.
 
-The installer builds upstream at that exact revision, copies its extension
-distribution, preserves LICENSE and NOTICE and rebrands the manifest and
-extension titles. The public manifest key fixes the unpacked extension ID.
-The paired server is adapted to discover that ID, not the official extension.
-No changes to CDP, the selection/approval mechanism, or the extension protocol.
-Do not load the upstream extension as a substitute for SPEAR Chrome.
-
-Build artifacts and the temporary upstream checkout are not committed.
+The `spear` launcher copies the built extension to
+`~/.local/share/spear-chrome/extension`; load it unpacked from there
+(`doc/source/harness/browser.rst`). Do not load the upstream Playwright
+extension in its place.

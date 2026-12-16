@@ -1,17 +1,17 @@
 <mxfile host="spear-doc" type="device">
   <diagram name="Harness" id="harness">
-    <mxGraphModel background="#ffffff" grid="0" page="1" pageWidth="1216" pageHeight="684" pageScale="1">
+    <mxGraphModel background="#ffffff" grid="0" page="1" pageWidth="1514" pageHeight="684" pageScale="1">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
         <mxCell id="title" value="Tool execution harness" vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=26;fontColor=#16395C;fontStyle=1;">
-          <mxGeometry x="34" y="12" width="1148" height="34" as="geometry" />
+          <mxGeometry x="34" y="12" width="1446" height="34" as="geometry" />
         </mxCell>
         <mxCell id="subtitle" value="Separate the decision, boundary, execution and observation layers." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=15;fontColor=#16395C;">
-          <mxGeometry x="34" y="50" width="1148" height="35" as="geometry" />
+          <mxGeometry x="34" y="50" width="1446" height="35" as="geometry" />
         </mxCell>
-        <mxCell id="note" value="Host commands are not shell commands. Native Web is not a sandboxed terminal invocation." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=14;fontColor=#16395C;">
-          <mxGeometry x="34" y="614" width="1148" height="58" as="geometry" />
+        <mxCell id="note" value="Host commands are not shell commands. Native Web and Browser Use run in the controller, not in a sandboxed terminal invocation." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=14;fontColor=#16395C;">
+          <mxGeometry x="34" y="614" width="1446" height="58" as="geometry" />
         </mxCell>
         <mxCell id="a" value="&lt;b&gt;Proposed call&lt;/b&gt;&lt;br&gt;Model tool schema + arguments" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#F0EAF8;strokeColor=#8063AA;fontColor=#4D346D;">
           <mxGeometry x="34.0" y="114" width="254" height="116" as="geometry" />
@@ -45,6 +45,9 @@
         </mxCell>
         <mxCell id="k" value="&lt;b&gt;Return to loop&lt;/b&gt;&lt;br&gt;Result + separate advisory" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
           <mxGeometry x="928.0" y="458" width="254" height="116" as="geometry" />
+        </mxCell>
+        <mxCell id="l" value="&lt;b&gt;Browser Use&lt;/b&gt;&lt;br&gt;browser_list / browser_call; Playwright MCP; user&amp;#x27;s Chrome" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
+          <mxGeometry x="1226.0" y="286" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="legend0" value="" vertex="1" parent="1" style="rounded=1;fillColor=#E8F0F9;strokeColor=#4875A5;">
           <mxGeometry x="34" y="596" width="13" height="13" as="geometry" />
@@ -112,6 +115,12 @@
         <mxCell id="edge11" edge="1" parent="1" source="b" target="e" style="endArrow=block;endFill=1;strokeColor=#64788D;strokeWidth=2;html=1;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
+        <mxCell id="edge12" edge="1" parent="1" source="d" target="l" style="endArrow=block;endFill=1;strokeColor=#64788D;strokeWidth=2;html=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge13" edge="1" parent="1" source="l" target="k" style="endArrow=block;endFill=1;strokeColor=#64788D;strokeWidth=2;html=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
       </root>
     </mxGraphModel>
   </diagram>
@@ -129,10 +138,10 @@
         <mxCell id="note" value="AUTO may report task-focus deviations rather than enforce them; it does not authorize credential access or unrestricted writes." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=14;fontColor=#16395C;">
           <mxGeometry x="34" y="614" width="1148" height="58" as="geometry" />
         </mxCell>
-        <mxCell id="a" value="&lt;b&gt;SAFE&lt;/b&gt;&lt;br&gt;Read-only; no shell network" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#FFF1DF;strokeColor=#B57B35;fontColor=#70420F;">
+        <mxCell id="a" value="&lt;b&gt;SAFE&lt;/b&gt;&lt;br&gt;Read-only; no shell network; no browser" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#FFF1DF;strokeColor=#B57B35;fontColor=#70420F;">
           <mxGeometry x="34.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="b" value="&lt;b&gt;ASK&lt;/b&gt;&lt;br&gt;Confirm sensitive operations" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#FFF1DF;strokeColor=#B57B35;fontColor=#70420F;">
+        <mxCell id="b" value="&lt;b&gt;ASK&lt;/b&gt;&lt;br&gt;Confirm sensitive operations and browser actions" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#FFF1DF;strokeColor=#B57B35;fontColor=#70420F;">
           <mxGeometry x="332.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="c" value="&lt;b&gt;AUTO&lt;/b&gt;&lt;br&gt;Granted writes/network; no routine confirmation" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#FFF1DF;strokeColor=#B57B35;fontColor=#70420F;">
@@ -339,18 +348,18 @@
     </mxGraphModel>
   </diagram>
   <diagram name="Network" id="network">
-    <mxGraphModel background="#ffffff" grid="0" page="1" pageWidth="1216" pageHeight="684" pageScale="1">
+    <mxGraphModel background="#ffffff" grid="0" page="1" pageWidth="1216" pageHeight="856" pageScale="1">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
         <mxCell id="title" value="Network paths" vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=26;fontColor=#16395C;fontStyle=1;">
           <mxGeometry x="34" y="12" width="1148" height="34" as="geometry" />
         </mxCell>
-        <mxCell id="subtitle" value="Controller Web tools and sandboxed command networking are distinct." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=15;fontColor=#16395C;">
+        <mxCell id="subtitle" value="Controller Web tools, Browser Use and sandboxed command networking are distinct." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=15;fontColor=#16395C;">
           <mxGeometry x="34" y="50" width="1148" height="35" as="geometry" />
         </mxCell>
-        <mxCell id="note" value="Successful native fetch does not establish that DNS works inside the terminal sandbox." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=14;fontColor=#16395C;">
-          <mxGeometry x="34" y="614" width="1148" height="58" as="geometry" />
+        <mxCell id="note" value="Successful native fetch does not establish that DNS works inside the terminal sandbox. The terminal sandbox may not bind the browser controller directory." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=14;fontColor=#16395C;">
+          <mxGeometry x="34" y="786" width="1148" height="58" as="geometry" />
         </mxCell>
         <mxCell id="a" value="&lt;b&gt;Native Web call&lt;/b&gt;&lt;br&gt;search_internet / fetch_url" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#F0EAF8;strokeColor=#8063AA;fontColor=#4D346D;">
           <mxGeometry x="34.0" y="114" width="254" height="116" as="geometry" />
@@ -376,7 +385,7 @@
         <mxCell id="h" value="&lt;b&gt;slirp4netns&lt;/b&gt;&lt;br&gt;Attach; wait ready; release child" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
           <mxGeometry x="928.0" y="286" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="i" value="&lt;b&gt;Offline / refused&lt;/b&gt;&lt;br&gt;No network when disabled" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#FFF1DF;strokeColor=#B57B35;fontColor=#70420F;">
+        <mxCell id="i" value="&lt;b&gt;Offline / refused&lt;/b&gt;&lt;br&gt;No network or browser when disabled" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#FFF1DF;strokeColor=#B57B35;fontColor=#70420F;">
           <mxGeometry x="332.0" y="458" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="j" value="&lt;b&gt;Failure path&lt;/b&gt;&lt;br&gt;Fail closed if attachment fails" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#FFF1DF;strokeColor=#B57B35;fontColor=#70420F;">
@@ -385,35 +394,47 @@
         <mxCell id="k" value="&lt;b&gt;Command network&lt;/b&gt;&lt;br&gt;DNS/TLS; host loopback blocked" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
           <mxGeometry x="928.0" y="458" width="254" height="116" as="geometry" />
         </mxCell>
+        <mxCell id="l" value="&lt;b&gt;Browser call&lt;/b&gt;&lt;br&gt;browser_list / browser_call" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#F0EAF8;strokeColor=#8063AA;fontColor=#4D346D;">
+          <mxGeometry x="34.0" y="630" width="254" height="116" as="geometry" />
+        </mxCell>
+        <mxCell id="m" value="&lt;b&gt;Controller filter&lt;/b&gt;&lt;br&gt;Tool and argument allowlist; stdio only" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
+          <mxGeometry x="332.0" y="630" width="254" height="116" as="geometry" />
+        </mxCell>
+        <mxCell id="n" value="&lt;b&gt;Playwright MCP relay&lt;/b&gt;&lt;br&gt;127.0.0.1; one-use 256-bit pairing approved in Chrome" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#FFF1DF;strokeColor=#B57B35;fontColor=#70420F;">
+          <mxGeometry x="630.0" y="630" width="254" height="116" as="geometry" />
+        </mxCell>
+        <mxCell id="o" value="&lt;b&gt;SPEAR Chrome&lt;/b&gt;&lt;br&gt;Approved tabs of the user&amp;#x27;s Chrome" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
+          <mxGeometry x="928.0" y="630" width="254" height="116" as="geometry" />
+        </mxCell>
         <mxCell id="legend0" value="" vertex="1" parent="1" style="rounded=1;fillColor=#E8F0F9;strokeColor=#4875A5;">
-          <mxGeometry x="34" y="596" width="13" height="13" as="geometry" />
+          <mxGeometry x="34" y="768" width="13" height="13" as="geometry" />
         </mxCell>
         <mxCell id="legendtext0" value="Control / orchestration" vertex="1" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontColor=#536579;">
-          <mxGeometry x="53" y="591" width="170.1" height="23" as="geometry" />
+          <mxGeometry x="53" y="763" width="170.1" height="23" as="geometry" />
         </mxCell>
         <mxCell id="legend1" value="" vertex="1" parent="1" style="rounded=1;fillColor=#F0EAF8;strokeColor=#8063AA;">
-          <mxGeometry x="223.1" y="596" width="13" height="13" as="geometry" />
+          <mxGeometry x="223.1" y="768" width="13" height="13" as="geometry" />
         </mxCell>
         <mxCell id="legendtext1" value="Model / inference" vertex="1" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontColor=#536579;">
-          <mxGeometry x="242.1" y="591" width="129.9" height="23" as="geometry" />
+          <mxGeometry x="242.1" y="763" width="129.9" height="23" as="geometry" />
         </mxCell>
         <mxCell id="legend2" value="" vertex="1" parent="1" style="rounded=1;fillColor=#E8F4F2;strokeColor=#45897E;">
-          <mxGeometry x="372.0" y="596" width="13" height="13" as="geometry" />
+          <mxGeometry x="372.0" y="768" width="13" height="13" as="geometry" />
         </mxCell>
         <mxCell id="legendtext2" value="Tools / context" vertex="1" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontColor=#536579;">
-          <mxGeometry x="391.0" y="591" width="126" height="23" as="geometry" />
+          <mxGeometry x="391.0" y="763" width="126" height="23" as="geometry" />
         </mxCell>
         <mxCell id="legend3" value="" vertex="1" parent="1" style="rounded=1;fillColor=#FFF1DF;strokeColor=#B57B35;">
-          <mxGeometry x="517.0" y="596" width="13" height="13" as="geometry" />
+          <mxGeometry x="517.0" y="768" width="13" height="13" as="geometry" />
         </mxCell>
         <mxCell id="legendtext3" value="Authority / boundary" vertex="1" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontColor=#536579;">
-          <mxGeometry x="536.0" y="591" width="150.0" height="23" as="geometry" />
+          <mxGeometry x="536.0" y="763" width="150.0" height="23" as="geometry" />
         </mxCell>
         <mxCell id="legend4" value="" vertex="1" parent="1" style="rounded=1;fillColor=#EDF3E4;strokeColor=#708B45;">
-          <mxGeometry x="686.0" y="596" width="13" height="13" as="geometry" />
+          <mxGeometry x="686.0" y="768" width="13" height="13" as="geometry" />
         </mxCell>
         <mxCell id="legendtext4" value="Evidence / outcome" vertex="1" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontColor=#536579;">
-          <mxGeometry x="705.0" y="591" width="136.60000000000002" height="23" as="geometry" />
+          <mxGeometry x="705.0" y="763" width="136.60000000000002" height="23" as="geometry" />
         </mxCell>
         <mxCell id="edge0" edge="1" parent="1" source="a" target="b" style="endArrow=block;endFill=1;strokeColor=#64788D;strokeWidth=2;html=1;">
           <mxGeometry relative="1" as="geometry" />
@@ -442,6 +463,18 @@
         <mxCell id="edge8" edge="1" parent="1" source="h" target="k" style="endArrow=block;endFill=1;strokeColor=#64788D;strokeWidth=2;html=1;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
+        <mxCell id="edge9" edge="1" parent="1" source="l" target="m" style="endArrow=block;endFill=1;strokeColor=#64788D;strokeWidth=2;html=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge10" edge="1" parent="1" source="m" target="n" style="endArrow=block;endFill=1;strokeColor=#64788D;strokeWidth=2;html=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge11" edge="1" parent="1" source="n" target="o" style="endArrow=block;endFill=1;strokeColor=#64788D;strokeWidth=2;html=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge12" edge="1" parent="1" source="l" target="i" style="endArrow=block;endFill=1;strokeColor=#64788D;strokeWidth=2;html=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
       </root>
     </mxGraphModel>
   </diagram>
@@ -456,7 +489,7 @@
         <mxCell id="subtitle" value="Kernel enforcement is distinct from model token and tool budgets." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=15;fontColor=#16395C;">
           <mxGeometry x="34" y="50" width="1148" height="35" as="geometry" />
         </mxCell>
-        <mxCell id="note" value="Defaults are from DEFAULT_CGROUP_LIMITS; older measurements at other limits are historical." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=14;fontColor=#16395C;">
+        <mxCell id="note" value="Defaults are from resource_control_default_cgroup_limits(); older measurements at other limits are historical." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=14;fontColor=#16395C;">
           <mxGeometry x="34" y="442" width="1148" height="58" as="geometry" />
         </mxCell>
         <mxCell id="a" value="&lt;b&gt;Harness supervisor&lt;/b&gt;&lt;br&gt;Outside per-command scope" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
@@ -538,18 +571,18 @@
     </mxGraphModel>
   </diagram>
   <diagram name="Layout" id="layout">
-    <mxGraphModel background="#ffffff" grid="0" page="1" pageWidth="1216" pageHeight="684" pageScale="1">
+    <mxGraphModel background="#ffffff" grid="0" page="1" pageWidth="1216" pageHeight="856" pageScale="1">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
         <mxCell id="title" value="Source and state layout" vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=26;fontColor=#16395C;fontStyle=1;">
           <mxGeometry x="34" y="12" width="1148" height="34" as="geometry" />
         </mxCell>
-        <mxCell id="subtitle" value="Separate source, installed image, runtime snapshot and persistent state." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=15;fontColor=#16395C;">
+        <mxCell id="subtitle" value="Separate source, installed image, runtime snapshot, configuration and state." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=15;fontColor=#16395C;">
           <mxGeometry x="34" y="50" width="1148" height="35" as="geometry" />
         </mxCell>
-        <mxCell id="note" value="Paths vary by deployment. Source edits are not automatically installed in the image or an already-running session." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=14;fontColor=#16395C;">
-          <mxGeometry x="34" y="614" width="1148" height="58" as="geometry" />
+        <mxCell id="note" value="Paths vary by deployment. client/ holds only tracked content. Source edits are not automatically installed in the image or an already-running session." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=14;fontColor=#16395C;">
+          <mxGeometry x="34" y="786" width="1148" height="58" as="geometry" />
         </mxCell>
         <mxCell id="a" value="&lt;b&gt;src/client/agent + task&lt;/b&gt;&lt;br&gt;Coding core; task controller" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
           <mxGeometry x="34.0" y="114" width="254" height="116" as="geometry" />
@@ -563,59 +596,65 @@
         <mxCell id="d" value="&lt;b&gt;src/client/models + retrieval&lt;/b&gt;&lt;br&gt;Inference adapters; indexing" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#F0EAF8;strokeColor=#8063AA;fontColor=#4D346D;">
           <mxGeometry x="928.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="e" value="&lt;b&gt;cli/ + bridge/ + supervisor/&lt;/b&gt;&lt;br&gt;REPL; remote sessions; plans" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
+        <mxCell id="e" value="&lt;b&gt;spear-chat/ + cli/ + bridge/ + supervisor/&lt;/b&gt;&lt;br&gt;One program: chat and command groups" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
           <mxGeometry x="34.0" y="286" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="f" value="&lt;b&gt;docker/ + scripts/&lt;/b&gt;&lt;br&gt;Image, launcher, tunnel, snapshot" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
           <mxGeometry x="332.0" y="286" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="g" value="&lt;b&gt;server/ + llama.cpp-next/&lt;/b&gt;&lt;br&gt;Inference host; model runtime" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#F0EAF8;strokeColor=#8063AA;fontColor=#4D346D;">
+        <mxCell id="g" value="&lt;b&gt;server/ + src/server/&lt;/b&gt;&lt;br&gt;Inference host scripts; embedding server" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#F0EAF8;strokeColor=#8063AA;fontColor=#4D346D;">
           <mxGeometry x="630.0" y="286" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="h" value="&lt;b&gt;doc/ + tests/&lt;/b&gt;&lt;br&gt;Sphinx, diagrams, validation" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
           <mxGeometry x="928.0" y="286" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="i" value="&lt;b&gt;/opt/spear/client&lt;/b&gt;&lt;br&gt;Installed image code" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
+        <mxCell id="i" value="&lt;b&gt;/opt/spear (image)&lt;/b&gt;&lt;br&gt;bin/ programs; client/ content" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
           <mxGeometry x="34.0" y="458" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="j" value="&lt;b&gt;/tmp/spear-app/&amp;lt;hash&amp;gt;&lt;/b&gt;&lt;br&gt;Source-backed immutable session snapshot" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
           <mxGeometry x="332.0" y="458" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="k" value="&lt;b&gt;/state (configured)&lt;/b&gt;&lt;br&gt;Audit, history, knowledge, bridge, supervisor" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#EDF3E4;strokeColor=#708B45;fontColor=#425D25;">
+        <mxCell id="k" value="&lt;b&gt;State directory&lt;/b&gt;&lt;br&gt;SPEAR_STATE_DIR or ~/.local/state/spear: history, audit, index" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#EDF3E4;strokeColor=#708B45;fontColor=#425D25;">
           <mxGeometry x="630.0" y="458" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="l" value="&lt;b&gt;experiments/&lt;/b&gt;&lt;br&gt;Historical experiments; not runtime" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#EDF3E4;strokeColor=#708B45;fontColor=#425D25;">
           <mxGeometry x="928.0" y="458" width="254" height="116" as="geometry" />
         </mxCell>
+        <mxCell id="m" value="&lt;b&gt;spear-chrome/ + src/client/browser/&lt;/b&gt;&lt;br&gt;SPEAR Chrome; pairing helper; pinned Playwright" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
+          <mxGeometry x="332.0" y="630" width="254" height="116" as="geometry" />
+        </mxCell>
+        <mxCell id="n" value="&lt;b&gt;Configuration directory&lt;/b&gt;&lt;br&gt;SPEAR_CONFIG_DIR or ~/.config/spear: local.conf, projects.json" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
+          <mxGeometry x="630.0" y="630" width="254" height="116" as="geometry" />
+        </mxCell>
         <mxCell id="legend0" value="" vertex="1" parent="1" style="rounded=1;fillColor=#E8F0F9;strokeColor=#4875A5;">
-          <mxGeometry x="34" y="596" width="13" height="13" as="geometry" />
+          <mxGeometry x="34" y="768" width="13" height="13" as="geometry" />
         </mxCell>
         <mxCell id="legendtext0" value="Control / orchestration" vertex="1" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontColor=#536579;">
-          <mxGeometry x="53" y="591" width="170.1" height="23" as="geometry" />
+          <mxGeometry x="53" y="763" width="170.1" height="23" as="geometry" />
         </mxCell>
         <mxCell id="legend1" value="" vertex="1" parent="1" style="rounded=1;fillColor=#F0EAF8;strokeColor=#8063AA;">
-          <mxGeometry x="223.1" y="596" width="13" height="13" as="geometry" />
+          <mxGeometry x="223.1" y="768" width="13" height="13" as="geometry" />
         </mxCell>
         <mxCell id="legendtext1" value="Model / inference" vertex="1" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontColor=#536579;">
-          <mxGeometry x="242.1" y="591" width="129.9" height="23" as="geometry" />
+          <mxGeometry x="242.1" y="763" width="129.9" height="23" as="geometry" />
         </mxCell>
         <mxCell id="legend2" value="" vertex="1" parent="1" style="rounded=1;fillColor=#E8F4F2;strokeColor=#45897E;">
-          <mxGeometry x="372.0" y="596" width="13" height="13" as="geometry" />
+          <mxGeometry x="372.0" y="768" width="13" height="13" as="geometry" />
         </mxCell>
         <mxCell id="legendtext2" value="Tools / context" vertex="1" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontColor=#536579;">
-          <mxGeometry x="391.0" y="591" width="126" height="23" as="geometry" />
+          <mxGeometry x="391.0" y="763" width="126" height="23" as="geometry" />
         </mxCell>
         <mxCell id="legend3" value="" vertex="1" parent="1" style="rounded=1;fillColor=#FFF1DF;strokeColor=#B57B35;">
-          <mxGeometry x="517.0" y="596" width="13" height="13" as="geometry" />
+          <mxGeometry x="517.0" y="768" width="13" height="13" as="geometry" />
         </mxCell>
         <mxCell id="legendtext3" value="Authority / boundary" vertex="1" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontColor=#536579;">
-          <mxGeometry x="536.0" y="591" width="150.0" height="23" as="geometry" />
+          <mxGeometry x="536.0" y="763" width="150.0" height="23" as="geometry" />
         </mxCell>
         <mxCell id="legend4" value="" vertex="1" parent="1" style="rounded=1;fillColor=#EDF3E4;strokeColor=#708B45;">
-          <mxGeometry x="686.0" y="596" width="13" height="13" as="geometry" />
+          <mxGeometry x="686.0" y="768" width="13" height="13" as="geometry" />
         </mxCell>
         <mxCell id="legendtext4" value="Evidence / outcome" vertex="1" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontColor=#536579;">
-          <mxGeometry x="705.0" y="591" width="136.60000000000002" height="23" as="geometry" />
+          <mxGeometry x="705.0" y="763" width="136.60000000000002" height="23" as="geometry" />
         </mxCell>
         <mxCell id="edge0" edge="1" parent="1" source="a" target="e" style="endArrow=block;endFill=1;strokeColor=#64788D;strokeWidth=2;html=1;">
           <mxGeometry relative="1" as="geometry" />
@@ -639,6 +678,9 @@
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="edge7" edge="1" parent="1" source="h" target="l" style="endArrow=block;endFill=1;strokeColor=#64788D;strokeWidth=2;html=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge8" edge="1" parent="1" source="m" target="i" style="endArrow=block;endFill=1;strokeColor=#64788D;strokeWidth=2;html=1;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
       </root>
@@ -759,7 +801,7 @@
         <mxCell id="c" value="&lt;b&gt;Hard boundaries&lt;/b&gt;&lt;br&gt;Capabilities; credentials; target policy" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#FFF1DF;strokeColor=#B57B35;fontColor=#70420F;">
           <mxGeometry x="630.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="d" value="&lt;b&gt;Execution&lt;/b&gt;&lt;br&gt;Bubblewrap; resource limits; Web controller" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
+        <mxCell id="d" value="&lt;b&gt;Execution&lt;/b&gt;&lt;br&gt;Bubblewrap; resource limits; Web and browser controllers" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
           <mxGeometry x="928.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="e" value="&lt;b&gt;Context + model&lt;/b&gt;&lt;br&gt;Rules; retrieval; history; model calls" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#F0EAF8;strokeColor=#8063AA;fontColor=#4D346D;">
@@ -1065,7 +1107,7 @@
         <mxCell id="b" value="&lt;b&gt;TaskController&lt;/b&gt;&lt;br&gt;Class, binding, lifecycle" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
           <mxGeometry x="332.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="c" value="&lt;b&gt;Context selection&lt;/b&gt;&lt;br&gt;context/; turn_context.cpp; RAG" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
+        <mxCell id="c" value="&lt;b&gt;Context selection&lt;/b&gt;&lt;br&gt;context/; cli/turn_context.cpp; RAG" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
           <mxGeometry x="630.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="d" value="&lt;b&gt;Model backend&lt;/b&gt;&lt;br&gt;models/; inference transport" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#F0EAF8;strokeColor=#8063AA;fontColor=#4D346D;">
@@ -1089,7 +1131,7 @@
         <mxCell id="j" value="&lt;b&gt;Tool Execution Host&lt;/b&gt;&lt;br&gt;Tool registry: default/coding; shared gate; ToolRecord bridge prepared" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
           <mxGeometry x="332.0" y="458" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="k" value="&lt;b&gt;Tool execution&lt;/b&gt;&lt;br&gt;File tools; sandbox; native Web" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
+        <mxCell id="k" value="&lt;b&gt;Tool execution&lt;/b&gt;&lt;br&gt;File tools; sandbox; native Web; browser" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
           <mxGeometry x="630.0" y="458" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="l" value="&lt;b&gt;Finalization + state&lt;/b&gt;&lt;br&gt;completion/; state/; evidence/" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#EDF3E4;strokeColor=#708B45;fontColor=#425D25;">
@@ -1208,7 +1250,7 @@
         <mxCell id="i" value="&lt;b&gt;Licensed standards&lt;/b&gt;&lt;br&gt;Authoritative provisions" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#FFF1DF;strokeColor=#B57B35;fontColor=#70420F;">
           <mxGeometry x="34.0" y="458" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="j" value="&lt;b&gt;External capabilities&lt;/b&gt;&lt;br&gt;MCP stdio; knowledge; Web tools" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
+        <mxCell id="j" value="&lt;b&gt;External capabilities&lt;/b&gt;&lt;br&gt;MCP stdio; knowledge; Web; browser" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
           <mxGeometry x="332.0" y="458" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="k" value="&lt;b&gt;Execution environment&lt;/b&gt;&lt;br&gt;Workspace; Bubblewrap; resource limits" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
@@ -1484,7 +1526,7 @@
         <mxCell id="subtitle" value="The inference host is separate from the operator-side execution environment." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=15;fontColor=#16395C;">
           <mxGeometry x="34" y="50" width="1148" height="35" as="geometry" />
         </mxCell>
-        <mxCell id="note" value="Remote inference commonly uses the local :8082 tunnel to :8010. Source-backed sessions do not hot-reload code." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=14;fontColor=#16395C;">
+        <mxCell id="note" value="Remote inference commonly uses the local :8082 tunnel to :8010. Source-backed sessions do not hot-reload code. The container shares the host network: SPEAR Chrome reaches its loopback relay after a one-use pairing." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=14;fontColor=#16395C;">
           <mxGeometry x="34" y="614" width="1148" height="58" as="geometry" />
         </mxCell>
         <mxCell id="a" value="&lt;b&gt;ChatGPT / MCP client&lt;/b&gt;&lt;br&gt;Optional remote supervision" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
@@ -1511,14 +1553,17 @@
         <mxCell id="h" value="&lt;b&gt;Embedding worker&lt;/b&gt;&lt;br&gt;Index-time document chunks via SSH" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#F0EAF8;strokeColor=#8063AA;fontColor=#4D346D;">
           <mxGeometry x="928.0" y="286" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="i" value="&lt;b&gt;State volume&lt;/b&gt;&lt;br&gt;Audit; history; supervisor journal" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#EDF3E4;strokeColor=#708B45;fontColor=#425D25;">
-          <mxGeometry x="332.0" y="458" width="254" height="116" as="geometry" />
+        <mxCell id="i" value="&lt;b&gt;State volume&lt;/b&gt;&lt;br&gt;Audit; history; index; supervisor journal" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#EDF3E4;strokeColor=#708B45;fontColor=#425D25;">
+          <mxGeometry x="34.0" y="458" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="j" value="&lt;b&gt;Mounted project trees&lt;/b&gt;&lt;br&gt;Corpus index; local query embedding" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
+        <mxCell id="j" value="&lt;b&gt;Mounted project trees&lt;/b&gt;&lt;br&gt;Corpora read in place; local query embedding" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
           <mxGeometry x="630.0" y="458" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="k" value="&lt;b&gt;Public Internet&lt;/b&gt;&lt;br&gt;Controller Web; sandbox network" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
           <mxGeometry x="928.0" y="458" width="254" height="116" as="geometry" />
+        </mxCell>
+        <mxCell id="l" value="&lt;b&gt;User&amp;#x27;s Chrome&lt;/b&gt;&lt;br&gt;SPEAR Chrome; pairing approved in Chrome" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
+          <mxGeometry x="332.0" y="458" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="legend0" value="" vertex="1" parent="1" style="rounded=1;fillColor=#E8F0F9;strokeColor=#4875A5;">
           <mxGeometry x="34" y="596" width="13" height="13" as="geometry" />
@@ -1580,6 +1625,9 @@
         <mxCell id="edge9" edge="1" parent="1" source="g" target="k" style="endArrow=block;endFill=1;strokeColor=#64788D;strokeWidth=2;html=1;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
+        <mxCell id="edge10" edge="1" parent="1" source="g" target="l" style="endArrow=block;endFill=1;strokeColor=#64788D;strokeWidth=2;html=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
       </root>
     </mxGraphModel>
   </diagram>
@@ -1621,7 +1669,7 @@
         <mxCell id="h" value="&lt;b&gt;Evidence plane&lt;/b&gt;&lt;br&gt;Observed effects; final-state checks" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#EDF3E4;strokeColor=#708B45;fontColor=#425D25;">
           <mxGeometry x="928.0" y="286" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="i" value="&lt;b&gt;Public Web&lt;/b&gt;&lt;br&gt;Native search and fetch" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
+        <mxCell id="i" value="&lt;b&gt;Public Web + user&amp;#x27;s Chrome&lt;/b&gt;&lt;br&gt;Native search and fetch; SPEAR Chrome tabs" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
           <mxGeometry x="332.0" y="458" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="j" value="&lt;b&gt;Workspace + sandbox&lt;/b&gt;&lt;br&gt;Read, edit, build, test" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
@@ -1923,7 +1971,7 @@
     </mxGraphModel>
   </diagram>
   <diagram name="Source_architecture" id="source_architecture">
-    <mxGraphModel background="#ffffff" grid="0" page="1" pageWidth="1514" pageHeight="1200" pageScale="1">
+    <mxGraphModel background="#ffffff" grid="0" page="1" pageWidth="1514" pageHeight="1372" pageScale="1">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -1933,8 +1981,8 @@
         <mxCell id="subtitle" value="Implemented package boundaries: one directory per functional block." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=15;fontColor=#16395C;">
           <mxGeometry x="34" y="50" width="1446" height="35" as="geometry" />
         </mxCell>
-        <mxCell id="note" value="Package map, not a call graph. Paths are relative to src/client/ except server/. Every block is one source directory; the agent/ Coding Core block owns the nested agent/integration/ adapter and the copied agent/hermes/ code. The operator terminal, the spear-chat launch and the General Implementation Path are routes and external actors, not blocks. Experimental 03C is not enabled." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=14;fontColor=#16395C;">
-          <mxGeometry x="34" y="1130" width="1446" height="58" as="geometry" />
+        <mxCell id="note" value="Package map, not a call graph. Paths are relative to src/client/ except server/, which is src/server/ or, for scripts, server/. Every block is one source directory; the agent/ Coding Core block owns the nested agent/integration/ adapter and the copied agent/hermes/ code. spear-chat/, spear-network-watch/ and server/spear-embed-server/ hold the programs. The operator terminal, SPEAR Chrome and the General Implementation Path are routes and external actors, not blocks. Experimental 03C is not enabled." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=14;fontColor=#16395C;">
+          <mxGeometry x="34" y="1302" width="1446" height="58" as="geometry" />
         </mxCell>
         <mxCell id="cli" value="&lt;b&gt;Interactive CLI&lt;/b&gt;&lt;br&gt;cli/" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
           <mxGeometry x="34.0" y="114" width="254" height="116" as="geometry" />
@@ -2014,35 +2062,53 @@
         <mxCell id="embedding" value="&lt;b&gt;Embedding Worker&lt;/b&gt;&lt;br&gt;server/embed/" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#F0EAF8;strokeColor=#8063AA;fontColor=#4D346D;">
           <mxGeometry x="1226.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
+        <mxCell id="eval" value="&lt;b&gt;Evaluation&lt;/b&gt;&lt;br&gt;eval/" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#EDF3E4;strokeColor=#708B45;fontColor=#425D25;">
+          <mxGeometry x="332.0" y="974" width="254" height="116" as="geometry" />
+        </mxCell>
+        <mxCell id="benchmarks" value="&lt;b&gt;Benchmarks&lt;/b&gt;&lt;br&gt;benchmarks/" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#EDF3E4;strokeColor=#708B45;fontColor=#425D25;">
+          <mxGeometry x="630.0" y="974" width="254" height="116" as="geometry" />
+        </mxCell>
+        <mxCell id="browser" value="&lt;b&gt;Browser Use&lt;/b&gt;&lt;br&gt;browser/" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
+          <mxGeometry x="928.0" y="974" width="254" height="116" as="geometry" />
+        </mxCell>
+        <mxCell id="embedserver" value="&lt;b&gt;Embedding Server&lt;/b&gt;&lt;br&gt;server/spear-embed-server/" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#F0EAF8;strokeColor=#8063AA;fontColor=#4D346D;">
+          <mxGeometry x="1226.0" y="974" width="254" height="116" as="geometry" />
+        </mxCell>
+        <mxCell id="chat" value="&lt;b&gt;Client Program&lt;/b&gt;&lt;br&gt;spear-chat/" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
+          <mxGeometry x="34.0" y="1146" width="254" height="116" as="geometry" />
+        </mxCell>
+        <mxCell id="netwatch" value="&lt;b&gt;Tunnel Watcher&lt;/b&gt;&lt;br&gt;spear-network-watch/" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
+          <mxGeometry x="332.0" y="1146" width="254" height="116" as="geometry" />
+        </mxCell>
         <mxCell id="legend0" value="" vertex="1" parent="1" style="rounded=1;fillColor=#E8F0F9;strokeColor=#4875A5;">
-          <mxGeometry x="34" y="1112" width="13" height="13" as="geometry" />
+          <mxGeometry x="34" y="1284" width="13" height="13" as="geometry" />
         </mxCell>
         <mxCell id="legendtext0" value="Control / orchestration" vertex="1" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontColor=#536579;">
-          <mxGeometry x="53" y="1107" width="170.1" height="23" as="geometry" />
+          <mxGeometry x="53" y="1279" width="170.1" height="23" as="geometry" />
         </mxCell>
         <mxCell id="legend1" value="" vertex="1" parent="1" style="rounded=1;fillColor=#F0EAF8;strokeColor=#8063AA;">
-          <mxGeometry x="223.1" y="1112" width="13" height="13" as="geometry" />
+          <mxGeometry x="223.1" y="1284" width="13" height="13" as="geometry" />
         </mxCell>
         <mxCell id="legendtext1" value="Model / inference" vertex="1" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontColor=#536579;">
-          <mxGeometry x="242.1" y="1107" width="129.9" height="23" as="geometry" />
+          <mxGeometry x="242.1" y="1279" width="129.9" height="23" as="geometry" />
         </mxCell>
         <mxCell id="legend2" value="" vertex="1" parent="1" style="rounded=1;fillColor=#E8F4F2;strokeColor=#45897E;">
-          <mxGeometry x="372.0" y="1112" width="13" height="13" as="geometry" />
+          <mxGeometry x="372.0" y="1284" width="13" height="13" as="geometry" />
         </mxCell>
         <mxCell id="legendtext2" value="Tools / context" vertex="1" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontColor=#536579;">
-          <mxGeometry x="391.0" y="1107" width="126" height="23" as="geometry" />
+          <mxGeometry x="391.0" y="1279" width="126" height="23" as="geometry" />
         </mxCell>
         <mxCell id="legend3" value="" vertex="1" parent="1" style="rounded=1;fillColor=#FFF1DF;strokeColor=#B57B35;">
-          <mxGeometry x="517.0" y="1112" width="13" height="13" as="geometry" />
+          <mxGeometry x="517.0" y="1284" width="13" height="13" as="geometry" />
         </mxCell>
         <mxCell id="legendtext3" value="Authority / boundary" vertex="1" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontColor=#536579;">
-          <mxGeometry x="536.0" y="1107" width="150.0" height="23" as="geometry" />
+          <mxGeometry x="536.0" y="1279" width="150.0" height="23" as="geometry" />
         </mxCell>
         <mxCell id="legend4" value="" vertex="1" parent="1" style="rounded=1;fillColor=#EDF3E4;strokeColor=#708B45;">
-          <mxGeometry x="686.0" y="1112" width="13" height="13" as="geometry" />
+          <mxGeometry x="686.0" y="1284" width="13" height="13" as="geometry" />
         </mxCell>
         <mxCell id="legendtext4" value="Evidence / outcome" vertex="1" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontColor=#536579;">
-          <mxGeometry x="705.0" y="1107" width="136.60000000000002" height="23" as="geometry" />
+          <mxGeometry x="705.0" y="1279" width="136.60000000000002" height="23" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

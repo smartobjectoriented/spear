@@ -4,7 +4,7 @@
 Tool execution harness
 ======================
 
-``client/harness/`` holds the tool execution harness.  Six of its modules are
+``src/client/harness/`` holds the tool execution harness.  Six of its modules are
 the security and command-execution substrate: ``tool_primitives.cpp`` (modes,
 capabilities, ``ToolResult``), ``safeguards/command_policy.cpp``, and
 ``sandbox/workspace.cpp``, ``sandbox/sandbox.cpp``, ``sandbox/resource_control.cpp``
@@ -50,7 +50,7 @@ register the same function name with different handlers without colliding.
 ``get()``, ``handler()``, ``list_specs()`` and model-definition rendering
 select one exact toolset; lookup never falls back to another namespace.
 
-The coding view now selects its declarations from the ``coding`` toolset;
+The coding view selects its declarations from the ``coding`` toolset;
 the normative/native view continues to select ``default``. This is where
 same-name contracts such as native and Hermes-shaped ``write_file`` remain
 distinct. ``coding_host`` asks ``ToolRouter.authorize(..., toolset="coding")``
@@ -136,6 +136,17 @@ backends otherwise), the ``fetch_url`` boundary (http/https only, public
 addresses re-checked at every redirect) and the evidence limitations are in
 :doc:`/using/web_research`.
 
+The browser pair
+================
+
+``browser_list`` and ``browser_call`` drive the user's own Chrome through
+SPEAR Chrome (:ref:`browser`).  They are offered to the main role on the
+coding path when the session holds the ``browser`` capability and the image's
+embedded browser is intact — the session's configuration decides, never the
+wording of the request.  ``browser_call`` runs one tool that ``browser_list``
+listed, its arguments checked against that listing; a call that changes the
+browser is confirmed in ``ASK``.
+
 
 .. figure:: /img/SPEAR-Harness.svg
    :width: 100%
@@ -213,7 +224,7 @@ Execution layer — *how it is confined*
 
 ``BubblewrapSandbox``
    ``bubblewrap_sandbox_build_argv()`` composes the structured bwrap argv; ``run()`` executes the
-   closed-network path; ``_run_with_slirp()`` executes the network path.
+   closed-network path; ``run_with_slirp()`` executes the network path.
 
 ``ResourceLimits`` / ``CgroupLimits``
    Two orthogonal resource contracts.  See :doc:`/harness/resource_control` for why
@@ -310,7 +321,7 @@ the same router, not a separate path that could bypass it.
 Preflight caching
 =================
 
-What preflight runs is described in :doc:`sandbox`.  Results are cached on the sandbox instance, and terminal failures
+What preflight runs is described in :doc:`/harness/sandbox`.  Results are cached on the sandbox instance, and terminal failures
 (``ABSENT``, ``INEXECUTABLE``, ``REFUSED``) are remembered so a broken
 environment is not re-probed on every call.  The network preflight is cached
 per (sandbox, workspace) pair and invalidated when either changes.

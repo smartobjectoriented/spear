@@ -1,0 +1,278 @@
+.. _browser:
+
+======================
+SPEAR Chrome (Browser)
+======================
+
+SPEAR drives the user's own Chrome: the profile, the sign-ins and the tabs the
+user already has.  It opens pages, reads them, clicks and types, and reaches
+what Chrome keeps outside pages — history, tabs, bookmarks, downloads, site
+permissions and privacy settings.  The user approves it in Chrome and watches
+every action happen there.
+
+Nothing is installed on the host but the SPEAR Chrome extension: Node, the
+Playwright MCP server and the controller all live in the SPEAR image.
+
+Architecture
+============
+
+.. code-block:: text
+
+   host                                      container (spear launcher)
+   ─────────────────────────────────────     ──────────────────────────────────────
+   Chrome + SPEAR Chrome extension  ◄─ws──── playwright-core "mcp" (Node)  127.0.0.1
+        │  native messaging                       ▲ stdio
+        ▼                                         │
+   ch.spear.chrome pairing host ──docker exec──► controller.py + filter.py
+   (temporary, launcher-owned)                    ▲ stdio (MCP)
+                                                  │
+                                             spear-chat: browser_list / browser_call
+
+**SPEAR Chrome** is Microsoft Playwright's Chrome extension (Apache-2.0),
+built with SPEAR's identity (extension ID ``iphfnodckehefkbbogbehalibopiehml``)
+and SPEAR's changes: the pairing flow, the approval kept for the Chrome
+session, the green frame, and the ``SPEAR.*`` commands that reach Chrome's own
+APIs (``chrome.history``, ``chrome.tabs``, ``chrome.bookmarks``, …), since
+Chrome forbids the debugger on ``chrome://`` pages.
+
+**The Playwright MCP server** is ``playwright-core``'s own ``mcp`` command,
+built from the same pinned source as the extension.  It listens on
+``127.0.0.1`` of the container — which uses the host's network — for the
+extension's one connection, and adds SPEAR's tools, its visible cursor and a
+20-second limit per action.
+
+**The controller** (``/run/spear-browser/controller.py``) is the only way the
+chat reaches that server: ``spear-chat`` starts it on the first browser call,
+over stdio, and it starts Node in turn.  It serves MCP through
+``filter.py`` — ``spear-chrome/host/gateway.py`` in the image — which admits
+only allowlisted tools and arguments and rebuilds each tool's schema from its
+own allowlist.
+
+**The pairing host** (``ch.spear.chrome``) is a native messaging helper the
+``spear`` launcher registers for the life of the session.  It routes a
+pairing request from the extension to the container that made it, and gives
+the extension the relay address only when the user approves.
+
+Where it comes from
+-------------------
+
+``src/client/browser/playwright/`` is the upstream Playwright tree, pinned by
+``spear-chrome/playwright/vendor.sh`` (Playwright 1.66.0, revision
+``3c14ce782706e0a5c474a7034e5eafbd4fe0b7a4``) and trimmed of its test suites,
+examples and browser patches.  It is upstream code: SPEAR's changes are not
+made there.  The ``browser-build`` stage of ``docker/Dockerfile.harness``
+applies ``spear-chrome/playwright/prepare_embedded.py`` and the files of
+``spear-chrome/playwright/overlay/`` to a copy, builds ``playwright-core`` and
+the extension with ``npm ci``, and the ``code`` stage lays the result, with
+Node, under ``/run/spear-browser`` in every image.  Nothing is downloaded at
+run time.
+
+Installing the extension
+========================
+
+The ``spear`` launcher copies the extension and the pairing host out of the
+image into ``~/.local/share/spear-chrome`` (``$XDG_DATA_HOME/spear-chrome``)
+whenever the image changes, never from a tree the container can write.  The
+first time, it says so:
+
+.. code-block:: text
+
+   spear: load SPEAR Chrome once, unpacked, from ~/.local/share/spear-chrome/extension (chrome://extensions)
+
+In Chrome, open ``chrome://extensions``, turn on *Developer mode*, choose
+*Load unpacked* and select that directory.  Chrome does not reload an unpacked
+extension by itself: when a new image changes it, the launcher says
+``SPEAR Chrome changed: reload it in chrome://extensions``, and the extension's
+reload button applies it.
+
+On GNOME under Wayland the launcher offers once to install the *Window Calls*
+GNOME Shell extension, which GNOME confirms; without it, Chrome cannot be
+brought in front of other windows there.
+
+Only the ``spear`` launcher prepares the extension and pairing; it does so on
+a host with a display (``DISPLAY`` or ``WAYLAND_DISPLAY``) and
+``/usr/bin/python3``.
+
+Pairing and approval
+====================
+
+#. When a session first needs the browser, the Playwright server listens on
+   ``127.0.0.1`` at an address that ends in a 256-bit random path, and writes
+   it to a private directory of the controller.  The address works once.
+#. The launcher's watcher sees the pending request (``docker exec`` into its
+   own container) and opens SPEAR Chrome's *Connect to SPEAR* page with only a
+   public request identifier in the URL.  When Chrome is not running, it
+   starts the user's Chrome, default profile, on that page.
+#. The page comes to the front and lists the tabs.  The user selects the tabs
+   SPEAR may control and presses *Allow*.  Only then does the extension ask
+   the pairing host for the address, which the host reads from the container
+   through ``docker exec``; it connects, and SPEAR's call goes on.
+
+The approval lasts the Chrome session: later SPEAR sessions, of this launch or
+the next, reconnect at once to the tabs given last (or a blank tab), until
+Chrome closes.  The pairing waits up to five minutes for the approval; past
+that, the call fails with *SPEAR Chrome pairing timed out; approve a new
+request.*
+
+The address never reaches the model, Chrome's command line or URL, the logs
+or the bridge's recorded console.
+
+Manual pairing
+--------------
+
+When automatic pairing is unavailable — no display, Chrome not reachable,
+the launcher says ``automatic Chrome pairing unavailable; manual pairing
+retained`` — an interactive ``spear-chat`` shows the one-use address on its
+controlling terminal after 12 seconds.  A bridge or piped session never prints
+it; read it from a separate trusted terminal instead:
+
+.. code-block:: console
+
+   $ docker exec -it <spear-container> python3 -I /run/spear-browser/show_pairing.py
+
+In Chrome, open SPEAR Chrome's *Connect to SPEAR* page, paste the address,
+*Select tabs*, then *Allow*.  Never paste the address into the chat, and do
+not record the terminal while it is shown.
+
+What the user sees
+==================
+
+* Chrome comes to the front, with the tab SPEAR works in active.
+* Each tab SPEAR controls is framed in green while it does.
+* Before SPEAR clicks, types, selects, checks, hovers or drags, a green
+  cursor labelled *SPEAR* glides to the element and SPEAR waits two seconds,
+  so each step can be followed.  The cursor fades out once SPEAR stops.
+  ``SPEAR_BROWSER_STEP_MS``, set where ``spear`` is launched, changes the
+  pause in milliseconds; ``0`` turns the cursor off.
+* Chrome shows its own banner that an extension is debugging the browser.
+* At the end of each turn, SPEAR lets go: the frame and the banner go away,
+  and the next turn reconnects without asking.
+
+The chat prints no line for browser calls — the user follows them in
+Chrome — but the audit log and the session record keep every one.
+
+Tools
+=====
+
+The model sees two tools, ``browser_list`` and ``browser_call``.
+``browser_list`` returns the tools the controller admits, with their schemas;
+``browser_call`` runs one of them by name, its arguments checked against that
+listing.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 32 68
+
+   * - Tool
+     - What it does
+   * - ``browser_navigate``, ``browser_navigate_back``
+     - open an ``http`` or ``https`` URL; go back
+   * - ``browser_snapshot``
+     - read the page as an accessibility snapshot whose ``ref`` strings
+       name the elements
+   * - ``browser_scroll_to``
+     - scroll the page, or the panel holding an element, until it is in view
+   * - ``browser_click``, ``browser_hover``, ``browser_drag``,
+       ``browser_type``, ``browser_press_key``, ``browser_select_option``
+     - act on an element given by its ``ref``
+   * - ``browser_mouse_move_xy``, ``browser_mouse_click_xy``,
+       ``browser_mouse_drag_xy``, ``browser_mouse_wheel``
+     - act at page coordinates
+   * - ``browser_wait_for``
+     - wait 0 to 30 seconds
+   * - ``browser_history``
+     - search the history, and open ``chrome://history`` for the user
+   * - ``browser_chrome_tabs``
+     - every tab and window: list, open, close, activate, group
+   * - ``browser_bookmarks``
+     - list, search, create, remove
+   * - ``browser_downloads``
+     - the latest downloads
+   * - ``browser_site_settings``
+     - get or set one site's permission (camera, microphone, notifications,
+       popups, javascript, location, images, cookies, automaticDownloads)
+   * - ``browser_privacy``
+     - list, get or set Chrome's privacy settings open to extensions
+   * - ``browser_clear_data``
+     - delete browsing data, optionally of the last minutes only
+
+Nothing else passes the filter: no script evaluation, no file upload or
+download, no cookies or storage, no ``browser_tabs``, and no argument naming a
+file.  Text typed is bounded, and ``browser_navigate`` refuses a URL with
+credentials or another scheme.
+
+Limits
+======
+
+* **Modes.**  The ``browser`` capability is granted in ``ASK`` and ``AUTO``,
+  never in ``SAFE``, and ``--no-network`` takes it away
+  (:doc:`/harness/security_model`).  The image's embedded browser must also be
+  intact: the controller, the filter, Node and the server regular files
+  owned by root and writable by no one else, so that a container cannot pair
+  the user's Chrome with code of its own.
+* **Confirmation.**  In ``ASK``, every call that changes something is
+  confirmed (*Run browser tool …?*).  Reads are not: ``browser_snapshot``,
+  ``browser_scroll_to``, ``browser_history``, ``browser_downloads``, and the ``list``, ``search`` or
+  ``get`` actions of the browser-wide tools.  A turn that asks to change
+  nothing refuses the others.
+* **Role.**  Only the main role may call the browser.
+* **Time.**  Each action has 20 seconds, the cursor's pause included.  A click
+  on an element that an open dialog covers fails at once and names the
+  dialog.
+* **Pages.**  ``chrome://`` pages cannot be navigated or read; the
+  browser-wide tools reach what they show.
+
+Security boundary
+=================
+
+* The extension and the pairing host come from the image, are copied
+  outside every tree the container can write, and are refused when
+  ``~/.local/share/spear-chrome`` lies inside a mounted tree: the model cannot
+  change what Chrome loads.
+* The pairing host's manifest allows only SPEAR Chrome's origin.  The
+  launcher runs a private snapshot of it from
+  ``/run/user/<uid>/spear-chrome-native``, registers
+  it in ``~/.config/google-chrome/NativeMessagingHosts`` (and Chromium's,
+  when present) and removes it after the last launcher exits.
+* The relay accepts one WebSocket connection, from SPEAR Chrome's origin, on
+  its secret path.
+* Sandboxed commands cannot reach the controller: ``/run/spear-browser`` is
+  never bound into a sandbox, and the sandbox's network has no host loopback
+  (:doc:`/harness/network`).
+* Page content is untrusted data: the model is told so, and
+  ``browser_list``'s output is marked as such.
+* The boundary does not defend against a privileged host process or the
+  user's own Docker-capable account, which can inspect the container.
+
+Troubleshooting
+===============
+
+``ERROR browser_call: browser not granted or relay unavailable``
+   The session is ``SAFE`` or offline, or the image's browser is missing or
+   altered.
+
+``spear: automatic Chrome pairing unavailable; manual pairing retained``
+   No registration was possible: pair by hand (`Manual pairing`_).
+
+``spear: … is inside a mounted tree …; SPEAR Chrome is not updated or paired``
+   Move ``~/.local/share/spear-chrome`` out of the trees the container mounts.
+
+*SPEAR Chrome pairing timed out*
+   Nobody approved within five minutes: approve the next request.
+
+*SPEAR connection failed. Try the manual pairing address.* on the connect page
+   Automatic pairing failed for this request: pair by hand
+   (`Manual pairing`_).
+
+``ERROR browser_call: tool not admitted by host``
+   The name is not in ``browser_list``'s output.
+
+Chrome stays behind other windows on GNOME Wayland
+   Install the *Window Calls* GNOME Shell extension.
+
+The offline checks of the controller's filter and the pairing host run
+without Chrome or Docker:
+
+.. code-block:: console
+
+   $ cd spear-chrome && python3 -m unittest discover -s tests -t .

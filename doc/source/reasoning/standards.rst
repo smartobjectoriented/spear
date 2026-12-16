@@ -60,8 +60,10 @@ Most specifications follow the conventional reading, which is the default:
 
 A **profile** is written only where a document's own front matter says
 something different, or where it is worth recording that the conventional
-reading was checked against the document rather than assumed. Profiles live in
-``standard_profiles.cpp``, one short declaration each.
+reading was checked against the document rather than assumed. A profile is a
+``profile.json`` in the document's directory of the store (its ``ceilings``
+per role and a ``default_ceiling``), read when the document is bound
+(``standard_profiles.cpp``).
 
 .. note::
 
@@ -137,6 +139,10 @@ is also what decides whether the document may travel in a container image
 What ingestion produces
 =======================
 
+The store is ``standards/`` in the state directory
+(``~/.local/state/spear``, ``$SPEAR_STATE_DIR``); ``SPEAR_STANDARDS_ROOT``
+names another.
+
 .. code-block:: text
 
    <store>/<id>/<revision>/
@@ -153,6 +159,7 @@ What ingestion produces
      verified.json          what was last checked in full, and against which files
      indexes/crossrefs/     references between provisions
      retrieval.json         how this document is searched, once set
+     profile.json           the role profile, when one is declared
 
 A document is checked in full once — every unit rehashed, every index's
 fingerprint recomputed — and the stamp of the files it was checked against
@@ -199,7 +206,7 @@ The manifest is the report:
    definition_count           2
    extraction_errors         []
    human_validation_status  NOT_REVIEWED
-   extractor_version        poppler-structure-v2
+   extractor_version        poppler-structure-v3
 
 ``extraction_errors`` and the counts are how you judge whether a document came
 out usable. A specification of 121 pages yielding four provisions did not
@@ -211,8 +218,8 @@ the Arm architecture manuals number them. In a lettered document only lettered
 numbers of at least two levels open a section — ``A64`` and ``T32`` are names
 — and the running header each page repeats (``A2.2 Armv8-A …``, set with one
 space where the heading has several) is page furniture, not a heading. A
-digits-only document is extracted exactly as before; the scheme only widens
-what a lettered one can be read as.
+digits-only document is read the same either way; the scheme only widens what
+a lettered one can be read as.
 
 ``human_validation_status`` starts at ``NOT_REVIEWED`` and stays there until
 somebody says otherwise — extraction is not review, and the field does not
@@ -230,13 +237,13 @@ marks the one currently bound:
 
      ACME-1234.5 2019-R2023  <- bound
        origin      LICENSED_STANDARD  ·  the document itself is retained
-       extractor   hybrid-span-canonical-v1
+       extractor   poppler-structure-v3
        corpus      13878 units  ·  899 requirements  ·  95 recommendations  ·  355 pages
        validation  NOT_REVIEWED
 
      NIST-RS274NGC NISTIR6556
        origin      PUBLIC  ·  extraction only
-       extractor   poppler-structure-v2
+       extractor   poppler-structure-v3
        corpus      1109 units  ·  42 requirements  ·  54 recommendations  ·  121 pages
        validation  NOT_REVIEWED
 
@@ -323,9 +330,9 @@ looks authoritative and is not.
 .. important::
 
    A PDF has no other way in. ``.pdf`` is not among the extensions a corpus
-   indexes, so ``spear-index`` will not read one. If all you want is retrieval
-   over a document — no citations, no force, no approval step — convert it to
-   text or Markdown first and register *that* as a corpus. That is what the
+   indexes, so ``spear-chat corpus index`` will not read one. If all you want
+   is retrieval over a document — no citations, no force, no approval step —
+   convert it to text or Markdown first and register *that* as a corpus. That is what the
    ``posix-api`` corpus is: man pages as ``.txt``.
 
    Use the normative store when you want claims about the document to be
@@ -399,6 +406,9 @@ The rest of the operator commands
    * - ``/standard approval-history <id> <revision> [<candidate-id>]``
      - the recorded approval decisions, and whether they agree with the active
        approvals
+   * - ``/standard migrate-approval-history <id> <revision> [--apply]``
+     - plan the migration of the approval history to the current format;
+       ``--apply`` carries it out
    * - ``/standard build-structure [<id> <revision>]``
      - build the structure registry ``standard.get_structure`` reads
 

@@ -22,6 +22,8 @@ package "Dockerfile.harness" as dh {
     --
     /opt/spear/bin (spear-chat, ...)
     client data files, entrypoint.sh
+    /run/spear-browser (Playwright MCP, node,
+    SPEAR Chrome extension, controller.py)
     spear-chat, spear-connect, ... launcher spear
   ]
   artifact harness [

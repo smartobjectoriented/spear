@@ -3,9 +3,8 @@
 Exploration, progress and learning
 ###################################
 
-This chapter describes the current coding-core path, including the pending
-working-tree changes of December 2026. It is an implementation map, not a
-claim that the agent converges reliably. The same model and tool loop serve
+This chapter describes the coding-core path. It is an implementation map, not
+a claim that the agent converges reliably. The same model and tool loop serve
 ordinary engineering work and requests to improve SPEAR itself.
 
 .. figure:: /img/SPEAR-Exploration.svg
@@ -48,7 +47,7 @@ supply leads from indexed corpora. The model can still read the current tree.
 adds the current operator objective, explicitly subordinating earlier
 conversation, recalled trajectories and internal repair to that objective.
 
-The pending ``answer_scope_standalone_self_improvement()`` (``task/classification/answer_scope.cpp``) heuristic
+The ``answer_scope_standalone_self_improvement()`` (``task/classification/answer_scope.cpp``) heuristic
 recognizes certain explicit English/French requests about the agent itself,
 excluding recognized referring/history expressions. For a matching standalone
 request the CLI omits project RAG and injected history; turn context omits
@@ -80,7 +79,7 @@ Feedback mechanisms
      - Advisory only. Reset on mutation or qualifying verification. Novel
        reads do not by themselves reset this counter.
    * - ``exploration/progress_monitor.cpp``
-     - ``progress_monitor_observe_core_result()``: hash successful nonempty raw results;
+     - ``ProgressMonitor::observe_core_result()``: hash successful nonempty raw results;
        repeated, empty or failed results are non-progress signals. Default
        ``SPEAR_STALL_THRESHOLD=8`` (stall at threshold minus one).
      - Coding path emits an objective advisory and trace at the threshold,
@@ -132,14 +131,10 @@ acceptance evidence. They do not choose the next useful file or query.
 Experimental integrated objective checkpoint
 ********************************************
 
-EXPLORATION-03C is a candidate retained outside the reference runtime.
-The patch and recorded comparison are retained in the local experimental
-archive (not part of the published runtime source), under
-``experiments/scenarios/EXPLORATION-03C/`` and
-``experiments/scenarios/EXPLORATION-03/REPORT.md``. The reference runtime
-has been restored; no default activation is implied. The historical patch
-precedes ARCHITECTURE-01 and must be adapted to the new module paths
-before any future evaluation; its recorded results are unchanged.
+EXPLORATION-03C is a candidate kept outside the runtime: its patch and
+recorded comparison live in a local experimental archive
+(``experiments/scenarios/EXPLORATION-03C/``), not in the published source,
+and nothing activates it.
 
 At an existing stall or periodic-review trigger, after the current tool
 batch, the candidate requests a compact ``SPEAR_CHECKPOINT`` JSON line
@@ -154,20 +149,14 @@ a retry, a permission change or a new hard stop. A later control line
 can be recognized without reprompting and removed from the final user
 answer. Canonical tool records remain unchanged.
 
-In the exploratory source-analysis comparison, the reference and the
-three successive candidates completed normally. The latest candidate
-produced valid CONTINUE and COMPLETE decisions, but used 23 tool calls
-against 15 in the reference. A separate deliberate repeated-output
-diagnostic with 03B exercised the stall-to-CONTINUE-to-tool path.
-Twenty-one targeted actual-loop checks passed for 03C. These results
-establish feasibility, not superior performance or semantic correctness.
-No autonomous REORIENT in response to an unplanned detour has yet been
-demonstrated. Replay and training compatibility remain unestablished.
+The recorded comparison establishes feasibility, not better performance or
+semantic correctness: no autonomous REORIENT after an unplanned detour has
+been shown, and replay and training compatibility are not established.
 
 Finalization and provenance
 ***************************
 
-``agent_core_turn.cpp`` and ``agent_finalization.cpp`` connect the loop's stop
+``agent/integration/agent_core_turn.cpp`` and ``completion/agent_finalization.cpp`` connect the loop's stop
 reason, canonical execution evidence and project verification to completion.
 A successful command status is not necessarily a successful experiment;
 a masked exit code, a stale verification generation or a model's claim

@@ -47,7 +47,8 @@ Top level
        the programs read at run time (``rules.d/``, ``skills/``,
        ``agent/tool_schemas.json``, ``runtime/``, ``eval/``,
        ``benchmarks/``, ``tool-guide.md``), ``deploy/``, ``doc/`` and the
-       ``*.example`` templates of the configuration files.  No code, and
+       templates of the configuration files (``local.conf.template``,
+       ``*.example``).  No code, and
        nothing is written there: the machine's configuration and its state
        live in the per-user directories below.
    * - ``server/``
@@ -64,6 +65,11 @@ Top level
      - The container image: ``Dockerfile``, the entrypoint and the
        relative-path corpus registry.  It sits at the root rather than under
        ``client/`` because it draws on both (:doc:`/start/container`).
+   * - ``spear-chrome/``
+     - SPEAR Chrome: the extension through which SPEAR drives the user's
+       Chrome, its pairing host and the Playwright build adaptations; the
+       image ships what it builds from them.  ``src/client/browser/playwright/``
+       is the pinned upstream source.
    * - ``build/``
      - The CMake build tree (``make``) and the test programs.  Not tracked.
    * - ``CMakeLists.txt``, ``Makefile``, ``cmake/``
@@ -351,7 +357,7 @@ names one existing directory holding source files.
      src/tools/                      image and documentation tools (spear-tools/tools.cpp)
      server/inference/               serve.sh, install-llamacpp.sh
 
-The directory ``src/client/state/`` contains C source files; it
+The directory ``src/client/state/`` contains C++ source files; it
 must not be confused with the mounted persistent state volume (normally
 ``/state``). Likewise ``src/client/models/`` contains model adapters, not the
 GGUF weights. The server's configuration, runtime manifest and deployment
@@ -399,7 +405,10 @@ The server component
        ``fetch-embed-models.sh`` and ``serve-embed.sh``, which fetch the
        embedding GGUFs and serve them with ``llama-server``;
        ``build-llama.sh``.
-   * - ``server/tests/``
+   * - ``server/registry/``
+     - ``run-registry.sh``, the private image registry workstations pull
+       from.
+   * - ``src/server/tests/``
      - The server's own suite; it needs no GPU (:doc:`/operations/testing`).
 
 Configuration
@@ -408,7 +417,8 @@ Configuration
 What the operator or a setup command chooses for this machine lives in the
 *configuration directory*: ``SPEAR_CONFIG_DIR`` when it is set and not empty,
 else ``$XDG_CONFIG_HOME/spear``, else ``~/.config/spear``.  None of it is in
-git; ``client/`` holds the ``.example`` file each one is usually written from.
+git; ``client/`` holds the template each one is usually written from
+(``local.conf.template``, ``*.example``).
 An image sets ``SPEAR_CONFIG_DIR=/opt/spear/client``, so its registry and its
 ``active-*.conf`` sit beside its content (:doc:`/start/container`).
 
@@ -610,7 +620,9 @@ than the directory a session was launched from.
 
 On a checkout, ``scripts/common/spear-bin.sh``, which the launchers source,
 moves once the untracked machine files an older checkout left in ``client/``:
-``local.conf`` and ``machine.env`` are merged into ``<config>/local.conf``,
+``local.conf`` becomes ``<config>/local.conf``, or is appended to it; a
+``machine.env``, its former name, takes its place when there is none, and
+otherwise only adds the settings ``local.conf`` lacks;
 the other configuration files go to the configuration directory,
 ``client/vector-store`` to ``<state>/vector-store``, and the session state
 to the state directory — or, when ``SPEAR_STATE_DIR`` was already set, to a
@@ -625,9 +637,9 @@ Entry points
 ============
 
 ``. ./env.sh``, from the tree's root, puts ``scripts/`` at the front of
-``PATH`` and the programs of ``bin/`` at its end.  The other commands below
-are linked onto ``PATH`` under their names, a one-line wrapper in
-``~/.local/bin`` each, and the rest of this documentation uses the names.
+``PATH`` and the programs of ``bin/`` at its end.  The launchers below are
+linked onto ``PATH`` under their names (``spear --install`` copies itself to
+``~/.local/bin``), and the rest of this documentation uses the names.
 The launcher ``spear-chat`` and the program ``bin/spear-chat`` it starts
 share a name: ``bin/`` comes last so that the launcher wins, and in the
 image ``/opt/spear/bin`` likewise follows ``/usr/local/bin``.
@@ -646,13 +658,13 @@ image ``/opt/spear/bin`` likewise follows ``/usr/local/bin``.
      - ``bin/spear-chat``
      - a command group (``spear-chat --help``); ``spear-chat corpus`` is the
        corpus registry (``/corpus`` in the chat)
-   * - ``spear-index``
-     - ``bin/spear-chat corpus index-dir``
+   * - ``spear-chat corpus index-dir``
+     - ``bin/spear-chat``
      - index any tree
-   * - ``spear-reindex``
-     - ``bin/spear-chat corpus index``
+   * - ``spear-chat corpus index``
+     - ``bin/spear-chat``
      - rebuild a build-system corpus with the curated walk
-   * - ``spear-server``
+   * - ``serve.sh``
      - ``server/inference/serve.sh``
      - ``llama-server`` alone
    * - ``spear-docker``

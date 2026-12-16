@@ -13,16 +13,17 @@ the ports, the sampling it sends, the smoke test — is :ref:`backends`.
 Current profile
 ===============
 
-The checked-in model profile in ``server/runtime/manifest.json`` names Qwen4-35B-A3B, a mixture of
-experts with about 3.8B parameters active per token, in Q8_0, three shards of
-49 GB in all, on a 96 GB card.  ``server/inference/serve.sh``
-turns the deployment's ``config/server.conf`` into a command line. The following is an earlier three-slot reference configuration, not the current manifest default:
+The profile in ``server/runtime/manifest.json`` names Qwen4-35B-A3B, a
+mixture of experts with about 3.8B parameters active per token, in Q8_0,
+three shards of 49 GB in all, on a 96 GB card.  ``server/inference/serve.sh``
+turns the deployment's ``config/server.conf``, written once from the
+manifest's ``server_defaults``, into this command line:
 
 .. code-block:: console
 
    llama-server
        --model <runtime>/models/gguf/Qwen4-35B-A3B-Q8_0-00001-of-00003.gguf
-       --ctx-size 786432
+       --ctx-size 3145728
        --parallel 3
        --n-gpu-layers 99
        --flash-attn on
@@ -30,12 +31,14 @@ turns the deployment's ``config/server.conf`` into a command line. The following
        --host 127.0.0.1  --port 8010
        --jinja
        --threads 16
+       --reasoning-format auto --no-reasoning-preserve
+       --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0
+       --presence-penalty 0.0 --repeat-penalty 1.0
 
-The reference deployment points ``SPEAR_SERVER_LLAMA_BIN`` at a wrapper that
-adds the model card's sampling settings: ``--reasoning-format auto
---no-reasoning-preserve``, ``--temp 1.0 --top-p 0.95 --top-k 20 --min-p 0``.
-It sets no reasoning effort: the card's default (high) applies, and the
-Qwen4 template refuses a request that turns thinking off
+The last three lines are the model card's sampling and thinking settings: the
+manifest's ``model_flags``, which the bootstrap writes into ``server.conf`` as
+``SPEAR_SERVER_MODEL_ARGS``.  They set no reasoning effort: the Qwen4
+template refuses a request that turns thinking off
 (``enable_thinking=false``, as SPEAR's planning call does) while the server
 also names an effort.
 
@@ -52,11 +55,10 @@ The flags that matter
 ``--cache-type-k q8_0 --cache-type-v q8_0``
    Quantised KV cache.  Buys context length at a small quality cost.
 
-``--ctx-size 786432`` with ``--parallel 3``
+``--ctx-size 3145728`` with ``--parallel 3``
    ``llama-server`` divides the context between its slots, so this is three
-   slots of 262144 tokens each, well within the 1048576 tokens the model was
-   trained at.  A slot longer than the trained length would be served with
-   YaRN:
+   slots of 1048576 tokens each, the length the model was trained at.  A slot
+   longer than the trained length would be served with YaRN:
    ``serve.sh`` adds the RoPE scaling and overrides the GGUF's
    ``context_length`` when ``SPEAR_SERVER_CTX`` exceeds
    ``SPEAR_SERVER_NATIVE_CTX``, because ``llama-server`` otherwise caps each
@@ -69,9 +71,10 @@ The flags that matter
 ``--parallel``
    Concurrent sessions.  Three slots let several people, or a benchmark and a
    person, use the server at once: each runs at about 28 tokens/s instead of
-   38 for one slot alone, for about 84 tokens/s in all, and the card keeps
-   room to spare (about 57 GB of 96).  Set ``SPEAR_SERVER_CTX`` to the number
-   of slots times the per-slot window, since the context is shared.
+   38 for one slot alone, for about 84 tokens/s in all.  Set
+   ``SPEAR_SERVER_CTX`` to the number of slots times the per-slot window,
+   since the context is shared; :ref:`inference_host` gives the VRAM that
+   takes.
 
 The launcher holds no flag values
 =================================
@@ -85,7 +88,7 @@ the *build* rather than of a deployment:
 ``--cache-type-k q8_0 --cache-type-v q8_0``
    the quantised KV cache;
 
-``--flash-attn``
+``--flash-attn on``
    unconditional;
 
 ``--jinja``
@@ -130,14 +133,11 @@ The :ref:`smoke test <backends_smoke_test>` sends one request the way the
 client's backend does and confirms that serving and the backend contract are both
 healthy.
 
-Profile versus observed deployment
-==================================
+Profile versus deployment
+=========================
 
-The checked-in runtime manifest specifies SPEAR_SERVER_CTX=262144 and
-SPEAR_SERVER_PARALLEL=1. The three-slot command above describes an earlier
-reference deployment, not an invariant of the current manifest. A source-backed
-session observed on 2026-12-11 reported Qwen4-35B-A3B Q8, a 1048576-token
-context window from the server properties, and bounded thinking at 12288
-reasoning tokens per model call. This is an observed session configuration,
-not a claim that every installation uses it. Freeze the effective deployment
-configuration, not just the model name, for reproducible experiments.
+The manifest is a profile: ``server.conf`` is the deployment's once written,
+and a host may serve fewer or shorter slots than the profile.  For a
+reproducible experiment, record the effective configuration — the window
+``/props`` reports and the thinking profile of the session — not just the
+model name.

@@ -53,8 +53,9 @@
 <text x="941.0" y="349" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">checks</text>
 <rect x="332.0" y="458" width="254" height="116" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
 <rect x="333.0" y="467" width="4" height="98" rx="2" fill="#45897E"/>
-<text x="345.0" y="480" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Public Web</text>
-<text x="345.0" y="503" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Native search and fetch</text>
+<text x="345.0" y="480" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Public Web + user&#x27;s Chrome</text>
+<text x="345.0" y="503" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Native search and fetch; SPEAR</text>
+<text x="345.0" y="521" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Chrome tabs</text>
 <rect x="630.0" y="458" width="254" height="116" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
 <rect x="631.0" y="467" width="4" height="98" rx="2" fill="#45897E"/>
 <text x="643.0" y="480" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Workspace + sandbox</text>

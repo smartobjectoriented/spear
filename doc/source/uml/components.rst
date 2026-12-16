@@ -15,8 +15,8 @@ the ``tests/`` directories and the ``test_*.cpp`` files, and drew an edge
 A to B whenever a file of package A includes a header of package B
 (``<client/B/...>``, ``<server/B/...>``, ``<tools/B/...>`` or
 ``<common/...>``). The program directories (``src/client/spear-chat/``...)
-are left out here and drawn in `Programs`_. The full graph has 148 edges,
-123 of them between the 20 ``src/client`` packages, too many for one
+are left out here and drawn in `Programs`_. The full graph has 149 edges,
+124 of them between the 20 ``src/client`` packages, too many for one
 diagram, so it is split below.
 
 .. _uml_components_libraries:
@@ -77,11 +77,12 @@ Outer packages of the client
 
 ``eval`` and ``benchmarks`` are included by no other package, and
 ``bridge`` and ``supervisor`` only by each other: they sit on top of the
-client, below the programs that use them. The diagram shows every edge leaving them, and
-the two edges of ``tools/docker``. Notice that ``retrieval`` includes only
-``common``, so it is a leaf any package can use. The other 15 client
+client, below the programs that use them. The diagram shows every edge
+leaving them, and the two edges of ``tools/docker``. The other 16 client
 packages form one strongly connected component: each of them reaches every
-other through includes. The next two diagrams show that core.
+other through includes. ``retrieval`` belongs to it only through
+``state/state_paths.h``, which its index builders include for the location of
+the index. The next two diagrams show that core.
 
 .. _uml_components_core:
 
@@ -179,8 +180,8 @@ names (``spear-chat corpus reindex``), whose tables end
 packages that hold its commands' entry functions: ``corpus``, ``setup`` and
 ``claude`` are classes and functions of ``cli``, the index builders of
 ``corpus`` are in ``retrieval``, and each other group has its own package.
-The chat itself includes ``cli``, every other core package but
-``completion``, and ``retrieval``: one edge stands for the 15.  An edge from
+The chat itself includes every core package but ``completion``: one edge to
+``cli`` stands for the 15.  An edge from
 another program is a package its directory includes.
 ``spear-network-watch`` needs only ``common``: it is a separate program
 because it is copied alone onto the docker host, which has no SPEAR.
@@ -218,8 +219,8 @@ Interfaces between processes
 *Provided and required interfaces of the run-time processes*
 
 The wire interfaces the run-time processes provide (lollipop) and require
-(dashed arrow), labelled with the class that speaks them; all but the
-embedding server run ``spear-chat``.  ``spear-chat bridge serve`` serves MCP
+(dashed arrow), labelled with the class that speaks them; all the SPEAR
+processes but the embedding server and the browser's run ``spear-chat``.  ``spear-chat bridge serve`` serves MCP
 over HTTP on ``/mcp`` (``client/bridge/chatgpt_bridge.h``), used by ChatGPT
 and by ``spear-chat supervisor local`` through ``BridgeClient``, and runs the
 chat on pipes through ``SpearProcess``.  The chat talks to a model through
@@ -230,3 +231,13 @@ offloaded, ``spear-chat corpus reindex`` sends ``EmbedProtocol`` batches over
 ssh to ``spear-embed-server``, whose ``EmbedServer`` relays them to the
 embedding ``llama-server``; ``bootstrap-runtime.sh --verify --probe`` checks
 that path end to end.
+
+The browser tools reach the user's Chrome through three processes outside
+``spear-chat``.  An ``McpProvider`` started by ``browser_provider_for()``
+(``src/client/cli/tool_handlers.cpp``) speaks MCP over stdio to
+``controller.py`` (``spear-chrome/playwright/``), which lets through only the
+tools and arguments its filter (``spear-chrome/host/gateway.py``) allows and
+relays them to Playwright's MCP server.  That server waits for the SPEAR
+Chrome extension on a loopback WebSocket whose path is a one-use secret; the
+extension obtains it from the native messaging host ``ch.spear.chrome``
+once the user allows the connection.

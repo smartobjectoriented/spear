@@ -15,7 +15,7 @@ The server side of a SPEAR deployment is a directory, not a package:
      config/           server.conf and gpu.conf
      log/              empty; whatever supervises the server owns the output
 
-Nothing in it is in Git.  It is 85 GB of weights, a CUDA build tree and the
+Nothing in it is in Git.  It is 49 GB of weights, a CUDA build tree and the
 embedding models — a repository that held them is a repository nobody can
 clone.  So the contents are *described* in the checkout and reconstructed
 on the machine:
@@ -99,7 +99,7 @@ serves; the launcher itself cannot.
 Idempotency
 -----------
 
-The expensive things are an 85 GB download and two builds, so the
+The expensive things are an 49 GB download and two builds, so the
 property that matters is not "it can run twice" but "it recognises what is
 already correct and leaves it alone".
 
@@ -137,7 +137,7 @@ carries the publisher's sha256 for every shard, and:
 
    ./scripts/bootstrap-runtime.sh --root ~/spear-runtime --verify --checksum
 
-reads all 85 GB and proves them.  It is off by default because hashing 85 GB
+reads all 49 GB and proves them.  It is off by default because hashing 49 GB
 is not something a routine check should do, and on demand because "probably
 fine" is not an integrity claim.
 

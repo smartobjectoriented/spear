@@ -87,7 +87,8 @@ Filesystem
      - minimal device set
    * - ``/tmp``
      - a private per-session host directory (mode 0700, under
-       ``~/.cache/spear/scratch``), outside the workspace and removed when
+       ``$SPEAR_SCRATCH_ROOT``, else ``spear/scratch`` in ``$XDG_CACHE_HOME``
+       or ``~/.cache``), outside the workspace and removed when
        the session ends; the file tools map ``/tmp/...`` onto the same
        directory, and no other session's is reachable. A fresh tmpfs per
        command only when that directory cannot be created
@@ -104,7 +105,7 @@ Filesystem
      - only when ``host:read`` was granted: the vetted paths the command
        names, read-only (``--ro-bind-try``) at their own path, bound before
        the workspace so a declared tree under one keeps its access
-       (:doc:`security_model`)
+       (:doc:`/harness/security_model`)
    * - the workspace
      - **the only host-writable mount**, at its own host path by default (see
        below); the registered corpora beside it unless ``--single-root``
@@ -113,12 +114,12 @@ Filesystem
        it, and the git directories ``.git`` files name, bound back read-only
        (``--ro-bind-try``) after the workspace, at their path inside it —
        except the git directories of the repository a git command keeps its
-       records in, when the command is git's alone (:doc:`security_model`)
+       records in, when the command is git's alone (:doc:`/harness/security_model`)
    * - protected targets
      - the same way: the protected files the command names or reaches
        through the files it runs or feeds, the files refused earlier in the
        session, and — unless the command builds or tests — the generated and
-       snapshot trees (:doc:`security_model`)
+       snapshot trees (:doc:`/harness/security_model`)
 
 Environment:
 
@@ -245,7 +246,7 @@ active, spawns it with ``env={}`` (or the supervisor environment when scoped),
 and waits with a bounded read of its output.  The sandbox's own
 defaults are 45 s and 10 000 characters per stream; the :term:`coding core`'s
 ``terminal`` replaces them for its call (180 s by default, at most 600 s, and
-its own 50 000-character head/tail bound, :doc:`tool_harness`).  A cancelled
+its own 50 000-character head/tail bound, :doc:`/harness/tool_harness`).  A cancelled
 turn stops the command the same way a timeout does.
 
 On timeout it terminates the scope first — systemd reaches descendants a
@@ -255,7 +256,7 @@ Every wait on that path is bounded; a stuck tree cannot block the supervisor.
 Network
 -------
 
-``_run_with_slirp()`` coordinates bwrap's private network namespace with the
+``run_with_slirp()`` coordinates bwrap's private network namespace with the
 helper's ready/exit protocol.  It is described in full in :doc:`/harness/network`.
 
 Preflight

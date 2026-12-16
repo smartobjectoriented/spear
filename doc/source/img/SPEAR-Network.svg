@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1216" height="665" viewBox="0 0 1216 665" role="img">
-<title>Network paths</title><desc>Controller Web tools and sandboxed command networking are distinct. Successful native fetch does not establish that DNS works inside the terminal sandbox.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1216" height="856" viewBox="0 0 1216 856" role="img">
+<title>Network paths</title><desc>Controller Web tools, Browser Use and sandboxed command networking are distinct. Successful native fetch does not establish that DNS works inside the terminal sandbox. The terminal sandbox may not bind the browser controller directory.</desc>
 <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#64788D"/></marker></defs>
-<rect width="1216" height="665" rx="12" fill="#FFFFFF"/>
+<rect width="1216" height="856" rx="12" fill="#FFFFFF"/>
 <rect x="0" y="0" width="1216" height="6" rx="3" fill="#254C70"/>
 <text x="34" y="38" font-family="Arial, DejaVu Sans, sans-serif" font-size="26" font-weight="700" fill="#16395C" text-anchor="start">Network paths</text>
-<text x="34" y="64" font-family="Arial, DejaVu Sans, sans-serif" font-size="15" font-weight="400" fill="#536579" text-anchor="start">Controller Web tools and sandboxed command networking are distinct.</text>
+<text x="34" y="64" font-family="Arial, DejaVu Sans, sans-serif" font-size="15" font-weight="400" fill="#536579" text-anchor="start">Controller Web tools, Browser Use and sandboxed command networking are distinct.</text>
 <path d="M288.00 172.00 L332.00 172.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <path d="M586.00 172.00 L630.00 172.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <path d="M884.00 172.00 L928.00 172.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
@@ -14,6 +14,10 @@
 <path d="M459.00 402.00 L459.00 458.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <path d="M757.00 402.00 L757.00 458.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <path d="M1055.00 402.00 L1055.00 458.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M288.00 688.00 L332.00 688.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M586.00 688.00 L630.00 688.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M884.00 688.00 L928.00 688.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M261.49 630.00 L358.51 574.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <rect x="34.0" y="114" width="254" height="116" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
 <rect x="35.0" y="123" width="4" height="98" rx="2" fill="#8063AA"/>
 <text x="47.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Native Web call</text>
@@ -56,7 +60,8 @@
 <rect x="332.0" y="458" width="254" height="116" rx="9" fill="#FFF1DF" stroke="#B57B35" stroke-width="1.5"/>
 <rect x="333.0" y="467" width="4" height="98" rx="2" fill="#B57B35"/>
 <text x="345.0" y="480" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#70420F" text-anchor="start">Offline / refused</text>
-<text x="345.0" y="503" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">No network when disabled</text>
+<text x="345.0" y="503" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">No network or browser when</text>
+<text x="345.0" y="521" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">disabled</text>
 <rect x="630.0" y="458" width="254" height="116" rx="9" fill="#FFF1DF" stroke="#B57B35" stroke-width="1.5"/>
 <rect x="631.0" y="467" width="4" height="98" rx="2" fill="#B57B35"/>
 <text x="643.0" y="480" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#70420F" text-anchor="start">Failure path</text>
@@ -65,16 +70,36 @@
 <rect x="929.0" y="467" width="4" height="98" rx="2" fill="#45897E"/>
 <text x="941.0" y="480" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Command network</text>
 <text x="941.0" y="503" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">DNS/TLS; host loopback blocked</text>
-<rect x="34" y="596" width="13" height="13" rx="3" fill="#E8F0F9" stroke="#4875A5"/>
-<text x="53" y="607" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Control / orchestration</text>
-<rect x="223.1" y="596" width="13" height="13" rx="3" fill="#F0EAF8" stroke="#8063AA"/>
-<text x="242.1" y="607" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Model / inference</text>
-<rect x="372.0" y="596" width="13" height="13" rx="3" fill="#E8F4F2" stroke="#45897E"/>
-<text x="391.0" y="607" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Tools / context</text>
-<rect x="517.0" y="596" width="13" height="13" rx="3" fill="#FFF1DF" stroke="#B57B35"/>
-<text x="536.0" y="607" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Authority / boundary</text>
-<rect x="686.0" y="596" width="13" height="13" rx="3" fill="#EDF3E4" stroke="#708B45"/>
-<text x="705.0" y="607" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Evidence / outcome</text>
-<line x1="34" x2="1182" y1="621" y2="621" stroke="#D7E0E8"/>
-<text x="34" y="640" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">Successful native fetch does not establish that DNS works inside the terminal sandbox.</text>
+<rect x="34.0" y="630" width="254" height="116" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
+<rect x="35.0" y="639" width="4" height="98" rx="2" fill="#8063AA"/>
+<text x="47.0" y="652" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Browser call</text>
+<text x="47.0" y="675" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">browser_list / browser_call</text>
+<rect x="332.0" y="630" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
+<rect x="333.0" y="639" width="4" height="98" rx="2" fill="#4875A5"/>
+<text x="345.0" y="652" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Controller filter</text>
+<text x="345.0" y="675" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Tool and argument allowlist;</text>
+<text x="345.0" y="693" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">stdio only</text>
+<rect x="630.0" y="630" width="254" height="116" rx="9" fill="#FFF1DF" stroke="#B57B35" stroke-width="1.5"/>
+<rect x="631.0" y="639" width="4" height="98" rx="2" fill="#B57B35"/>
+<text x="643.0" y="652" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#70420F" text-anchor="start">Playwright MCP relay</text>
+<text x="643.0" y="675" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">127.0.0.1; one-use 256-bit</text>
+<text x="643.0" y="693" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">pairing approved in Chrome</text>
+<rect x="928.0" y="630" width="254" height="116" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
+<rect x="929.0" y="639" width="4" height="98" rx="2" fill="#45897E"/>
+<text x="941.0" y="652" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">SPEAR Chrome</text>
+<text x="941.0" y="675" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Approved tabs of the user&#x27;s</text>
+<text x="941.0" y="693" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Chrome</text>
+<rect x="34" y="768" width="13" height="13" rx="3" fill="#E8F0F9" stroke="#4875A5"/>
+<text x="53" y="779" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Control / orchestration</text>
+<rect x="223.1" y="768" width="13" height="13" rx="3" fill="#F0EAF8" stroke="#8063AA"/>
+<text x="242.1" y="779" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Model / inference</text>
+<rect x="372.0" y="768" width="13" height="13" rx="3" fill="#E8F4F2" stroke="#45897E"/>
+<text x="391.0" y="779" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Tools / context</text>
+<rect x="517.0" y="768" width="13" height="13" rx="3" fill="#FFF1DF" stroke="#B57B35"/>
+<text x="536.0" y="779" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Authority / boundary</text>
+<rect x="686.0" y="768" width="13" height="13" rx="3" fill="#EDF3E4" stroke="#708B45"/>
+<text x="705.0" y="779" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Evidence / outcome</text>
+<line x1="34" x2="1182" y1="793" y2="793" stroke="#D7E0E8"/>
+<text x="34" y="812" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">Successful native fetch does not establish that DNS works inside the terminal sandbox. The terminal sandbox may not bind the</text>
+<text x="34" y="831" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">browser controller directory.</text>
 </svg>

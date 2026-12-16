@@ -56,6 +56,48 @@ package "harness" {
     MODE_AUTO
   }
 
+  class GithubMrClient {
+    + owner : const char*
+    + repo : const char*
+    + token : const char*
+    + base : const char*
+    + transport : GithubMrTransport*
+    + {static} create(owner, repo, token, base_url, GithubMrTransport*) : GithubMrClient*
+    + {static} from_env(env) : GithubMrClient*
+    + status(number, no_network) : sp_val*
+    + checks(number, no_network) : sp_val*
+    + merge(number, expected_sha, opts) : sp_val*
+  }
+
+  class GithubMrTransport {
+    + {static} create() : GithubMrTransport*
+    + request(method, url, headers, body, timeout) : GithubTransportReply*
+  }
+
+  class GithubUrllibTransport {
+    + {static} create() : GithubUrllibTransport*
+    + request(method, url, headers, body, timeout) : GithubTransportReply*
+  }
+
+  class GithubTransportReply {
+    + status : int64_t
+    + body : sp_bytes
+    + json() : sp_val*
+  }
+
+  struct github_mr_client_merge_opts {
+    mode : const char*
+    operator_confirmed : bool
+    capability : bool
+    no_network : bool
+  }
+
+  enum github_mode {
+    GITHUB_MODE_SAFE
+    GITHUB_MODE_ASK
+    GITHUB_MODE_AUTO
+  }
+
   struct attach_control_signature {
     ino : int64_t
     ctime_ns : int64_t
@@ -78,5 +120,10 @@ GitlabMrClient o-- GitlabMrTransport : transport
 GitlabMrTransport ..> TransportReply : returns
 GitlabMrClient ..> gitlab_mr_client_merge_opts
 GitlabMrClient ..> gitlab_mr_client_merge_skip_ci_opts
+Object <|-- GithubMrTransport
+GithubMrTransport <|-- GithubUrllibTransport
+GithubMrClient o-- GithubMrTransport : transport
+GithubMrTransport ..> GithubTransportReply : returns
+GithubMrClient ..> github_mr_client_merge_opts
 attach_control_refresh_result --> "0..1" PersistenceCheckVerification : check
 @enduml

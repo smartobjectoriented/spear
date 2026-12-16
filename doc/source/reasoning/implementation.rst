@@ -28,7 +28,9 @@ The coding core
 ***************
 
 The coding core is a conventional tool-calling loop: the model reads, searches,
-edits and runs commands until it answers. The admitted surface starts with six filesystem/terminal tools and may include two native Web tools:
+edits and runs commands until it answers. The admitted surface starts with
+six filesystem and terminal tools, and may add two Web tools and two browser
+tools:
 
 .. list-table::
    :header-rows: 1
@@ -38,7 +40,7 @@ edits and runs commands until it answers. The admitted surface starts with six f
      - Arguments
      - What it does
    * - ``read_file``
-     - ``path``, ``offset`` (1), ``limit`` (2000)
+     - ``path``, ``offset`` (1), ``limit`` (500)
      - a numbered window of a file; a binary file is described, not dumped
    * - ``search_files``
      - ``pattern``, ``target`` (``content`` or ``files``), ``path``,
@@ -59,28 +61,37 @@ edits and runs commands until it answers. The admitted surface starts with six f
      - ``command``, ``timeout`` (180 s, at most 600 s), ``workdir``
      - run a shell command in the sandbox; output is capped at 50 000
        characters
-
    * - ``search_internet``
      - ``query``
      - native public search; returns source URLs, titles and snippets
    * - ``fetch_url``
      - ``url``, optional ``pages``
      - read a public HTTP(S) page or PDF; bounded extraction
+   * - ``browser_list``
+     - none
+     - the tools of the user's own browser
+   * - ``browser_call``
+     - ``name``, ``arguments``
+     - call one of them
 
-The Web pair is subject to tool exposure and the session's network setting.
+The Web pair follows the session's network setting; the browser pair also
+needs the ``browser`` capability, which ``--safe`` never grants, and the
+image's browser controller (:ref:`security_model`).
 There are no standard tools on an unbound coding turn. Retrieval can supply
 context before the loop; it is not a coding-core search-corpus tool.
 See :doc:`/using/web_research`.
 
-External capabilities and workspace knowledge are reached through the
-terminal with the ``spear-capability`` and ``spear-knowledge`` host commands,
-which SpearHost answers itself, rather than running a shell
-(:doc:`/using/capabilities`, :doc:`/using/knowledge`).
+External capabilities, workspace knowledge and the session's own runtime are
+reached through the terminal with the ``spear-capability``,
+``spear-knowledge`` and ``spear-status`` host commands, which SpearHost
+answers itself rather than running a shell (:doc:`/using/capabilities`,
+:doc:`/using/knowledge`).
 
 The loop ends when the model answers without calling a tool, when the round or
 tool budget runs out (``--max-tool-rounds``, ``--max-commands``), or when the
-conversation reaches half of the context window — the loop does not compact; it
-stops and asks for a summary instead. Enforced tool guardrails and repeated refusals can end a turn as STALLED. Successful repeated reads and exploration/progress advisories are not in themselves hard stops. See :doc:`/harness/exploration`.
+prompt reaches half of what the context window leaves after the output
+reservation — the loop does not compact; it stops and asks for a summary
+instead. Enforced tool guardrails and repeated refusals can end a turn as STALLED. Successful repeated reads and exploration/progress advisories are not in themselves hard stops. See :doc:`/harness/exploration`.
 
 The core sends no sampling parameters, so the server's own sampling applies
 and ``--temp`` and ``--max-tokens`` serve the other paths, not this one. Its
@@ -90,9 +101,8 @@ reply cannot consume the turn.
 
 .. note::
 
-   The coding core talks to an **OpenAI-compatible** endpoint. The Anthropic
-   backend serves the provider-neutral runtime; it does not yet implement
-   the message interface the coding core uses.
+   The coding core runs on either backend. Its history is in the
+   OpenAI-compatible format; the Anthropic backend sends it natively.
 
 The coding core's request is built from the workspace's own context
 (:ref:`projects`) — its rules, project metadata, skills and active
@@ -119,8 +129,12 @@ Every call the coding core makes crosses SpearHost, whichever tool made it:
 
 ``run_command``
    the command policy (what may run, what it may write, whether it may reach
-   the network) and the sandbox. ``spear-capability`` and ``spear-knowledge``
-   are answered here and never run.
+   the network) and the sandbox. ``spear-capability``, ``spear-knowledge`` and
+   ``spear-status`` are answered here and never run.
+
+``web`` / ``browser``
+   the session's network setting and, for the browser, the ``browser``
+   capability.
 
 ``after_tool``
    the audit record, the canonical evidence of the call, and the count of

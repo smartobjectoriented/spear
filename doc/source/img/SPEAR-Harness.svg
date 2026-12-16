@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1216" height="665" viewBox="0 0 1216 665" role="img">
-<title>Tool execution harness</title><desc>Separate the decision, boundary, execution and observation layers. Host commands are not shell commands. Native Web is not a sandboxed terminal invocation.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1514" height="665" viewBox="0 0 1514 665" role="img">
+<title>Tool execution harness</title><desc>Separate the decision, boundary, execution and observation layers. Host commands are not shell commands. Native Web and Browser Use run in the controller, not in a sandboxed terminal invocation.</desc>
 <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#64788D"/></marker></defs>
-<rect width="1216" height="665" rx="12" fill="#FFFFFF"/>
-<rect x="0" y="0" width="1216" height="6" rx="3" fill="#254C70"/>
+<rect width="1514" height="665" rx="12" fill="#FFFFFF"/>
+<rect x="0" y="0" width="1514" height="6" rx="3" fill="#254C70"/>
 <text x="34" y="38" font-family="Arial, DejaVu Sans, sans-serif" font-size="26" font-weight="700" fill="#16395C" text-anchor="start">Tool execution harness</text>
 <text x="34" y="64" font-family="Arial, DejaVu Sans, sans-serif" font-size="15" font-weight="400" fill="#536579" text-anchor="start">Separate the decision, boundary, execution and observation layers.</text>
 <path d="M288.00 172.00 L332.00 172.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
@@ -17,6 +17,8 @@
 <path d="M884.00 516.00 L928.00 516.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <path d="M1055.00 402.00 L1055.00 458.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <path d="M358.51 230.00 L261.49 286.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M1155.49 230.00 L1252.51 286.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M1252.51 402.00 L1155.49 458.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <rect x="34.0" y="114" width="254" height="116" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
 <rect x="35.0" y="123" width="4" height="98" rx="2" fill="#8063AA"/>
 <text x="47.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Proposed call</text>
@@ -67,6 +69,11 @@
 <rect x="929.0" y="467" width="4" height="98" rx="2" fill="#4875A5"/>
 <text x="941.0" y="480" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Return to loop</text>
 <text x="941.0" y="503" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Result + separate advisory</text>
+<rect x="1226.0" y="286" width="254" height="116" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
+<rect x="1227.0" y="295" width="4" height="98" rx="2" fill="#45897E"/>
+<text x="1239.0" y="308" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Browser Use</text>
+<text x="1239.0" y="331" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">browser_list / browser_call;</text>
+<text x="1239.0" y="349" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Playwright MCP; user&#x27;s Chrome</text>
 <rect x="34" y="596" width="13" height="13" rx="3" fill="#E8F0F9" stroke="#4875A5"/>
 <text x="53" y="607" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Control / orchestration</text>
 <rect x="223.1" y="596" width="13" height="13" rx="3" fill="#F0EAF8" stroke="#8063AA"/>
@@ -77,6 +84,6 @@
 <text x="536.0" y="607" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Authority / boundary</text>
 <rect x="686.0" y="596" width="13" height="13" rx="3" fill="#EDF3E4" stroke="#708B45"/>
 <text x="705.0" y="607" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Evidence / outcome</text>
-<line x1="34" x2="1182" y1="621" y2="621" stroke="#D7E0E8"/>
-<text x="34" y="640" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">Host commands are not shell commands. Native Web is not a sandboxed terminal invocation.</text>
+<line x1="34" x2="1480" y1="621" y2="621" stroke="#D7E0E8"/>
+<text x="34" y="640" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">Host commands are not shell commands. Native Web and Browser Use run in the controller, not in a sandboxed terminal invocation.</text>
 </svg>

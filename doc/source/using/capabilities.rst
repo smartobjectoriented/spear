@@ -17,6 +17,9 @@ notifications are not supported.
 Nothing is discovered: a provider SPEAR has not been told about does not exist
 to it, and a registered provider applies only where its entry says.
 
+Browser Use is not registered here: the image carries SPEAR Chrome and its
+browser tools, offered in ``--ask`` and ``--auto`` (:ref:`usage`).
+
 Registering a provider
 **********************
 

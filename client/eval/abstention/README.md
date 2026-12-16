@@ -19,9 +19,9 @@ else `~/.local/state/spear`), alongside the private traces.
     assemble.cpp     write trainer records: prompt / chosen / rejected
     validate.cpp     audit a pair file before anyone trains on it
 
-Each module that is a program is built as `spear-abstention-<name>`
-(`spear-chat eval abstention-build`, `spear-chat eval abstention-assemble`, ...); `git grep
-'^SP_PROGRAM(' client/eval/abstention` lists them.
+The code is in `src/client/eval/abstention/`. Each step that runs on its own
+is a command of `spear-chat eval` (`abstention-build`, `abstention-assemble`,
+`abstention-validate`, ...); `spear-chat eval --help` lists them.
 
 ## Status
 

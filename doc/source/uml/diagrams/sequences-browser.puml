@@ -1,0 +1,67 @@
+@startuml
+!include style.iuml
+autonumber
+actor User
+participant "dispatch\n(browser())" as Disp
+participant "SpearHost" as Host
+participant "tool_routing ports\n(port_browser)" as Ports
+participant "tool_handlers" as TH
+participant "McpProvider\n(browser)" as Prov
+participant "controller.py\n(EmbeddedBrowser)" as Ctl
+participant "Playwright MCP\n(mcp --extension)" as PW
+participant "show_pairing.py\n(docker exec)" as Show
+participant "native-host.py\n(ch.spear.chrome)" as NH
+participant "SPEAR Chrome\n(connect.html)" as Ext
+
+Disp -> Host : browser("browser_call", {name, arguments})
+Host -> Ports : browser_hook(): ports->browser
+Ports -> Ports : Liveness::harness_step_enter("browser", 420 s)
+Ports -> TH : tool_handlers_registered_browser_call(context, args)
+TH -> TH : browser_call_reads(); for a write,\ntool_handlers_turn_restriction()
+TH -> TH : browser_provider_for():\ntool_handlers_browser_enabled()
+opt first browser call of the session
+  TH -> Prov : McpProvider::create(ProviderConfig "browser",\npython3 -I controller.py)
+end
+TH -> Prov : list()
+Prov -> Ctl : initialize, tools/list
+Ctl -> PW : _start_backend(): node cli.js mcp --extension\n(SPEAR_CHROME_PAIR_FILE in requests/pair-*)
+Ctl --> Prov : admitted tools, filtered_input_schema()
+Prov --> TH : CapabilitiesCapability list
+TH -> TH : capability_gateway_contract(item, arguments)
+opt a write in ASK
+  TH -> User : session_workspace_authorize_mutation("Run browser tool <name>?")
+  User --> TH : confirmed
+end
+TH -> Prov : invoke(name, arguments)
+Prov -> Ctl : tools/call
+Ctl -> Ctl : validate_arguments(name, arguments)
+Ctl -> PW : tools/call
+opt no extension connected yet
+  PW -> PW : connectToExtension(): listen on 127.0.0.1,\nwrite ws://127.0.0.1:<port>/extension/<secret>\nto pairing.txt
+  loop every 2 s
+    NH -> Show : --list-requests
+    Show --> NH : pending pair-* requests
+  end
+  NH -> Ext : open_request(): Chrome opens\nconnect.html?request=<session>.<pair>
+  Ext -> NH : {action: "ready"}
+  NH -> Show : --mark-automatic <pair>
+  User -> Ext : Allow, with the tabs SPEAR may use\n(or the approval given in this Chrome session)
+  Ext -> NH : {action: "claim"}
+  NH -> Show : --read-request <pair>
+  Show --> NH : the pairing address
+  NH --> Ext : {address}
+  Ext -> PW : WebSocket connect\n(extension origin, path checked once)
+end
+PW -> Ext : the tool's actions on the approved tab
+Ext --> PW : result
+PW --> Ctl : result
+Ctl --> Prov : result
+Prov --> TH : Invocation
+TH -> TH : capability_gateway_framed(item, result);\naudit a write
+TH --> Ports : ToolHandlerResult
+Ports --> Host : text, status
+Host --> Disp : text, status
+Disp -> Disp : ToolRecord, source "external_browser"
+... after the turn ...
+note over TH, PW : chat_loop() calls tool_handlers_browser_release():\nthe controller stops Playwright and Chrome is the user's again
+@enduml

@@ -181,7 +181,8 @@ static McpProvider *browser_provider_for(void)
 		spv_append(config->env, spv_list_of(2, spv_str("SPEAR_CHROME_OPERATOR_TTY"),
 						    spv_str("1")));
 
-	config->read = Set::of("browser_snapshot", "browser_history", "browser_downloads", NULL);
+	config->read = Set::of("browser_snapshot", "browser_scroll_to", "browser_history",
+			       "browser_downloads", NULL);
 	config->write = CAPABILITIES_WRITE_CONFIRM;
 	config->timeout = 360.0;
 	browser_provider = McpProvider::create(config, NULL);

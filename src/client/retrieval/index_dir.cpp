@@ -27,7 +27,7 @@ static const char usage_text[] =
 	"index up automatically on the next launch (or right after /reindex).\n"
 	"\n"
 	"Usage:\n"
-	"    spear-index [root] [--max-files N] [--exclude DIR]... [--collection NAME]\n"
+	"    spear-chat corpus index-dir [root] [--max-files N] [--exclude DIR]... [--collection NAME]\n"
 	"    # root defaults to the current directory\n"
 	"    # --max-files: raise/lower the file cap (default 60000, env\n"
 	"    #   SPEAR_INDEX_MAX_FILES). It is a runaway guard, not a scope tool:\n"

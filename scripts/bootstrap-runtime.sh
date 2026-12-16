@@ -32,7 +32,7 @@
 # deployment appears in this file or in the manifest.
 #
 # Work is skipped when what is there already satisfies the manifest, so a
-# second run neither re-downloads 79 GB nor rebuilds a correct binary. What it
+# second run neither re-downloads the model nor rebuilds a correct binary. What it
 # would do is visible in advance with --dry-run, and checkable afterwards --
 # without writing anything -- with --verify.
 set -euo pipefail

@@ -5,6 +5,7 @@
 
 import * as z from 'zod';
 import { defineTabTool } from './tool';
+import { elementSchema } from './snapshot';
 
 import type { Tab } from './tab';
 
@@ -98,4 +99,23 @@ const privacy = command('browser_privacy', 'Privacy settings',
       value: z.boolean().optional(),
     }), false);
 
-export default [history, tabs, bookmarks, downloads, clearData, siteSettings, privacy];
+// Models keep asking for this tool: without it they wander with keys and
+// blind clicks to reach an element below the fold.
+const scrollTo = defineTabTool({
+  capability: 'core',
+  schema: {
+    name: 'browser_scroll_to',
+    title: 'Scroll to element',
+    description: 'Scroll the page, or the panel holding the element, until the element is in view.',
+    inputSchema: elementSchema,
+    type: 'readOnly',
+  },
+  handle: async (tab, params, response) => {
+    response.setIncludeSnapshot();
+
+    const { locator } = await tab.targetLocator(params);
+    await locator.scrollIntoViewIfNeeded(tab.actionTimeoutOptions);
+  },
+});
+
+export default [scrollTo, history, tabs, bookmarks, downloads, clearData, siteSettings, privacy];

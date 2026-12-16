@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /* Tests of the task request's validation and defaults. */
 
 #include <client/agent/integration/agent_context.h>

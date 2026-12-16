@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Starts the worker session a supervisor plan names, through the bridge, as
  * ChatGPT would, and waits until it is idle.

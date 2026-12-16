@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Bakes the named corpus trees into an image's staging directory at the
  * paths the image registry gives them, and optionally cuts that registry

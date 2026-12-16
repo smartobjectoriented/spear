@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Benchmarks for workspace knowledge exposure: what a turn is shown of a
  * store, whether a model finds the right record from an index, and the

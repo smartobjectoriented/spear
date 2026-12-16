@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Layered context composition: validation of items and requests, eviction by
  * layer, priority and freshness, last-resort truncation, and the projection

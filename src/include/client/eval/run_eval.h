@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Retrieval-only eval harness: measures what actually lands in the prompt,
  * without ever calling the model. A few seconds per run.

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Where a statement of what the standard requires is allowed to come from:
  * the sentence-level guard on claims that speak for the bound standard.

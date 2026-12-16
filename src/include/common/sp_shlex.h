@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Shell-like lexing: splits a command line into words with POSIX quoting
  * rules, and quotes words so a shell reads them back unchanged.

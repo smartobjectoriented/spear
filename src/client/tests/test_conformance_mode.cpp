@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /* Tests of conformance mode: turn detection, the code ledger and the assessment record. */
 
 #include <client/evidence/conformance_mode.h>

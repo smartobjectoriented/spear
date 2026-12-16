@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /* Tests of the parser of an operator's one-shot task contract. */
 
 #include <client/cli/task_contract_input.h>

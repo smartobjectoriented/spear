@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Persistent vector store: collections of records kept in SQLite, searched
  * through a memory-mapped HNSW graph. The on-disk format, the writing rules

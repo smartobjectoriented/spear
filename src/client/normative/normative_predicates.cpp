@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Deterministic predicates: a constraint decided from the final source alone,
  * where the packet states the value and the source assigns it in a form whose

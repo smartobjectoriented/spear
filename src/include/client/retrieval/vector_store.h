@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Persistent vector store: named collections of records (id, document,
  * metadata, embedding), read back by id or by filter and searched by nearest

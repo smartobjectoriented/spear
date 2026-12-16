@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Digests and HMAC on OpenSSL's EVP interface, BLAKE2b with its parameters,
  * tokens from the system's random source, UUIDs, Base64, and the Mersenne

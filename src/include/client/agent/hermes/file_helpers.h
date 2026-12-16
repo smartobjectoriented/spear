@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Copyright (c) 2025 Nous Research. MIT License: see THIRD_PARTY_NOTICES.md.
  *

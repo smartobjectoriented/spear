@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /* The spear-bridge program. The MCP bridge that lets another assistant drive a SPEAR session. */
 
 #include <common/sp.h>

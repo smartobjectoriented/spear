@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Sockets and IP addresses: name resolution, TCP and unix-socket connections
  * with a timeout, and the parsing and classification of IPv4 and IPv6

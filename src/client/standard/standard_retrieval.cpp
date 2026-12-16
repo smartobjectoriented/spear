@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Deterministic lexical and vector retrieval over canonical standard units:
  * BM25 over an index rebuilt from the corpus, an optional vector side that

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * What a standard-bound turn may say, decided deterministically around the
  * tool loop: the injected retrievals before and at the answer boundary, then

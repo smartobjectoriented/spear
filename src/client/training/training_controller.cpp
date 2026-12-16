@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Operator-only training control plane over frozen bundles and launchers:
  * readiness, ingestion of recorded usage, bundle preparation, and the life

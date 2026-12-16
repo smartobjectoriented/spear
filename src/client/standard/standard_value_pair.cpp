@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * A 64-bit value written across two words: pairs a 63..32 segment with a
  * 31..0 segment only when the document itself shows they are halves of one

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Threads and their synchronisation: locks, reentrant locks, conditions,
  * events, a FIFO queue and thread objects that can be joined with a timeout.

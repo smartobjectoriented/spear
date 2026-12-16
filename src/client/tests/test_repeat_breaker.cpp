@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /* Tests of the breaker that stops a turn repeating a successful call. */
 
 #include <client/harness/safeguards/repeat_breaker.h>

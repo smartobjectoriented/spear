@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /* Tests of the execution profile, the resource limits and the scope argv. */
 
 #include <client/harness/sandbox/resource_control.h>

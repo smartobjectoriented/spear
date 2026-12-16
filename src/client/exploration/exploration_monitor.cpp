@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /* Advisory exploration monitor; it never changes authorization or verdicts. */
 
 #include <client/exploration/exploration_monitor.h>

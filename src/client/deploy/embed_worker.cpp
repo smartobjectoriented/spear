@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Embedding worker: reads texts on the standard input, writes vectors on the
  * standard output. Runs on the GPU machine, started over ssh; one batch per

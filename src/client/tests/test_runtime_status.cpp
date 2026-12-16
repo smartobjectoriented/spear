@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /* Checks of spear-status, answered from scripted facts and a scratch state directory. */
 
 #include <common/sp_test.h>

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * UI-free orchestration for one agent task: pins a bound standard, selects
  * the tool view, plans, explores, runs the agent, verifies, reviews and

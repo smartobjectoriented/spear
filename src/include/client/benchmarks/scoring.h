@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /* Objective, model-independent benchmark scoring and trace summarization. */
 
 #ifndef BENCHMARKS_SCORING_H

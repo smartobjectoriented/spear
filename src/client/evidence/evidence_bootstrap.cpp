@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * One deterministic evidence call when a bound question is about to be
  * answered with no evidence at all. See evidence_bootstrap.h.

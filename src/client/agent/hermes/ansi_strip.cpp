@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Ported from Hermes Agent (https://github.com/NousResearch/hermes-agent),
  * tools/ansi_strip.py at commit 0cbc6e37 (v0.21.0). Copyright (c) 2025 Nous Research.

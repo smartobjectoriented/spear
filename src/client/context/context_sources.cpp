@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * The context a turn could be shown, read from rule files, project maps,
  * skills, the workspace record and the runtime into selectable candidates.

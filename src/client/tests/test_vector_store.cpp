@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Tests of the vector store: collection semantics, filters, persistence,
  * recall of the graph against an exhaustive scan, rebuilds, export, and a

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Provider-neutral, event-reduced truth for one agent task: the events, the
  * reducer that applies each of them once, and the replay that rebuilds the

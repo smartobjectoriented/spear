@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Tests of the lexical half of the corpus search: the identifiers a query
  * names, the score of a lexical hit and the rank fusion. The expected values

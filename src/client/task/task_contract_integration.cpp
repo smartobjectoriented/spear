@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Opt-in task contract integration: binds a declared contract to a turn's
  * context and reports its evaluation. Scoped evidence is not generic proof.

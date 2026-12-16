@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Bit positions a standard states in a rule instead of in its diagram: links
  * a range written in one normative rule to the one field of the diagram the

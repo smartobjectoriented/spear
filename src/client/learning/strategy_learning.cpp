@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Supervised strategy comparisons on independently specified probes: reads
  * the operator's experiment, classifies each run by how it reached the probe,

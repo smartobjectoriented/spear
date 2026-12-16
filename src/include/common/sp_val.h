@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Dynamic values: untyped data made of None, booleans, numbers, strings,
  * lists and dicts, with its JSON reader and writer.

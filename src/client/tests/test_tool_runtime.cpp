@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /* Tests of the audit records: command summaries and the record's fields. */
 
 #include <client/harness/sandbox/tool_runtime.h>

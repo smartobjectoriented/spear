@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Tests of the Markdown memory store: identifiers, parsing, selection order,
  * the rendered section and the sidecar written by an addition, all checked

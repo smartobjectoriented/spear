@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Command-line parsers of the harness's programs, and two made-up ones that
  * exercise the remaining argument forms. The expected namespaces, usage, help

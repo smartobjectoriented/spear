@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Provider-neutral declarations and deterministic registration for tools:
  * the checks a spec must pass, the registry that holds the specs of a

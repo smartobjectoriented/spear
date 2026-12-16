@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Follow a SPEAR session the ChatGPT bridge drives, from a terminal: the
  * loopback client of the bridge's read-only tools, and the follower that

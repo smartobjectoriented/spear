@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /* Tests of the patch guard's literal-text rules and of the prompt's coding block. */
 
 #include <client/agent/hermes/prompt_text.h>

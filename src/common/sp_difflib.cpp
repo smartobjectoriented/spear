@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Sequence matching after Ratcliff and Obershelp's "gestalt" approach: find
  * the longest contiguous block the two sequences share, then do the same on

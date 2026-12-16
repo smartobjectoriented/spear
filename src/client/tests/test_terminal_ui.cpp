@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Tests of cli/terminal_ui: markdown rendering, diff detection, the liveness
  * clock, the progress label and the web source listing.

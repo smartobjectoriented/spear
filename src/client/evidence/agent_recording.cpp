@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /* What an agent turn records: session snapshots, state events, start and completion. */
 
 #include <client/evidence/agent_recording.h>

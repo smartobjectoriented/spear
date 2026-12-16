@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * MODEL_USE_V1 harness: runs the live tool loop against the frozen normative
  * tools and records it. Every decision belongs to the standard answer policy.

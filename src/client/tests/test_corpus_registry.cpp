@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Tests of the corpus registry's discovery: which corpus a directory is in,
  * which sit below it, what an exclusion covers, the session spec of a

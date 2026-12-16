@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * What a user's state adds to an image, written into the image itself: the
  * registered corpora, their index, the accepted knowledge, the saved skills

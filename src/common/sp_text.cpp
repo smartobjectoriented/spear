@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Paragraph wrapping on code point arrays, indentation helpers, and HTML
  * escaping. The character classes the word splitter needs (word characters

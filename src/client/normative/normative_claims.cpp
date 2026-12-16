@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * What a normative answer claims, checked against what the evidence says:
  * identifiers, modality, coherence, cardinality, ambiguous citations, forces

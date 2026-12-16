@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /* Checks of the url fetcher against scripted responses and a scripted resolver. */
 
 #include <common/sp_test.h>

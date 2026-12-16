@@ -41,7 +41,7 @@
  * and server names are not public material.
  *
  * @return SPEAR_CAPABILITIES_FILE when set and not empty, else
- *         capabilities.json under the application directory.
+ *         capabilities.json under the configuration directory.
  */
 
 const char *turn_context_capabilities_file(void)
@@ -52,7 +52,7 @@ const char *turn_context_capabilities_file(void)
 	if (!capabilities_file) {
 		value = sp_env_get("SPEAR_CAPABILITIES_FILE", NULL);
 		capabilities_file = !sp_empty(value) ? value :
-				    sp_fmt("%s/capabilities.json", chat_settings_app_dir());
+				    sp_app_config_file("capabilities.json");
 	}
 
 	return capabilities_file;

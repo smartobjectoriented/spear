@@ -62,8 +62,8 @@ public:
 /**
  * @brief Tells where the trajectory recorder writes, resolved as it resolves it.
  *
- * @return SPEAR_TRAJECTORY_FILE, else trajectories.jsonl under
- *         SPEAR_STATE_DIR, else NULL: the command then asks for the path.
+ * @return SPEAR_TRAJECTORY_FILE, else trajectories.jsonl under the state
+ *         directory.
  */
 
 const char *finetune_commands_default_trajectory_file(void);

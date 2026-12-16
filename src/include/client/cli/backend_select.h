@@ -65,20 +65,19 @@ struct backend_select_choose_result {
 };
 
 /**
- * @brief Gives the directory the application's configuration files live in.
+ * @brief Gives the directory this machine's backend settings live in.
  *
- * @return The application directory, where active-model.conf, pod.conf and
- *         reds.conf are read.
+ * @return The configuration directory, where active-model.conf, pod.conf
+ *         and reds.conf are read.
  */
 
-const char *backend_select_app_dir(void);
+const char *backend_select_config_dir(void);
 
 /**
  * @brief Gives the file that remembers which backend was picked last.
  *
- * Accumulated state and not shipped configuration, so it follows
- * SPEAR_STATE_DIR: in a container the application directory is not the
- * user's to write.
+ * Accumulated state and not configuration, so it lives in the state
+ * directory.
  *
  * @return Path of active-backend.conf.
  */

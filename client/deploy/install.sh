@@ -14,6 +14,8 @@ set -euo pipefail
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ROOT="$(cd "$APP_DIR/.." && pwd)"
 BUILD="${SPEAR_BUILD_DIR:-$ROOT/build}"
+. "$ROOT/scripts/common/spear-bin.sh"
+CONFIG_DIR="$(spear_config_dir)"
 MODELS="${SPEAR_EMBED_MODELS_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/spear/models}"
 
 step() { printf '\n\033[1m== %s\033[0m\n' "$1"; }
@@ -63,12 +65,12 @@ else
 fi
 "$LLAMA" --list-devices 2>/dev/null | sed 's/^/    /' || true
 
-# active-embedder.conf names the embedder; "store-default" (or its former
-# name "chroma-default") leaves the embedding to the vector store's own model,
-# which is fetched in every case.
+# active-embedder.conf (configuration directory) names the embedder, BAAI/bge-m3
+# when absent; "store-default" (or its former name "chroma-default") leaves the
+# embedding to the vector store's own model, which is fetched in every case.
 
 step "embedding models ($MODELS)"
-EMB="$(cat "$APP_DIR/active-embedder.conf" 2>/dev/null || echo store-default)"
+EMB="$(cat "$CONFIG_DIR/active-embedder.conf" 2>/dev/null || echo BAAI/bge-m3)"
 echo "  active: $EMB"
 case "$EMB" in
     store-default|chroma-default) WANT=(store-default) ;;
@@ -76,8 +78,8 @@ case "$EMB" in
 esac
 "$ROOT/server/scripts/fetch-embed-models.sh" "$MODELS" "${WANT[@]}"
 
-if [ -n "${SPEAR_EMBED_URL:-}" ] || [ -s "$APP_DIR/active-embed-url.conf" ]; then
-    echo "  endpoint: ${SPEAR_EMBED_URL:-$(head -1 "$APP_DIR/active-embed-url.conf")}"
+if [ -n "${SPEAR_EMBED_URL:-}" ] || [ -s "$CONFIG_DIR/active-embed-url.conf" ]; then
+    echo "  endpoint: ${SPEAR_EMBED_URL:-$(head -1 "$CONFIG_DIR/active-embed-url.conf")}"
 else
     echo "  endpoint: started by spear-chat.sh on loopback when needed"
     echo "    (SPEAR_EMBED_LLAMA_BIN=$LLAMA SPEAR_EMBED_MODELS_DIR=$MODELS in local.conf)"

@@ -91,6 +91,10 @@ function(spear_test prefix source library)
   target_compile_options(${prefix}_${test} PRIVATE ${SPEAR_WARNINGS})
   set_target_properties(${prefix}_${test} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
   add_test(NAME ${prefix}_${test} COMMAND ${prefix}_${test} WORKING_DIRECTORY ${dir})
+  # This machine's own configuration (~/.config/spear) is no test's input.
+
+  set_tests_properties(${prefix}_${test} PROPERTIES
+    ENVIRONMENT "SPEAR_CONFIG_DIR=${CMAKE_BINARY_DIR}/test-config")
 endfunction()
 
 # The tests directory of a component: every test_*.cpp is one ctest program;

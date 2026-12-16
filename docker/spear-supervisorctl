@@ -72,7 +72,9 @@ supervisor_pid() { alive supervisor "spear-chat supervisor local"; }
 
 # The checkout's supervisor when one is bound and built, as spear-connect
 # serves the checkout's bridge; the image's own otherwise. Its helpers come
-# from the same directory, so the plan is read by the code that runs it.
+# from the same directory, so the plan is read by the code that runs it. The
+# checkout's client/ is content only: the registry and the active-*.conf stay
+# the image's (SPEAR_CONFIG_DIR).
 
 check_source() {
     if [ -x "$SRC_BIN/spear-chat" ]; then

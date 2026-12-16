@@ -115,7 +115,8 @@ afterwards, and they are what ``/standard use`` takes.
        (:ref:`image-profiles`). Ingesting the revision again keeps it.
    * - ``--offload [<host>]``
      - build the vector index on the GPU host: the one the corpora embed on
-       (``client/active-embed-remote.conf``) unless ``<host>`` names another.
+       (``active-embed-remote.conf`` in the configuration directory) unless
+       ``<host>`` names another.
        For a licensed document it is also the consent to send its text there,
        recorded beside the index.
    * - ``--local``

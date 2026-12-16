@@ -231,9 +231,7 @@ int stage_standards_main(int argc, char **argv)
 	}
 
 	if (sp_empty(store))
-		store = sp_path_join(sp_env_get("SPEAR_STATE_DIR",
-						sp_path_expanduser("~/.local/state/spear")),
-				     "standards", NULL);
+		store = sp_path_join(sp_app_state_dir(), "standards", NULL);
 
 	store = sp_path_pure(store);
 	out = sp_path_pure(Args::get_str(args, "out"));

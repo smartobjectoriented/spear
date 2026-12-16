@@ -9,7 +9,10 @@
  * the collection is queried; a query never restates which model to use.
  *
  * The active embedder resolves in this order:
- *     SPEAR_EMBED_MODEL (environment) > active-embedder.conf > "store-default"
+ *     SPEAR_EMBED_MODEL (environment) > active-embedder.conf > "BAAI/bge-m3"
+ *
+ * active-embedder.conf is in the configuration directory; one that is
+ * present but empty, or names no known model, means "store-default".
  *
  * "store-default" leaves the embedding to the vector store, which uses its
  * own default model: the functions here then return no vector at all.
@@ -51,6 +54,10 @@ SP_EXC_DECLARE(EmbeddingEndpointError);
 /** @brief The embedder that leaves the embedding to the vector store. */
 
 #define EMBEDDING_DEFAULT "store-default"
+
+/** @brief The embedder when nothing names one: what the corpora are indexed with. */
+
+#define EMBEDDING_UNCONFIGURED "BAAI/bge-m3"
 
 /**
  * @brief Former name of EMBEDDING_DEFAULT, still accepted.
@@ -116,7 +123,7 @@ const EmbeddingModel *embedding_models(size_t *count);
 /**
  * @brief Gives the file naming the active embedder.
  *
- * @return active-embedder.conf in the application directory.
+ * @return active-embedder.conf in the configuration directory.
  */
 
 const char *embedding_active_conf(void);
@@ -124,7 +131,7 @@ const char *embedding_active_conf(void);
 /**
  * @brief Gives the file naming the card the embedding work is pinned on.
  *
- * @return active-gpu.conf in the application directory.
+ * @return active-gpu.conf in the configuration directory.
  */
 
 const char *embedding_gpu_conf(void);
@@ -132,7 +139,7 @@ const char *embedding_gpu_conf(void);
 /**
  * @brief Gives the file naming the remote embedding host and its ssh options.
  *
- * @return active-embed-remote.conf in the application directory.
+ * @return active-embed-remote.conf in the configuration directory.
  */
 
 const char *embedding_remote_conf(void);
@@ -140,7 +147,7 @@ const char *embedding_remote_conf(void);
 /**
  * @brief Gives the file holding the worker command to run on the remote host.
  *
- * @return active-embed-remote-cmd.conf in the application directory.
+ * @return active-embed-remote-cmd.conf in the configuration directory.
  */
 
 const char *embedding_remote_cmd_conf(void);
@@ -148,7 +155,7 @@ const char *embedding_remote_cmd_conf(void);
 /**
  * @brief Gives the file naming the embedding endpoint.
  *
- * @return active-embed-url.conf in the application directory.
+ * @return active-embed-url.conf in the configuration directory.
  */
 
 const char *embedding_url_conf(void);
@@ -169,7 +176,8 @@ void embedding_pin_gpu(void);
  * @brief Gives the embedder in use.
  *
  * @return SPEAR_EMBED_MODEL, else the content of embedding_active_conf(),
- *         when that names a model of the registry; else EMBEDDING_DEFAULT.
+ *         else EMBEDDING_UNCONFIGURED when that file is absent; a name that
+ *         is empty or not in the registry gives EMBEDDING_DEFAULT.
  */
 
 const char *embedding_active_model(void);

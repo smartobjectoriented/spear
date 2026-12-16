@@ -5,6 +5,7 @@
 #include <client/cli/finetune_commands.h>
 
 #include <client/models/remote_readiness.h>
+#include <client/state/state_paths.h>
 #include <common/sp_fs.h>
 #include <common/sp_shlex.h>
 #include <client/training/training_bundle.h>
@@ -17,21 +18,18 @@ SP_EXC_DEFINE(FinetuneCommandError, ValueError);
 /**
  * @brief Tells where the trajectory recorder writes, resolved as it resolves it.
  *
- * @return SPEAR_TRAJECTORY_FILE, else trajectories.jsonl under
- *         SPEAR_STATE_DIR, else NULL: the command then asks for the path.
+ * @return SPEAR_TRAJECTORY_FILE, else trajectories.jsonl under the state
+ *         directory.
  */
 
 const char *finetune_commands_default_trajectory_file(void)
 {
 	const char *named = sp_env_get("SPEAR_TRAJECTORY_FILE", NULL);
-	const char *state;
 
 	if (!sp_empty(named))
 		return named;
 
-	state = sp_env_get("SPEAR_STATE_DIR", NULL);
-
-	return sp_empty(state) ? NULL : sp_path_join(state, "trajectories.jsonl", NULL);
+	return sp_path_join(state_paths_state_dir(), "trajectories.jsonl", NULL);
 }
 
 /**
@@ -725,12 +723,6 @@ static char *run_command(const FinetuneCommand *command,
 					     command->job_id :
 					     finetune_commands_default_trajectory_file();
 		TrainingControlResult *result;
-
-		if (sp_empty(source))
-			return static_cast<char*>(sp_raise(&FinetuneCommandError,
-					"usage: /finetune ingest <path> — no "
-					"SPEAR_TRAJECTORY_FILE or SPEAR_STATE_DIR is set, so "
-					"there is no file to assume"));
 
 		result = controller->ingest(source);
 

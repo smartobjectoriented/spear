@@ -23,6 +23,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 [ -r "$HERE/../common/banner.sh" ] && . "$HERE/../common/banner.sh"
 REPO="$(cd "$HERE/../.." && pwd)"
 APP="${SPEAR_APP:-$REPO/client}"
+. "$REPO/scripts/common/spear-bin.sh"
+CONFIG_DIR="$(spear_config_dir)"
 # The workstation image: private, because this mode mounts the host's own
 # registry and trees. No build ever produced the bare spear:1.0 this was.
 IMAGE="${SPEAR_IMAGE:-spear:$("$REPO/scripts/spearversion.sh")-private}"
@@ -48,7 +50,7 @@ mkdir -p "$STATE"
 # and for ssh by hand. One key, not ~/.ssh. The command policy refuses any path
 # matching a credential store, so it is there for ssh and denied to the model.
 # shellcheck disable=SC1090
-. "$APP/reds.conf" 2>/dev/null || true
+. "$CONFIG_DIR/reds.conf" 2>/dev/null || true
 SSH_MOUNTS=()
 if [ -n "${REDS_KEY:-}" ] && [ -f "$REDS_KEY" ]; then
     SSH_MOUNTS+=(-v "$(readlink -f "$REDS_KEY"):/ssh/id_reds:ro"
@@ -70,7 +72,6 @@ REDS_TUNNEL_LOG="$STATE/tunnel-watch.log"
 REDS_TUNNEL_PID="$STATE/tunnel-watch.pid"
 REDS_TUNNEL_DIR="$STATE/reds-tunnel"
 REDS_FWD="$REDS_TUNNEL_DIR/forward"
-. "$REPO/scripts/common/spear-bin.sh"
 
 start_reds_tunnel_watch() {
     local watch
@@ -154,7 +155,7 @@ EOF
 
 if [ "$REDS" = 1 ]; then
     REDS_PORT="${REDS_PORT:-8010}"
-    [ -n "${REDS_HOST:-}" ] || { echo "--reds: set REDS_HOST in client/reds.conf (see reds.conf.example)" >&2; exit 1; }
+    [ -n "${REDS_HOST:-}" ] || { echo "--reds: set REDS_HOST in $CONFIG_DIR/reds.conf (see client/reds.conf.example)" >&2; exit 1; }
     read -r -a REDS_SSH_ARGS <<< "${REDS_SSH_OPTS:-}"
     LPORT=8082
     API_BASE="http://127.0.0.1:$LPORT/v1"
@@ -229,8 +230,8 @@ echo "mounting ${#MOUNTS[@]} trees at their own paths · state $STATE · $API_BA
 # SPEAR_CORPUS_ROOT (set below) points at the mounted repository rather than
 # the image's own copy of the harness: the corpora registered relatively live
 # in the repository, and the image carries only the harness.
-[ -f "$APP/projects.json" ] && MOUNTS+=(
-    -v "$APP/projects.json:/opt/spear/client/projects.json:ro")
+[ -f "$CONFIG_DIR/projects.json" ] && MOUNTS+=(
+    -v "$CONFIG_DIR/projects.json:/opt/spear/client/projects.json:ro")
 
 # -t only when there IS a terminal: docker refuses to allocate one otherwise,
 # which would make the container unusable from a script or a CI job.

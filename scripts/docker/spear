@@ -65,8 +65,9 @@
 # Code logs in with your own account, once.
 #
 # What does not change from one run to the next goes in a configuration file,
-# read before the options: client/local.conf of the repository this script is
-# in, else ~/.config/spear/local.conf. It is shell, one assignment per line:
+# read before the options: local.conf of the configuration directory
+# ($SPEAR_CONFIG_DIR, else ~/.config/spear). It is shell, one assignment per
+# line:
 #
 #     SPEAR_IMAGE=registry.example/spear:1.0-acme
 #     SPEAR_PROVIDER=anthropic
@@ -123,18 +124,19 @@ if [ -z "$PROJECT_PRIVATE" ] && [ -z "${SPEAR_NO_PROJECT_LAUNCHER:-}" ]; then
     unset _dir _copy
 fi
 
-CONFIGS=()
-if [ -z "$PROJECT_PRIVATE" ]; then
-    CONFIGS+=("$HERE/../../client/local.conf")
+# The configuration directory, resolved as the harness resolves it. This
+# script also travels alone, so it cannot source scripts/common/spear-bin.sh.
+
+if [ -n "${SPEAR_CONFIG_DIR:-}" ]; then
+    CONFIG_DIR="$SPEAR_CONFIG_DIR"
+else
+    case "${XDG_CONFIG_HOME:-}" in
+        /*) CONFIG_DIR="$XDG_CONFIG_HOME/spear" ;;
+        *) CONFIG_DIR="$HOME/.config/spear" ;;
+    esac
 fi
-CONFIGS+=("${XDG_CONFIG_HOME:-$HOME/.config}/spear/local.conf")
-for conf in "${CONFIGS[@]}"; do
-    if [ -r "$conf" ]; then
-        # shellcheck disable=SC1090
-        . "$conf"
-        break
-    fi
-done
+# shellcheck disable=SC1091
+[ -r "$CONFIG_DIR/local.conf" ] && . "$CONFIG_DIR/local.conf"
 
 PROJECT_LOCAL_IMAGE=""
 PROJECT_REGISTRY_IMAGE=""
@@ -214,7 +216,7 @@ done
 
 if [ "$INSTALL" = 1 ]; then
     BIN="$HOME/.local/bin"
-    CONF="${XDG_CONFIG_HOME:-$HOME/.config}/spear/local.conf"
+    CONF="$CONFIG_DIR/local.conf"
     mkdir -p "$BIN" "$(dirname "$CONF")"
 
     # A link to this very file is already the install; anything else is
@@ -368,7 +370,7 @@ if [ "$PULL" = 1 ]; then
     PULL_REGISTRY="$(image_registry "$IMAGE")"
     [ -n "$PULL_REGISTRY" ] || die "$IMAGE names no registry, so there is nothing to pull it from.
 Run spear from a project tree whose spear-private/image.env names one, or set
-SPEAR_IMAGE in ${XDG_CONFIG_HOME:-$HOME/.config}/spear/local.conf to a registry image
+SPEAR_IMAGE in $CONFIG_DIR/local.conf to a registry image
 (host/path:tag), or pass --image."
     pull_image "$PULL_REGISTRY"
     [ -z "$PROJECT_PULL_ALIAS" ] || docker tag "$IMAGE" "$PROJECT_PULL_ALIAS"
@@ -658,6 +660,16 @@ fi
 # Your own checkouts over the baked trees, at the baked paths.
 BINDS=()
 [ -n "$SOURCE" ] && BINDS+=(-v "$SOURCE:$SOURCE_AT")
+
+# The registry of the machine the checkout is on, read-only: what it declares
+# for a corpus of the image (standards, related corpora) is laid over the
+# image's entry. Only that file: the rest of the directory holds keys.
+
+SOURCE_REGISTRY=()
+if [ -n "$SOURCE" ] && [ -f "$CONFIG_DIR/projects.json" ]; then
+    BINDS+=(-v "$CONFIG_DIR/projects.json:/opt/spear/source-registry.json:ro")
+    SOURCE_REGISTRY=(-e SPEAR_SOURCE_REGISTRY=/opt/spear/source-registry.json)
+fi
 
 # The checkout's own spear-connect over the image's copy, read-only: the
 # container's shell runs spear-connect from PATH, and a launch against a
@@ -977,6 +989,7 @@ docker run --rm --name "$NAME" "${NATIVE_ARGS[@]}" "${TTY[@]}" \
     -e "SPEAR_LAUNCH_ROOT=$LAUNCH_ROOT" \
     -e "HOME=/state/home" \
     ${SOURCE:+-e "SPEAR_SOURCE=$SOURCE_AT"} \
+    "${SOURCE_REGISTRY[@]}" \
     "${ENVS[@]}" \
     -v "$STATE:/state" \
     "${INDEX[@]}" \

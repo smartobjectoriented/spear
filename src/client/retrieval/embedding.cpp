@@ -111,56 +111,56 @@ static const EmbeddingModel *model_get(const char *name)
 /**
  * @brief Gives the file naming the active embedder.
  *
- * @return active-embedder.conf in the application directory.
+ * @return active-embedder.conf in the configuration directory.
  */
 
 const char *embedding_active_conf(void)
 {
-	return sp_path_join(sp_app_dir(), "active-embedder.conf", NULL);
+	return sp_app_config_file("active-embedder.conf");
 }
 
 /**
  * @brief Gives the file naming the card the embedding work is pinned on.
  *
- * @return active-gpu.conf in the application directory.
+ * @return active-gpu.conf in the configuration directory.
  */
 
 const char *embedding_gpu_conf(void)
 {
-	return sp_path_join(sp_app_dir(), "active-gpu.conf", NULL);
+	return sp_app_config_file("active-gpu.conf");
 }
 
 /**
  * @brief Gives the file naming the remote embedding host and its ssh options.
  *
- * @return active-embed-remote.conf in the application directory.
+ * @return active-embed-remote.conf in the configuration directory.
  */
 
 const char *embedding_remote_conf(void)
 {
-	return sp_path_join(sp_app_dir(), "active-embed-remote.conf", NULL);
+	return sp_app_config_file("active-embed-remote.conf");
 }
 
 /**
  * @brief Gives the file holding the worker command to run on the remote host.
  *
- * @return active-embed-remote-cmd.conf in the application directory.
+ * @return active-embed-remote-cmd.conf in the configuration directory.
  */
 
 const char *embedding_remote_cmd_conf(void)
 {
-	return sp_path_join(sp_app_dir(), "active-embed-remote-cmd.conf", NULL);
+	return sp_app_config_file("active-embed-remote-cmd.conf");
 }
 
 /**
  * @brief Gives the file naming the embedding endpoint.
  *
- * @return active-embed-url.conf in the application directory.
+ * @return active-embed-url.conf in the configuration directory.
  */
 
 const char *embedding_url_conf(void)
 {
-	return sp_path_join(sp_app_dir(), "active-embed-url.conf", NULL);
+	return sp_app_config_file("active-embed-url.conf");
 }
 
 /**
@@ -227,7 +227,8 @@ static void pin_gpu_once(void)
  * @brief Gives the embedder in use.
  *
  * @return SPEAR_EMBED_MODEL, else the content of embedding_active_conf(),
- *         when that names a model of the registry; else EMBEDDING_DEFAULT.
+ *         else EMBEDDING_UNCONFIGURED when that file is absent; a name that
+ *         is empty or not in the registry gives EMBEDDING_DEFAULT.
  */
 
 const char *embedding_active_model(void)
@@ -235,9 +236,10 @@ const char *embedding_active_model(void)
 	const char *m = sp_env_get("SPEAR_EMBED_MODEL", NULL);
 
 	if (sp_empty(m)) {
-		char *text = read_conf(embedding_active_conf());
+		const char *conf = embedding_active_conf();
+		char *text = read_conf(conf);
 
-		m = text ? sp_strip(text) : NULL;
+		m = text ? sp_strip(text) : sp_fs_exists(conf) ? NULL : EMBEDDING_UNCONFIGURED;
 	}
 
 	if (sp_empty(m))

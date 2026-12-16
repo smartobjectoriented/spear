@@ -16,32 +16,14 @@
 static const char *test_root;
 
 /**
- * @brief Where a workstation accumulates when SPEAR_STATE_DIR says nothing.
+ * @brief The state root: SPEAR_STATE_DIR, else the per-user default.
  *
- * @return `<home>/.local/state/spear`, computed once.
- */
-
-const char *state_paths_default(void)
-{
-	static const char *dflt;
-
-	if (!dflt)
-		dflt = sp_path_div(sp_path_home(), ".local", "state", "spear", NULL);
-
-	return dflt;
-}
-
-/**
- * @brief The state root: SPEAR_STATE_DIR, else the workstation default.
- *
- * @return The directory; it is not created.
+ * @return sp_app_state_dir(); it is not created.
  */
 
 const char *state_paths_state_dir(void)
 {
-	const char *configured = sp_env_get("SPEAR_STATE_DIR", NULL);
-
-	return sp_empty(configured) ? state_paths_default() : sp_path_pure(configured);
+	return sp_app_state_dir();
 }
 
 /**

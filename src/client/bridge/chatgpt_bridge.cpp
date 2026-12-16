@@ -46,8 +46,7 @@ SP_EXC_DEFINE(chatgpt_bridge_ToolError, Exception);
 /**
  * @brief Gives the directory the client is installed in.
  *
- * The default state directory, and where the default launcher,
- * spear-chat.sh, is looked for.
+ * Where the default launcher, spear-chat.sh, is looked for.
  *
  * @return Its absolute path.
  */
@@ -4612,7 +4611,6 @@ int chatgpt_bridge_main(int argc, char **argv)
 	Set *groups;
 	Bridge *bridge;
 	Httpd *server;
-	const char *state_dir_default = sp_env_get("SPEAR_STATE_DIR", "");
 	const char *state_dir, *token, *token_origin;
 	char *token_file;
 	sp_val *args;
@@ -4630,8 +4628,7 @@ int chatgpt_bridge_main(int argc, char **argv)
 	parser->add("--allow-arg", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_APPEND, .help = "a spear-chat flag a client may add (repeatable)" }));
 	parser->add("--state-dir", SP_TEMP(struct sp_args_opt, {
-		.dflt = spv_str(*state_dir_default ? state_dir_default :
-						     chatgpt_bridge_app_dir()) }));
+		.dflt = spv_str(sp_app_state_dir()) }));
 	parser->add("--allow-origin", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_APPEND, .dflt = spv_list(),
 		.help = "an Origin a request may carry besides ChatGPT's (repeatable)" }));

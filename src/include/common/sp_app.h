@@ -143,7 +143,11 @@ char *sp_app_program(const char *name);
 const char *sp_app_root(void);
 
 /**
- * @brief The client directory: what the code knew as its application directory.
+ * @brief The client directory: the tracked content the programs ship with.
+ *
+ * Rules, skills, schemas and benches are read here; nothing is written here
+ * and no machine setting is read from here: see sp_app_config_dir() and
+ * sp_app_state_dir().
  *
  * @return SPEAR_APP_DIR when set and not empty, else client/ under
  *         sp_app_root().
@@ -160,6 +164,35 @@ const char *sp_app_dir(void);
  */
 
 char *sp_app_file(const char *relative);
+
+/**
+ * @brief Where this machine's configuration lives: local.conf, the corpus
+ *        registry and the active-*.conf choices.
+ *
+ * @return SPEAR_CONFIG_DIR when set and not empty, else
+ *         $XDG_CONFIG_HOME/spear, else ~/.config/spear; not created.
+ */
+
+const char *sp_app_config_dir(void);
+
+/**
+ * @brief Where everything a session accumulates lives: history, audit trail,
+ *        knowledge and the retrieval index.
+ *
+ * @return SPEAR_STATE_DIR when set and not empty, else
+ *         $XDG_STATE_HOME/spear, else ~/.local/state/spear; not created.
+ */
+
+const char *sp_app_state_dir(void);
+
+/**
+ * @brief Path of a file in the configuration directory.
+ *
+ * @param name  File name, e.g. "projects.json".
+ * @return The absolute path; whether it exists is not checked.
+ */
+
+char *sp_app_config_file(const char *name);
 
 /**
  * @brief The server directory.

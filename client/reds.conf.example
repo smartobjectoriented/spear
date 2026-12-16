@@ -1,8 +1,9 @@
 # Inference host reached over an SSH tunnel by `--reds`.
 #
-# Copy this file to reds.conf and fill it in for your machine. reds.conf is
-# untracked on purpose: it names a host, a user and a key path, none of which
-# belong to the project.
+# Copy this file to reds.conf in the configuration directory
+# ($SPEAR_CONFIG_DIR, else ~/.config/spear) and fill it in for your machine.
+# It is kept out of the repository on purpose: it names a host, a user and a
+# key path, none of which belong to the project.
 #
 # The launcher only opens a tunnel. It never installs, uploads or starts
 # anything on the remote host -- build and start the inference server there
@@ -27,6 +28,6 @@ REDS_MODEL=
 #
 # REDS_SSH_OPTS="-o IdentitiesOnly=yes -i $HOME/.ssh/your_key"
 
-# Per-machine overrides that should not be shared live here; the file is
-# untracked.
+# Per-machine overrides that should not be shared, in reds.local.conf beside
+# this file.
 [ -f "${BASH_SOURCE%/*}/reds.local.conf" ] && . "${BASH_SOURCE%/*}/reds.local.conf"

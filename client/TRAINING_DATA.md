@@ -78,7 +78,7 @@ Hugging Face revision, then performs remote environment/checksum and
 Copy `training-execution.json.example` to the state directory as
 `training-execution.json` and set the operator-owned SSH alias, remote root,
 Axolotl executable/wrapper, and immutable model revision. The actual file is
-gitignored. System SSH configuration supplies authentication; SPEAR stores
+outside the repository. System SSH configuration supplies authentication; SPEAR stores
 no passwords or keys. Remote paths are confined to
 `<remote_root>/jobs/<opaque-job-id>`.
 

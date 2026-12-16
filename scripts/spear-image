@@ -38,13 +38,15 @@ DOCKER_SCRIPTS="$HERE/docker"
 VERSION="$("$HERE/spearversion.sh")"
 LABEL=ch.heig-vd.reds.spear
 
-# This machine's configuration (untracked): the image-tier choices that used to
-# be flags and the entity registries push reads. local.conf, or the legacy
-# machine.env. Sourced once here, every action and the scripts it execs inherit
+# This machine's configuration: the image-tier choices that used to be flags
+# and the entity registries push reads, in local.conf of the configuration
+# directory. Sourced once here, every action and the scripts it execs inherit
 # it; build-tiered.sh re-reads it so a direct call still works.
-CLIENT="$HERE/../client"
-if [ -r "$CLIENT/local.conf" ]; then . "$CLIENT/local.conf"
-elif [ -r "$CLIENT/machine.env" ]; then . "$CLIENT/machine.env"; fi
+. "$HERE/common/spear-bin.sh"
+CONFIG_DIR="$(spear_config_dir)"
+MACHINE_CONF="$CONFIG_DIR/local.conf"
+# shellcheck disable=SC1090
+[ -r "$MACHINE_CONF" ] && . "$MACHINE_CONF"
 . "$HERE/common/image-project-config.sh"
 . "$HERE/common/image-config.sh"
 
@@ -85,7 +87,7 @@ REGISTRY_IMAGE="${SPEAR_REGISTRY_IMAGE:-}"
 # Explicit registry operations never silently fall back to an old local
 # image or tarball. The configured repository has no version tag.
 require_registry() {
-    [ -n "$REGISTRY_IMAGE" ] || die "set SPEAR_REGISTRY_IMAGE in client/local.conf"
+    [ -n "$REGISTRY_IMAGE" ] || die "set SPEAR_REGISTRY_IMAGE in $MACHINE_CONF"
     command -v docker >/dev/null || die "docker is required; run this on the Docker host"
 }
 
@@ -185,7 +187,7 @@ case "$action" in
         fi
 
         die "cannot get $tag: no registry hit and no tarball at $tb.
-Set SPEAR_REGISTRY_IMAGE or SPEAR_SHARE_DIR in client/local.conf, or put the tarball there." ;;
+Set SPEAR_REGISTRY_IMAGE or SPEAR_SHARE_DIR in $MACHINE_CONF, or put the tarball there." ;;
 
     publish)
         # Publish a code-only update, preserving the existing content images,

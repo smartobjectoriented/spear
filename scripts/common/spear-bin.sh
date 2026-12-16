@@ -9,6 +9,10 @@
 # An explicit SPEAR_BIN_DIR wins. Otherwise the bin/ of this tree, where the
 # build puts the programs (or where an image's bootstrap kit carries a few),
 # then the programs installed on the PATH.
+#
+# It also gives the two per-user directories the programs use, resolved as
+# they resolve them (spear_config_dir, spear_state_dir), and moves the
+# machine files an older checkout kept in client/ there.
 
 _spear_tree="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 : "${SPEAR_ROOT:=$_spear_tree}"
@@ -38,3 +42,166 @@ spear_program() {
 	echo "  build it: cmake -S $SPEAR_ROOT -B $SPEAR_ROOT/build && cmake --build $SPEAR_ROOT/build" >&2
 	return 1
 }
+
+# spear_config_dir prints where this machine's configuration lives:
+# SPEAR_CONFIG_DIR, else $XDG_CONFIG_HOME/spear, else ~/.config/spear.
+# spear_state_dir prints where sessions accumulate: SPEAR_STATE_DIR, else
+# $XDG_STATE_HOME/spear, else ~/.local/state/spear. A relative XDG value is
+# ignored, as the specification requires.
+
+spear_config_dir() {
+	if [ -n "${SPEAR_CONFIG_DIR:-}" ]; then
+		printf '%s\n' "$SPEAR_CONFIG_DIR"
+	else
+		case "${XDG_CONFIG_HOME:-}" in
+			/*) printf '%s/spear\n' "$XDG_CONFIG_HOME" ;;
+			*) printf '%s/.config/spear\n' "$HOME" ;;
+		esac
+	fi
+}
+
+spear_state_dir() {
+	if [ -n "${SPEAR_STATE_DIR:-}" ]; then
+		printf '%s\n' "$SPEAR_STATE_DIR"
+	else
+		case "${XDG_STATE_HOME:-}" in
+			/*) printf '%s/spear\n' "$XDG_STATE_HOME" ;;
+			*) printf '%s/.local/state/spear\n' "$HOME" ;;
+		esac
+	fi
+}
+
+# _spear_migrate_client moves the untracked machine files of a checkout's
+# client/ to the configuration and state directories, once. Nothing is
+# deleted: what cannot take its new place goes to
+# <state>/migrated-from-client/<time>/. Only names known to have been written
+# there are looked at, and a file git tracks is never moved; without git,
+# nothing is.
+
+_spear_migrate_client() {
+	local tree="$1" client="$1/client" config state had_state stamp backup="" name src
+	local found=() pending=() tracked globbing
+	local conf_names=(local.conf machine.env local.conf.bak machine.env.bak projects.json
+		pod.conf reds.conf reds.local.conf capabilities.json active-model.conf
+		active-embedder.conf active-gpu.conf active-embed-remote.conf
+		active-embed-remote-cmd.conf active-embed-url.conf active-lora.conf)
+	local index_names=(vector-store chromadb)
+	local state_globs=('history*.json' 'history*.jsonl' 'memories-*.md' '*.migrated.json'
+		.input_history audit trajectories.jsonl standards rules-learned.md
+		experience.jsonl 'trajectory-learning.sqlite3*' 'knowledge.sqlite3*'
+		training-execution.json projects active-backend.conf llama-server.log)
+
+	# A checkout's client directory, which this user may write; never an
+	# image's, nor the bootstrap kit's.
+
+	[ -e "$tree/.git" ] && [ -f "$client/spear-chat.sh" ] && [ -w "$client" ] || return 0
+
+	globbing="$(shopt -p nullglob dotglob)"
+	shopt -s nullglob dotglob
+	for name in "${conf_names[@]}" "${index_names[@]}" "${state_globs[@]}"; do
+		for src in "$client"/$name; do
+			found+=("${src##*/}")
+		done
+	done
+	eval "$globbing"
+	[ ${#found[@]} -gt 0 ] || return 0
+
+	command -v git >/dev/null 2>&1 || return 0
+	tracked="$(git -C "$client" ls-files -- "${found[@]}" 2>/dev/null)" || return 0
+
+	config="$(spear_config_dir)"
+	stamp="$(date +%Y%m%d-%H%M%S)"
+
+	_spear_mig_untracked() {
+		local line
+		while IFS= read -r line; do
+			[ "${line%%/*}" = "$1" ] && return 1
+		done <<<"$tracked"
+		[ -e "$client/$1" ] || [ -L "$client/$1" ]
+	}
+	_spear_mig_backup() {
+		if [ -z "$backup" ]; then
+			backup="$state/migrated-from-client/$stamp"
+			mkdir -p "$backup" || return 1
+		fi
+		mv "$1" "$backup/" && echo "spear: moved $1 -> $backup/" >&2
+	}
+	_spear_mig_move() {
+		mkdir -p "$(dirname "$2")" && mv "$1" "$2" && echo "spear: moved $1 -> $2" >&2
+	}
+
+	# 1. local.conf, machine.env being its former name. What the
+	# configuration directory already holds stays first; the client copy is
+	# appended to it.
+
+	mkdir -p "$config" || return 0
+	for name in local.conf machine.env; do
+		_spear_mig_untracked "$name" || continue
+		src="$client/$name"
+		if [ ! -e "$config/local.conf" ]; then
+			_spear_mig_move "$src" "$config/local.conf"
+		else
+			{
+				printf '\n# Appended from %s when it left client/.\n' "$src"
+				cat "$src"
+			} >> "$config/local.conf" && echo "spear: appended $src to $config/local.conf" >&2
+			pending+=("$src")
+		fi
+	done
+
+	# The old code kept the session state in client/ unless SPEAR_STATE_DIR
+	# named a directory, in the environment or in local.conf.
+
+	had_state="${SPEAR_STATE_DIR:-}"
+	if [ -z "$had_state" ] && [ -r "$config/local.conf" ]; then
+		had_state="$(. "$config/local.conf" >/dev/null 2>&1 </dev/null
+			printf '%s' "${SPEAR_STATE_DIR:-}")"
+	fi
+	state="${had_state:-$(spear_state_dir)}"
+
+	for src in "${pending[@]}"; do
+		_spear_mig_backup "$src"
+	done
+
+	# 2. The rest of the configuration.
+
+	for name in "${conf_names[@]}"; do
+		case "$name" in local.conf|machine.env) continue ;; esac
+		_spear_mig_untracked "$name" || continue
+		if [ -e "$config/$name" ]; then
+			_spear_mig_backup "$client/$name"
+		else
+			_spear_mig_move "$client/$name" "$config/$name"
+		fi
+	done
+
+	# 3. The index: the old code always used client's, whatever the state.
+
+	for name in "${index_names[@]}"; do
+		_spear_mig_untracked "$name" || continue
+		[ ! -e "$state/$name" ] || _spear_mig_backup "$state/$name" || continue
+		_spear_mig_move "$client/$name" "$state/$name"
+	done
+
+	# 4. The session state: stale when a state directory was named, the
+	# live copy otherwise.
+
+	shopt -s nullglob dotglob
+	for name in "${state_globs[@]}"; do
+		for src in "$client"/$name; do
+			_spear_mig_untracked "${src##*/}" || continue
+			if [ -n "$had_state" ] || [ -e "$state/${src##*/}" ]; then
+				_spear_mig_backup "$src"
+			else
+				_spear_mig_move "$src" "$state/${src##*/}"
+			fi
+		done
+	done
+	eval "$globbing"
+
+	[ -z "$backup" ] || echo "spear: what did not take a new place is in $backup" >&2
+	unset -f _spear_mig_untracked _spear_mig_backup _spear_mig_move
+	return 0
+}
+
+_spear_migrate_client "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)" || true

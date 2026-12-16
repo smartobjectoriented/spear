@@ -10,9 +10,9 @@ answer is to answer.
 Nothing here contains normative prose from any real document. `synthetic.cpp`
 builds evidence in the shapes the real tools return for a standard that does
 not exist, so a training example looks like a serving context without carrying
-licensed text. Sampled answers and assembled pairs are generated artifacts and
-stay out of git; they belong under `$SPEAR_STATE_DIR/ft0/` alongside the
-private traces.
+licensed text. Sampled answers and assembled pairs are generated artifacts:
+they are written to `ft0/` under the state directory (`$SPEAR_STATE_DIR`,
+else `~/.local/state/spear`), alongside the private traces.
 
     build.cpp        sample the model on each scenario, letting it exhaust the
                    evidence through serve.cpp before it decides

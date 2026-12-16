@@ -226,7 +226,11 @@ What ends up where
    * - Path
      - Holds
    * - ``client/``
-     - the client: chat, agent runtime, retrieval, execution harness
+     - the client's tracked content: the launcher ``spear-chat.sh``, rules,
+       skills, tool schemas, evaluation data and the ``*.example``
+       configuration templates; nothing is written there
+   * - ``src/``
+     - the code: chat, agent runtime, retrieval, execution harness, server
    * - ``server/``
      - the inference server component
    * - ``doc/``
@@ -237,34 +241,42 @@ What ends up where
      - the operator scripts: ``spear-configure``, ``spear-image``, the
        container build and launcher under ``scripts/docker/``, the version
        helper
-   * - ``client/projects.json``
-     - the corpus registry for **this** machine (untracked)
-   * - ``client/machine.env``
-     - machine-specific settings (untracked), written by ``spear-configure``
-   * - ``client/capabilities.json``
-     - the external capabilities (MCP providers) of **this** machine
-       (untracked, optional; ``SPEAR_CAPABILITIES_FILE`` moves it)
-   * - ``$SPEAR_STATE_DIR``
-     - everything a session accumulates; its contents and defaults are in
+   * - ``~/.config/spear/``
+     - the configuration directory (``SPEAR_CONFIG_DIR``, else
+       ``$XDG_CONFIG_HOME/spear``): ``local.conf``, written by
+       ``spear-configure``; ``projects.json``, the corpus registry for
+       **this** machine; ``capabilities.json``, its external capabilities
+       (MCP providers, optional; ``SPEAR_CAPABILITIES_FILE`` moves it); the
+       ``active-*.conf`` choices
+   * - ``~/.local/state/spear/``
+     - the state directory (``SPEAR_STATE_DIR``, else
+       ``$XDG_STATE_HOME/spear``): everything a session accumulates,
+       the retrieval index included; its contents are in
        :doc:`/operations/directory_layout`
 
 The untracked files are the boundary between the platform and the machine.
 Nothing machine-specific belongs in a tracked file — see
 :ref:`Configuration reference <configuration>`.
 
-``machine.env`` is not written by hand. From the repository root:
+``local.conf`` is not written by hand. From the repository root:
 
 .. code-block:: console
 
    $ . ./env.sh                 # puts scripts/ on PATH
-   $ spear-configure            # writes client/machine.env
+   $ spear-configure            # writes ~/.config/spear/local.conf
    $ spear-configure --check    # does it still match this machine?
 
 It finds the state directory, a ``spear-private/`` tree beside the checkout,
 and the embedding host with the model revision both ends' caches agree on —
 refusing to pin one they disagree on. A differing file is shown as a diff and
-replaced only on confirmation, kept as ``machine.env.bak``; settings added
-below its local-additions marker survive regeneration.
+replaced only on confirmation, kept as ``local.conf.bak``; settings added
+below its local-additions marker survive regeneration.  A ``local.conf``
+without the generated header, such as the one ``spear --install`` writes, is
+kept whole below the marker.
+
+The first launch from a checkout moves the machine files an older checkout
+kept in ``client/`` to these two directories, once
+(:ref:`persistent-state`).
 
 Checking the installation
 *************************

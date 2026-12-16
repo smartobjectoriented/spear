@@ -14,23 +14,22 @@
 #include <common/sp_term.h>
 
 /**
- * @brief Gives the directory the application's configuration files live in.
+ * @brief Gives the directory this machine's backend settings live in.
  *
- * @return The application directory, where active-model.conf, pod.conf and
- *         reds.conf are read.
+ * @return The configuration directory, where active-model.conf, pod.conf
+ *         and reds.conf are read.
  */
 
-const char *backend_select_app_dir(void)
+const char *backend_select_config_dir(void)
 {
-	return sp_app_dir();
+	return sp_app_config_dir();
 }
 
 /**
  * @brief Gives the file that remembers which backend was picked last.
  *
- * Accumulated state and not shipped configuration, so it follows
- * SPEAR_STATE_DIR: in a container the application directory is not the
- * user's to write.
+ * Accumulated state and not configuration, so it lives in the state
+ * directory.
  *
  * @return Path of active-backend.conf.
  */
@@ -40,8 +39,7 @@ const char *backend_select_state_file(void)
 	static const char *state_file;
 
 	if (!state_file)
-		state_file = sp_path_join(sp_env_get("SPEAR_STATE_DIR", backend_select_app_dir()),
-					  "active-backend.conf", NULL);
+		state_file = sp_path_join(sp_app_state_dir(), "active-backend.conf", NULL);
 
 	return state_file;
 }
@@ -161,7 +159,8 @@ char *backend_select_save_choice(const char *backend, const char *model)
 
 	/* A read-only tree must not break the launch. */
 
-	if (sp_fs_write_text(backend_select_state_file(), sp_cat(token, "\n", NULL)) < 0) {
+	if (sp_fs_makedirs(sp_path_dirname(backend_select_state_file()), 0777, true) < 0 ||
+	    sp_fs_write_text(backend_select_state_file(), sp_cat(token, "\n", NULL)) < 0) {
 		if (!sp_err_is(&OSError))
 			return NULL;
 
@@ -184,10 +183,10 @@ char *backend_select_save_choice(const char *backend, const char *model)
 
 char *backend_select_describe(const char *backend, const char *model)
 {
-	const char *app_dir = backend_select_app_dir();
+	const char *config_dir = backend_select_config_dir();
 
 	if (sp_streq(backend, "local")) {
-		const char *conf = read_conf(sp_path_join(app_dir, "active-model.conf", NULL), NULL);
+		const char *conf = read_conf(sp_path_join(config_dir, "active-model.conf", NULL), NULL);
 		const char *served;
 
 		if (!conf)
@@ -199,7 +198,7 @@ char *backend_select_describe(const char *backend, const char *model)
 	}
 
 	if (sp_streq(backend, "remote")) {
-		const char *host = read_conf(sp_path_join(app_dir, "pod.conf", NULL), "POD_HOST");
+		const char *host = read_conf(sp_path_join(config_dir, "pod.conf", NULL), "POD_HOST");
 
 		if (!host)
 			return NULL;
@@ -208,7 +207,7 @@ char *backend_select_describe(const char *backend, const char *model)
 	}
 
 	if (sp_streq(backend, "reds")) {
-		const char *conf = sp_path_join(app_dir, "reds.conf", NULL);
+		const char *conf = sp_path_join(config_dir, "reds.conf", NULL);
 		const char *host, *port;
 
 		host = read_conf(conf, "REDS_HOST");

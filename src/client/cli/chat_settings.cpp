@@ -167,24 +167,24 @@ static void settle(void)
 
 	/*
 	 * A test run that names no index or state gets a temporary one: the
-	 * defaults are this checkout's own index and state, which no test may
+	 * defaults are the person's own index and state, which no test may
 	 * write.
 	 */
 
 	test_state = state_paths_test_state_root();
 	die_on_error();
 
-	db_path = env_nonempty("SPEAR_DB_PATH");
-
-	if (!db_path)
-		db_path = VectorStore::dir_in(sp_empty(test_state) ? app_dir : test_state);
-
 	rules_dir = chat_settings_resource_dir("SPEAR_RULES_DIR", "rules.d");
 
 	state_dir = env_nonempty("SPEAR_STATE_DIR");
 
 	if (!state_dir)
-		state_dir = sp_empty(test_state) ? app_dir : test_state;
+		state_dir = sp_empty(test_state) ? state_paths_state_dir() : test_state;
+
+	db_path = env_nonempty("SPEAR_DB_PATH");
+
+	if (!db_path)
+		db_path = VectorStore::dir_in(state_dir);
 
 	sp_fs_makedirs(state_dir, 0777, true);
 	die_on_error();
@@ -201,7 +201,6 @@ static void settle(void)
 
 	if (!sp_empty(shipped_db_path) && !env_nonempty("SPEAR_DB_PATH") &&
 	    sp_empty(test_state)) {
-		db_path = VectorStore::dir_in(state_dir);
 		sp_env_set("SPEAR_DB_PATH", db_path);
 		die_on_error();
 	}
@@ -380,8 +379,9 @@ Strv *chat_settings_apply_env_options(const Strv *argv)
 /**
  * @brief Gives the directory the application ships in.
  *
- * Code, rules, skills, the index and the configuration files are anchored
- * here, so that moving the tree costs nothing.
+ * Rules, skills, prompts and schemas are read here, so that moving the tree
+ * costs nothing. Nothing is written here: machine settings live in
+ * sp_app_config_dir(), what a session accumulates in the state directory.
  *
  * @return The application directory, without a trailing slash.
  */
@@ -422,9 +422,8 @@ const char *chat_settings_llama_server_url(void)
 /**
  * @brief Gives the directory of the retrieval index the session writes.
  *
- * @return SPEAR_DB_PATH when set; a temporary one in a test run; the state
- *         directory's own when an image ships its index
- *         (SPEAR_SHIPPED_DB_PATH); else the application directory's.
+ * @return SPEAR_DB_PATH when set, else vector-store under the state
+ *         directory (a temporary one in a test run).
  */
 
 const char *chat_settings_db_path(void)
@@ -480,7 +479,7 @@ const char *chat_settings_rules_dir(void)
  * returns.
  *
  * @return SPEAR_STATE_DIR when set and not empty; a temporary one in a test
- *         run; else the application directory.
+ *         run; else the per-user default of sp_app_state_dir().
  */
 
 const char *chat_settings_state_dir(void)

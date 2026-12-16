@@ -851,9 +851,10 @@ Vec *StandardOperator::bound_names()
 	"\n" \
 	"Embedding (the vector index; without one, search is lexical):\n" \
 	"  --offload [<host>]   embed on the GPU host: the one the corpora use\n" \
-	"                       (client/active-embed-remote.conf) unless <host>\n" \
-	"                       names another. For a LICENSED_STANDARD this is also\n" \
-	"                       your consent to send its text there; it is recorded.\n" \
+	"                       (active-embed-remote.conf, ~/.config/spear) unless\n" \
+	"                       <host> names another. For a LICENSED_STANDARD this\n" \
+	"                       is also your consent to send its text there; it is\n" \
+	"                       recorded.\n" \
 	"  --local              embed on this machine instead.\n" \
 	"  --embed-model <m>    the model (default BAAI/bge-m3).\n" \
 	"  --embed-revision <r> its revision (default: the one the local model\n" \
@@ -1238,7 +1239,8 @@ static StandardVectorIndexManifest *build_vector_index(StandardOperator *op,
 
 		if (sp_empty(opts.target)) {
 			*error = "not built: --offload found no GPU host (name one after it, or "
-				 "configure the corpora's in client/active-embed-remote.conf)";
+				 "configure the corpora's in active-embed-remote.conf of the "
+				 "configuration directory)";
 
 			return NULL;
 		}

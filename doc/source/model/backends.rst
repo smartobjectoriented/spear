@@ -123,7 +123,7 @@ can be up at once.
      - host side: ``SPEAR_SERVER_PORT`` in ``<runtime>/config/server.conf``,
        written by ``scripts/bootstrap-runtime.sh`` from the
        ``server_defaults`` of ``server/runtime/manifest.json``; client side:
-       ``REDS_PORT`` in ``client/reds.conf`` (8010 when unset)
+       ``REDS_PORT`` in ``~/.config/spear/reds.conf`` (8010 when unset)
 
 How the inference host is built and its tunnel opened by hand is
 :ref:`inference_host`.
@@ -139,11 +139,12 @@ Any endpoint can be addressed without touching a configuration file:
                 --model qwen4 \
                 --ctx 32768
 
-or through the environment, which is what ``client/machine.env`` is for:
+or through the environment, which is what ``local.conf`` in the
+configuration directory is for:
 
 .. code-block:: bash
 
-   # client/machine.env — untracked, this machine only
+   # ~/.config/spear/local.conf — this machine only, outside the checkout
    export SPEAR_API_BASE="http://localhost:8080/v1"
    export SPEAR_MODEL_NAME="qwen4"
    export SPEAR_CTX=32768
@@ -284,8 +285,8 @@ Every flag and variable above, with its default, is listed in the
 
 .. warning::
 
-   Credentials belong in the environment or in an untracked
-   ``client/machine.env``, never in a tracked file.
+   Credentials belong in the environment or in ``~/.config/spear/local.conf``,
+   never in a tracked file.
 
 The provider interface
 **********************

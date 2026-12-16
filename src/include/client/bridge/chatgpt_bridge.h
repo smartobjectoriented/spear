@@ -130,8 +130,7 @@ class TurnRecording;
 /**
  * @brief Gives the directory the client is installed in.
  *
- * The default state directory, and where the default launcher,
- * spear-chat.sh, is looked for.
+ * Where the default launcher, spear-chat.sh, is looked for.
  *
  * @return Its absolute path.
  */

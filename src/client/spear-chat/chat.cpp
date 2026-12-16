@@ -3612,7 +3612,7 @@ static const struct sp_command eval_commands[] = {
 };
 
 static const struct sp_command setup_commands[] = {
-	{ "machine-config", machine_config_main, "write client/local.conf from what the machine has" },
+	{ "machine-config", machine_config_main, "write local.conf in the configuration directory" },
 	{ "backend-select", backend_select_main, "pick the chat backend at start-up" },
 	{ "bake-state", bake_state_main, "write a user's state into an image" },
 	{ "consolidate", Consolidate::main, "merge users' workspace knowledge into the common store" },

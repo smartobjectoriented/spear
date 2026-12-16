@@ -14,7 +14,7 @@
 #
 # THE OPTIONAL INPUTS. Four of the things this image would like to carry are
 # not in the repository and cannot be: the retrieval index is built on the host
-# and gitignored, and the rules, the skills, the benches and the shared notes
+# in its state directory, and the rules, the skills, the benches and the shared notes
 # corpus are a deployment's own content. Each resolves to the in-tree
 # directory when there is one, to whatever its SPEAR_*_DIR names when the
 # deployment keeps it elsewhere, and to an EMPTY directory otherwise -- so a
@@ -121,15 +121,14 @@ TAG="${TAG:-spear:$("$REPO/scripts/spearversion.sh")-$PROFILE}"
 # directories -- which hold a README and nothing else -- and the build reports
 # them as found. The image then ships a harness with no rules and no skills,
 # announcing neither, which is exactly what the configuration exists to prevent
-# on the workstation. local.conf, or the legacy machine.env.
-if [ -r "$APP/local.conf" ]; then
-    echo "   settings  $APP/local.conf"
-    # shellcheck disable=SC1091
-    . "$APP/local.conf"
-elif [ -r "$APP/machine.env" ]; then
-    echo "   settings  $APP/machine.env"
-    # shellcheck disable=SC1091
-    . "$APP/machine.env"
+# on the workstation: local.conf of the configuration directory.
+
+. "$REPO/scripts/common/spear-bin.sh"
+CONF="$(spear_config_dir)/local.conf"
+if [ -r "$CONF" ]; then
+    echo "   settings  $CONF"
+    # shellcheck disable=SC1090
+    . "$CONF"
 fi
 
 EMPTY="$(mktemp -d)"
@@ -138,8 +137,9 @@ trap 'rm -rf "$EMPTY"' EXIT
 # Generate the registry the image carries. It is BUILD OUTPUT and is not in the
 # repository: a committed copy would be one machine's corpus graph, published,
 # and stale the moment a corpus is added. Generating it here is also what stops
-# it drifting from projects.json — a corpus added on the host would otherwise be
-# absent from the image with no sign but a "missing" line at startup.
+# it drifting from the host's projects.json (in the configuration directory):
+# a corpus added on the host would otherwise be absent from the image with no
+# sign but a "missing" line at startup.
 REGISTRY="$REPO/docker/projects.docker.json"
 "$BIN/spear-tools" gen-registry --profile "$PROFILE" || echo "   (some corpora were skipped, see above)" >&2
 [ -f "$REGISTRY" ] || {
@@ -148,9 +148,9 @@ REGISTRY="$REPO/docker/projects.docker.json"
 }
 
 
-# name : environment override : in-tree default : what it is
+# name : environment override : default : what it is
 OPTIONAL=(
-    "index:SPEAR_INDEX_DIR:$APP/vector-store:prebuilt retrieval index"
+    "index:SPEAR_INDEX_DIR:${SPEAR_DB_PATH:-$(spear_state_dir)/vector-store}:prebuilt retrieval index"
     "rules:SPEAR_RULES_DIR:$APP/rules.d:global rules"
     "skills:SPEAR_SKILLS_DIR:$APP/skills:skill library"
     "benches:SPEAR_BENCH_DIR:$APP/benches:acceptance benches"
@@ -159,7 +159,7 @@ OPTIONAL=(
 
 # The profile used to decide the normative documents and nothing else: rules,
 # skills, benches, notes and the retrieval index were copied whatever it said.
-# A deployment's machine.env points those at its private tree, and the index
+# A deployment's local.conf points those at its private tree, and the index
 # holds chunks of every corpus on the host, customer code included -- so a
 # `public` image carried all of it under a redistributable=true label.
 #

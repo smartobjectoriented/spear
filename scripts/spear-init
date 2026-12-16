@@ -65,11 +65,11 @@ else
 fi
 # Read the machine's registry, then project settings in the same order as
 # build-tiered. Never copy the machine configuration itself.
-if [ -r "$REPO/client/local.conf" ]; then
-    . "$REPO/client/local.conf"
-elif [ -r "$REPO/client/machine.env" ]; then
-    . "$REPO/client/machine.env"
-fi
+. "$HERE/common/spear-bin.sh"
+_machine_conf="$(spear_config_dir)/local.conf"
+# shellcheck disable=SC1090
+[ -r "$_machine_conf" ] && . "$_machine_conf"
+unset _machine_conf
 REGISTRY="${SPEAR_REGISTRY_IMAGE:-}"
 . "$HERE/common/image-project-config.sh"
 spear_image_project_config
@@ -111,7 +111,6 @@ install_managed "$HERE/spear-project-image" "$PRIVATE/scripts/spear-project-imag
 install_managed "$HERE/spear-knowledge-publish" "$PRIVATE/scripts/spear-knowledge-publish" 755
 # The launcher's tunnel watcher, a program of the harness's build: the
 # launcher looks for it beside itself.
-. "$HERE/common/spear-bin.sh"
 WATCH="$(spear_program spear-network-watch)" || exit 1
 install_managed "$WATCH" "$PRIVATE/scripts/spear-network-watch" 755
 install_managed "$HERE/docker/project-env.sh" "$PRIVATE/env.sh" 644

@@ -74,9 +74,9 @@ because they are separate facts — a destination with no command is a
 misconfiguration the client reports by name:
 
 ```sh
-# on the client
-echo 'operator@gpu-host'                       > client/active-embed-remote.conf
-echo '~/spear-runtime/embed/run-worker.sh'     > client/active-embed-remote-cmd.conf
+# on the client, in the configuration directory
+echo 'operator@gpu-host'                       > ~/.config/spear/active-embed-remote.conf
+echo '~/spear-runtime/embed/run-worker.sh'     > ~/.config/spear/active-embed-remote-cmd.conf
 ```
 
 or `SPEAR_EMBED_REMOTE` and `SPEAR_EMBED_REMOTE_CMD` in the environment. A

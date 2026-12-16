@@ -5,10 +5,6 @@
  *
  * One answer, in one place: the contract is the environment variable, and
  * the default is where a workstation puts it when nobody has said otherwise.
- *
- * The chat front end and the backend selection deliberately do not use
- * this: they fall back to the application directory, because a container
- * mounts the application and has no home worth writing to.
  */
 
 #ifndef STATE_STATE_PATHS_H
@@ -17,17 +13,9 @@
 #include <common/sp.h>
 
 /**
- * @brief Where a workstation accumulates when SPEAR_STATE_DIR says nothing.
+ * @brief The state root: SPEAR_STATE_DIR, else the per-user default.
  *
- * @return `<home>/.local/state/spear`, computed once.
- */
-
-const char *state_paths_default(void);
-
-/**
- * @brief The state root: SPEAR_STATE_DIR, else the workstation default.
- *
- * @return The directory; it is not created.
+ * @return sp_app_state_dir(); it is not created.
  */
 
 const char *state_paths_state_dir(void);

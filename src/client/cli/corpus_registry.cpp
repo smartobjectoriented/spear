@@ -45,7 +45,7 @@ static const char *const scan_skip[] = {
 };
 
 /**
- * @brief Path of the registry file, projects.json in the application directory.
+ * @brief Path of the registry file, projects.json in the configuration directory.
  *
  * @return The path currently in use.
  */
@@ -53,7 +53,7 @@ static const char *const scan_skip[] = {
 const char *corpus_registry_projects_file(void)
 {
 	if (!projects_file)
-		projects_file = sp_fmt("%s/projects.json", chat_settings_app_dir());
+		projects_file = sp_app_config_file("projects.json");
 
 	return projects_file;
 }
@@ -318,37 +318,38 @@ static sp_val *read_registry(const char *path)
  * A container ships the registry in its image; what a session registers there
  * lands in the state directory instead.
  *
- * @return The file's path; NULL when the state directory is the install itself.
+ * @return The file's path; NULL when it would be the registry itself.
  */
 
 const char *corpus_registry_user_projects_file(void)
 {
 	const char *state = chat_settings_state_dir();
+	const char *registry_dir = sp_path_dirname(corpus_registry_projects_file());
 
-	if (sp_streq(sp_path_realpath(state), sp_path_realpath(chat_settings_app_dir())))
+	if (sp_streq(sp_path_realpath(state), sp_path_realpath(registry_dir)))
 		return NULL;
 
 	return sp_path_join(state, "projects.json", NULL);
 }
 
 /**
- * @brief Overlays what a mounted source checkout declares on the loaded projects.
+ * @brief Overlays what the registry of a mounted source checkout declares.
  *
  * The image's paths, index names and content settings are kept; declared
  * standards replace the entry's, and declared corpus relationships whose
  * targets are registered are attached.
  *
  * @param projects  The projects, {name: spec}, modified in place.
- * @param source    The checkout SPEAR_SOURCE names.
+ * @param registry  The host's registry, as SPEAR_SOURCE_REGISTRY names it.
  * @return 0, or -1 with a pending error.
  */
 
-static int overlay_source(sp_val *projects, const char *source)
+static int overlay_source(sp_val *projects, const char *registry)
 {
 	sp_val *local, *spec, *item;
 	const char *name;
 
-	local = read_registry(sp_path_join(source, "client", "projects.json", NULL));
+	local = read_registry(registry);
 
 	if (!local)
 		return -1;
@@ -402,9 +403,9 @@ static int overlay_source(sp_val *projects, const char *source)
  * Tolerates the legacy {name: path} form (read as a generic corpus) and keeps
  * every extra key of an entry. The shipped registry wins over the user's own
  * file on a name. Reserved names and unusable families are reported once on
- * the standard error stream and ignored. When SPEAR_SOURCE names a checkout,
- * its declared standards and corpus relationships are overlaid. Every path
- * is returned resolved.
+ * the standard error stream and ignored. When SPEAR_SOURCE_REGISTRY names
+ * the registry of a mounted source checkout's host, its declared standards
+ * and corpus relationships are overlaid. Every path is returned resolved.
  *
  * @return The projects, {name: spec}; an empty dict when no registry is readable.
  */
@@ -479,11 +480,11 @@ sp_val *corpus_registry_load_projects(void)
 	}
 
 	/*
-	 * A mounted source checkout can carry newer, explicit per-project
-	 * normative scope than the baked image.
+	 * The host of a mounted source checkout can carry newer, explicit
+	 * per-project normative scope than the baked image.
 	 */
 
-	source = sp_env_get("SPEAR_SOURCE", NULL);
+	source = sp_env_get("SPEAR_SOURCE_REGISTRY", NULL);
 
 	if (!sp_empty(source) && overlay_source(projects, source) < 0)
 		return NULL;
@@ -518,7 +519,8 @@ int corpus_registry_save_projects(const sp_val *projects)
 	const char *own, *why, *name, *message;
 	sp_val *shipped, *added, *spec;
 
-	if (sp_fs_write_text(file, sp_json_dumps_ex(projects, 0, 2)) == 0)
+	if (sp_fs_makedirs(sp_path_dirname(file), 0777, true) == 0 &&
+	    sp_fs_write_text(file, sp_json_dumps_ex(projects, 0, 2)) == 0)
 		return 0;
 
 	if (!sp_err_is(&OSError))

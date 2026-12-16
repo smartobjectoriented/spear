@@ -176,9 +176,9 @@ Both stores, the suite version and the commit are written to
 `state_reference`, `db_reference` and `answer_reference`.
 
 The machine configuration files (`active-embedder.conf`,
-`active-embed-remote.conf`, `active-model.conf`) are read from the checkout,
-not from the state directory, so a relocated state directory does not send the
-embedder back to the local CPU.
+`active-embed-remote.conf`, `active-model.conf`) are read from the
+configuration directory, not from the state directory, so a relocated state
+directory does not send the embedder back to the local CPU.
 
 Memory tasks are given real memories, written by the runner to
 `<run_id>.memories.md` beside the trace and handed to the child through

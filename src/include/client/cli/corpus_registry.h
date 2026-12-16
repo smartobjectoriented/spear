@@ -55,7 +55,7 @@ struct corpus_registry_component {
 };
 
 /**
- * @brief Path of the registry file, projects.json in the application directory.
+ * @brief Path of the registry file, projects.json in the configuration directory.
  *
  * @return The path currently in use.
  */
@@ -97,7 +97,7 @@ const char *corpus_registry_resolve_corpus_path(const char *path);
  * A container ships the registry in its image; what a session registers there
  * lands in the state directory instead.
  *
- * @return The file's path; NULL when the state directory is the install itself.
+ * @return The file's path; NULL when it would be the registry itself.
  */
 
 const char *corpus_registry_user_projects_file(void);
@@ -108,9 +108,9 @@ const char *corpus_registry_user_projects_file(void);
  * Tolerates the legacy {name: path} form (read as a generic corpus) and keeps
  * every extra key of an entry. The shipped registry wins over the user's own
  * file on a name. Reserved names and unusable families are reported once on
- * the standard error stream and ignored. When SPEAR_SOURCE names a checkout,
- * its declared standards and corpus relationships are overlaid. Every path
- * is returned resolved.
+ * the standard error stream and ignored. When SPEAR_SOURCE_REGISTRY names
+ * the registry of a mounted source checkout's host, its declared standards
+ * and corpus relationships are overlaid. Every path is returned resolved.
  *
  * @return The projects, {name: spec}; an empty dict when no registry is readable.
  */

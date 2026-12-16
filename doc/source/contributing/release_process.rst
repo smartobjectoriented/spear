@@ -43,7 +43,7 @@ Versioning
 
 Versions follow semantic versioning ``vMAJOR.MINOR.PATCH``. What a deployment
 relies on is SPEAR's operator interface — the command line of ``spear-chat``
-and the other entry points, the ``projects.json`` registry, ``machine.env``
+and the other entry points, the ``projects.json`` registry, ``local.conf``
 and the other configuration files, the layout of the state directory, and the
 format of the standard store — so that is what the numbers are about:
 
@@ -57,7 +57,8 @@ format of the standard store — so that is what the numbers are about:
 
 The served model is not part of the version: it is chosen per deployment —
 ``SPEAR_SERVER_MODEL`` in the inference host's ``server.conf``
-(:doc:`/model/model_serving`), or ``client/active-model.conf`` for
+(:doc:`/model/model_serving`), or ``active-model.conf`` in the
+configuration directory for
 ``spear-chat --local`` — and changes without a release.
 
 Release candidates append ``-rcN``, numbered from 1 for each version, e.g.

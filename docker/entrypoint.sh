@@ -15,7 +15,7 @@ printf '%s\n' '  Starting SPEAR... Please wait (the first launch may take a whil
 
 APP="${SPEAR_APP:-/opt/spear/client}"
 BIN=/opt/spear/bin
-if [ -n "${SPEAR_APP:-}" ] && [ -x "$SPEAR_APP/bin/spear-rag-chat" ]; then
+if [ -n "${SPEAR_APP:-}" ] && [ -x "$SPEAR_APP/bin/spear-chat" ]; then
     BIN="$SPEAR_APP/bin"
 fi
 export SPEAR_APP_DIR="$APP" SPEAR_BIN_DIR="$BIN"
@@ -88,4 +88,4 @@ printf '%s\n' '  Checking corpora and indexes...' >&2
 . /opt/spear/embed-endpoint.sh
 
 printf '%s\n' '  Loading the chat session...' >&2
-exec "$BIN/spear-rag-chat" "$@"
+exec "$BIN/spear-chat" "$@"

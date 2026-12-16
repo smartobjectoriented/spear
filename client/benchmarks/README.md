@@ -1,7 +1,7 @@
 # Real-model benchmark and ablations
 
 This block measures the configured local model through the normal
-`spear-rag-chat` / model-backend path.  It is separate from the deterministic
+`spear-chat` / model-backend path.  It is separate from the deterministic
 regression tests: `--smoke` checks fixtures and reporting only and is **not** a
 quality result.
 

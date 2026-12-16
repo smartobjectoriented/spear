@@ -6,7 +6,7 @@
  * the reference output for the same inputs.
  */
 
-#include <client/cli/machine_config.h>
+#include <client/spear-setup/machine_config.h>
 #include <common/sp_fs.h>
 #include <common/sp_test.h>
 

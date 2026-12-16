@@ -1,7 +1,7 @@
 # One architecture block is one directory and one object library: every .cpp
 # file directly in the directory belongs to it. Headers live under
 # src/include/<component>/, and every source includes them as
-# <component/block/file.h>.
+# <component/block/file.h>. A program is a directory too (spear_program()).
 
 set(SPEAR_WARNINGS -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)
 
@@ -15,6 +15,7 @@ endif()
 function(spear_block name component)
   file(GLOB sources CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
   file(GLOB tests CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test_*.cpp)
+  list(REMOVE_ITEM sources ${CMAKE_CURRENT_SOURCE_DIR}/main.cpp)
 
   if(tests)
     list(REMOVE_ITEM sources ${tests})
@@ -37,10 +38,25 @@ function(spear_block name component)
   set_property(GLOBAL APPEND PROPERTY SPEAR_${component}_BLOCKS spear_${component}_${name})
 endfunction()
 
-# Links every block of a component into the static library spear<component>,
-# then builds each program of the component: src/<component>/spear-*.cpp holds
-# the main() of one executable of the same name, which lands in bin/.
-# Tests a block directory holds (test_*.cpp) are built against the library.
+# spear_program(<component>): the directory of one program, named after the
+# executable (src/client/spear-chat/). main.cpp holds its main(); the other
+# .cpp files are the code only this program runs. They go into the
+# component's library like a block's, where the tests and the other programs
+# can call them directly. The executable lands in bin/.
+
+function(spear_program component)
+  get_filename_component(exe ${CMAKE_CURRENT_SOURCE_DIR} NAME)
+  spear_block(${exe} ${component})
+  add_executable(${exe} ${CMAKE_CURRENT_SOURCE_DIR}/main.cpp)
+  target_link_libraries(${exe} PRIVATE spear${component})
+  target_compile_options(${exe} PRIVATE ${SPEAR_WARNINGS})
+  set_target_properties(${exe} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${SPEAR_BIN_DIR})
+  install(TARGETS ${exe} RUNTIME DESTINATION bin)
+endfunction()
+
+# Links every block and program directory of a component into the static
+# library spear<component>. Tests a block directory holds (test_*.cpp) are
+# built against the library.
 
 function(spear_component component)
   get_property(blocks GLOBAL PROPERTY SPEAR_${component}_BLOCKS)
@@ -58,17 +74,6 @@ function(spear_component component)
   else()
     target_link_libraries(spear${component} PUBLIC spearcommon)
   endif()
-
-  file(GLOB programs CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/spear-*.cpp)
-
-  foreach(source ${programs})
-    get_filename_component(exe ${source} NAME_WE)
-    add_executable(${exe} ${source})
-    target_link_libraries(${exe} PRIVATE spear${component})
-    target_compile_options(${exe} PRIVATE ${SPEAR_WARNINGS})
-    set_target_properties(${exe} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${SPEAR_BIN_DIR})
-    install(TARGETS ${exe} RUNTIME DESTINATION bin)
-  endforeach()
 
   if(SPEAR_BUILD_TESTS)
     foreach(source ${tests})

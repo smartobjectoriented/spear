@@ -21,10 +21,6 @@
 <rect x="929.0" y="123" width="4" height="98" rx="2" fill="#45897E"/>
 <text x="941.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Retrieval / RAG</text>
 <text x="941.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">retrieval/</text>
-<rect x="1226.0" y="114" width="254" height="116" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
-<rect x="1227.0" y="123" width="4" height="98" rx="2" fill="#45897E"/>
-<text x="1239.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Deployment Adapter</text>
-<text x="1239.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">deploy/</text>
 <rect x="34.0" y="286" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
 <rect x="35.0" y="295" width="4" height="98" rx="2" fill="#4875A5"/>
 <text x="47.0" y="308" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Session Bridge</text>
@@ -109,10 +105,10 @@
 <rect x="35.0" y="983" width="4" height="98" rx="2" fill="#8063AA"/>
 <text x="47.0" y="996" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Offline Training</text>
 <text x="47.0" y="1019" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">training/</text>
-<rect x="1226.0" y="974" width="254" height="116" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
-<rect x="1227.0" y="983" width="4" height="98" rx="2" fill="#8063AA"/>
-<text x="1239.0" y="996" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Embedding Worker</text>
-<text x="1239.0" y="1019" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">server/embed/</text>
+<rect x="1226.0" y="114" width="254" height="116" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
+<rect x="1227.0" y="123" width="4" height="98" rx="2" fill="#8063AA"/>
+<text x="1239.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Embedding Worker</text>
+<text x="1239.0" y="159" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">server/embed/</text>
 <rect x="34" y="1112" width="13" height="13" rx="3" fill="#E8F0F9" stroke="#4875A5"/>
 <text x="53" y="1123" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Control / orchestration</text>
 <rect x="223.1" y="1112" width="13" height="13" rx="3" fill="#F0EAF8" stroke="#8063AA"/>

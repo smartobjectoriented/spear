@@ -198,6 +198,8 @@ ENV SPEAR_CORPUS_ROOT=/corpora
 ENV SPEAR_ROOT=/opt/spear
 ENV SPEAR_APP_DIR=$APP
 ENV SPEAR_BIN_DIR=/opt/spear/bin
-ENV PATH=/opt/spear/bin:$PATH
+# After the system directories: the spear-chat of /usr/local/bin starts a
+# session through the entrypoint, the program of the same name does not.
+ENV PATH=$PATH:/opt/spear/bin
 WORKDIR /corpora
 ENTRYPOINT ["/opt/spear/entrypoint.sh"]

@@ -126,7 +126,7 @@ fi
 # ── report what a build would find ─────────────────────────────────────────
 
 echo
-[ -x "$REPO/bin/spear-rag-chat" ] || die "the build produced no programs in $REPO/bin"
+[ -x "$REPO/bin/spear-chat" ] || die "the build produced no programs in $REPO/bin"
 echo "   programs  $(find "$REPO/bin" -maxdepth 1 -type f -name 'spear-*' | wc -l) in $REPO/bin"
 
 ready=1

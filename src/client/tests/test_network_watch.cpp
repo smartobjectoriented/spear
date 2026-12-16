@@ -7,7 +7,7 @@
  * same settings.
  */
 
-#include <client/cli/network_watch.h>
+#include <client/spear-network-watch/network_watch.h>
 #include <common/sp_fs.h>
 #include <common/sp_test.h>
 

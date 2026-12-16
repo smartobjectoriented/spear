@@ -565,7 +565,7 @@
         0,
         0,
         "Application",
-        "cli/rag_chat.cpp; bridge; operator",
+        "spear-chat/chat.cpp; cli/; bridge",
         "control"
       ],
       [
@@ -2401,14 +2401,6 @@
         "data"
       ],
       [
-        "deploy",
-        4,
-        0,
-        "Deployment Adapter",
-        "deploy/",
-        "data"
-      ],
-      [
         "bridge",
         0,
         1,
@@ -2579,7 +2571,7 @@
       [
         "embedding",
         4,
-        5,
+        0,
         "Embedding Worker",
         "server/embed/",
         "model"

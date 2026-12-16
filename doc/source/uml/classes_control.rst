@@ -46,12 +46,14 @@ CLI: session entry
 
 *spear-chat entry point, conversation lock and settings structs*
 
-``rag_chat_main()`` in ``src/client/cli/rag_chat.cpp`` is the ``spear-chat``
+``chat_main()`` in ``src/client/spear-chat/chat.cpp`` is the ``spear-chat``
 loop. It holds a ``ConversationLock`` (``conversation_sessions.h``) so that
 two terminals cannot write the same history, and for each turn builds a
 ``TaskRequest`` and calls ``TaskController::run()``. It is not a class.
 Settings, backend selection, machine configuration and fine-tuning commands
-are modules of free functions. The structs shown are what they pass around:
+are modules of free functions; backend selection and machine configuration
+are those of ``spear-setup`` (``src/client/spear-setup/``), drawn in its
+frame. The structs shown are what they pass around:
 ``chat_settings_env_option`` and ``chat_settings_env_switch`` describe the
 command-line flags that map to environment variables,
 ``backend_select_choose_result`` records the backend the operator chose, and
@@ -117,8 +119,9 @@ CLI: corpora and knowledge
 one ``VectorCollection`` to the path prefix it indexes. ``CorpusIndex``
 (``corpus_mcp.h``) is the index that the corpus MCP server queries.
 ``corpus_registry_component``, ``knowledge_commands_library_skill`` and
-``claude_export_session_file`` are plain records returned by the corpus
-registry, the skill library and the export of a session. They are not linked
+``claude_export_session_file`` (of ``spear-claude``) are plain records
+returned by the corpus registry, the skill library and the export of a
+session. They are not linked
 to the other classes in the diagram.
 
 CLI: turn context and tool routing

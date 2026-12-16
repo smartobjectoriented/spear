@@ -11,8 +11,6 @@ package "src/client" as client {
   }
   package "benchmarks" as benchmarks {
   }
-  package "deploy" as deploy {
-  }
   package "supervisor" as supervisor {
   }
   package "bridge" as bridge {
@@ -54,14 +52,6 @@ eval ..> training
 benchmarks ..> harness
 benchmarks ..> retrieval
 benchmarks ..> state
-
-deploy ..> bridge
-deploy ..> cli
-deploy ..> harness
-deploy ..> retrieval
-deploy ..> standard
-deploy ..> state
-deploy ..> supervisor
 
 supervisor ..> agent
 supervisor <..> bridge

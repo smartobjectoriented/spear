@@ -498,5 +498,5 @@ int main(int argc, char **argv)
 	sp_init();
 	sp_app_init(argc, argv);
 
-	return sp_app_exit_status(mcp_fixture_server_main(argc, argv));
+	return mcp_fixture_server_main(argc, argv);
 }

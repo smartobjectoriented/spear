@@ -2,17 +2,29 @@
 !include style.iuml
 left to right direction
 
-package "cli" <<Frame>> {
-  class "rag_chat.h" as rag_chat_h << (H,#E0E0E0) header >> {
-    + rag_chat_main(int, char**) : int
-    + rag_chat_use_conversation(const char*, ConversationLock*) : int
-    + rag_chat_session_command(const char*, sp_val*, ...) : sp_val*
-    + rag_chat_parse_budget_command(const char*) : rag_chat_parse_budget_command_result*
-    + rag_chat_corpus_prompt() : rag_chat_corpus_prompt_result*
-    + rag_chat_operator_training_controller() : TrainingController*
-    + rag_chat_compaction_policy_from_environment() : CompactionPolicy*
-    + rag_chat_turn_budget() : sp_val*
+package "spear-chat" <<Frame>> {
+  class "chat.h" as chat_h << (H,#E0E0E0) header >> {
+    + chat_main(int, char**) : int
+    + chat_use_conversation(const char*, ConversationLock*) : int
+    + chat_session_command(const char*, sp_val*, ...) : sp_val*
+    + chat_parse_budget_command(const char*) : chat_parse_budget_command_result*
+    + chat_corpus_prompt() : chat_corpus_prompt_result*
+    + chat_operator_training_controller() : TrainingController*
+    + chat_compaction_policy_from_environment() : CompactionPolicy*
+    + chat_turn_budget() : sp_val*
   }
+  class chat_parse_budget_command_result <<struct>> {
+    + limit : sp_val*
+    + request : const char*
+  }
+  class chat_corpus_prompt_result <<struct>> {
+    + system_instructions : const char*
+    + global_rules : const char*
+    + project_rules : const char*
+  }
+}
+
+package "cli" <<Frame>> {
   class ConversationLock {
     + path : const char*
     + handle : int
@@ -25,24 +37,6 @@ package "cli" <<Frame>> {
     + name : const char*
     + path : const char*
   }
-  class rag_chat_parse_budget_command_result <<struct>> {
-    + limit : sp_val*
-    + request : const char*
-  }
-  class rag_chat_corpus_prompt_result <<struct>> {
-    + system_instructions : const char*
-    + global_rules : const char*
-    + project_rules : const char*
-  }
-  class backend_select_choose_opts <<struct>> {
-    + reader : backend_select_reader_fn
-    + out : FILE*
-  }
-  class backend_select_choose_result <<struct>> {
-    + backend : const char*
-    + model : const char*
-    + remember : bool
-  }
   class chat_settings_env_option <<struct>> {
     + flag : const char*
     + variable : const char*
@@ -52,15 +46,27 @@ package "cli" <<Frame>> {
     + variable : const char*
     + value : const char*
   }
-  class machine_config_private_dir <<struct>> {
-    + var : const char*
-    + name : const char*
-  }
   class FinetuneCommand {
     + action : const char*
     + method : const char*
     + remote : bool
     + {static} create(const char*) : FinetuneCommand*
+  }
+}
+
+package "spear-setup" <<Frame>> {
+  class backend_select_choose_opts <<struct>> {
+    + reader : backend_select_reader_fn
+    + out : FILE*
+  }
+  class backend_select_choose_result <<struct>> {
+    + backend : const char*
+    + model : const char*
+    + remember : bool
+  }
+  class machine_config_private_dir <<struct>> {
+    + var : const char*
+    + name : const char*
   }
 }
 
@@ -75,14 +81,14 @@ package "runtime" <<Frame>> {
   class CompactionPolicy
 }
 
-rag_chat_h --> ConversationLock : holds the session's lock
-rag_chat_h ..> rag_chat_parse_budget_command_result
-rag_chat_h ..> rag_chat_corpus_prompt_result
-rag_chat_h ..> conversation_sessions_entry : lists
-rag_chat_h ..> FinetuneCommand
-rag_chat_h ..> TaskController : create() / run()
-rag_chat_h ..> TaskRequest : create()
-rag_chat_h ..> TrainingController : creates
-rag_chat_h ..> CompactionPolicy : creates
+chat_h --> ConversationLock : holds the session's lock
+chat_h ..> chat_parse_budget_command_result
+chat_h ..> chat_corpus_prompt_result
+chat_h ..> conversation_sessions_entry : lists
+chat_h ..> FinetuneCommand
+chat_h ..> TaskController : create() / run()
+chat_h ..> TaskRequest : create()
+chat_h ..> TrainingController : creates
+chat_h ..> CompactionPolicy : creates
 backend_select_choose_opts ..> backend_select_choose_result
 @enduml

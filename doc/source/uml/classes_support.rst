@@ -198,8 +198,10 @@ decode with the same code.
 *Program entry, argument parsing, logging and the terminal*
 
 ``sp_app_run_commands()`` dispatches a multi-command program on a table of
-``sp_command`` records; ``spear-tools`` is built that way (see
-:ref:`uml_classes_support_tools`). ``Args`` is ``argparse``: it owns three
+``sp_command`` records and returns the subcommand's status;
+``spear-tools`` is built that way (see :ref:`uml_classes_support_tools`).
+A program with one entry calls ``sp_app_init()`` and returns the entry's
+status from ``main()``. ``Args`` is ``argparse``: it owns three
 ``ArgsGroup`` objects (positionals, optionals, subparsers), and the parsed
 namespace is an ``sp_val`` dict read with ``Args::get_str()`` and its
 siblings. ``Logger`` is obtained by name from ``sp_log_get()``.
@@ -499,15 +501,16 @@ fixture files, expectations and optional ``MemoryFixture`` objects, whose
 scope is a ``memory_scope`` of the ``state`` package. ``runner_run_one()``
 runs one task under one ``AblationConfig``; ``scoring_score_task()``
 checks the result, including the acceptance tests, into a ``TaskScore``.
-``benchmarks.h`` and ``acceptance_child.h`` declare only functions.
+``benchmarks.h`` declares only functions, as does ``acceptance_child.h``,
+the entry of ``spear-acceptance-child`` (``src/client/spear-acceptance-child/``).
 
 .. _uml_classes_support_tools:
 
 Tools
 -----
 
-``spear-tools`` (``src/tools/spear-tools.cpp``) is one executable with a
-table of eleven ``sp_command`` entries; each entry calls the ``main()`` of
+``spear-tools`` (``src/tools/spear-tools/main.cpp``) is one executable with
+a table of eleven ``sp_command`` entries; each entry calls the ``main()`` of
 a design or docker tool.
 
 .. raw:: html
@@ -534,7 +537,8 @@ The design tools (``src/tools/design``, headers in
 lays out and renders the architecture diagrams from their specification
 (see :ref:`doc-diagrams`), ``RenderIllustration`` renders the
 architecture illustration, ``CheckDocs`` is the offline documentation
-preflight, and ``GenIdentity`` and ``IdentityProof`` emit the logo and its
+preflight, which calls ``GenerateDiagrams::main()`` with ``--check`` in the
+same process, and ``GenIdentity`` and ``IdentityProof`` emit the logo and its
 proof page.
 
 .. raw:: html

@@ -6,7 +6,7 @@ actor "ChatGPT" as chatgpt
 
 component "spear-supervisor" as sup
 component "spear-bridge" as brg
-component "spear-rag-chat" as rag
+component "spear-chat" as rag
 component "spear-corpus" as corpus
 component "spear-embed-server" as emb
 component "spear-embed-probe" as probe

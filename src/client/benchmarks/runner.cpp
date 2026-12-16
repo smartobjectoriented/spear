@@ -29,7 +29,7 @@
 #define DESCRIPTION                                                                    \
 	"CLI runner for real local-model trials and deterministic manifest output.\n" \
 	"\n"                                                                           \
-	"The ``--real`` path launches the normal ``spear-rag-chat`` CLI in an isolated\n" \
+	"The ``--real`` path launches the normal ``spear-chat`` CLI in an isolated\n" \
 	"fixture.  It therefore exercises the configured ModelBackend and security\n"  \
 	"boundary; it never imports a fake provider.  ``--smoke`` only validates\n"    \
 	"fixture/manifest/report plumbing and is not a quality measurement.\n"
@@ -218,7 +218,7 @@ static char *launch(const BenchmarkTask *task, const AblationConfig *configurati
 	 * and nowhere else.
 	 */
 
-	command = Strv::of(sp_app_program("spear-rag-chat"), "--auto", "--here", "--single-root",
+	command = Strv::of(sp_app_program("spear-chat"), "--auto", "--here", "--single-root",
 			     NULL);
 	process = sp_proc_run(command, SP_TEMP(struct sp_proc_opts, {
 					       .cwd = root,

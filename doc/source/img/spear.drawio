@@ -1059,7 +1059,7 @@
         <mxCell id="note" value="Feedback is advisory unless an explicit guard or budget enforces a stop. Explorer/Reviewer are separate optional roles." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=14;fontColor=#16395C;">
           <mxGeometry x="34" y="614" width="1148" height="58" as="geometry" />
         </mxCell>
-        <mxCell id="a" value="&lt;b&gt;Application&lt;/b&gt;&lt;br&gt;cli/rag_chat.cpp; bridge; operator" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
+        <mxCell id="a" value="&lt;b&gt;Application&lt;/b&gt;&lt;br&gt;spear-chat/chat.cpp; cli/; bridge" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
           <mxGeometry x="34.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="b" value="&lt;b&gt;TaskController&lt;/b&gt;&lt;br&gt;Class, binding, lifecycle" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
@@ -1948,9 +1948,6 @@
         <mxCell id="retrieval" value="&lt;b&gt;Retrieval / RAG&lt;/b&gt;&lt;br&gt;retrieval/" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
           <mxGeometry x="928.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="deploy" value="&lt;b&gt;Deployment Adapter&lt;/b&gt;&lt;br&gt;deploy/" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
-          <mxGeometry x="1226.0" y="114" width="254" height="116" as="geometry" />
-        </mxCell>
         <mxCell id="bridge" value="&lt;b&gt;Session Bridge&lt;/b&gt;&lt;br&gt;bridge/" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
           <mxGeometry x="34.0" y="286" width="254" height="116" as="geometry" />
         </mxCell>
@@ -2015,7 +2012,7 @@
           <mxGeometry x="34.0" y="974" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="embedding" value="&lt;b&gt;Embedding Worker&lt;/b&gt;&lt;br&gt;server/embed/" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#F0EAF8;strokeColor=#8063AA;fontColor=#4D346D;">
-          <mxGeometry x="1226.0" y="974" width="254" height="116" as="geometry" />
+          <mxGeometry x="1226.0" y="114" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="legend0" value="" vertex="1" parent="1" style="rounded=1;fillColor=#E8F0F9;strokeColor=#4875A5;">
           <mxGeometry x="34" y="1112" width="13" height="13" as="geometry" />

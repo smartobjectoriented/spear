@@ -31,8 +31,8 @@ described below.
    Mutation and network without confirmation.  ``--no-network`` takes the
    network away from any mode, the web tools included.
 
-The flags pass straight through ``spear-chat`` to ``spear-rag-chat``, and the
-startup banner names the active mode plus the flags that reach the other two —
+The flags pass straight through the ``spear-chat`` launcher to the program
+``spear-chat``, and the startup banner names the active mode plus the flags that reach the other two —
 that line is the only place most users will ever read them.
 
 Local operator boundary
@@ -336,7 +336,7 @@ granted in ``AUTO``.
 
 ``--no-network`` is the way to an offline session, and it means the whole
 session: ``CapabilityPolicy::without_network()`` drops the capability from every
-mode, and ``rag_chat`` also withholds ``search_internet`` and ``fetch_url``.
+mode, and the chat (``spear-chat/chat.cpp``) also withholds ``search_internet`` and ``fetch_url``.
 Those two reach the internet from the chat process, outside the capability
 policy entirely, so a flag that only emptied the execution modes would have
 read as offline without being it.

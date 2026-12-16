@@ -112,7 +112,7 @@ fi
 # Tagged with the release the tree is, from the one place that says it: a
 # hard-coded number here drifted to 1.0 while the release line was 0.2.
 TAG="${TAG:-spear:$("$REPO/scripts/spearversion.sh")-$PROFILE}"
-[ -f "$REPO/src/include/client/cli/rag_chat.h" ] || { echo "no harness sources under $REPO/src" >&2; exit 1; }
+[ -f "$REPO/src/include/client/spear-chat/chat.h" ] || { echo "no harness sources under $REPO/src" >&2; exit 1; }
 [ -d "$APP/runtime" ] || { echo "no harness data under $APP — set SPEAR_APP" >&2; exit 1; }
 
 # The same machine settings the launcher reads, for the same reason: this is

@@ -40,7 +40,7 @@ exploration, and is not enabled merely because the model reads many files.
 Context and objective
 *********************
 
-Before the loop, ``cli/rag_chat.cpp``, ``cli/turn_context.cpp`` and
+Before the loop, ``spear-chat/chat.cpp``, ``cli/turn_context.cpp`` and
 ``context/context_selection.cpp`` select workspace rules, skills, knowledge,
 metadata, capabilities and retrieval. Coding retrieval is optional and may
 supply leads from indexed corpora. The model can still read the current tree.

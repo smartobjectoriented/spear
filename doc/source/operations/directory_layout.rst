@@ -34,8 +34,9 @@ Top level
        programs), ``src/common/`` (the library both link), ``src/tools/``
        (build and documentation tools) and ``src/include/``, which holds
        every header under the same tree (``src/include/client/cli/…``).
-       Each program is one file with its ``main()``:
-       ``src/client/spear-rag-chat.cpp``.
+       Each program is one directory named after it, beside the blocks of
+       its component: ``src/client/spear-chat/main.cpp`` holds its
+       ``main()``.
    * - ``bin/``
      - The programs, ``spear-<name>``, as the build leaves them.  Not tracked.
    * - ``client/``
@@ -81,10 +82,20 @@ The application
 Every functional block in the source architecture has a corresponding
 directory under ``src/client/``, and its headers sit in the same place under
 ``src/include/client/``.  Include paths are rooted at ``src/include``
-(``#include <client/retrieval/embedding.h>``); the chat is
-``src/client/cli/rag_chat.cpp``, started by the ``main()`` of
-``src/client/spear-rag-chat.cpp``. The following table is the implemented layout,
-not a proposed package structure.
+(``#include <client/retrieval/embedding.h>``). The following table is the
+implemented layout, not a proposed package structure.
+
+Each program has its own directory, named after the executable:
+``main.cpp`` holds its ``main()``, and beside it are the ``.cpp`` files that
+only this program runs, their headers under
+``src/include/<component>/<program>/``.  The chat is
+``src/client/spear-chat/chat.cpp`` (``chat_main()``), started by
+``src/client/spear-chat/main.cpp``; the entry classes of ``spear-corpus``
+(``CorpusCommand``, ``EmbedWorker``…) sit in ``src/client/spear-corpus/``.
+``spear_program(<component>)`` in ``cmake/SpearBlock.cmake`` builds the
+executable from ``main.cpp`` and puts the other files of the directory in
+the component's library, like those of a block.  Code that more than one
+program runs stays in a block directory.
 
 Each block is C++ classes, at least one per block: ``ToolRouter`` and
 ``Host`` in ``harness/``, ``AgentRuntime`` in ``agent/integration/``,
@@ -138,8 +149,6 @@ classes are written.
      - Embeddings and corpus indexing.
    * - ``standard/``
      - Standards ingestion, structure, storage, retrieval and tools.
-   * - ``deploy/``
-     - Deployment, installation and remote embedding adapter.
    * - ``harness/``
      - SpearHost, capability gateway, tool registry, exposure and router.
    * - ``harness/sandbox/``
@@ -163,6 +172,9 @@ classes are written.
      - Offline dataset capture, curation, governance and training control.
    * - ``tests/``, ``eval/``, ``benchmarks/``
      - Validation and evaluation, outside the live architecture.
+   * - ``spear-*/``
+     - One directory per program (``spear-chat/``, ``spear-corpus/``,
+       ``spear-setup/``…): its ``main.cpp`` and the files only it runs.
    * - ``doc/``
      - Standalone notes beside the code.
 
@@ -170,7 +182,8 @@ Source package tree
 -------------------
 
 The diagram at the beginning of :doc:`/overview/architecture` and the tree
-below describe the same 27 functional blocks. Representative entry modules
+below describe the same 26 functional blocks; the tree also lists the
+program directories, which are not blocks. Representative entry modules
 are shown beside each package; other implementation files remain in the
 same package. The internal ``agent/integration/`` adapter and the copied
 ``agent/hermes/`` code are part of the Coding Core block, not separate
@@ -196,7 +209,7 @@ names one existing directory holding source files.
      - Notes
    * - Interactive CLI
      - ``src/client/cli/``
-     - ``spear-chat`` entry point
+     - what the chat runs; its ``main()`` is in ``src/client/spear-chat/``
    * - Session Bridge
      - ``src/client/bridge/``
      - ChatGPT bridge client
@@ -287,7 +300,7 @@ names one existing directory holding source files.
 
    spear/
      src/client/                     SPEAR Client (headers: src/include/client/)
-       cli/                          rag_chat.cpp
+       cli/                          corpus_search.cpp, turn_context.cpp
        bridge/                       chatgpt_bridge.cpp, bridge_watch.cpp
        supervisor/                   local_supervisor.cpp
        task/                         task_controller.cpp, working_state.cpp
@@ -307,7 +320,6 @@ names one existing directory holding source files.
        models/                       model_backend.cpp, inference_service.cpp
        retrieval/                    embedding.cpp, index_corpus.cpp, vector_store.cpp
        standard/                     standard_store.cpp, standard_retrieval.cpp
-       deploy/                       embed_worker.cpp
        harness/                      control_plane.cpp, tool_router.cpp
          sandbox/                    sandbox.cpp, workspace.cpp, tool_runtime.cpp
          web/                        web_search.cpp, web_fetch.cpp
@@ -318,10 +330,14 @@ names one existing directory holding source files.
        completion/                   verdict.cpp, agent_finalization.cpp
        state/                        session_store.cpp, tracing.cpp, workspace_knowledge.cpp
        training/                     training_controller.cpp, training_data.cpp
+       spear-chat/                   main.cpp, chat.cpp
+       spear-corpus/                 main.cpp, corpus_command.cpp, embed_worker.cpp
+       spear-*/                      one directory per other program
      src/server/                     SPEAR Server (headers: src/include/server/)
-       embed/                        worker.cpp, protocol.cpp
+       embed/                        worker.cpp
+       spear-embed-server/           main.cpp
      src/common/                     sp_*.c: the common library (headers: src/include/common/)
-     src/tools/                      image and documentation tools
+     src/tools/                      image and documentation tools (spear-tools/main.cpp)
      server/inference/               serve.sh, install-llamacpp.sh
 
 The directory ``src/client/state/`` contains C source files; it
@@ -360,9 +376,11 @@ The server component
      - ``server.conf.example`` and ``gpu.conf.example``: what a deployment
        must say.  The real files live under the runtime root, never here.
    * - ``server/embed/``
-     - The embedding worker (``worker.cpp``, ``protocol.cpp``, built as
-       ``spear-embed-server``): it answers the client's remote embedding
-       requests from this host's ``/v1/embeddings`` endpoint.
+     - Notes on the embedding worker, whose code is
+       ``src/server/embed/worker.cpp``, built with
+       ``src/server/spear-embed-server/main.cpp`` as ``spear-embed-server``:
+       it answers the client's remote embedding requests from this host's
+       ``/v1/embeddings`` endpoint.
    * - ``server/runtime/``
      - ``manifest.json``, what ``bootstrap-runtime.sh`` installs.
    * - ``server/scripts/``
@@ -591,11 +609,13 @@ than the directory a session was launched from.
 Entry points
 ============
 
-``. ./env.sh``, from the tree's root, puts ``scripts/`` and the programs of
-``bin/`` on ``PATH``.  The other commands below are linked onto ``PATH`` under
-their names, a one-line wrapper in ``~/.local/bin`` each, and the rest of
-this documentation uses the names.  No script takes the name of a program of
-``bin/``, so which of the two runs never depends on the order of ``PATH``.
+``. ./env.sh``, from the tree's root, puts ``scripts/`` at the front of
+``PATH`` and the programs of ``bin/`` at its end.  The other commands below
+are linked onto ``PATH`` under their names, a one-line wrapper in
+``~/.local/bin`` each, and the rest of this documentation uses the names.
+The launcher ``spear-chat`` and the program ``bin/spear-chat`` it starts
+share a name: ``bin/`` comes last so that the launcher wins, and in the
+image ``/opt/spear/bin`` likewise follows ``/usr/local/bin``.
 
 .. list-table::
    :header-rows: 1

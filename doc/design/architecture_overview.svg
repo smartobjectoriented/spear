@@ -2,7 +2,7 @@
 <rect x="0" y="0" width="2300" height="1530" rx="0" fill="#ffffff" stroke="none" stroke-width="0"/>
 <rect x="34" y="30" width="10" height="85" rx="5" fill="#2378c4" stroke="none" stroke-width="0"/>
 <text x="62" y="70" font-family="DejaVu Sans, sans-serif" font-size="42" font-weight="700" fill="#112c47" text-anchor="start">SPEAR — Source architecture</text>
-<text x="62" y="108" font-family="DejaVu Sans, sans-serif" font-size="23" font-weight="400" fill="#536b81" text-anchor="start">ARCHITECTURE-01  |  Implemented package layout • 27 functional blocks</text>
+<text x="62" y="108" font-family="DejaVu Sans, sans-serif" font-size="23" font-weight="400" fill="#536b81" text-anchor="start">ARCHITECTURE-01  |  Implemented package layout • 26 functional blocks</text>
 <rect x="320" y="145" width="1590" height="1315" rx="18" fill="#f8fafc" stroke="#9fb5ca" stroke-width="2"/>
 <text x="345" y="178" font-family="DejaVu Sans, sans-serif" font-size="26" font-weight="700" fill="#182d42" text-anchor="start">SPEAR Client</text>
 <text x="635" y="178" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="500" fill="#526b81" text-anchor="start">C source root: client/</text>
@@ -142,11 +142,6 @@
 <text x="370" y="1121" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Standards</text>
 <text x="370" y="1147" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#c48c35" text-anchor="start">standard/</text>
 <text x="370" y="1173" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Ingest, store, retrieve</text>
-<rect x="350" y="1220" width="315" height="106" rx="12" fill="#f4f6f9" stroke="#8192a4" stroke-width="2"/>
-<rect x="351" y="1221" width="7" height="104" rx="3.5" fill="#8192a4"/>
-<text x="370" y="1251" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Deployment Adapter</text>
-<text x="370" y="1277" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#8192a4" text-anchor="start">deploy/</text>
-<text x="370" y="1303" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Remote embedding client</text>
 <rect x="710" y="960" width="735" height="366" rx="14" fill="#eaf3ff" stroke="#4279b7" stroke-width="2"/>
 <text x="730" y="991" font-family="DejaVu Sans, sans-serif" font-size="23" font-weight="700" fill="#182d42" text-anchor="start">Tool Execution Host</text>
 <text x="730" y="1018" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#4279b7" text-anchor="start">harness/</text>
@@ -239,8 +234,7 @@
 <polyline points="1682,1066 1682,1090" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
 <polyline points="1682,1196 1682,1220" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
 <polyline points="1682,1326 1682,1345" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)" stroke-dasharray="7 6"/>
-<polyline points="350,1273 337,1273 337,1040 350,1040" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)" stroke-dasharray="7 6"/>
-<polyline points="665,1273 680,1273 680,1400 1458,1400 1458,1455 2280,1455 2280,748 2245,748" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)" marker-start="url(#back)" stroke-dasharray="7 6"/>
+<polyline points="665,1040 680,1040 680,1400 1458,1400 1458,1455 2280,1455 2280,748 2245,748" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)" marker-start="url(#back)" stroke-dasharray="7 6"/>
 <rect x="918.08" y="1379" width="303.84" height="22" rx="4" fill="#f8fafc" stroke="none" stroke-width="0"/>
 <text x="1070" y="1395" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="600" fill="#425a70" text-anchor="middle">SSH embedding requests / vectors</text>
 <rect x="1940" y="905" width="325" height="540" rx="12" fill="#f7f9fb" stroke="#c2ccd6" stroke-width="1.5"/>

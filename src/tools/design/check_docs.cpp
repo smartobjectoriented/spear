@@ -6,12 +6,12 @@
  */
 
 #include <tools/design/check_docs.h>
+#include <tools/design/generate_diagrams.h>
 
 #include <libxml/parser.h>
 #include <libxml/tree.h>
 
 #include <common/sp_fs.h>
-#include <common/sp_proc.h>
 #include <common/sp_re.h>
 
 /**
@@ -268,7 +268,6 @@ int CheckDocs::main(int argc, char **argv)
 	Strv *owners, *found, *overview_paths;
 	Re *label_re, *ref_re, *image_re;
 	sp_val *specs, *architecture = NULL, *spec, *node;
-	struct sp_proc_opts opts = { .check = true };
 	const char *label, *text;
 	xmlDocPtr doc;
 	size_t i, j, k;
@@ -545,9 +544,17 @@ int CheckDocs::main(int argc, char **argv)
 	printf("Source architecture: %zu functional blocks checked.\n", Set::len(seen));
 	fflush(stdout);
 
-	if (!sp_proc_run(Strv::of(sp_app_program("spear-tools"), "generate-diagrams", "--check", NULL),
-			 &opts))
-		goto fail;
+	{
+		const char *check[] = { "spear-tools generate-diagrams", "--check", NULL };
+
+		/* It reports its own findings. */
+
+		if (GenerateDiagrams::main(2, const_cast<char **>(check)) != 0) {
+			sp_err_clear();
+
+			return 1;
+		}
+	}
 
 	if (errors->len) {
 		fprintf(stderr, "%s\n", sp_join("\n", errors));

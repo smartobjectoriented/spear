@@ -4,7 +4,6 @@
 package "common: programs" as common_app {
   class "sp_app.h" as sp_app_h <<(H,#E8E8E8) header>> {
     +sp_app_init(argc, argv)
-    +sp_app_exit_status(status) : int
     +sp_app_run_commands(argc, argv, const sp_command*) : int
     +sp_app_root() : const char*
   }

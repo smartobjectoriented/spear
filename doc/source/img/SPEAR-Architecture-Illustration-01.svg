@@ -21,7 +21,7 @@
 <rect x="620" y="150" width="250" height="96" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
 <rect x="621" y="158" width="4" height="80" rx="2" fill="#4875A5"/>
 <text x="634" y="174" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Interactive CLI</text>
-<text x="634" y="195" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">rag_chat.cpp</text>
+<text x="634" y="195" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">turn_context.cpp</text>
 <rect x="910" y="150" width="250" height="96" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
 <rect x="911" y="158" width="4" height="80" rx="2" fill="#4875A5"/>
 <text x="924" y="174" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">Session Bridge</text>

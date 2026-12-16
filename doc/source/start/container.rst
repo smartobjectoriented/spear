@@ -54,9 +54,10 @@ Put the tree's commands on ``PATH`` once per shell, from the repository root:
 
    $ cd ~/spear && . ./env.sh
 
-Only ``scripts/`` goes on ``PATH``.  ``scripts/docker/`` holds a ``build.sh``,
-and a shell that has also sourced another tree's ``env.sh`` with a
-``build.sh`` of its own would then have two.
+``scripts/`` goes on ``PATH``, and ``bin/`` at its end, but not
+``scripts/docker/``: it holds a ``build.sh``, and a shell that has also
+sourced another tree's ``env.sh`` with a ``build.sh`` of its own would then
+have two.
 
 Base and project: get, update and publish
 -----------------------------------------

@@ -36,6 +36,9 @@ package "cli" <<Frame>> {
     + document : const char*
     + scope : Strv*
   }
+}
+
+package "spear-claude" <<Frame>> {
   class claude_export_session_file <<struct>> {
     + name : const char*
     + found : const Vec*

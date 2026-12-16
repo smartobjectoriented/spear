@@ -20,7 +20,7 @@ package "Dockerfile.harness" as dh {
   artifact code [
     **spear:<v>-code**
     --
-    /opt/spear/bin (spear-rag-chat, ...)
+    /opt/spear/bin (spear-chat, ...)
     client data files, entrypoint.sh
     spear-chat, spear-connect, ... launcher spear
   ]

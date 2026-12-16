@@ -141,8 +141,8 @@ char *tasks_test_case(const char *includes, const char *name, const char *body);
  * them, run them, or make them pass by editing them. Each states the
  * requirement, which is why several check more than the fixture's own test.
  * An oracle is a C file of `void test*(void)` functions using the CHECK()
- * macro of ACCEPTANCE_CHILD_HEADER; benchmarks/acceptance_child compiles it
- * with the workspace sources and runs each function.
+ * macro of ACCEPTANCE_CHILD_HEADER; spear-acceptance-child compiles it with
+ * the workspace sources and runs each function.
  */
 
 #define TASKS_ADD_ORACLE                                \

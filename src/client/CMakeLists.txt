@@ -1,5 +1,5 @@
 # One subdirectory per block of the source architecture
-# (doc/source/operations/directory_layout.rst).
+# (doc/source/operations/directory_layout.rst), then one per program.
 
 add_subdirectory(cli)
 add_subdirectory(bridge)
@@ -14,7 +14,6 @@ add_subdirectory(runtime)
 add_subdirectory(models)
 add_subdirectory(retrieval)
 add_subdirectory(standard)
-add_subdirectory(deploy)
 add_subdirectory(harness)
 add_subdirectory(evidence)
 add_subdirectory(completion)
@@ -22,6 +21,19 @@ add_subdirectory(state)
 add_subdirectory(training)
 add_subdirectory(eval)
 add_subdirectory(benchmarks)
+
+add_subdirectory(spear-chat)
+add_subdirectory(spear-acceptance-child)
+add_subdirectory(spear-bridge)
+add_subdirectory(spear-claude)
+add_subdirectory(spear-corpus)
+add_subdirectory(spear-embed-probe)
+add_subdirectory(spear-eval)
+add_subdirectory(spear-network-watch)
+add_subdirectory(spear-setup)
+add_subdirectory(spear-standard)
+add_subdirectory(spear-supervisor)
+add_subdirectory(spear-training)
 
 spear_component(client)
 

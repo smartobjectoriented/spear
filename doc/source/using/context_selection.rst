@@ -55,7 +55,7 @@ each deployment fills them. Typical fragments look like this:
    * - ``skills/improve-c-code-quality.md``
      - Refactoring guidance for C.
 
-Keeping these as files rather than as strings in ``cli/rag_chat.cpp`` means the
+Keeping these as files rather than as strings in ``spear-chat/chat.cpp`` means the
 behaviour of the assistant can be adjusted without touching code, and the
 diff of a behavioural change is readable. Each one says where it applies — a
 rule in its header, a skill in its ``scope`` — and one that says nothing is

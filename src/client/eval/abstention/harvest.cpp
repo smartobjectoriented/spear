@@ -21,7 +21,7 @@
 #include <common/sp_re.h>
 #include <common/sp_time.h>
 
-#include <client/cli/rag_chat.h>
+#include <client/cli/corpus_search.h>
 #include <client/eval/abstention/corpus.h>
 #include <client/eval/abstention/families.h>
 #include <client/eval/abstention/harvest.h>
@@ -64,7 +64,7 @@ const char *harvest_system(void)
 		if (!sp_empty(configured))
 			system_prompt = sp_fs_read_text(configured);
 		else
-			system_prompt = RAG_CHAT_ADHOC_PROMPT;
+			system_prompt = CORPUS_SEARCH_ADHOC_PROMPT;
 	}
 
 	found = system_prompt;

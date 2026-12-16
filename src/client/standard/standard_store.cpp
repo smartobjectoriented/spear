@@ -710,34 +710,6 @@ static int record_written(StandardStore *self, const char *standard_id,
 }
 
 /**
- * @brief Forgets everything this process read of one revision.
- *
- * @param self         The store.
- * @param standard_id  Standard identifier.
- * @param revision     Revision label.
- */
-
-static __attribute__((unused)) void forget(StandardStore *self,
-					   const char *standard_id, const char *revision)
-{
-	char *prefix = sp_fmt("%s\x1f%s\x1f", standard_id, revision);
-	Strv *keys;
-	size_t i;
-
-	clear_tree_stamps(self);
-
-	pthread_mutex_lock(&self->lock);
-	keys = Map::keys(self->memo);
-
-	for (i = 0; i < keys->len; i++) {
-		if (sp_startswith(keys->items[i], prefix))
-			self->memo->del(keys->items[i]);
-	}
-
-	pthread_mutex_unlock(&self->lock);
-}
-
-/**
  * @brief Accepts a value only as a single safe path component.
  *
  * @param value  The value.

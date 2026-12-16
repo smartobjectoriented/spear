@@ -202,7 +202,6 @@ public:
 	static CompletionEvaluation *create(enum completion_verification_status status,
 						    int64_t mutation_generation,
 						    Vec *evidence, const char *reason);
-
 };
 
 /**

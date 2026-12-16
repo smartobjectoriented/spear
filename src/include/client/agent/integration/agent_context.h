@@ -232,7 +232,6 @@ public:
 
 class NullRuntimeObserver : public RuntimeObserver {
 public:
-
 	/**
 	 * @brief Opens an activity that shows nothing and counts no token.
 	 *
@@ -529,7 +528,6 @@ public:
 
 	StateEvent *apply_state_event(enum state_event_type event_type,
 					      enum state_source source, sp_val *data);
-
 };
 
 /**

@@ -145,22 +145,6 @@ static char *base_url(const char *url)
 }
 
 /**
- * @brief Gives the directory of this bench in the application tree.
- *
- * @return The directory, two levels below the application directory.
- */
-
-const char *CapabilitiesBench::here(void)
-{
-	static const char *here;
-
-	if (!here)
-		here = sp_app_file("eval/capabilities");
-
-	return here;
-}
-
-/**
  * @brief Gives the provider every catalog tool is attributed to.
  *
  * @return The shared configuration: provider "ops" over stdio, with every

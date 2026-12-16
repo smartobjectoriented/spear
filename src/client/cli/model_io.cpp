@@ -13,7 +13,6 @@
 #include <common/sp_proc.h>
 #include <common/sp_re.h>
 #include <common/sp_term.h>
-#include <common/sp_time.h>
 
 #include <client/cli/chat_settings.h>
 #include <client/cli/terminal_ui.h>
@@ -808,32 +807,6 @@ Vec *model_io_canonical_history(const sp_val *history)
 	}
 
 	return messages;
-}
-
-/**
- * @brief Reads the first of several token counts a usage dict states.
- *
- * @param usage  The usage dict, or NULL.
- * @param names  Keys to try in order, ended by NULL.
- * @return The first integer found, or NULL.
- */
-
-static __attribute__((unused)) sp_val *usage_token(const sp_val *usage,
-						    const char *const *names)
-{
-	size_t i;
-
-	if (!spv_truthy(usage))
-		return NULL;
-
-	for (i = 0; names[i]; i++) {
-		const sp_val *value = spv_get(usage, names[i]);
-
-		if (spv_is_int(value) || spv_is_bool(value))
-			return (sp_val *)value;
-	}
-
-	return NULL;
 }
 
 /**

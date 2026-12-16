@@ -165,16 +165,6 @@ public:
 	static AxolotlProfile *create();
 
 	/**
-	 * @brief Applies the checks a profile must pass once its fields are set.
-	 *
-	 * @return 0 when the sizes are usable, -1 with a pending error otherwise.
-	 * @exception ValueError when the sequence length or the micro batch size is
-	 *            not positive.
-	 */
-
-	int validate() const;
-
-	/**
 	 * @brief Gives a profile as a dict of its fields.
 	 *
 	 * @return A dict holding every field under its own name.

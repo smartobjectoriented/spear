@@ -49,17 +49,6 @@ Logger *sp_log_get(const char *name)
 }
 
 /**
- * @brief Name of a logger.
- *
- * @return Its name, "root" for the root logger.
- */
-
-const char *Logger::get_name() const
-{
-	return this->name;
-}
-
-/**
  * @brief Effective level, with the registry lock held.
  *
  * @param logger  Logger.
@@ -127,37 +116,6 @@ void Logger::vlog(int level, const char *fmt, va_list ap)
 }
 
 /**
- * @brief Logs one record: logger.log(level, fmt, ...).
- *
- * @param level   Level of the record.
- * @param fmt     printf format of the message.
- */
-
-void Logger::log(int level, const char *fmt, ...)
-{
-	va_list ap;
-
-	va_start(ap, fmt);
-	this->vlog(level, fmt, ap);
-	va_end(ap);
-}
-
-/**
- * @brief Logs at SP_LOG_DEBUG.
- *
- * @param fmt     printf format of the message.
- */
-
-void Logger::debug(const char *fmt, ...)
-{
-	va_list ap;
-
-	va_start(ap, fmt);
-	this->vlog(SP_LOG_DEBUG, fmt, ap);
-	va_end(ap);
-}
-
-/**
  * @brief Logs at SP_LOG_INFO.
  *
  * @param fmt     printf format of the message.
@@ -184,35 +142,5 @@ void Logger::warning(const char *fmt, ...)
 
 	va_start(ap, fmt);
 	this->vlog(SP_LOG_WARNING, fmt, ap);
-	va_end(ap);
-}
-
-/**
- * @brief Logs at SP_LOG_ERROR.
- *
- * @param fmt     printf format of the message.
- */
-
-void Logger::error(const char *fmt, ...)
-{
-	va_list ap;
-
-	va_start(ap, fmt);
-	this->vlog(SP_LOG_ERROR, fmt, ap);
-	va_end(ap);
-}
-
-/**
- * @brief Logs at SP_LOG_CRITICAL.
- *
- * @param fmt     printf format of the message.
- */
-
-void Logger::critical(const char *fmt, ...)
-{
-	va_list ap;
-
-	va_start(ap, fmt);
-	this->vlog(SP_LOG_CRITICAL, fmt, ap);
 	va_end(ap);
 }

@@ -248,18 +248,6 @@ Set *CodeEvidenceLedger::files() const
 }
 
 /**
- * @brief Tells whether a name was put in front of the model this turn.
- *
- * @param token  The name, in any spelling the normalisation folds together.
- * @return true when its normalised spelling was seen.
- */
-
-bool CodeEvidenceLedger::knows(const char *token) const
-{
-	return this->seen->has(normative_claims_normalise(token));
-}
-
-/**
  * @brief Gives the audit's record, ordered so two runs write the same bytes.
  *
  * @return A list of CodeIdentifier::to_val() dicts, by sorted normalised spelling.

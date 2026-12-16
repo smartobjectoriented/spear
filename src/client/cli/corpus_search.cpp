@@ -962,35 +962,6 @@ static const char *reroot(const char *doc, const sp_val *meta, const char *prefi
 }
 
 /**
- * @brief Tells whether a question names a corpus or the directory it lives in.
- *
- * Whole words, without regard to case; the basename of the path counts too.
- *
- * @param name   The corpus name.
- * @param path   Its root.
- * @param query  The question.
- * @return Whether either word occurs.
- */
-
-static __attribute__((unused)) bool mentioned(const char *name, const char *path,
-					      const char *query)
-{
-	const char *words[2] = { name, sp_path_basename(sp_rstrip_chars(path, "/")) };
-	size_t i;
-
-	for (i = 0; i < 2; i++) {
-		if (i == 1 && sp_streq(words[1], words[0]))
-			continue;
-
-		if (!sp_empty(words[i]) &&
-		    Re::search_p(sp_fmt("\\b%s\\b", Re::escape(words[i])), SP_RE_I, query))
-			return true;
-	}
-
-	return false;
-}
-
-/**
  * @brief Narrows the discovered corpora to the ones a question names.
  *
  * Named corpora win; when the question names none, the part sharing the

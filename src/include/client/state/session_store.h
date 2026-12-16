@@ -328,7 +328,6 @@ public:
 
 class SessionStore : public Object {
 public:
-
 	/**
 	 * @brief Returns a new opaque session identifier.
 	 *
@@ -373,7 +372,6 @@ public:
 	 */
 
 	virtual SessionSnapshot *load_snapshot(const char *session_id) = 0;
-
 };
 
 /**
@@ -502,7 +500,6 @@ public:
 	 */
 
 	int save(const SessionSnapshot *snapshot);
-
 };
 
 #endif

@@ -49,7 +49,7 @@ struct knowledge_bench_fact {
 
 struct knowledge_bench_case {
 	const char *question; /**< Worded to avoid the fact's subject. */
-	int64_t target;       /**< Index of the fact in KnowledgeBench::facts(). */
+	int64_t target;       /**< Index of its fact in the bench's list. */
 };
 
 /**
@@ -58,30 +58,6 @@ struct knowledge_bench_case {
 
 class KnowledgeBench {
 public:
-	/**
-	 * @brief Gives the directory of this bench in the application tree.
-	 *
-	 * @return The directory, two levels below the application directory.
-	 */
-
-	static const char *here(void);
-
-	/**
-	 * @brief Gives the ten invented facts.
-	 *
-	 * @return The shared table (struct knowledge_bench_fact *); not to be modified.
-	 */
-
-	static const Vec *facts(void);
-
-	/**
-	 * @brief Gives the labelled discovery cases, one per fact.
-	 *
-	 * @return The shared table (struct knowledge_bench_case *); not to be modified.
-	 */
-
-	static const Vec *cases(void);
-
 	/**
 	 * @brief Fills a workspace of a store with user-confirmed records.
 	 *

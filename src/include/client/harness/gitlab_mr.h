@@ -141,14 +141,6 @@ public:
 class GitlabMrTransport : public Object {
 public:
 	/**
-	 * @brief Builds the bare interface, whose request is not implemented.
-	 *
-	 * @return A transport whose request() is not implemented.
-	 */
-
-	static GitlabMrTransport *create();
-
-	/**
 	 * @brief Sends one request through a transport.
 	 *
 	 * @param method   HTTP method.

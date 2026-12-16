@@ -50,15 +50,6 @@ public:
 	 */
 
 	static Correction *create();
-
-	/**
-	 * @brief Renders a correction as it is stored in an overlay document.
-	 *
-	 * @param self  Correction.
-	 * @return A dict with the provision identity and every other field.
-	 */
-
-	static sp_val *to_dict(const Correction *self);
 };
 
 /**

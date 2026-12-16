@@ -178,20 +178,6 @@ public:
 	 */
 
 	sp_val *to_val() const;
-
-	/**
-	 * @brief Builds a turn from its dict form.
-	 *
-	 * Keys that are not fields are dropped, so a turn written by a newer harness
-	 * stays readable.
-	 *
-	 * @param raw  Dict with the fields of a turn; defaulted ones may be absent.
-	 * @return The turn; NULL with a pending error.
-	 * @exception AttributeError when raw is not a dict.
-	 * @exception TypeError when a required field is absent or a tool call is malformed.
-	 */
-
-	static TrainingTurn *from_val(const sp_val *raw);
 };
 
 /**

@@ -383,15 +383,6 @@ public:
 	RollbackResult *rollback(Checkpoint *checkpoint, bool all_or_nothing);
 
 	/**
-	 * @brief The checkpoint as a dict, for display.
-	 *
-	 * @param checkpoint  The checkpoint.
-	 * @return The same dict as Checkpoint::to_val().
-	 */
-
-	sp_val *inspect(const Checkpoint *checkpoint);
-
-	/**
 	 * @brief Reads captured pre-task bytes without exposing checkpoint paths.
 	 *
 	 * NULL without a pending error means the file did not exist before the

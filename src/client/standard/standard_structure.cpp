@@ -387,38 +387,6 @@ sp_val *StandardTableCandidate::to_val() const
 		"review_status", spv_str(this->review_status), NULL);
 }
 
-/**
- * @brief Lays the table out as text, for an operator to read at a glance.
- *
- * @return One Strv * per row, column_count texts each; a column no
- *         cell of the row occupies holds "".
- */
-
-Vec *StandardTableCandidate::grid() const
-{
-	Vec *table = Vec::create();
-
-	for (size_t i = 0; i < this->rows->len; i++) {
-		const StandardTableRow *row = static_cast<const StandardTableRow*>(this->rows->items[i]);
-		Strv *line = Strv::create();
-
-		for (int64_t c = 0; c < this->column_count; c++)
-			line->push("");
-
-		for (size_t j = 0; j < row->cells->len; j++) {
-			const StandardStructureStandardTableCell *cell =
-				static_cast<const StandardStructureStandardTableCell*>(row->cells->items[j]);
-
-			if (0 <= cell->column_index && cell->column_index < this->column_count)
-				line->items[cell->column_index] = cell->text;
-		}
-
-		table->push(line);
-	}
-
-	return table;
-}
-
 /* Page geometry */
 
 /** One layout line, as a positioned run of text. */

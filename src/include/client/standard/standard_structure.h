@@ -299,15 +299,6 @@ public:
 	 */
 
 	sp_val *to_val() const;
-
-	/**
-	 * @brief Lays the table out as text, for an operator to read at a glance.
-	 *
-	 * @return One Strv * per row, column_count texts each; a column no
-	 *         cell of the row occupies holds "".
-	 */
-
-	Vec *grid() const;
 };
 
 /** Everything the geometry pass proposes for one revision. */

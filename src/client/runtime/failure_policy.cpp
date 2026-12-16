@@ -60,29 +60,6 @@ const char *Failure::kind_str(enum failure_kind kind)
 }
 
 /**
- * @brief Reads a failure kind from its serialized name.
- *
- * @param text  Serialized name; may be NULL.
- * @param out   Receives the kind when the name is known.
- * @return true when the name is one of the kinds.
- */
-
-bool Failure::kind_parse(const char *text, enum failure_kind *out)
-{
-	size_t i;
-
-	for (i = 0; i < SP_ARRAY_LEN(failure_kind_names); i++) {
-		if (sp_streq(text, failure_kind_names[i])) {
-			*out = (enum failure_kind)i;
-
-			return true;
-		}
-	}
-
-	return false;
-}
-
-/**
  * @brief Gives the serialized name of a retry action.
  *
  * @param action  Retry action.

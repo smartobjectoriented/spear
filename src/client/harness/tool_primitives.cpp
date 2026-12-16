@@ -78,28 +78,6 @@ const char *tool_primitives_capability_str(enum tool_primitives_capability capab
 }
 
 /**
- * @brief Builds a policy from the capabilities each mode grants.
- *
- * @param safe   Capability values granted in SAFE; copied, NULL for none.
- * @param ask    Capability values granted in ASK; copied, NULL for none.
- * @param auto_  Capability values granted in AUTO; copied, NULL for none.
- * @return The policy.
- */
-
-CapabilityPolicy *CapabilityPolicy::create(const Set *safe,
-						   const Set *ask,
-						   const Set *auto_)
-{
-	CapabilityPolicy *self = SP_NEW(CapabilityPolicy);
-
-	self->safe = safe ? safe->copy() : Set::create();
-	self->ask = ask ? ask->copy() : Set::create();
-	self->auto_ = auto_ ? auto_->copy() : Set::create();
-
-	return self;
-}
-
-/**
  * @brief Gives the capabilities a mode grants.
  *
  * @param mode  Mode asked about.

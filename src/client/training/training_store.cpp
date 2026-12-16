@@ -512,26 +512,6 @@ const char *TrainingStore::save_episode(const TrainingEpisode *episode)
 }
 
 /**
- * @brief Tells whether a sealed episode exists.
- *
- * false is also returned on failure: test sp_err() to tell.
- *
- * @param episode_id  Identifier of the episode.
- * @return true when the episode file is there.
- * @exception TrainingStoreError when the identifier is unsafe.
- */
-
-bool TrainingStore::exists(const char *episode_id)
-{
-	char *path = store_path(this->episodes, episode_id, ".json");
-
-	if (!path)
-		return false;
-
-	return sp_fs_is_file(path);
-}
-
-/**
  * @brief Reads and verifies an episode; errors are left as the readers raised them.
  *
  * @param path           Episode file.

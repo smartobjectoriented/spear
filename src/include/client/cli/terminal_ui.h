@@ -233,14 +233,6 @@ public:
 	sp_val *turn_t0; /**< When the turn started, in seconds; NULL outside a turn. */
 
 	/**
-	 * @brief Creates a status line with nothing shown.
-	 *
-	 * @return The status line.
-	 */
-
-	static StatusLine *create();
-
-	/**
 	 * @brief Starts the clock every activity of the turn shows.
 	 *
 	 */
@@ -270,13 +262,6 @@ public:
 	 */
 
 	void show(const char *text);
-
-	/**
-	 * @brief Erases the status text, for output that needs to keep the line.
-	 *
-	 */
-
-	void clear();
 };
 
 /**
@@ -472,16 +457,6 @@ public:
 	static void harness_step_exit(Liveness *self, struct liveness_step *step);
 
 	/**
-	 * @brief Reports the harness step that is past its own deadline.
-	 *
-	 * @param self  Clock.
-	 * @param now   Monotonic time to judge at, a float; NULL for the current time.
-	 * @return The overrun, or NULL when there is none.
-	 */
-
-	static struct liveness_overrun_result *overrun(Liveness *self, sp_val *now);
-
-	/**
 	 * @brief Takes one watchdog decision and requests the cancellation it calls for.
 	 *
 	 * Decision and request are one critical section, so a step closing between
@@ -512,16 +487,6 @@ public:
 	 */
 
 	static double silent_for(Liveness *self, sp_val *now);
-};
-
-/**
- * @brief A harness step past its own deadline.
- */
-
-struct liveness_overrun_result {
-	const char *name;    /**< The step. */
-	double seconds;      /**< How long it has run. */
-	const char *task_id; /**< Turn that opened it, or NULL. */
 };
 
 /**

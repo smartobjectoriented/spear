@@ -503,25 +503,6 @@ public:
 	 */
 
 	static NullTraceSpan *create();
-
-	/**
-	 * @brief Does nothing.
-	 *
-	 * @param fields  Ignored.
-	 */
-
-	void finish(const struct trace_fields *fields);
-
-	/**
-	 * @brief Does nothing.
-	 *
-	 * @param error_type  Ignored.
-	 * @param error       Ignored.
-	 * @param fields      Ignored.
-	 */
-
-	void fail(const struct sp_exc_type *error_type, const char *error,
-		  const struct trace_fields *fields);
 };
 
 /**

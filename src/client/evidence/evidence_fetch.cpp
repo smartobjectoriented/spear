@@ -13,7 +13,6 @@
 
 #include <common/sp_re.h>
 #include <client/standard/standard_prose_range.h>
-#include <client/standard/standard_stated_range.h>
 
 #define STATEMENT_HEAD                                                               \
 	"^(Rule|Requirement|Recommendation|Permission|Observation|Suggestion)\\s+" \

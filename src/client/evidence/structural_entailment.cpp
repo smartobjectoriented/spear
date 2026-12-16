@@ -50,25 +50,6 @@ Proof *Proof::create(bool entailed)
 }
 
 /**
- * @brief Gives the interval a closed proof establishes.
- *
- * @param low   Receives the first unit of the interval.
- * @param high  Receives the last unit of the interval.
- * @return false, leaving `low` and `high` alone, when nothing is entailed.
- */
-
-bool Proof::interval(int64_t *low, int64_t *high) const
-{
-	if (!this->entailed)
-		return false;
-
-	*low = spv_as_int(this->low, 0);
-	*high = spv_as_int(this->high, 0);
-
-	return true;
-}
-
-/**
  * @brief Builds a proof that did not close.
  *
  * @param reason     Which established fact was missing or contradictory.

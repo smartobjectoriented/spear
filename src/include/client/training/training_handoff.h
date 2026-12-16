@@ -61,15 +61,6 @@ public:
 	 */
 
 	int release(const char *job_id);
-
-	/**
-	 * @brief Tells who holds the lease.
-	 *
-	 * @return The dict stored in the lease (job_id, gpu_uuid), or NULL when it is
-	 *         free or unreadable. Never leaves an error pending.
-	 */
-
-	sp_val *owner() const;
 };
 
 /**

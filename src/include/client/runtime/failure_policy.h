@@ -77,16 +77,6 @@ public:
 	static const char *kind_str(enum failure_kind kind);
 
 	/**
-	 * @brief Reads a failure kind from its serialized name.
-	 *
-	 * @param text  Serialized name; may be NULL.
-	 * @param out   Receives the kind when the name is known.
-	 * @return true when the name is one of the kinds.
-	 */
-
-	static bool kind_parse(const char *text, enum failure_kind *out);
-
-	/**
 	 * @brief Creates a failure.
 	 *
 	 * @param kind       Classification.

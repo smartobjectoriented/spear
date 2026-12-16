@@ -757,40 +757,6 @@ static double *validated(const sp_val *vector, size_t dimension, size_t *count)
 }
 
 /**
- * @brief A stored vector scaled to unit length.
- *
- * @param vector     A list of numbers.
- * @param dimension  Required length; 0 for any.
- * @param count      Receives the length.
- * @return The values; NULL with a pending error on failure.
- * @exception StandardStoreError as validated(), or for a zero-length vector.
- */
-
-static __attribute__((unused)) double *normalized(const sp_val *vector, size_t dimension,
-						  size_t *count)
-{
-	double *values = validated(vector, dimension, count);
-	double norm = 0.0;
-	size_t i;
-
-	if (!values)
-		return NULL;
-
-	for (i = 0; i < *count; i++)
-		norm += values[i] * values[i];
-
-	norm = sqrt(norm);
-
-	if (norm <= 0)
-		return static_cast<double*>(sp_raise(&StandardStoreError, "zero-length vector is invalid"));
-
-	for (i = 0; i < *count; i++)
-		values[i] /= norm;
-
-	return values;
-}
-
-/**
  * @brief Accepts a stored vector verbatim; never derives again one already unit length.
  *
  * Dividing an already-normalized vector by its norm shifts its last digits,

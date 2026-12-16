@@ -120,7 +120,6 @@ public:
 	 */
 
 	int64_t ceiling(const char *role) const;
-
 };
 
 /**

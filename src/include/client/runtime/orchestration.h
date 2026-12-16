@@ -575,8 +575,6 @@ public:
 	void *child_session_factory_ctx;
 	orchestration_model_override_resolver_fn model_override_resolver; /**< May be NULL. */
 	void *model_override_resolver_ctx;
-	CancellationSource *active_cancellation;	/**< Internal: the running
-								 *   child's own source. */
 
 	/**
 	 * @brief Creates an exploration service.
@@ -598,17 +596,6 @@ public:
 						  void *child_session_factory_ctx,
 						  orchestration_model_override_resolver_fn model_override_resolver,
 						  void *model_override_resolver_ctx);
-
-	/**
-	 * @brief Cancels only the child currently running, never the parent.
-	 *
-	 * May be called from another thread than the one exploring.
-	 *
-	 * @param reason  Why; NULL means "Explorer cancelled".
-	 * @return true when a running child was cancelled by this call.
-	 */
-
-	bool cancel_active(const char *reason);
 
 	/**
 	 * @brief Explores once per deduplication key and folds the report into the parent.

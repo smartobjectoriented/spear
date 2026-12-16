@@ -200,22 +200,6 @@ public:
 	Vec *failed() const;
 
 	/**
-	 * @brief Gives the checks whose evidence predates the current tree.
-	 *
-	 * @return The results (CheckResult *) of status CHECK_STATUS_STALE.
-	 */
-
-	Vec *stale() const;
-
-	/**
-	 * @brief Gives the checks with no usable evidence.
-	 *
-	 * @return The results (CheckResult *) of status CHECK_STATUS_UNVERIFIED.
-	 */
-
-	Vec *unverified() const;
-
-	/**
 	 * @brief Gives the optional checks that could not be attempted.
 	 *
 	 * @return The results (CheckResult *) of status CHECK_STATUS_BLOCKED
@@ -223,14 +207,6 @@ public:
 	 */
 
 	Vec *blocked_optional() const;
-
-	/**
-	 * @brief Gives the checks that passed on the current tree.
-	 *
-	 * @return The results (CheckResult *) of status CHECK_STATUS_VERIFIED.
-	 */
-
-	Vec *verified() const;
 };
 
 /**

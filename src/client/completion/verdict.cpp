@@ -1110,52 +1110,6 @@ static bool shown(const Vec *checks, const struct claim *claim)
 }
 
 /**
- * @brief Lists every verifying command after the last change, and whether it passed.
- *
- * @param log     The turn's VerdictEvidence, in call order.
- * @param policy  Classifies the commands; NULL uses a policy without hints.
- * @return A vector of struct agent_verification_run, in order: passed means
- *         not refused, not timed out, and exited 0.
- */
-
-Vec *Verdict::verification_runs(const Vec *log,
-					  const VerificationPolicy *policy)
-{
-	Strv *changed = Verdict::changed_files(log);
-	Vec *runs = Vec::create();
-	const VerdictEvidence *item;
-	struct agent_verification_run *run;
-	bool after_change = false;
-	size_t i;
-
-	if (!policy)
-		policy = VerificationPolicy::create(NULL);
-
-	for (i = 0; log && i < log->len; i++) {
-		item = static_cast<const VerdictEvidence*>(log->items[i]);
-
-		if (item->changed && item->changed->len) {
-			runs = Vec::create();
-			after_change = true;
-		} else if (sp_streq(item->name, "terminal") && after_change &&
-			   !sp_empty(item->command)) {
-			if (!verifying(policy->classify_command(CommandPolicy::strip_heredoc_bodies(item->command), false,
-				    changed, NULL)))
-				continue;
-
-			run = SP_NEW(struct agent_verification_run);
-			run->command = item->command;
-			run->passed = !item->refused && !item->timed_out &&
-				      spv_is_int(item->exit_code) &&
-				      spv_as_int(item->exit_code, -1) == 0;
-			runs->push(run);
-		}
-	}
-
-	return runs;
-}
-
-/**
  * @brief Writes the compact text of one call for the transcript and the tool log.
  *
  * A display ("OK: <path> updated", "(exit N)", "ERROR: ..."): its head is

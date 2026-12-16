@@ -1054,18 +1054,6 @@ RollbackResult *CheckpointManager::rollback(Checkpoint *checkpoint,
 	return result;
 }
 
-/**
- * @brief The checkpoint as a dict, for display.
- *
- * @param checkpoint  The checkpoint.
- * @return The same dict as Checkpoint::to_val().
- */
-
-sp_val *CheckpointManager::inspect(const Checkpoint *checkpoint)
-{
-	return checkpoint->to_val();
-}
-
 static int validate_identity(CheckpointManager *self, const Checkpoint *checkpoint);
 
 /**

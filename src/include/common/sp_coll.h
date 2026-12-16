@@ -114,13 +114,6 @@ public:
 	static Vec *slice(const Vec *v, int64_t start, int64_t end);
 
 	/**
-	 * @brief Reverses a vector in place.
-	 *
-	 */
-
-	void reverse();
-
-	/**
 	 * @brief Finds an item by identity.
 	 *
 	 * @param v     Vector to search; may be NULL.

@@ -202,15 +202,6 @@ public:
 	 */
 
 	static ContextRequest *create();
-
-	/**
-	 * @brief Checks the invariants every request must hold.
-	 *
-	 * @return 0 when the request is valid, -1 otherwise.
-	 * @exception ContextError naming the first field that is wrong.
-	 */
-
-	int validate() const;
 };
 
 /**
@@ -296,7 +287,6 @@ public:
 	 */
 
 	static ContextSnapshot *create();
-
 };
 
 /**

@@ -161,18 +161,6 @@ public:
 	Set *auto_; /**< The AUTO mode's set; `auto` is a keyword. */
 
 	/**
-	 * @brief Builds a policy from the capabilities each mode grants.
-	 *
-	 * @param safe   Capability values granted in SAFE; copied, NULL for none.
-	 * @param ask    Capability values granted in ASK; copied, NULL for none.
-	 * @param auto_  Capability values granted in AUTO; copied, NULL for none.
-	 * @return The policy.
-	 */
-
-	static CapabilityPolicy *create(const Set *safe, const Set *ask,
-						const Set *auto_);
-
-	/**
 	 * @brief Gives the capabilities a mode grants.
 	 *
 	 * @param mode  Mode asked about.

@@ -754,17 +754,6 @@ public:
 	static sp_val *list_sessions(Bridge *self, const sp_val *arguments);
 
 	/**
-	 * @brief Gathers the completion events of the bridge's sessions.
-	 *
-	 * A recent window, per session, as the trackers keep them.
-	 *
-	 * @param self  The bridge.
-	 * @return A list of event dicts, session by session.
-	 */
-
-	static sp_val *events(Bridge *self);
-
-	/**
 	 * @brief Tool tool_results: every tool call made, with its complete result.
 	 *
 	 * @param self       The bridge.

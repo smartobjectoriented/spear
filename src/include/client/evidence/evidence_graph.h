@@ -67,32 +67,6 @@ public:
 	 */
 
 	const char *section() const;
-
-	/**
-	 * @brief Gives the caption's source id.
-	 *
-	 * @return The caption's "source_id", "" when it has none.
-	 */
-
-	const char *source_id() const;
-
-	/**
-	 * @brief Gives the caption's text on one line.
-	 *
-	 * @return The text with every whitespace run folded to one space.
-	 */
-
-	const char *title() const;
-
-	/**
-	 * @brief Gives the provision key of every row, in the order they were read.
-	 *
-	 * @return The keys (TableRowKey *); NULL with a pending error when
-	 *         reading a row's records fails.
-	 */
-
-	Vec *keys() const;
-
 };
 
 /**

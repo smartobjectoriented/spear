@@ -51,23 +51,6 @@ public:
 	bool is_root;
 
 	/**
-	 * @brief Name of a logger.
-	 *
-	 * @return Its name, "root" for the root logger.
-	 */
-
-	const char *get_name() const;
-
-	/**
-	 * @brief Logs one record: logger.log(level, fmt, ...).
-	 *
-	 * @param level   Level of the record.
-	 * @param fmt     printf format of the message.
-	 */
-
-	void log(int level, const char *fmt, ...) SP_PRINTF(3, 4);
-
-	/**
 	 * @brief Logs one record from a va_list.
 	 *
 	 * @param level   Level of the record.
@@ -76,14 +59,6 @@ public:
 	 */
 
 	void vlog(int level, const char *fmt, va_list ap);
-
-	/**
-	 * @brief Logs at SP_LOG_DEBUG.
-	 *
-	 * @param fmt     printf format of the message.
-	 */
-
-	void debug(const char *fmt, ...) SP_PRINTF(2, 3);
 
 	/**
 	 * @brief Logs at SP_LOG_INFO.
@@ -100,22 +75,6 @@ public:
 	 */
 
 	void warning(const char *fmt, ...) SP_PRINTF(2, 3);
-
-	/**
-	 * @brief Logs at SP_LOG_ERROR.
-	 *
-	 * @param fmt     printf format of the message.
-	 */
-
-	void error(const char *fmt, ...) SP_PRINTF(2, 3);
-
-	/**
-	 * @brief Logs at SP_LOG_CRITICAL.
-	 *
-	 * @param fmt     printf format of the message.
-	 */
-
-	void critical(const char *fmt, ...) SP_PRINTF(2, 3);
 };
 
 #endif

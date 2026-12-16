@@ -244,28 +244,6 @@ Vec *ContractEvaluation::failed() const
 }
 
 /**
- * @brief Gives the checks whose evidence predates the current tree.
- *
- * @return The results (CheckResult *) of status CHECK_STATUS_STALE.
- */
-
-Vec *ContractEvaluation::stale() const
-{
-	return with_status(this, CHECK_STATUS_STALE, false);
-}
-
-/**
- * @brief Gives the checks with no usable evidence.
- *
- * @return The results (CheckResult *) of status CHECK_STATUS_UNVERIFIED.
- */
-
-Vec *ContractEvaluation::unverified() const
-{
-	return with_status(this, CHECK_STATUS_UNVERIFIED, false);
-}
-
-/**
  * @brief Gives the optional checks that could not be attempted.
  *
  * @return The results (CheckResult *) of status CHECK_STATUS_BLOCKED
@@ -275,17 +253,6 @@ Vec *ContractEvaluation::unverified() const
 Vec *ContractEvaluation::blocked_optional() const
 {
 	return with_status(this, CHECK_STATUS_BLOCKED, true);
-}
-
-/**
- * @brief Gives the checks that passed on the current tree.
- *
- * @return The results (CheckResult *) of status CHECK_STATUS_VERIFIED.
- */
-
-Vec *ContractEvaluation::verified() const
-{
-	return with_status(this, CHECK_STATUS_VERIFIED, false);
 }
 
 /**

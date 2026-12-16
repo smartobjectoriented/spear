@@ -237,18 +237,6 @@ public:
 	sp_val *to_val() const;
 
 	/**
-	 * @brief Builds a sample from its stored dict form and checks its structure.
-	 *
-	 * @param raw  The stored dict.
-	 * @return The sample; NULL with a pending error.
-	 * @exception SFTDatasetError when raw is not a dict of the supported schema,
-	 *            omits a field, is not a well-formed conversation or its target
-	 *            disagrees with its messages.
-	 */
-
-	static SftSample *from_val(const sp_val *raw);
-
-	/**
 	 * @brief Gives the record a trainer reads: the messages, and the tools if any.
 	 *
 	 * @return {"messages"} with "tools" added when the sample has some.

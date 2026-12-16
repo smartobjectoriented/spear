@@ -28,14 +28,6 @@ public:
 	const char *category;
 	Strv *expected_source_ids;
 	const char *expected_section;        /**< NULL when no section is expected. */
-
-	/**
-	 * @brief Creates an empty labelled query.
-	 *
-	 * @return A zeroed item with no expected source and no expected section.
-	 */
-
-	static StandardRetrievalEvaluationItem *create();
 };
 
 /** @brief What one mode scored over a set of labelled queries. */

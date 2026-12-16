@@ -1815,28 +1815,6 @@ int Popen::killpg(int sig)
 }
 
 /**
- * @brief Descriptor of the pipe from the child's stdout: proc.stdout.fileno().
- *
- * @return The descriptor; -1 when stdout is not a pipe or was closed.
- */
-
-int Popen::stdout_fd() const
-{
-	return this->out.fd;
-}
-
-/**
- * @brief Descriptor of the pipe from the child's stderr: proc.stderr.fileno().
- *
- * @return The descriptor; -1 when stderr is not a pipe or was closed.
- */
-
-int Popen::stderr_fd() const
-{
-	return this->err.fd;
-}
-
-/**
  * @brief Writes all the bytes to the child's stdin: proc.stdin.write() and flush().
  *
  * @param data  Bytes.
@@ -2559,8 +2537,7 @@ static struct sp_signal_state *set_handler(int sig, void (*handler)(int),
  * @brief Installs a handler for a signal: signal.signal(sig, handler).
  *
  * A blocking call of the thread that receives the signal is interrupted and
- * resumed by the sp_ function that made it. A handler that wants the main
- * thread to see KeyboardInterrupt calls sp_signal_interrupt_main().
+ * resumed by the sp_ function that made it.
  *
  * @param sig  Signal number.
  * @param fn   Handler.
@@ -2639,20 +2616,6 @@ int sp_signal_restore(int sig, const struct sp_signal_state *state)
 		return -1;
 
 	return 0;
-}
-
-/**
- * @brief Makes the main thread see a Ctrl-C.
- *
- * Sends SIGINT to the main thread. SIGINT must be under sp_sigint_install()
- * at that moment: a handler installed with sp_signal_handle() on SIGINT
- * restores the previous disposition first, and with the default action the
- * process ends.
- */
-
-void sp_signal_interrupt_main(void)
-{
-	syscall(SYS_tgkill, getpid(), getpid(), SIGINT);
 }
 
 /**

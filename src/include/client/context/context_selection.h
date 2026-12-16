@@ -231,14 +231,6 @@ public:
 	static int64_t priority(enum source_type type);
 
 	/**
-	 * @brief Gives the phases that run on the coding core.
-	 *
-	 * @return The set IMPLEMENTATION, GENERAL, MIXED_IMPLEMENTATION.
-	 */
-
-	static const Set *coding_phases();
-
-	/**
 	 * @brief Allocates an empty selection.
 	 *
 	 * @return A selection with empty collections and no budget.
@@ -262,14 +254,6 @@ public:
 	 */
 
 	Strv *ids() const;
-
-	/**
-	 * @brief Lists the decisions that rejected a candidate.
-	 *
-	 * @return The ContextSelectionDecision * that are not selected.
-	 */
-
-	Vec *rejected() const;
 
 	/**
 	 * @brief Gives the phase a request is selected for.

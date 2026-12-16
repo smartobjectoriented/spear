@@ -56,19 +56,6 @@ public:
 	Strv *extra_roots;    /**< Additional writable trees, canonical. */
 
 	/**
-	 * @brief Paths the sandbox builds its own runtime from.
-	 *
-	 * A workspace mounted at, or containing, one of these would either be
-	 * shadowed by it or make it writable, so such a workspace keeps the neutral
-	 * mount instead.
-	 *
-	 * @return "/usr", "/bin", "/lib", "/lib64", "/etc", "/proc", "/dev", "/sys",
-	 *         "/run", "/boot", in that order. Shared: do not modify.
-	 */
-
-	static const Strv *runtime_mounts();
-
-	/**
 	 * @brief Where to mount `root` so that its path is the same inside and outside.
 	 *
 	 * Tools that record absolute paths (build caches, generated makefiles, object

@@ -92,18 +92,6 @@ public:
 	const char *save_episode(const TrainingEpisode *episode);
 
 	/**
-	 * @brief Tells whether a sealed episode exists.
-	 *
-	 * false is also returned on failure: test sp_err() to tell.
-	 *
-	 * @param episode_id  Identifier of the episode.
-	 * @return true when the episode file is there.
-	 * @exception TrainingStoreError when the identifier is unsafe.
-	 */
-
-	bool exists(const char *episode_id);
-
-	/**
 	 * @brief Loads a sealed episode after verifying its checksum sidecar.
 	 *
 	 * @param episode_id  Identifier of the episode.

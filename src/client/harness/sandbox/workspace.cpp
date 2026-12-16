@@ -20,35 +20,6 @@ static const char *const runtime_mounts[] = {
 };
 
 /**
- * @brief Paths the sandbox builds its own runtime from.
- *
- * A workspace mounted at, or containing, one of these would either be
- * shadowed by it or make it writable, so such a workspace keeps the neutral
- * mount instead.
- *
- * @return "/usr", "/bin", "/lib", "/lib64", "/etc", "/proc", "/dev", "/sys",
- *         "/run", "/boot", in that order. Shared: do not modify.
- */
-
-const Strv *Workspace::runtime_mounts()
-{
-	static Strv *mounts;
-	Strv *built;
-	size_t i;
-
-	if (!mounts) {
-		built = Strv::create();
-
-		for (i = 0; i < SP_ARRAY_LEN(::runtime_mounts); i++)
-			built->push(::runtime_mounts[i]);
-
-		mounts = built;
-	}
-
-	return mounts;
-}
-
-/**
  * @brief Tells whether `path` lies strictly under the directory `parent`.
  *
  * @param path    Path to place.

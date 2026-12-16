@@ -917,29 +917,6 @@ NullTraceSpan *NullTraceSpan::create()
 }
 
 /**
- * @brief Does nothing.
- *
- * @param fields  Ignored.
- */
-
-void NullTraceSpan::finish(const struct trace_fields *fields)
-{
-}
-
-/**
- * @brief Does nothing.
- *
- * @param error_type  Ignored.
- * @param error       Ignored.
- * @param fields      Ignored.
- */
-
-void NullTraceSpan::fail(const struct sp_exc_type *error_type, const char *error,
-			 const struct trace_fields *fields)
-{
-}
-
-/**
  * @brief Reads a variable from a given environment or from the process one.
  *
  * @param environment  Variables (values are `const char *`), or NULL.

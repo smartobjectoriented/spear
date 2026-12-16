@@ -403,57 +403,6 @@ sp_val *build_converse(const sp_val *item, const sp_val *messages, const sp_val 
 }
 
 /**
- * @brief Samples one completion for a prompt.
- *
- * @param messages  The prompt.
- * @param tools     Tool definitions, from build_tool_view().
- * @param timeout   Seconds to wait for the response; 0 means 300.
- * @param calls     Receives the names of the tools the model called, empty when it answered.
- * @return The answer text, or NULL without a pending error when the model called
- *         tools instead; NULL with a pending error on failure (test sp_err()).
- * @exception OSError when the endpoint cannot be reached or answers with an error status.
- * @exception JSONDecodeError when the response is not JSON.
- * @exception KeyError when the response lacks an expected key.
- */
-
-const char *build_sample(const sp_val *messages, const sp_val *tools, double timeout,
-			 Strv **calls)
-{
-	sp_val *choice = post(messages, tools, timeout > 0 ? timeout : 300);
-	sp_val *tool_calls, *call, *content;
-
-	*calls = Strv::create();
-
-	if (!choice)
-		return NULL;
-
-	tool_calls = spv_get(choice, "tool_calls");
-
-	if (spv_truthy(tool_calls)) {
-		SPV_LIST_FOREACH(tool_calls, call) {
-			sp_val *function = need(call, "function");
-			sp_val *name;
-
-			if (sp_err())
-				return NULL;
-
-			name = need(function, "name");
-
-			if (sp_err())
-				return NULL;
-
-			(*calls)->push(spv_to_str(name));
-		}
-
-		return NULL;
-	}
-
-	content = spv_get(choice, "content");
-
-	return spv_truthy(content) ? spv_to_str(content) : "";
-}
-
-/**
  * @brief Samples every pair, rewriting the samples file after each one.
  *
  * @return 0; -1 with a pending error.

@@ -23,26 +23,6 @@ Correction *Correction::create()
 }
 
 /**
- * @brief Renders a correction as it is stored in an overlay document.
- *
- * @param self  Correction.
- * @return A dict with the provision identity and every other field.
- */
-
-sp_val *Correction::to_dict(const Correction *self)
-{
-	const ProvisionIdentityKey *key = self->key;
-	sp_val *identity = spv_dict_of("section", spv_str(key->section), "kind",
-				       spv_str(key->kind), "ordinal", self->key->ordinal, NULL);
-
-	return spv_dict_of("identity", identity, "field", spv_str(self->field), "value",
-			   spv_str(self->value), "reviewer", spv_str(self->reviewer), "reviewed_at",
-			   spv_str(self->reviewed_at), "provision_text_sha256",
-			   spv_str(self->provision_text_sha256), "reason", spv_str(self->reason),
-			   NULL);
-}
-
-/**
  * @brief Gives the fields a correction may change.
  *
  * Only metadata: the text is the licensed document and is never overlaid.

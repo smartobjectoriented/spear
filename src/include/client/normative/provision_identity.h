@@ -615,14 +615,6 @@ public:
 	ForceAssessment *force() const;
 
 	/**
-	 * @brief Gives the ceiling: the strongest force this role could ever establish.
-	 *
-	 * @return A NORMATIVE_FORCE_*_FORCE level; test sp_err() after the call.
-	 */
-
-	int64_t normative_authority() const;
-
-	/**
 	 * @brief Gives the ceiling and the words together: what grounds a claim.
 	 *
 	 * @return A NORMATIVE_FORCE_*_FORCE level; test sp_err() after the call.
@@ -842,17 +834,6 @@ public:
 	 */
 
 	bool has(const ProvisionIdentityKey *key) const;
-
-	/**
-	 * @brief Lists the occurrences that could not be proven declarations.
-	 *
-	 * Preserved rather than discarded, so an extraction diagnostic can show them.
-	 * They ground nothing.
-	 *
-	 * @return Map from ProvisionInstanceId::str() to ProvisionRecord *.
-	 */
-
-	Map *candidates() const;
 
 	/**
 	 * @brief Gives the sole declaration for a label.

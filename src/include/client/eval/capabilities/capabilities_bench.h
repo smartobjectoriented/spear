@@ -50,14 +50,6 @@ extern const int64_t capabilities_bench_sizes[CAPABILITIES_BENCH_SIZES_LEN];
 class CapabilitiesBench {
 public:
 	/**
-	 * @brief Gives the directory of this bench in the application tree.
-	 *
-	 * @return The directory, two levels below the application directory.
-	 */
-
-	static const char *here(void);
-
-	/**
 	 * @brief Gives the provider every catalog tool is attributed to.
 	 *
 	 * @return The shared configuration: provider "ops" over stdio, with every

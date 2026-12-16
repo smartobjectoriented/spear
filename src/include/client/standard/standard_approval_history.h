@@ -251,19 +251,6 @@ public:
 					    const char *candidate_id);
 
 	/**
-	 * @brief A candidate's decisions, oldest first, ending at the tip.
-	 *
-	 * @param standard_id   Standard identifier.
-	 * @param revision      Revision label.
-	 * @param candidate_id  Candidate whose chain is read.
-	 * @return Elements: StandardApprovalEvent *; NULL with a pending error on failure.
-	 * @exception StandardApprovalHistoryError when the log cannot be trusted.
-	 */
-
-	Vec *chain(const char *standard_id, const char *revision,
-			     const char *candidate_id);
-
-	/**
 	 * @brief Adds decisions to the end of the log. Nothing already there moves.
 	 *
 	 * Written and synced before the active approval is swapped, so a crash can

@@ -270,41 +270,6 @@ ContextRequest *ContextRequest::create()
 }
 
 /**
- * @brief Checks the invariants every request must hold.
- *
- * @return 0 when the request is valid, -1 otherwise.
- * @exception ContextError naming the first field that is wrong.
- */
-
-int ContextRequest::validate() const
-{
-	const struct {
-		const char *name;
-		int64_t value;
-	} fields[] = {
-		{ "context_limit", this->context_limit },
-		{ "output_reserve", this->output_reserve },
-		{ "safety_margin", this->safety_margin },
-		{ "fixed_input_tokens", this->fixed_input_tokens },
-	};
-	size_t i;
-
-	if (!this->items)
-		return SP_RAISE_INT(&ContextError, "context request items must be a tuple");
-
-	for (i = 0; i < SP_ARRAY_LEN(fields); i++) {
-		if (fields[i].value < 0)
-			return SP_RAISE_INT(&ContextError, "%s must be a non-negative integer",
-					    fields[i].name);
-	}
-
-	if (this->context_limit < 1)
-		return SP_RAISE_INT(&ContextError, "context_limit must be positive");
-
-	return 0;
-}
-
-/**
  * @brief Allocates an empty exclusion record.
  *
  * @return A zeroed record.

@@ -58,10 +58,6 @@ enum association_source {
 
 const char *association_source_str(enum association_source source);
 
-/** @brief The sources that come from the document's own word numbers or labels. */
-
-extern const enum association_source standard_word_association_explicit_sources[2];
-
 /** @brief One field's word, and the evidence that put it there. */
 
 class StandardWordAssociation {
@@ -89,23 +85,6 @@ public:
 	 */
 
 	bool resolved() const;
-
-	/**
-	 * @brief Whether the word comes from the document's own numbering or labelling.
-	 *
-	 * @return true for an explicit word index or word label.
-	 */
-
-	bool explicit_() const;
-
-	/**
-	 * @brief Gives what two fields must share to be able to overlap at all.
-	 *
-	 * @return A list of two items: the word index (int or None) and the word label
-	 *         (str or None).
-	 */
-
-	sp_val *key() const;
 
 	/**
 	 * @brief Serializes an association.

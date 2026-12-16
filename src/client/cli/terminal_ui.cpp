@@ -669,17 +669,6 @@ void terminal_ui_terminal_output_exit(void)
 }
 
 /**
- * @brief Creates a status line with nothing shown.
- *
- * @return The status line.
- */
-
-StatusLine *StatusLine::create()
-{
-	return SP_NEW(StatusLine);
-}
-
-/**
  * @brief Starts the clock every activity of the turn shows.
  *
  */
@@ -731,29 +720,6 @@ void StatusLine::show(const char *text)
 	fflush(stdout);
 	this->pending = true;
 	this->writing = false;
-	funlockfile(stdout);
-	terminal_ui_terminal_output_exit();
-}
-
-/**
- * @brief Erases the status text, for output that needs to keep the line.
- *
- */
-
-void StatusLine::clear()
-{
-	terminal_ui_terminal_output_enter();
-	flockfile(stdout);
-
-	if (this->pending) {
-		fflush(stdout);
-		this->writing = true;
-		fputs("\r\033[K", stdout);
-		fflush(stdout);
-		this->pending = false;
-		this->writing = false;
-	}
-
 	funlockfile(stdout);
 	terminal_ui_terminal_output_exit();
 }
@@ -1117,40 +1083,6 @@ void Liveness::harness_step_exit(Liveness *self, struct liveness_step *step)
 	self->at = sp_time_monotonic();
 	self->step = step ? step->previous : NULL;
 	pthread_mutex_unlock(&self->step_lock);
-}
-
-/**
- * @brief Reports the harness step that is past its own deadline.
- *
- * @param self  Clock.
- * @param now   Monotonic time to judge at, a float; NULL for the current time.
- * @return The overrun, or NULL when there is none.
- */
-
-struct liveness_overrun_result *Liveness::overrun(Liveness *self, sp_val *now)
-{
-	struct liveness_overrun_result *result;
-	struct liveness_step *step;
-	double t;
-
-	pthread_mutex_lock(&self->step_lock);
-	step = self->step;
-	pthread_mutex_unlock(&self->step_lock);
-
-	if (!step)
-		return NULL;
-
-	t = now ? spv_as_float(now, 0) : sp_time_monotonic();
-
-	if (!(t > step->deadline))
-		return NULL;
-
-	result = SP_NEW(struct liveness_overrun_result);
-	result->name = step->name;
-	result->seconds = t - step->started;
-	result->task_id = step->task_id;
-
-	return result;
 }
 
 /**

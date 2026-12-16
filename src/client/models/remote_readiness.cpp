@@ -293,20 +293,6 @@ LocalDoctorReport *LocalDoctorReport::create(sp_val *checks, const char *state,
 }
 
 /**
- * @brief The report as a JSON-ready dict.
- *
- * @return A fresh dict with the keys checks, state, reasons, in that order;
- *         checks is copied deeply.
- */
-
-sp_val *LocalDoctorReport::to_val() const
-{
-	return spv_dict_of("checks", spv_deepcopy(this->checks),
-			   "state", spv_str(this->state),
-			   "reasons", spv_from_strv(this->reasons), NULL);
-}
-
-/**
  * @brief The current UTC time in ISO 8601, microseconds included when non-zero.
  *
  * @return E.g. "2026-12-13T10:00:00.123456+00:00".

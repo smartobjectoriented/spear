@@ -97,16 +97,6 @@ public:
 	 */
 
 	static Proof *create(bool entailed);
-
-	/**
-	 * @brief Gives the interval a closed proof establishes.
-	 *
-	 * @param low   Receives the first unit of the interval.
-	 * @param high  Receives the last unit of the interval.
-	 * @return false, leaving `low` and `high` alone, when nothing is entailed.
-	 */
-
-	bool interval(int64_t *low, int64_t *high) const;
 };
 
 /**

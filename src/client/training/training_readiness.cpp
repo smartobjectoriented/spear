@@ -282,51 +282,6 @@ TrainingReadinessPolicy *TrainingReadinessPolicy::create()
 }
 
 /**
- * @brief Applies the checks a policy must pass once its fields are set.
- *
- * Call it after changing a policy, before using it.
- *
- * @return 0 when the thresholds are coherent, -1 with a pending error otherwise.
- * @exception ValueError when a count is negative, a rate is outside [0, 1] or
- *            the class ratio is below one.
- */
-
-int TrainingReadinessPolicy::validate() const
-{
-	sp_val *fields = this->to_val();
-	const char *name;
-	sp_val *value;
-
-	/*
-	 * The count thresholds are recognised by name rather than listed, so a
-	 * new one is validated the moment it is added to the policy.
-	 */
-
-	SPV_DICT_FOREACH(fields, name, value) {
-		if ((sp_contains(name, "samples") || sp_contains(name, "groups") ||
-		     sp_contains(name, "pairs") || sp_contains(name, "contexts") ||
-		     sp_contains(name, "per_class")) &&
-		    (spv_is_int(value) || spv_is_bool(value)) && spv_as_int(value, 0) < 0)
-			return SP_RAISE_INT(&ValueError,
-					    "readiness count thresholds cannot be negative");
-	}
-
-	if (!(this->maximum_quarantine_rate >= 0 && this->maximum_quarantine_rate <= 1))
-		return SP_RAISE_INT(&ValueError, "quarantine rate must be between zero and one");
-
-	if (!(this->maximum_duplicate_rate >= 0 && this->maximum_duplicate_rate <= 1))
-		return SP_RAISE_INT(&ValueError, "duplicate rate must be between zero and one");
-
-	if (!(this->minimum_strong_evidence_rate >= 0 && this->minimum_strong_evidence_rate <= 1))
-		return SP_RAISE_INT(&ValueError, "evidence rate must be between zero and one");
-
-	if (this->maximum_preference_class_ratio < 1)
-		return SP_RAISE_INT(&ValueError, "class ratio must be at least one");
-
-	return 0;
-}
-
-/**
  * @brief Gives the policy as a dict of its thresholds.
  *
  * @return A dict holding every field under its own name.

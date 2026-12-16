@@ -1002,19 +1002,6 @@ ForceAssessment *ProvisionRecord::force() const
 }
 
 /**
- * @brief Gives the ceiling: the strongest force this role could ever establish.
- *
- * @return A NORMATIVE_FORCE_*_FORCE level; test sp_err() after the call.
- */
-
-int64_t ProvisionRecord::normative_authority() const
-{
-	ForceAssessment *force = this->force();
-
-	return force ? force->authority : 0;
-}
-
-/**
  * @brief Gives the ceiling and the words together: what grounds a claim.
  *
  * @return A NORMATIVE_FORCE_*_FORCE level; test sp_err() after the call.
@@ -1809,31 +1796,6 @@ bool ProvisionLedger::has(const ProvisionIdentityKey *key) const
 	return found->len == 1 &&
 	       sp_streq(((const ProvisionRecord *)found->items[0])->declaration_status,
 			PROVISION_IDENTITY_DECLARATION);
-}
-
-/**
- * @brief Lists the occurrences that could not be proven declarations.
- *
- * Preserved rather than discarded, so an extraction diagnostic can show them.
- * They ground nothing.
- *
- * @return Map from ProvisionInstanceId::str() to ProvisionRecord *.
- */
-
-Map *ProvisionLedger::candidates() const
-{
-	Map *found = Map::create();
-
-	for (size_t at = 0; at < (this->instances)->len; at++) {
-		void *value = (this->instances)->entries[at].value;
-		const ProvisionRecord *record = static_cast<const ProvisionRecord*>(value);
-
-		if (!sp_streq(record->declaration_status, PROVISION_IDENTITY_DECLARATION))
-			found->set(record->instance_id()->str(),
-				   value);
-	}
-
-	return found;
 }
 
 /**

@@ -158,17 +158,6 @@ sp_val *TransportReply::json() const
 }
 
 /**
- * @brief Builds the bare interface, whose request is not implemented.
- *
- * @return A transport with no request function.
- */
-
-GitlabMrTransport *GitlabMrTransport::create()
-{
-	return new GitlabMrTransport();
-}
-
-/**
  * @brief Sends one request through a transport.
  *
  * @param method   HTTP method.

@@ -386,22 +386,6 @@ public:
 	int killpg(int sig);
 
 	/**
-	 * @brief Descriptor of the pipe from the child's stdout: proc.stdout.fileno().
-	 *
-	 * @return The descriptor; -1 when stdout is not a pipe or was closed.
-	 */
-
-	int stdout_fd() const;
-
-	/**
-	 * @brief Descriptor of the pipe from the child's stderr: proc.stderr.fileno().
-	 *
-	 * @return The descriptor; -1 when stderr is not a pipe or was closed.
-	 */
-
-	int stderr_fd() const;
-
-	/**
 	 * @brief Writes all the bytes to the child's stdin: proc.stdin.write() and flush().
 	 *
 	 * @param data  Bytes.
@@ -611,8 +595,7 @@ struct sp_signal_state;
  * @brief Installs a handler for a signal: signal.signal(sig, handler).
  *
  * A blocking call of the thread that receives the signal is interrupted and
- * resumed by the sp_ function that made it. A handler that wants the main
- * thread to see KeyboardInterrupt calls sp_signal_interrupt_main().
+ * resumed by the sp_ function that made it.
  *
  * @param sig  Signal number.
  * @param fn   Handler.
@@ -651,17 +634,6 @@ struct sp_signal_state *sp_signal_interrupt(int sig);
  */
 
 int sp_signal_restore(int sig, const struct sp_signal_state *state);
-
-/**
- * @brief Makes the main thread see a Ctrl-C.
- *
- * Sends SIGINT to the main thread. SIGINT must be under sp_sigint_install()
- * at that moment: a handler installed with sp_signal_handle() on SIGINT
- * restores the previous disposition first, and with the default action the
- * process ends.
- */
-
-void sp_signal_interrupt_main(void);
 
 /**
  * @brief Name of a signal: signal.Signals(sig).name.

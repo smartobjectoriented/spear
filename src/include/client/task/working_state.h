@@ -698,7 +698,6 @@ public:
 	 */
 
 	static WorkingState *from_json(const char *value);
-
 };
 
 #endif

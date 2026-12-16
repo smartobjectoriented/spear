@@ -11,7 +11,6 @@
 #include <client/evidence/agent_recording.h>
 #include <client/evidence/verification.h>
 #include <client/exploration/progress_monitor.h>
-#include <client/harness/checkpoint.h>
 #include <client/models/model_backend.h>
 #include <client/runtime/budgets.h>
 #include <client/runtime/cancellation.h>

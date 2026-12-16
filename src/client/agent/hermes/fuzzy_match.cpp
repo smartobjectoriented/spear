@@ -139,38 +139,6 @@ static const char *unicode_map_get(uint32_t cp)
 }
 
 /**
- * @brief The typographic characters read as their ASCII equivalent.
- *
- * Smart quotes, dashes, the ellipsis, the minus sign and the space separators
- * other than the plain space. A replacement may be longer than one character
- * (the em dash gives "--").
- *
- * @return A map from one character to its replacement (const char *), which
- *         must not be modified.
- */
-
-const Map *fuzzy_match_unicode_map(void)
-{
-	static Map *map;
-	Map *m;
-	size_t i;
-
-	if (map)
-		return map;
-
-	m = Map::create();
-	for (i = 0; i < SP_ARRAY_LEN(unicode_map_table); i++) {
-		Buf *key = Buf::create();
-
-		key->addcp(unicode_map_table[i].cp);
-		m->set(key->str(), (void *)unicode_map_table[i].repl);
-	}
-	map = m;
-
-	return map;
-}
-
-/**
  * @brief Replaces the typographic characters of a text by their ASCII reading.
  *
  * One pass gives the same text as one replacement per character: every
@@ -1184,9 +1152,10 @@ static Vec *map_positions_norm_to_orig(const int64_t *orig_to_norm,
 /**
  * @brief Strategy 7: exact, then line-trimmed, on ASCII-normalised copies.
  *
- * Both sides go through fuzzy_match_unicode_map(). Finds nothing when the
- * normalisation changes neither. The regions are mapped back to the original
- * content, a replacement being possibly longer than its character.
+ * Both sides go through the ASCII reading of typographic characters. Finds
+ * nothing when the normalisation changes neither. The regions are mapped back
+ * to the original content, a replacement being possibly longer than its
+ * character.
  *
  * @param content  Text to search in.
  * @param pattern  Text to find.

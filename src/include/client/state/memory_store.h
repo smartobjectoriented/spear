@@ -146,18 +146,6 @@ public:
 	 */
 
 	sp_val *to_val() const;
-
-	/**
-	 * @brief Reads a record back from its dict.
-	 *
-	 * @param raw  A dict as MemoryRecord::to_val() makes it; confidence, tags,
-	 *             supersedes, superseded_by, last_validated and active may be
-	 *             missing.
-	 * @return The record; NULL with a pending error.
-	 * @exception MemoryStoreError when a key is missing or a value is mistyped.
-	 */
-
-	static MemoryRecord *from_val(const sp_val *raw);
 };
 
 /**
@@ -266,15 +254,6 @@ public:
 
 	MemorySelection *select(const char *query, const enum memory_scope *scopes,
 					size_t n_scopes, int64_t limit);
-
-	/**
-	 * @brief Number of memories in the Markdown file.
-	 *
-	 * @return The count; -1 with a pending error.
-	 * @exception MemoryStoreError as MarkdownMemoryStore::records().
-	 */
-
-	int64_t count();
 };
 
 /**

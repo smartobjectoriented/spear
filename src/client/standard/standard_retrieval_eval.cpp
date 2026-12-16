@@ -17,23 +17,6 @@
 #include <client/standard/standard_vector_index.h>
 
 /**
- * @brief Creates an empty labelled query.
- *
- * @return A zeroed item with no expected source and no expected section.
- */
-
-StandardRetrievalEvaluationItem *StandardRetrievalEvaluationItem::create()
-{
-	StandardRetrievalEvaluationItem *self =
-		SP_NEW(StandardRetrievalEvaluationItem);
-
-	self->expected_source_ids = Strv::create();
-	self->expected_section = NULL;
-
-	return self;
-}
-
-/**
  * @brief Serializes metrics.
  *
  * @return A dict with one key per field, in declaration order.

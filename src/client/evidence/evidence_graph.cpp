@@ -164,60 +164,6 @@ const char *Table::section() const
 }
 
 /**
- * @brief Gives the caption's source id.
- *
- * @return The caption's "source_id", "" when it has none.
- */
-
-const char *Table::source_id() const
-{
-	return text_of(this->caption, "source_id");
-}
-
-/**
- * @brief Gives the caption's text on one line.
- *
- * @return The text with every whitespace run folded to one space.
- */
-
-const char *Table::title() const
-{
-	return clean(spv_as_str(spv_get(this->caption, "text")));
-}
-
-/**
- * @brief Gives the provision key of every row, in the order they were read.
- *
- * @return The keys (TableRowKey *); NULL with a pending error when
- *         reading a row's records fails.
- */
-
-Vec *Table::keys() const
-{
-	const char *identity = provision_identity_table_identity(this->caption);
-	Vec *found = Vec::create();
-	sp_val *row;
-	size_t i;
-
-	SPV_LIST_FOREACH(this->rows, row) {
-		Vec *records = provision_identity_records_from_unit(row, identity);
-
-		if (!records && sp_err())
-			return NULL;
-
-		for (i = 0; records && i < records->len; i++) {
-			const ProvisionRecord *record = static_cast<const ProvisionRecord*>(records->items[i]);
-			const TableRowKey *key = TableRowKey::of(record->key);
-
-			if (key)
-				found->push((void *)key);
-		}
-	}
-
-	return found;
-}
-
-/**
  * @brief Gives a field of a unit for ordering: the value, or 0 when it is falsy.
  *
  * @param unit  The unit.

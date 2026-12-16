@@ -71,19 +71,6 @@ CapabilitiesCapability *CapabilitiesCapability::create()
 }
 
 /**
- * @brief Gives what a trace records of a capability.
- *
- * @return {"id", "provider", "name", "action", "family", "provenance"}.
- */
-
-sp_val *CapabilitiesCapability::to_val() const
-{
-	return spv_dict_of("id", spv_str(this->id), "provider", spv_str(this->provider), "name",
-			   spv_str(this->name), "action", spv_str(this->action), "family",
-			   spv_str(this->family), "provenance", spv_str(this->provenance), NULL);
-}
-
-/**
  * @brief Builds an invocation result.
  *
  * @param text      What the provider returned; NULL reads as "".

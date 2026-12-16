@@ -184,15 +184,6 @@ public:
 
 	static LocalDoctorReport *create(sp_val *checks, const char *state,
 						  Strv *reasons);
-
-	/**
-	 * @brief The report as a JSON-ready dict.
-	 *
-	 * @return A fresh dict with the keys checks, state, reasons, in that order;
-	 *         checks is copied deeply.
-	 */
-
-	sp_val *to_val() const;
 };
 
 /**

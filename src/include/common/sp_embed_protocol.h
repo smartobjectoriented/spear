@@ -136,7 +136,6 @@ struct embed_request_fields {
 
 class EmbedProtocol {
 public:
-
 	/**
 	 * @brief Builds a request.
 	 *

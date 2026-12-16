@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Command-line parsing: positional and optional arguments, subcommands,
  * groups, and the usage, help and error texts generated from them.

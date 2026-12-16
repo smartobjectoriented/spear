@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Tests of the state paths: the environment overrides, and the test-run
  * detection that keeps tests away from a person's own state.

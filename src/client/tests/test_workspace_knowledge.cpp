@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Tests of workspace knowledge: the statement classifiers, the text forms of
  * a record, source evidence, the store's lifecycle and the turn's door,

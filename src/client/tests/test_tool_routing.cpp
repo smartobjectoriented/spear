@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Tests of cli/tool_routing: the projection of a router result into the
  * coding core's audit record. Expected values are the reference output for

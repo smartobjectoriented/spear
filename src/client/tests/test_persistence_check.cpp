@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /* Tests of the check that a patch series reproduces an attached tree. */
 
 #include <client/harness/safeguards/persistence_check.h>

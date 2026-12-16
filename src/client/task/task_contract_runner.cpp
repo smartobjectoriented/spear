@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Runs an operator-declared task contract against recorded tree state: binds
  * each declared check to its exact command, runs it through the supplied

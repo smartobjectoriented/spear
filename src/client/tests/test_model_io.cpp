@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Tests of cli/model_io: the provider flags, the history sanitiser, the
  * context budget and the context window's source. Expected values are the

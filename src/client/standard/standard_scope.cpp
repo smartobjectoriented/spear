@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Does this question engage the bound standard? Decided per turn, from the
  * standard's own names, from the concrete vocabulary of a data-format

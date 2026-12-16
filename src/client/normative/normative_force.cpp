@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * What a provision is allowed to establish, and what its words actually say:
  * the printed role is a ceiling on the force of the modal verbs the provision

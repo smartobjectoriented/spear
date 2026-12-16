@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Deterministic table and bitfield geometry derived from a standard's layout.
  * Proposes regions, rows, columns and cells from word boxes, never meaning,

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * The skill library: reads and writes skill files with their frontmatter,
  * decides where a skill applies, and keeps the vector index in step with the

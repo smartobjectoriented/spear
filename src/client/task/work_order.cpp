@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * A task file with lettered sections is a list, and the turn is judged by it:
  * by each section's own acceptance check when the work order supplies one, by

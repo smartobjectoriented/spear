@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /* Tests of the conformance guard: clause extraction, findings and the replacement record. */
 
 #include <client/evidence/conformance_guard.h>

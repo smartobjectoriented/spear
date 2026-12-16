@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * A shorthand in a question, and the identifiers a standard spells it with:
  * a query term may bring in the terms the bound corpus already contains that

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * The coding core's system prompt, assembled in Hermes Agent's order from the
  * texts of agent/hermes/prompt_text.

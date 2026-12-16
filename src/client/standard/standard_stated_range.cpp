@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Bit positions the document states in its own words: the range syntaxes that
  * are recognised, the context that makes one believable, and how a stated

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /* Tests of the build discovery: probes, declared commands, and the texts handed to a turn. */
 
 #include <client/evidence/project_build.h>

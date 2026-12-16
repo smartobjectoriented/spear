@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Bounded, advisory memory of observed coding trajectories: counts what a
  * task did, stores it per workspace in a local sqlite database, and recalls

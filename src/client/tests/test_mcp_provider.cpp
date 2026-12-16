@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Checks of the MCP provider against the fixture server, found next to this
  * program or in SPEAR_BIN_DIR as spear-mcp-fixture-server.

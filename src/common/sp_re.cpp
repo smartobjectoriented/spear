@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Regular expressions on PCRE2: the pattern is first rewritten from the
  * syntax of the `re` module to PCRE2's, then compiled and cached. The scan

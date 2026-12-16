@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Containers of pointers: a vector (list), an insertion-ordered map with
  * string keys (dict) and a string set. Lists of strings use Strv.

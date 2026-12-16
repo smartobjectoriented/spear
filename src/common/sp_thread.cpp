@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Threads and their synchronisation, on pthreads. Every wait is measured on
  * the monotonic clock, and the main thread waits in short slices so that

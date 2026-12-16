@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Tests of the sandbox's fail-closed refusals: a contract that cannot be
  * honoured yields a "failed" result and nothing is run unconfined.

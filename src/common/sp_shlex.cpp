@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Shell-like lexing. The lexer is a character-driven state machine; it works
  * on bytes, which is exact for UTF-8 because every character it gives a

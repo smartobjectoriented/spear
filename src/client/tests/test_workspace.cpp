@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /* Tests of the workspace boundary and of where the sandbox mounts its roots. */
 
 #include <client/harness/sandbox/workspace.h>

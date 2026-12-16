@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /* What the history keeps of a turn that ended without its answer. */
 
 #ifndef CLI_CUT_TURN_H

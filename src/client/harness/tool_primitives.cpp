@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Small, dependency-free safety primitives for tool execution: execution
  * modes, capabilities and the policy that grants them, the canonical tool

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Semantic bitfield structure derived from human-approved geometry: a field's
  * position comes from the label's own stated range, else from a projection or

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * SQLite databases: connections, statements with parameters given as values,
  * rows returned as values, and the transaction rules of the DB-API module the

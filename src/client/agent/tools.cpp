@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * read_file, search_files, patch, write_file and terminal with Hermes Agent's
  * behaviour: the same constants, result fields and messages, in the same

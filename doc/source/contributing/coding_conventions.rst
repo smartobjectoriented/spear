@@ -113,6 +113,14 @@ sanitizer).
 File headers
 ************
 
+A new C++ file opens with its SPDX line, then the copyright line, then the
+comment saying what the module is for:
+
+.. code-block:: c++
+
+   /* SPDX-License-Identifier: Apache-2.0 */
+   /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
+
 **An existing header is never rewritten.** Whoever it names stays named, in
 the form it already has — ``Copyright (C) 2014-2017 Daniel Rossier``, ``REDS
 Institute from HEIG-VD``, anything else. The only permitted change is the

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Threaded HTTP/1.1 server: an accepting loop, one detached thread per
  * connection, request parsing and error pages in the manner of the standard

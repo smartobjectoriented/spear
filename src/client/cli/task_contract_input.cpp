@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /* Parses a one-shot task contract supplied directly by the operator. */
 
 #include <client/cli/task_contract_input.h>

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * A change that has to satisfy a bound standard: the normative pass, the
  * implementation from a brief, and the check of the final source, with at

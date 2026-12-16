@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Which family of tools a turn is offered: the family follows the phase, the
  * members follow the exposure policy, and every visible tool must be

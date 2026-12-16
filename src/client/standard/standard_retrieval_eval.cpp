@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Deterministic, label-based retrieval evaluation; no model judging. Each
  * labelled query is searched in every mode and scored by the rank of its

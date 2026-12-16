@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * What SPEAR adds to every request, handed to Claude Code the same way: the
  * prompt hook, the session server that answers it, and spear-knowledge.

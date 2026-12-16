@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /* Conversation history on disk, its archive, trajectories and experience. */
 
 #ifndef CLI_SESSION_HISTORY_H

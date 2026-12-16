@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Deterministic context selection: the policy tables, the phases a request
  * runs, the choice of a standard, and the selector that keeps or rejects each

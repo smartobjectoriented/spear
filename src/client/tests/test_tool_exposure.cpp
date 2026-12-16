@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /* Tests of what makes a turn read-only and of the tools a role always keeps. */
 
 #include <client/harness/tool_exposure.h>

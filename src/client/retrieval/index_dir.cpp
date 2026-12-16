@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Generic directory indexer for the ad-hoc mode: walks any source tree,
  * refuses to build a truncated index, and swaps a staged collection in at

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Reports, when a container starts, which standards the image carries, and
  * binds the only one when there is no ambiguity about which one is meant.

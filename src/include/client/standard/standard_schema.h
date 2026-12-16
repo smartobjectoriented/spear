@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Schema-versioned identities for local canonical technical standards: the
  * records a corpus, its indexes and a binding are made of, their validation

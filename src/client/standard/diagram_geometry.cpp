@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * The diagram cells behind a flattened columnar unit, read back out of the
  * store's layout artifact and joined to the unit by page and text.

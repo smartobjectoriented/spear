@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Encodes texts on this machine through its embedding endpoint: one protocol
  * request in, one response out. Nothing here knows what retrieval means; see

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Derives docker/projects.docker.json from client/projects.json: container
  * paths, explicit collections, and the corpora a public image may name.

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Checks of preference_dataset: context fingerprints, a whole dataset
  * compared byte for byte with the reference, and the context index.

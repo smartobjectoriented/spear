@@ -637,7 +637,7 @@ static const struct parse_case parse_cases[] = {
 	  "options:\n"
 	  "  -h, --help     show this help message and exit\n"
 	  "  --check        say whether local.conf still matches; write nothing\n"
-	  "  --yes          replace a differing machine.env without asking\n"
+	  "  --yes          replace a differing local.conf without asking\n"
 	  "  --private DIR  the private tree (default: a sibling spear-private/)\n"
 	  "  --no-private   configure without a private tree\n"
 	  "  --state DIR    session state directory (default: $HOME/.local/state/spear)\n"
@@ -1506,7 +1506,7 @@ static const struct text_case text_cases[] = {
 	  "options:\n"
 	  "  -h, --help     show this help message and exit\n"
 	  "  --check        say whether local.conf still matches; write nothing\n"
-	  "  --yes          replace a differing machine.env without asking\n"
+	  "  --yes          replace a differing local.conf without asking\n"
 	  "  --private DIR  the private tree (default: a sibling spear-private/)\n"
 	  "  --no-private   configure without a private tree\n"
 	  "  --state DIR    session state directory (default: $HOME/.local/state/spear)\n"
@@ -2036,7 +2036,7 @@ static Args *configure_parser(void)
 		.description = "Write client/local.conf from what this machine has.");
 
 	FLAG(p, "--check", .help = "say whether local.conf still matches; write nothing");
-	FLAG(p, "--yes", .help = "replace a differing machine.env without asking");
+	FLAG(p, "--yes", .help = "replace a differing local.conf without asking");
 	ARG(p, "--private", .help = "the private tree (default: a sibling spear-private/)",
 	    .metavar = "DIR");
 	FLAG(p, "--no-private", .help = "configure without a private tree");

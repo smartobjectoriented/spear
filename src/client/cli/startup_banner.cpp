@@ -107,7 +107,7 @@ const char startup_banner_help_text[] =
 	"Tools always run in the current directory, whatever the corpus. To work on\n"
 	"another tree, cd into it first — no flag relocates the workspace.\n"
 	"\n"
-	"ENVIRONMENT  (machine-wide defaults; machine.env is the place for them)\n"
+	"ENVIRONMENT  (machine-wide defaults; local.conf in the configuration directory)\n"
 	"  ANTHROPIC_API_KEY   Anthropic credential; an `ant auth login` session is\n"
 	"                      used when it is unset.\n"
 	"  SPEAR_API_BASE      OpenAI-compatible endpoint (default 127.0.0.1:8080/v1).\n"

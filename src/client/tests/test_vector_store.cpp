@@ -430,7 +430,9 @@ static void killed_writer_round(int round)
 {
 	enum { DIM = 16, BATCH = 3000, MAX = 60000 };
 	char *d = tdir(sp_fmt("killed-%d", round));
-	float *data = random_vectors(MAX, DIM, 11);
+	/* One batch past MAX: the check adds one after a writer that finished. */
+
+	float *data = random_vectors(MAX + BATCH, DIM, 11);
 	VectorStore *s;
 	VectorCollection *c;
 	pid_t pid;

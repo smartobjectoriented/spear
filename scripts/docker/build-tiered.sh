@@ -5,12 +5,12 @@
 #
 #   build-tiered.sh harness
 #   build-tiered.sh code    [--tag IMAGE]...
-#   build-tiered.sh base    [--commons a,b,c] [--entity NAME] [--licensed]
+#   build-tiered.sh base    [--base-corpora a,b,c] [--entity NAME] [--licensed]
 #                           [--knowledge p,q|all]
 #   build-tiered.sh project [--from spear:<ver>-base] [--tree DIR]
 #                           [--bake a,b] [--standards DIR] [--licensed] [--tag TAG]
 #
-# Every option has an equivalent in local.conf (~/.config/spear; SPEAR_COMMONS,
+# Every option has an equivalent in local.conf (~/.config/spear; SPEAR_BASE_CORPORA,
 # SPEAR_ENTITY, SPEAR_BAKE, SPEAR_PROJECT_TREES, ...), read before the flags; a
 # flag overrides the configured value. So on a machine whose local.conf names
 # its commons and entity, `build-tiered.sh base` alone is enough.
@@ -63,7 +63,7 @@ esac
 
 # The machine's configuration, exactly as build.sh and the launchers read it:
 # the content locations a base bakes, and the tier choices that used to be
-# flags (SPEAR_COMMONS, SPEAR_BAKE, SPEAR_ENTITY, ...): local.conf of the
+# flags (SPEAR_BASE_CORPORA, SPEAR_BAKE, SPEAR_ENTITY, ...): local.conf of the
 # configuration directory. Without it a base ships no rules and no skills.
 
 . "$REPO/scripts/common/spear-bin.sh"
@@ -85,7 +85,8 @@ esac
 # The choices come from the configuration above; a flag below overrides it, and
 # --tree adds to any SPEAR_PROJECT_TREES already set.
 
-COMMONS="${SPEAR_COMMONS:-}"
+[ -z "${SPEAR_COMMONS:-}" ] || die "SPEAR_COMMONS is now SPEAR_BASE_CORPORA: rename it in local.conf"
+BASE_CORPORA="${SPEAR_BASE_CORPORA:-}"
 BAKE="${SPEAR_BAKE:-}"
 KNOWLEDGE="${SPEAR_KNOWLEDGE:-}"
 ENTITY="${SPEAR_ENTITY:-local}"
@@ -99,7 +100,7 @@ LAY=()
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --commons)   COMMONS="$2"; shift 2 ;;
+        --base-corpora)   BASE_CORPORA="$2"; shift 2 ;;
         --bake)      BAKE="$2"; shift 2 ;;
         --knowledge) KNOWLEDGE="$2"; shift 2 ;;
         --entity)    ENTITY="$2"; shift 2 ;;
@@ -233,7 +234,7 @@ code)
     ;;
 
 base)
-    [ -n "$COMMONS" ] || die "base needs --commons a,b,c (the common corpora, the build system included)"
+    [ -n "$BASE_CORPORA" ] || die "base needs --base-corpora a,b,c (the common corpora, the build system included)"
     HARNESS="spear:$VERSION-harness"
     exists "$RUNTIME" || build_harness runtime
     TAG="${TAG:-spear:$VERSION-base}"
@@ -246,7 +247,7 @@ base)
 
     IDX="${SPEAR_INDEX_DIR:-${SPEAR_DB_PATH:-$(spear_state_dir)/vector-store}}"
     if [ -d "$IDX" ]; then
-        "$BIN/spear-tools" stage-index --bake "$COMMONS" --index "$IDX" "$STAGE/index"
+        "$BIN/spear-tools" stage-index --bake "$BASE_CORPORA" --index "$IDX" "$STAGE/index"
     else
         echo "   index    (absent — base carries no prebuilt index)"; mkdir -p "$STAGE/index"
     fi
@@ -259,7 +260,7 @@ base)
         IFS=: read -r -a _t <<<"$SPEAR_CONTENT_TREES"
         for t in "${_t[@]}"; do [ -d "$t" ] && CONTENT+=(--tree "$t"); done
     fi
-    "$BIN/spear-tools" stage-content --bake "$COMMONS" "${CONTENT[@]}" "$STAGE/content"
+    "$BIN/spear-tools" stage-content --bake "$BASE_CORPORA" "${CONTENT[@]}" "$STAGE/content"
 
     # A document licensed to the entity (/standard license ID REV reds) is
     # carried by its base, without the PDF; then the base is not redistributable.
@@ -272,14 +273,14 @@ base)
     SPEAR_COMMON_STATE_DIR="${SPEAR_COMMON_STATE_DIR:-}" \
         "$BIN/spear-tools" stage-knowledge --workspaces "$KNOWLEDGE" "$STAGE/common"
 
-    "$BIN/spear-tools" stage-corpora --bake "$COMMONS" --restrict-registry "$STAGE/baked" || true
+    "$BIN/spear-tools" stage-corpora --bake "$BASE_CORPORA" --restrict-registry "$STAGE/baked" || true
 
     NOTES="${SPEAR_NOTES_DIR:-$REPO/claude}"; [ -d "$NOTES" ] || NOTES="$EMPTY"
 
-    write_manifest "$STAGE/manifest/base-manifest.json" "$COMMONS"
+    write_manifest "$STAGE/manifest/base-manifest.json" "$BASE_CORPORA"
 
     REDIST=false
-    if [ "$LICENSED" = 0 ] && all_public "$COMMONS" \
+    if [ "$LICENSED" = 0 ] && all_public "$BASE_CORPORA" \
         && ! grep -qs '"source_origin": *"LICENSED_STANDARD"' "$STAGE"/standards/*/*/manifest.json; then
         REDIST=true
     fi

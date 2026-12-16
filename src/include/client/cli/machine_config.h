@@ -120,12 +120,12 @@ const char *machine_config_repo(void);
 const char *machine_config_target(void);
 
 /**
- * @brief The commented menu seeded below the marker: local.conf.example.
+ * @brief The commented menu seeded below the marker: local.conf.template.
  *
  * @return Its path.
  */
 
-const char *machine_config_example(void);
+const char *machine_config_template(void);
 
 /**
  * @brief Reads what `main` resolves to for a model in this machine's Hub cache.

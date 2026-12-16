@@ -83,7 +83,7 @@ directory of tarballs a colleague can reach (``SPEAR_SHARE_DIR``, default the
 tree's parent), each named ``spear-<tier>-<version>.tar.zst``.
 
 ``update`` **rebuilds only** — from the contents ``local.conf`` names
-(``SPEAR_COMMONS`` for the base, ``SPEAR_PROJECT_TREES`` and ``SPEAR_BAKE`` for
+(``SPEAR_BASE_CORPORA`` for the base, ``SPEAR_PROJECT_TREES`` and ``SPEAR_BAKE`` for
 the project) — then refreshes that tarball and, if a registry is set, tries to
 push.  Re-indexing a corpus is a separate, deliberate step
 (`Refreshing the index`_): it takes hours, and a rebuild is not the place for
@@ -115,14 +115,14 @@ nobody edits ``local.conf`` by hand:
 .. code-block:: sh
 
    spear-image config                          # every setting, its value, its file
-   spear-image config commons --rm linux       # the base's corpora
-   spear-image config commons --add soo-ng-linux
+   spear-image config base-corpora --rm linux       # the base's corpora
+   spear-image config base-corpora --add soo-ng-linux
    spear-image config registry reds-gitlab.heig-vd.ch:5050/reds-general/spear/spear
    spear-image config entity-registry reds-gitlab.heig-vd.ch:5050
    spear-image config image spear:0.5.0-project   # what the spear launcher runs
    cd opencn-ng && spear-image config bake opencn-ng,opencn-ng-linux,opencn-usr
 
-``commons``, ``knowledge``, ``entity``, ``registry``, ``entity-registry`` and
+``base-corpora``, ``knowledge``, ``entity``, ``registry``, ``entity-registry`` and
 ``image`` are machine settings, written in ``~/.config/spear/local.conf`` below the
 local-additions marker, which ``spear-configure`` keeps when it regenerates
 the file.  ``bake`` and ``project-name`` belong to the project and go in its
@@ -134,7 +134,7 @@ Project-specific configuration
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The machine's ``~/.config/spear/local.conf`` keeps the shared settings, including
-``SPEAR_COMMONS``, the registry and archive directory. From a trusted
+``SPEAR_BASE_CORPORA``, the registry and archive directory. From a trusted
 project root, the maintainer runs:
 
 .. code-block:: sh

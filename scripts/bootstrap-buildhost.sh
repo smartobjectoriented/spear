@@ -32,8 +32,8 @@
 # corpus.
 #
 # After this, `spear-configure` writes local.conf in the configuration
-# directory; set SPEAR_ENTITY, SPEAR_COMMONS and the entity registry there
-# (see client/local.conf.example).
+# directory; set SPEAR_ENTITY, SPEAR_BASE_CORPORA and the entity registry there
+# (see client/local.conf.template).
 
 set -e
 
@@ -148,8 +148,8 @@ if [ "$ready" = 1 ]; then
 
 This checkout can build images. Next:
   - spear-configure            # writes $CONFIG_DIR/local.conf
-  - in local.conf: SPEAR_ENTITY, SPEAR_COMMONS and the entity registry
-    (see client/local.conf.example)
+  - in local.conf: SPEAR_ENTITY, SPEAR_BASE_CORPORA and the entity registry
+    (see client/local.conf.template)
   - spear-image build harness && spear-image build base
 MSG
 else

@@ -22,7 +22,7 @@ export SPEAR_BAKE=my-project,my-project-linux
 #export SPEAR_STANDARDS_STORE=/path/to/standards
 #export SPEAR_LICENSED=0
 
-# Keep SPEAR_COMMONS, SPEAR_REGISTRY_IMAGE, entity registry variables and
+# Keep SPEAR_BASE_CORPORA, SPEAR_REGISTRY_IMAGE, entity registry variables and
 # SPEAR_SHARE_DIR in the machine's local.conf (~/.config/spear).
 
 # Optional main corpus when the first SPEAR_BAKE entry is not the project root:

@@ -805,6 +805,13 @@ fi
 BOUND="${BOUND# }"
 [ -n "$BOUND" ] && ENVS+=(-e "SPEAR_TOOLCHAINS=${BOUND// /:}")
 
+# The pause of SPEAR's cursor in Chrome, in milliseconds; 0 turns it off.
+
+case "${SPEAR_BROWSER_STEP_MS:-}" in
+    ''|*[!0-9]*) ;;
+    *) ENVS+=(-e "SPEAR_BROWSER_STEP_MS=$SPEAR_BROWSER_STEP_MS") ;;
+esac
+
 mkdir -p "$STATE/home"
 TTY=(-i); [ -t 0 ] && TTY=(-i -t)
 

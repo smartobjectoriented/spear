@@ -110,7 +110,7 @@ A browser call and the pairing of SPEAR Chrome
 
 *browser_call from the coding core to the user's Chrome, with the first pairing*
 
-``browser_list`` and ``browser_call`` leave the coding core as the other
+``browser_list`` and ``browser_call`` (:ref:`browser`) leave the coding core as the other
 tools do, but ``SpearHost`` hands them to ``port_browser()``
 (``src/client/cli/tool_routing.cpp``), which gives the step its own
 liveness allowance: the user may take five minutes to approve.

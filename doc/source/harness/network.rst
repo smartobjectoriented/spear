@@ -20,8 +20,8 @@ reached through the capability gateway, not through this backend.
    :width: 100%
    :alt: Timing-independent slirp4netns attachment
 
-   The attachment sequence.  The highlighted steps are what make it
-   independent of timing.
+   The attachment sequence, and a browser call's path to the user's Chrome.
+   The highlighted steps are what make the attachment independent of timing.
 
 The descriptor protocol
 =======================

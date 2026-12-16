@@ -58,7 +58,8 @@ Browser Use runs the user's own Chrome from the container. On the first
 browser call ``spear-chat`` starts ``controller.py`` from ``/run/spear-browser``
 (the image's copy, refused when it is not root's own), which filters the
 tools and starts Playwright's MCP server in extension mode; that server
-listens on ``127.0.0.1`` of the host network for the SPEAR Chrome extension.
+listens on ``127.0.0.1`` of the host network for the SPEAR Chrome extension
+(:ref:`browser`).
 The launcher registers a temporary native messaging host, ``ch.spear.chrome``
 (``spear-chrome/host/native_messaging.py``, copied outside every bind), and
 starts its watcher; it hands the pairing address over to the extension

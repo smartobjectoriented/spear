@@ -185,7 +185,7 @@ unpacked, from the directory the launcher names
 (``~/.local/share/spear-chrome/extension``) in ``chrome://extensions``; on
 the first browser action of a session, click *Allow* on the connect page it
 opens.  The browser is offered in ``--ask`` and ``--auto`` only
-(:ref:`usage`); the SPEAR Chrome chapter has the details.
+(:ref:`usage`); :ref:`browser` has the details.
 
 Retrieval is not a detail
 =========================

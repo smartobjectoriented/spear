@@ -273,7 +273,7 @@ container reaches it through an SSH tunnel you open on your machine.
    an update.  A session in ``--ask`` or ``--auto`` can then drive your
    Chrome: on its first browser action the launcher opens the extension's
    connect page, and you choose the tabs and click *Allow*
-   (:ref:`usage`; the SPEAR Chrome chapter has the details).
+   (:ref:`usage`; :ref:`browser` has the details).
 
 7. **Hand your work on** as an image.  What a session registers, indexes and
    records stays in your state directory (``~/.spear/state``): the corpora

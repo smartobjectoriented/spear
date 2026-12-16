@@ -142,6 +142,8 @@ What the user sees
 * Before SPEAR clicks, types, selects, checks, hovers or drags, a green
   cursor labelled *SPEAR* glides to the element and SPEAR waits two seconds,
   so each step can be followed.  The cursor fades out once SPEAR stops.
+  ``SPEAR_BROWSER_STEP_MS``, set where ``spear`` is launched, changes the
+  pause in milliseconds; ``0`` turns the cursor off.
 * Chrome shows its own banner that an extension is debugging the browser.
 * At the end of each turn, SPEAR lets go: the frame and the banner go away,
   and the next turn reconnects without asking.
@@ -168,6 +170,8 @@ listing.
    * - ``browser_snapshot``
      - read the page as an accessibility snapshot whose ``ref`` strings
        name the elements
+   * - ``browser_scroll_to``
+     - scroll the page, or the panel holding an element, until it is in view
    * - ``browser_click``, ``browser_hover``, ``browser_drag``,
        ``browser_type``, ``browser_press_key``, ``browser_select_option``
      - act on an element given by its ``ref``
@@ -208,7 +212,7 @@ Limits
   the user's Chrome with code of its own.
 * **Confirmation.**  In ``ASK``, every call that changes something is
   confirmed (*Run browser tool …?*).  Reads are not: ``browser_snapshot``,
-  ``browser_history``, ``browser_downloads``, and the ``list``, ``search`` or
+  ``browser_scroll_to``, ``browser_history``, ``browser_downloads``, and the ``list``, ``search`` or
   ``get`` actions of the browser-wide tools.  A turn that asks to change
   nothing refuses the others.
 * **Role.**  Only the main role may call the browser.

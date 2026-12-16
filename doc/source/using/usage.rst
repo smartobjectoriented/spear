@@ -308,8 +308,8 @@ prints a one-use pairing address to paste into the extension; never paste it
 into the chat.  The browser tools exist in ``--ask`` and ``--auto`` only,
 never in ``--safe`` or with ``--no-network``; ``--ask`` confirms every action
 that is not a read.  A tab SPEAR controls is framed in green, and Chrome is
-handed back after each turn.  The SPEAR Chrome chapter covers the extension
-and its security boundary.
+handed back after each turn.  :ref:`browser` covers the extension and its
+security boundary.
 
 What the assistant learns
 =========================

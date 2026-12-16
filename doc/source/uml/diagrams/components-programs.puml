@@ -52,7 +52,6 @@ c_chat ..> p_cli : and 14 other packages
 c_corpus ..> p_cli
 c_corpus ..> p_retrieval
 c_setup ..> p_cli
-c_setup ..> p_retrieval
 c_claude ..> p_cli
 c_std ..> p_standard
 c_sup ..> p_supervisor

@@ -398,6 +398,13 @@ int session_workspace_set_project(const sp_val *spec)
 	sp_val *collection;
 	char *cwd;
 
+	/*
+	 * Bound first: binding later, from a getter below, would install the
+	 * default ad hoc project over this one.
+	 */
+
+	ensure_init();
+
 	/* Kept because an umbrella session's specification is not in the registry. */
 
 	st.project_spec = spv_copy(spec);

@@ -131,9 +131,6 @@ COPY --from=benches . $APP/benches/
 COPY eval/ $APP/eval/
 COPY deploy/ $APP/deploy/
 COPY --from=repo docker/projects.docker.json $APP/projects.json
-# The embedder is named: without the file, the harness would choose bge-m3.
-
-RUN printf 'store-default\n' > "$APP/active-embedder.conf"
 
 # The cross-cutting parts of the spear repo, baked so the image is useful to
 # someone who has not cloned it: the shared notes corpus, and `corpora/`, which

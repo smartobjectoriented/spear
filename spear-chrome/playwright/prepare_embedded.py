@@ -307,6 +307,14 @@ def patch_navigate(text):
     return once(text, "    const url = await tab.checkUrlAndNavigate(params.url);\n\n    response.setIncludeSnapshot();",
                 "    const url = await tab.checkUrlAndNavigate(params.url);\n    await spearPause();\n\n    response.setIncludeSnapshot();")
 
+def patch_owned_tab(text):
+    # The frame follows the badge: on while SPEAR's debugger is attached.
+    text = once(text, "function showBadge(tabId: number, attached: boolean): void {\n",
+                "function showBadge(tabId: number, attached: boolean): void {\n"
+                "  showSpearFrame(tabId, attached);\n")
+    return once(text, "import type { ClientSession } from './clientSession';\n",
+                "import type { ClientSession } from './clientSession';\nimport { showSpearFrame } from './spearFrame';\n")
+
 def patch_build(text):
     # The upstream full build installs a separate test runner solely for
     # its regression suite. Our vendor tree intentionally omits that suite.
@@ -330,7 +338,7 @@ def main():
     data.update(name="SPEAR Chrome", description="SPEAR browser automation", key=old_pin["publicKey"])
     data["action"]["default_title"] = "SPEAR Chrome"
     for permission in ("nativeMessaging", "history", "bookmarks", "downloads",
-                       "browsingData", "contentSettings", "privacy", "storage"):
+                       "browsingData", "contentSettings", "privacy", "storage", "scripting"):
         if permission not in data["permissions"]:
             data["permissions"].append(permission)
     chromium = root / "packages/playwright-core/src/server/chromium"
@@ -343,6 +351,7 @@ def main():
         root / "packages/extension/src/connectionBroker.ts": patch_broker,
         root / "packages/extension/src/ui/manage.tsx": patch_manage,
         root / "packages/extension/src/clientSession.ts": patch_session,
+        root / "packages/extension/src/ownedTab.ts": patch_owned_tab,
         root / "packages/extension/src/ui/connect.html":
             lambda text: once(text, "<title>Connect to Playwright</title>", "<title>Connect to SPEAR</title>"),
         backend / "tools.ts": patch_tools,
@@ -358,6 +367,7 @@ def main():
     (backend / "spearTools.ts").write_text((OVERLAY / "spearTools.ts").read_text())
     (backend / "spearCursor.ts").write_text((OVERLAY / "spearCursor.ts").read_text())
     (root / "packages/extension/src/spearCommands.ts").write_text((OVERLAY / "spearCommands.ts").read_text())
+    (root / "packages/extension/src/spearFrame.ts").write_text((OVERLAY / "spearFrame.ts").read_text())
     manifest.write_text(json.dumps(data, indent=2) + "\n")
     print("Prepared SPEAR Chrome from Playwright " + VERSION)
 

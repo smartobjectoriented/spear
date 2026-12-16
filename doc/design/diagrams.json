@@ -72,8 +72,8 @@
         "i",
         1,
         2,
-        "Public Web",
-        "Native search and fetch",
+        "Public Web + user's Chrome",
+        "Native search and fetch; SPEAR Chrome tabs",
         "data"
       ],
       [
@@ -223,7 +223,7 @@
         1,
         2,
         "External capabilities",
-        "MCP stdio; knowledge; Web tools",
+        "MCP stdio; knowledge; Web; browser",
         "data"
       ],
       [
@@ -362,10 +362,10 @@
       ],
       [
         "i",
-        1,
+        0,
         2,
         "State volume",
-        "Audit; history; supervisor journal",
+        "Audit; history; index; supervisor journal",
         "evidence"
       ],
       [
@@ -373,7 +373,7 @@
         2,
         2,
         "Mounted project trees",
-        "Corpus index; local query embedding",
+        "Corpora read in place; local query embedding",
         "data"
       ],
       [
@@ -382,6 +382,14 @@
         2,
         "Public Internet",
         "Controller Web; sandbox network",
+        "data"
+      ],
+      [
+        "l",
+        1,
+        2,
+        "User's Chrome",
+        "SPEAR Chrome; pairing approved in Chrome",
         "data"
       ]
     ],
@@ -425,9 +433,13 @@
       [
         "g",
         "k"
+      ],
+      [
+        "g",
+        "l"
       ]
     ],
-    "Remote inference commonly uses the local :8082 tunnel to :8010. Source-backed sessions do not hot-reload code."
+    "Remote inference commonly uses the local :8082 tunnel to :8010. Source-backed sessions do not hot-reload code. The container shares the host network: SPEAR Chrome reaches its loopback relay after a one-use pairing."
   ],
   [
     "Requests",
@@ -581,7 +593,7 @@
         2,
         0,
         "Context selection",
-        "context/; turn_context.cpp; RAG",
+        "context/; cli/turn_context.cpp; RAG",
         "data"
       ],
       [
@@ -645,7 +657,7 @@
         2,
         2,
         "Tool execution",
-        "File tools; sandbox; native Web",
+        "File tools; sandbox; native Web; browser",
         "data"
       ],
       [
@@ -747,7 +759,7 @@
         3,
         0,
         "Execution",
-        "Bubblewrap; resource limits; Web controller",
+        "Bubblewrap; resource limits; Web and browser controllers",
         "data"
       ],
       [
@@ -947,6 +959,14 @@
         "Return to loop",
         "Result + separate advisory",
         "control"
+      ],
+      [
+        "l",
+        4,
+        1,
+        "Browser Use",
+        "browser_list / browser_call; Playwright MCP; user's Chrome",
+        "data"
       ]
     ],
     [
@@ -997,9 +1017,17 @@
       [
         "b",
         "e"
+      ],
+      [
+        "d",
+        "l"
+      ],
+      [
+        "l",
+        "k"
       ]
     ],
-    "Host commands are not shell commands. Native Web is not a sandboxed terminal invocation."
+    "Host commands are not shell commands. Native Web and Browser Use run in the controller, not in a sandboxed terminal invocation."
   ],
   [
     "Security",
@@ -1011,7 +1039,7 @@
         0,
         0,
         "SAFE",
-        "Read-only; no shell network",
+        "Read-only; no shell network; no browser",
         "norm"
       ],
       [
@@ -1019,7 +1047,7 @@
         1,
         0,
         "ASK",
-        "Confirm sensitive operations",
+        "Confirm sensitive operations and browser actions",
         "norm"
       ],
       [
@@ -1284,7 +1312,7 @@
   [
     "Network",
     "Network paths",
-    "Controller Web tools and sandboxed command networking are distinct.",
+    "Controller Web tools, Browser Use and sandboxed command networking are distinct.",
     [
       [
         "a",
@@ -1355,7 +1383,7 @@
         1,
         2,
         "Offline / refused",
-        "No network when disabled",
+        "No network or browser when disabled",
         "norm"
       ],
       [
@@ -1372,6 +1400,38 @@
         2,
         "Command network",
         "DNS/TLS; host loopback blocked",
+        "data"
+      ],
+      [
+        "l",
+        0,
+        3,
+        "Browser call",
+        "browser_list / browser_call",
+        "model"
+      ],
+      [
+        "m",
+        1,
+        3,
+        "Controller filter",
+        "Tool and argument allowlist; stdio only",
+        "control"
+      ],
+      [
+        "n",
+        2,
+        3,
+        "Playwright MCP relay",
+        "127.0.0.1; one-use 256-bit pairing approved in Chrome",
+        "norm"
+      ],
+      [
+        "o",
+        3,
+        3,
+        "SPEAR Chrome",
+        "Approved tabs of the user's Chrome",
         "data"
       ]
     ],
@@ -1411,9 +1471,25 @@
       [
         "h",
         "k"
+      ],
+      [
+        "l",
+        "m"
+      ],
+      [
+        "m",
+        "n"
+      ],
+      [
+        "n",
+        "o"
+      ],
+      [
+        "l",
+        "i"
       ]
     ],
-    "Successful native fetch does not establish that DNS works inside the terminal sandbox."
+    "Successful native fetch does not establish that DNS works inside the terminal sandbox. The terminal sandbox may not bind the browser controller directory."
   ],
   [
     "Cgroup",
@@ -1515,12 +1591,12 @@
         "h"
       ]
     ],
-    "Defaults are from DEFAULT_CGROUP_LIMITS; older measurements at other limits are historical."
+    "Defaults are from resource_control_default_cgroup_limits(); older measurements at other limits are historical."
   ],
   [
     "Layout",
     "Source and state layout",
-    "Separate source, installed image, runtime snapshot and persistent state.",
+    "Separate source, installed image, runtime snapshot, configuration and state.",
     [
       [
         "a",
@@ -1558,8 +1634,8 @@
         "e",
         0,
         1,
-        "cli/ + bridge/ + supervisor/",
-        "REPL; remote sessions; plans",
+        "spear-chat/ + cli/ + bridge/ + supervisor/",
+        "One program: chat and command groups",
         "control"
       ],
       [
@@ -1574,8 +1650,8 @@
         "g",
         2,
         1,
-        "server/ + llama.cpp-next/",
-        "Inference host; model runtime",
+        "server/ + src/server/",
+        "Inference host scripts; embedding server",
         "model"
       ],
       [
@@ -1590,8 +1666,8 @@
         "i",
         0,
         2,
-        "/opt/spear/client",
-        "Installed image code",
+        "/opt/spear (image)",
+        "bin/ programs; client/ content",
         "data"
       ],
       [
@@ -1606,8 +1682,8 @@
         "k",
         2,
         2,
-        "/state (configured)",
-        "Audit, history, knowledge, bridge, supervisor",
+        "State directory",
+        "SPEAR_STATE_DIR or ~/.local/state/spear: history, audit, index",
         "evidence"
       ],
       [
@@ -1617,6 +1693,22 @@
         "experiments/",
         "Historical experiments; not runtime",
         "evidence"
+      ],
+      [
+        "m",
+        1,
+        3,
+        "spear-chrome/ + src/client/browser/",
+        "SPEAR Chrome; pairing helper; pinned Playwright",
+        "data"
+      ],
+      [
+        "n",
+        2,
+        3,
+        "Configuration directory",
+        "SPEAR_CONFIG_DIR or ~/.config/spear: local.conf, projects.json",
+        "control"
       ]
     ],
     [
@@ -1651,9 +1743,13 @@
       [
         "h",
         "l"
+      ],
+      [
+        "m",
+        "i"
       ]
     ],
-    "Paths vary by deployment. Source edits are not automatically installed in the image or an already-running session."
+    "Paths vary by deployment. client/ holds only tracked content. Source edits are not automatically installed in the image or an already-running session."
   ],
   [
     "Testing",
@@ -2575,9 +2671,57 @@
         "Embedding Worker",
         "server/embed/",
         "model"
+      ],
+      [
+        "eval",
+        1,
+        5,
+        "Evaluation",
+        "eval/",
+        "evidence"
+      ],
+      [
+        "benchmarks",
+        2,
+        5,
+        "Benchmarks",
+        "benchmarks/",
+        "evidence"
+      ],
+      [
+        "browser",
+        3,
+        5,
+        "Browser Use",
+        "browser/",
+        "data"
+      ],
+      [
+        "embedserver",
+        4,
+        5,
+        "Embedding Server",
+        "server/spear-embed-server/",
+        "model"
+      ],
+      [
+        "chat",
+        0,
+        6,
+        "Client Program",
+        "spear-chat/",
+        "control"
+      ],
+      [
+        "netwatch",
+        1,
+        6,
+        "Tunnel Watcher",
+        "spear-network-watch/",
+        "control"
       ]
     ],
     [],
-    "Package map, not a call graph. Paths are relative to src/client/ except server/. Every block is one source directory; the agent/ Coding Core block owns the nested agent/integration/ adapter and the copied agent/hermes/ code. The operator terminal, the spear-chat launch and the General Implementation Path are routes and external actors, not blocks. Experimental 03C is not enabled."
+    "Package map, not a call graph. Paths are relative to src/client/ except server/, which is src/server/ or, for scripts, server/. Every block is one source directory; the agent/ Coding Core block owns the nested agent/integration/ adapter and the copied agent/hermes/ code. spear-chat/, spear-network-watch/ and server/spear-embed-server/ hold the programs. The operator terminal, SPEAR Chrome and the General Implementation Path are routes and external actors, not blocks. Experimental 03C is not enabled."
   ]
 ]

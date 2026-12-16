@@ -255,6 +255,15 @@ char *operator_input_auto_detect_and_run(const char *user_msg, const Vec *collec
 	m = Re::search_p("(?:lis|lire|montre|affiche|ouvre|cat|regarde|voir)\\s+"
 			   "(?:le fichier\\s+|moi\\s+)?([^\\s,]+\\.\\w+)", 0, msg);
 
+	/* "Ouvre fr.wikipedia.org" names a site, not a file: read only a file that exists. */
+
+	if (m && !session_workspace_find_file(Match::group(m, 1))) {
+		if (sp_err())
+			return NULL;
+
+		m = NULL;
+	}
+
 	if (m) {
 		const char *path = Match::group(m, 1);
 
@@ -297,6 +306,11 @@ char *operator_input_auto_detect_and_run(const char *user_msg, const Vec *collec
 
 	m = Re::search_p("(?:cherche|grep|trouve|recherche|où est)\\s+['\"]?(\\S+)['\"]?\\s*"
 			   "(?:dans\\s+(\\S+))?", 0, msg);
+
+	/* The grep looks through recipes: only where such a tree exists. */
+
+	if (m && !sp_fs_is_dir(sp_or(Match::group(m, 2), "build/")))
+		m = NULL;
 
 	if (m) {
 		const char *pattern = Match::group(m, 1);

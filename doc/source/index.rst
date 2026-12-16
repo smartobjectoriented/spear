@@ -48,7 +48,7 @@ deterministically by workspace and request class.
 Getting started
 ***************
 
-- :ref:`Getting started <part_start>`: :ref:`Quick start <getting_started>`, :ref:`Running the public image <container_run>`, :ref:`Installation <installation>`, :ref:`Containerised environment <container>`
+- :ref:`Getting started <part_start>`: :ref:`Getting started <getting_started>`, :ref:`Running the images <container_run>`, :ref:`Installation <installation>`, :ref:`Containerised environment <container>`
 
 .. rst-class:: left
 
@@ -69,7 +69,7 @@ UML model
 Using SPEAR
 ***********
 
-- :ref:`Using SPEAR <part_using>`: :ref:`spear-chat <usage>`, :ref:`Projects and corpora <projects>`, :ref:`Retrieval <retrieval>`, :ref:`Context selection <context_selection>`, :ref:`Context <context>`, :ref:`Workspace knowledge <knowledge>`, :ref:`External capabilities <capabilities>`, :ref:`Web research <web_research>`, :ref:`Supervision <supervision>`, :ref:`Configuration reference <configuration>`
+- :ref:`Using SPEAR <part_using>`: :ref:`spear-chat <usage>`, :ref:`Projects and corpora <projects>`, :ref:`Retrieval <retrieval>`, :ref:`Context selection <context_selection>`, :ref:`Context <context>`, :ref:`Workspace knowledge <knowledge>`, :ref:`External capabilities <capabilities>`, :ref:`The index as an MCP server <mcp_server>`, :ref:`Supervision <supervision>`, :ref:`Web research <web_research>`, :ref:`Configuration reference <configuration>`
 
 .. rst-class:: left
 
@@ -104,7 +104,7 @@ Operations and reference
 Contributing
 ************
 
-- :ref:`Contributing <part_contributing>`: :ref:`Coding conventions <coding_conventions>`, :ref:`Development flow <dev_flow>`, :ref:`Release process <release_process>`
+- :ref:`Contributing <part_contributing>`: :ref:`Coding conventions <coding_conventions>`, :ref:`Development flow <dev_flow>`, :ref:`Release process <release_process>`, :ref:`Documentation <documentation>`
 
 
 To edit the documentation and to use the correct underlying policy, you can read `this documentation style guide <https://documentation-style-guide-sphinx.readthedocs.io/en/latest/style-guide.html>`_.

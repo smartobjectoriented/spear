@@ -124,6 +124,11 @@ The parts
    Tools of MCP servers, registered per workspace and reached only through
    SPEAR's gateway.  See :doc:`/using/capabilities`.
 
+**The user's browser.**
+   In the image, SPEAR can drive the user's own Chrome through the SPEAR
+   Chrome extension, once the user has paired it and only in a mode that
+   allows the network (:ref:`usage`).
+
 **An execution harness.**
    The part that lets the model actually *do* things: read files, run builds,
    run tests.  Everything the model proposes is classified, authorized,
@@ -162,6 +167,11 @@ What SPEAR does
     provenance, and goes stale when the source it was bound to changes.
     External tools are offered only to the workspaces and request classes they
     are registered for, and never to a normative pass.
+
+**Browser Use**
+    Through SPEAR Chrome, a session can read and act on pages in the user's
+    own Chrome — tabs, bookmarks, downloads, site settings — every action but
+    a read confirmed in ``--ask``.
 
 **Multiple model backends**
     Any OpenAI-compatible endpoint, local or remote, and the Anthropic API

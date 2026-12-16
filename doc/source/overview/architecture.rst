@@ -228,7 +228,7 @@ Runtime components
    Component ownership and feedback paths. The coding model selects actions;
    deterministic monitors observe them and return advisory guidance.
 
-The coding core (``client/agent/``) is separated from SPEAR policy: it calls a
+The coding core (``src/client/agent/``) is separated from SPEAR policy: it calls a
 ``Host`` interface for every read, write and command, and ``SpearHost``
 implements that interface with SPEAR's policy. Its evidence is turned into the
 implementation verdict by ``completion/verdict.cpp``. In front of every mutation,

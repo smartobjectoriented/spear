@@ -2,7 +2,7 @@
 
 SPEAR can read the status and CI checks of, and merge, pull requests of
 **one** configured GitHub repository through a controller-side adapter
-(`harness/github_mr.cpp`). Everything the adapter uses — endpoint, owner,
+(`src/client/harness/github_mr.cpp`). Everything the adapter uses — endpoint, owner,
 repository, token — is operator configuration. The model never supplies a
 URL, an owner, a repository, a token or a mode, and no output, error or
 audit record ever carries the token.

@@ -49,7 +49,7 @@ The column that matters is HYBRID: that is what production does.
 
 | embedder                       | dense | hybrid  | prose (hyb.) | indexing |
 |--------------------------------|-------|---------|--------------|----------|
-| store-default (MiniLM-L6)      |  57%  |   80%   |     67%      | CPU      |
+| all-MiniLM-L6-v2 (retired)     |  57%  |   80%   |     67%      | CPU      |
 | **BAAI/bge-m3**                |  80%  | **92%** |   **88%**    | 34 chk/s |
 | intfloat/multilingual-e5-large |  48%  |   82%   |     71%      | 34 chk/s |
 

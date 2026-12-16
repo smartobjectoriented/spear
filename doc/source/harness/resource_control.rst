@@ -148,15 +148,23 @@ Delegation to a container runtime
 ---------------------------------
 
 Inside a container there is no systemd to make a scope with, but the cgroup
-belongs to the container runtime.  ``scripts/docker/spear-docker.sh`` starts
-the container with ``--pids-limit`` and ``--cpus`` mirroring
-the default limits, and sets ``SPEAR_RESOURCE_CONTROL=delegated`` on the
-same command line.  ``--memory`` is larger than the per-command bound, because
-the container holds the harness and the vector index it maps as well as the
-command: 8 GiB unless ``SPEAR_CONTAINER_MEMORY`` says otherwise.  With that variable, availability is ``DELEGATED`` and the
-command runs unwrapped: the contract is honoured by the runtime that owns the
-cgroup, for the container as a whole rather than per command, not dropped.  Nothing in SPEAR can verify the claim, which is why the
-flags and the variable live together in one launcher.
+belongs to the container runtime.  Both launchers bound the container and set
+``SPEAR_RESOURCE_CONTROL=delegated`` on the same command line:
+
+* ``spear`` (``scripts/docker/spear``) gives it ``--pids-limit 4096`` and
+  three quarters of the host's memory, since the container also runs the
+  user's own builds;
+* ``scripts/docker/spear-docker.sh`` mirrors the default limits with
+  ``--pids-limit 256`` and ``--cpus 8``, and gives 8 GiB of memory, since the
+  container holds the harness and the vector index it maps as well as the
+  command.
+
+``SPEAR_CONTAINER_MEMORY`` names another memory bound for either.  With that
+variable, availability is ``DELEGATED`` and the command runs unwrapped: the
+contract is honoured by the runtime that owns the cgroup, for the container
+as a whole rather than per command, not dropped.  Nothing in SPEAR can verify
+the claim, which is why the flags and the variable live together in one
+launcher.
 
 The supervisor environment
 --------------------------
@@ -458,11 +466,12 @@ fairer across a heterogeneous fleet, at the cost of putting environment
 dependence into a security path.  The condition that should trigger that
 change is SPEAR running on a many-core host.
 
-Current defaults and historical measurements
-============================================
+Defaults and measurements
+=========================
 
-The current defaults in ``src/client/harness/sandbox/resource_control.cpp``
-(``resource_control_default_cgroup_limits()``) specify 6 GiB memory, zero swap, 256 tasks and 800 percent CPU quota.
-Earlier measurements on this page at other limits describe their recorded
-configuration, not a new measurement of the current checkout. Model response,
-round and tool budgets are separate from kernel resource limits.
+The defaults are in ``src/client/harness/sandbox/resource_control.cpp``
+(``resource_control_default_cgroup_limits()``): 6 GiB memory, zero swap, 256
+tasks and 800 percent CPU quota.  The measurements above at other limits
+(the 2 GiB memory cap) describe the configuration they were taken with.
+Model response, round and tool budgets are separate from kernel resource
+limits.

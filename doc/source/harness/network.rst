@@ -11,7 +11,7 @@ stack, no root, no bridge, no host interface exposed.
 
 The capability is granted by the session's mode — confirmed per command in
 ``ASK``, granted in ``AUTO``, never in ``SAFE`` — and ``--no-network`` takes it
-out of every mode (:doc:`security_model`).  This page covers sandboxed
+out of every mode (:doc:`/harness/security_model`).  This page covers sandboxed
 commands only: the web pair runs in the chat process under its own boundary
 (``harness/web/web_fetch.cpp``), and an :term:`external capability` provider is a host process
 reached through the capability gateway, not through this backend.
@@ -272,3 +272,12 @@ inside the slirp namespace. Its availability is controlled by network
 enablement and tool exposure; fetch separately validates public destinations.
 A successful native fetch does not establish sandbox DNS or TLS connectivity.
 See :doc:`/using/web_research`.
+
+The browser controller
+======================
+
+SPEAR Chrome's relay listens on ``127.0.0.1`` of the container, which shares
+the host's network (:ref:`browser`).  A sandboxed command cannot reach it: the
+closed profile has no network, and the network profile's
+``--disable-host-loopback`` blocks the host's loopback.  The controller's
+directory, ``/run/spear-browser``, is never bound into a sandbox either.

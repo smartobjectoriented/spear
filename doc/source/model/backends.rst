@@ -210,7 +210,7 @@ call of the :term:`coding core`:
 
 ``unrestricted`` (default)
    The request says nothing about thinking; the server's chat template and
-   configuration decide. This is SPEAR's behaviour before the setting existed.
+   configuration decide.
 
 ``off``
    The chat template's ``enable_thinking`` is set to false: the model answers
@@ -377,11 +377,9 @@ signed-in session is refreshed and written back when it expires.
 
 .. note::
 
-   Workload identity federation is not supported.  The Python implementation
-   delegated the resolution to the Anthropic SDK, which also accepted a
-   profile of type ``oidc_federation``; the C client refuses one with a
-   message that asks for ``ANTHROPIC_API_KEY`` or ``ANTHROPIC_AUTH_TOKEN``
-   instead.
+   Workload identity federation is not supported: a profile of type
+   ``oidc_federation`` is refused with a message that asks for
+   ``ANTHROPIC_API_KEY`` or ``ANTHROPIC_AUTH_TOKEN`` instead.
 
 When nothing resolves and the run is interactive, the harness *offers* to open
 a browser session:

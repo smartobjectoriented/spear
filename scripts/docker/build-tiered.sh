@@ -8,10 +8,10 @@
 #   build-tiered.sh base    [--base-corpora a,b,c] [--entity NAME] [--licensed]
 #                           [--knowledge p,q|all]
 #   build-tiered.sh project [--from spear:<ver>-base] [--tree DIR]
-#                           [--bake a,b] [--standards DIR] [--licensed] [--tag TAG]
+#                           [--project-corpora a,b] [--standards DIR] [--licensed] [--tag TAG]
 #
 # Every option has an equivalent in local.conf (~/.config/spear; SPEAR_BASE_CORPORA,
-# SPEAR_ENTITY, SPEAR_BAKE, SPEAR_PROJECT_TREES, ...), read before the flags; a
+# SPEAR_ENTITY, SPEAR_PROJECT_CORPORA, SPEAR_PROJECT_TREES, ...), read before the flags; a
 # flag overrides the configured value. So on a machine whose local.conf names
 # its base corpora and entity, `build-tiered.sh base` alone is enough.
 #
@@ -63,7 +63,7 @@ esac
 
 # The machine's configuration, exactly as build.sh and the launchers read it:
 # the content locations a base bakes, and the tier choices that used to be
-# flags (SPEAR_BASE_CORPORA, SPEAR_BAKE, SPEAR_ENTITY, ...): local.conf of the
+# flags (SPEAR_BASE_CORPORA, SPEAR_PROJECT_CORPORA, SPEAR_ENTITY, ...): local.conf of the
 # configuration directory. Without it a base ships no rules and no skills.
 
 . "$REPO/scripts/common/spear-bin.sh"
@@ -87,7 +87,11 @@ esac
 
 [ -z "${SPEAR_COMMONS:-}" ] || die "SPEAR_COMMONS is now SPEAR_BASE_CORPORA: rename it in local.conf"
 BASE_CORPORA="${SPEAR_BASE_CORPORA:-}"
-BAKE="${SPEAR_BAKE:-}"
+PROJECT_CORPORA="${SPEAR_PROJECT_CORPORA:-}"
+if [ -z "$PROJECT_CORPORA" ] && [ -n "${SPEAR_BAKE:-}" ]; then
+    echo "build-tiered: SPEAR_BAKE is now SPEAR_PROJECT_CORPORA: rename it in ${SPEAR_PROJECT_CONFIG:-local.conf}" >&2
+    PROJECT_CORPORA="$SPEAR_BAKE"
+fi
 KNOWLEDGE="${SPEAR_KNOWLEDGE:-}"
 ENTITY="${SPEAR_ENTITY:-local}"
 FROM_BASE="${SPEAR_FROM_BASE:-}"
@@ -101,7 +105,9 @@ LAY=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --base-corpora)   BASE_CORPORA="$2"; shift 2 ;;
-        --bake)      BAKE="$2"; shift 2 ;;
+        --project-corpora) PROJECT_CORPORA="$2"; shift 2 ;;
+        --bake)      echo "build-tiered: --bake is now --project-corpora" >&2
+                     PROJECT_CORPORA="$2"; shift 2 ;;
         --knowledge) KNOWLEDGE="$2"; shift 2 ;;
         --entity)    ENTITY="$2"; shift 2 ;;
         --from)      FROM_BASE="$2"; shift 2 ;;
@@ -324,8 +330,8 @@ project)
 
     # Keep the base's immutable index layer; export only the project delta.
     IDX="${SPEAR_INDEX_DIR:-${SPEAR_DB_PATH:-$(spear_state_dir)/vector-store}}"
-    if [ -d "$IDX" ] && [ -n "$BAKE" ]; then
-        "$BIN/spear-tools" stage-index --bake "$BAKE" --index "$IDX" "$STAGE/index"
+    if [ -d "$IDX" ] && [ -n "$PROJECT_CORPORA" ]; then
+        "$BIN/spear-tools" stage-index --bake "$PROJECT_CORPORA" --index "$IDX" "$STAGE/index"
     else
         mkdir -p "$STAGE/index"
     fi
@@ -337,9 +343,9 @@ project)
 
     CONTENT=()
     for t in "${TREES[@]}"; do [ -d "$t" ] && CONTENT+=(--tree "$t") || die "not a directory: $t"; done
-    "$BIN/spear-tools" stage-content --bake "$BAKE" "${CONTENT[@]}" "$STAGE/content"
+    "$BIN/spear-tools" stage-content --bake "$PROJECT_CORPORA" "${CONTENT[@]}" "$STAGE/content"
 
-    "$BIN/spear-tools" stage-corpora --bake "$BAKE" --restrict-registry \
+    "$BIN/spear-tools" stage-corpora --bake "$PROJECT_CORPORA" --restrict-registry \
         --inherit-registry "$STAGE/base-registry.json" "$STAGE/baked" || die "project corpus staging failed"
 
     # The project's own standards, appended over the base's: a licensed
@@ -358,7 +364,7 @@ project)
         mkdir -p "$STAGE/standards"
     fi
 
-    write_manifest "$STAGE/manifest/project-manifest.json" "$BAKE"
+    write_manifest "$STAGE/manifest/project-manifest.json" "$PROJECT_CORPORA"
 
     echo "== building $TAG (project, FROM $FROM_BASE) =="
     docker build -f "$REPO/docker/Dockerfile.project" \

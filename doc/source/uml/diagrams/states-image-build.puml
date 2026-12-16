@@ -3,7 +3,7 @@
 skinparam linetype polyline
 start
 :spear-image build <tier> -> build-tiered.sh <tier>;
-:read ~/.config/spear/local.conf (SPEAR_BASE_CORPORA, SPEAR_BAKE, ...);
+:read ~/.config/spear/local.conf (SPEAR_BASE_CORPORA, SPEAR_PROJECT_CORPORA, ...);
 switch (tier?)
 case (harness)
   :build_harness(): Dockerfile.harness

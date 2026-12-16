@@ -74,7 +74,7 @@ Two settings in `local.conf` say where an image lives, tried in this order:
 
 Keep machine settings (common corpora, registry and shared archive directory)
 in `~/.config/spear/local.conf`. From a trusted project root run
-`spear-init --bake a,b` (or `spear-image init-project --bake a,b`).
+`spear-init --project-corpora a,b` (or `spear-image init-project --project-corpora a,b`).
 For an existing configuration, run `spear-init --refresh`.
 This installs `env.sh` and `image.env` in spear-private, and the
 standalone launcher and tunnel watcher in `spear-private/scripts/`.
@@ -91,7 +91,7 @@ For example, for OpenCN-NG:
 
 ```sh
 # ~/opencn/opencn-ng/spear-private/local.conf
-export SPEAR_BAKE=opencn-ng,opencn-ng-linux,opencn-usr
+export SPEAR_PROJECT_CORPORA=opencn-ng,opencn-ng-linux,opencn-usr
 # Optional: use a distinct tag for this project.
 #export SPEAR_PROJECT_NAME=opencn-ng
 ```

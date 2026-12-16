@@ -85,7 +85,7 @@ tree's parent), each named ``spear-<tier>-<version>.tar.zst``.
 ``update`` **rebuilds only** — from the contents ``local.conf`` names
 (``SPEAR_BASE_CORPORA``, the corpora baked into the base, which
 ``build-tiered.sh base --base-corpora a,b`` overrides for one build;
-``SPEAR_PROJECT_TREES`` and ``SPEAR_BAKE`` for the project) — then refreshes that tarball and, if a registry is set, tries to
+``SPEAR_PROJECT_TREES`` and ``SPEAR_PROJECT_CORPORA`` for the project) — then refreshes that tarball and, if a registry is set, tries to
 push.  Re-indexing a corpus is a separate, deliberate step
 (`Refreshing the index`_): it takes hours, and a rebuild is not the place for
 it.  ``update base`` builds the harness first if it is missing; ``update
@@ -145,12 +145,12 @@ nobody edits ``local.conf`` by hand:
    spear-image config registry reds-gitlab.heig-vd.ch:5050/reds-general/spear/spear
    spear-image config entity-registry reds-gitlab.heig-vd.ch:5050
    spear-image config image spear:0.5.0-project   # what the spear launcher runs
-   cd opencn-ng && spear-image config bake opencn-ng,opencn-ng-linux,opencn-usr
+   cd opencn-ng && spear-image config project-corpora opencn-ng,opencn-ng-linux,opencn-usr
 
 ``base-corpora``, ``knowledge``, ``entity``, ``registry``, ``entity-registry`` and
 ``image`` are machine settings, written in ``~/.config/spear/local.conf`` below the
 local-additions marker, which ``spear-configure`` keeps when it regenerates
-the file.  ``bake`` and ``project-name`` belong to the project and go in its
+the file.  ``project-corpora`` and ``project-name`` belong to the project and go in its
 ``spear-private/local.conf``.  A corpus must be registered
 (``spear-chat corpus list``); ``--add``, ``--rm`` and ``--unset`` edit a value in
 place.  ``spear-image config --help`` lists the keys.
@@ -164,7 +164,7 @@ project root, the maintainer runs:
 
 .. code-block:: sh
 
-   spear-init --bake opencn-ng,opencn-ng-linux,opencn-usr
+   spear-init --project-corpora opencn-ng,opencn-ng-linux,opencn-usr
    # For an existing spear-private/local.conf:
    spear-init --refresh
 
@@ -197,7 +197,7 @@ installed from a SPEAR checkout, run inside the project, hands over to
 ``spear-private/scripts/spear`` and so runs the project's image
 (``SPEAR_NO_PROJECT_LAUNCHER=1`` keeps it general). Personal inference
 settings remain in ``~/.config/spear/local.conf``. The first corpus in
-``SPEAR_BAKE`` identifies the project root; override it with
+``SPEAR_PROJECT_CORPORA`` identifies the project root; override it with
 ``SPEAR_PROJECT_TREE`` if needed. ``--image`` overrides the generated
 image selection.
 
@@ -215,7 +215,7 @@ Workspace knowledge travels the same way, through
    spear-knowledge-publish --apply    # merge it into spear-private/
    git add spear-private/knowledge.sqlite3 && git commit
 
-Only the active records of the project's corpora (``SPEAR_BAKE``) are
+Only the active records of the project's corpora (``SPEAR_PROJECT_CORPORA``) are
 merged, from the state directory the launcher mounts; proposals stay with
 their author.  The merge is the image's ``spear-chat setup consolidate``, so
 Docker is enough.  A container started on a tree holding that file merges it
@@ -286,7 +286,7 @@ For example, OpenCN-NG can use:
 .. code-block:: sh
 
    # ~/opencn/opencn-ng/spear-private/local.conf
-   export SPEAR_BAKE=opencn-ng,opencn-ng-linux,opencn-usr
+   export SPEAR_PROJECT_CORPORA=opencn-ng,opencn-ng-linux,opencn-usr
    # Optional distinct project image identity:
    #export SPEAR_PROJECT_NAME=opencn-ng
 

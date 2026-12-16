@@ -8,18 +8,18 @@ REPO="$(dirname "$HERE")"
 die() { echo "spear-init: $*" >&2; exit 1; }
 ROOT="$(pwd -P)"
 # Do not create a nested spear-private from inside an existing project.
-BAKE=""
+CORPORA=""
 NAME=""
 REFRESH=0
 IMAGE=""
 while [ $# -gt 0 ]; do
     case "$1" in
-        --bake) [ $# -ge 2 ] || die "--bake needs a corpus list"; BAKE="$2"; shift 2 ;;
+        --project-corpora|--bake) [ $# -ge 2 ] || die "$1 needs a corpus list"; CORPORA="$2"; shift 2 ;;
         --name) [ $# -ge 2 ] || die "--name needs a project name"; NAME="$2"; shift 2 ;;
         --refresh) REFRESH=1; shift ;;
         --image) [ $# -ge 2 ] || die "--image needs an image reference"; IMAGE="$2"; shift 2 ;;
         -h|--help)
-            echo "spear-init [--image IMAGE] [--bake a,b] [--name NAME] [--refresh]"
+            echo "spear-init [--image IMAGE] [--project-corpora a,b] [--name NAME] [--refresh]"
             echo "Run at the project root. Existing local.conf and content are preserved."
             exit 0 ;;
         *) die "unknown option: $1" ;;
@@ -52,15 +52,15 @@ if [ ! -e "$PRIVATE/local.conf" ]; then
         # %q would escape the commas of the list: it is quoted only when it
         # holds something else than corpus names.
 
-        case "$BAKE" in
-            *[!A-Za-z0-9._,-]*) printf "export SPEAR_BAKE='%s'\n" "${BAKE//\'/}" ;;
-            *) printf 'export SPEAR_BAKE=%s\n' "$BAKE" ;;
+        case "$CORPORA" in
+            *[!A-Za-z0-9._,-]*) printf "export SPEAR_PROJECT_CORPORA='%s'\n" "${CORPORA//\'/}" ;;
+            *) printf 'export SPEAR_PROJECT_CORPORA=%s\n' "$CORPORA" ;;
         esac
         [ -z "$NAME" ] || printf 'export SPEAR_PROJECT_NAME=%q\n' "$NAME"
         echo '# Optional: export SPEAR_IMAGE=<explicit image reference>'
     } > "$PRIVATE/local.conf"
 else
-    [ -z "$BAKE$NAME" ] || die "local.conf already exists; edit its settings explicitly"
+    [ -z "$CORPORA$NAME" ] || die "local.conf already exists; edit its settings explicitly"
     echo "kept      $PRIVATE/local.conf"
 fi
 # Read the machine's registry, then project settings in the same order as

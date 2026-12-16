@@ -10,7 +10,7 @@ participant "common KnowledgeStore\n(/private/knowledge.sqlite3)" as Common
 participant "local KnowledgeStore\n(/state/knowledge.sqlite3)" as Local
 
 Operator -> Pub : spear-knowledge-publish [--apply]
-Pub -> Pub : find spear-private/local.conf upwards;\nSTATE from ~/.config/spear/local.conf;\nIMAGE = SPEAR_PROJECT_LOCAL_IMAGE;\nWORKSPACES = SPEAR_BAKE
+Pub -> Pub : find spear-private/local.conf upwards;\nSTATE from ~/.config/spear/local.conf;\nIMAGE = SPEAR_PROJECT_LOCAL_IMAGE;\nWORKSPACES = SPEAR_PROJECT_CORPORA
 Pub -> Docker : docker run -v STATE:/state:ro -v spear-private:/private\n--entrypoint spear-chat IMAGE setup consolidate\n--into /private/knowledge.sqlite3 --workspaces W
 Docker -> Cons : main(argc, argv)
 alt called with apply

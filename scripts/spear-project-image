@@ -15,7 +15,7 @@
 # The SPEAR checkout is SPEAR_SOURCE (environment, or the launcher's
 # ~/.config/spear/local.conf), else the one whose spear-image is on PATH.
 #
-#   --reindex     rebuild the index of the project's corpora (SPEAR_BAKE) first
+#   --reindex     rebuild the index of the project's corpora (SPEAR_PROJECT_CORPORA) first
 #   --no-publish  build only; do not push to the registry
 set -euo pipefail
 
@@ -52,12 +52,12 @@ fi
     "no SPEAR checkout: set SPEAR_SOURCE to one (git clone github.com/smartobjectoriented/spear, then build it). To only refresh the image here, run: spear --pull"
 
 cd "$ROOT"
-BAKE="$(. spear-private/local.conf >/dev/null 2>&1; printf '%s' "${SPEAR_BAKE:-}")"
-[ -n "$BAKE" ] || die "spear-private/local.conf names no corpus: spear-image config bake a,b,c"
+CORPORA="$(. spear-private/local.conf >/dev/null 2>&1; printf '%s' "${SPEAR_PROJECT_CORPORA:-${SPEAR_BAKE:-}}")"
+[ -n "$CORPORA" ] || die "spear-private/local.conf names no corpus: spear-image config project-corpora a,b,c"
 
 if [ "$REINDEX" = 1 ]; then
-    echo "== reindexing ${BAKE//,/ }"
-    "$SOURCE/bin/spear-chat" corpus reindex ${BAKE//,/ }
+    echo "== reindexing ${CORPORA//,/ }"
+    "$SOURCE/bin/spear-chat" corpus reindex ${CORPORA//,/ }
 fi
 
 echo "== building the project image of $ROOT"

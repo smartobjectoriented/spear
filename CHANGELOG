@@ -1,3 +1,53 @@
+v0.6.0 (16 dec 2026)
+
+SPEAR drives Chrome, and the client is one program with per-user
+configuration and state.
+
+	•	Browser Use: SPEAR drives Chrome. SPEAR Chrome, an extension built
+		from an embedded Playwright, pairs with the user's own Chrome through
+		a native-messaging helper the launcher registers, and every image
+		ships it. SPEAR shows a cursor on each element it acts on, frames the
+		tab it controls in green, brings Chrome to the front and gives it
+		back after each turn; browser_scroll_to joins the read-only tools.
+
+	•	One client program, spear-chat: the former programs are its command
+		groups (corpus, eval, setup, standard, supervisor, training, bridge),
+		and every command answers --help. Each program has a directory and
+		calls its entry from main().
+
+	•	Configuration and state are per user: ~/.config/spear holds
+		local.conf and the registries, ~/.local/state/spear the indexes and
+		history (SPEAR_CONFIG_DIR, SPEAR_STATE_DIR); client/ only holds what
+		git tracks. The first start moves an older layout there, with a
+		backup; machine.env is folded into local.conf, and
+		local.conf.template shows a commented example. The docker launcher
+		uses the same state directory and moves ~/.spear/state to it.
+
+	•	Renamed: SPEAR_COMMONS becomes SPEAR_BASE_CORPORA (build-tiered.sh
+		--base-corpora); a build that still sets the old name stops.
+		spear-embed-probe and spear-index are gone: bootstrap-runtime.sh
+		probes the embedding worker itself, and spear-chat corpus index-dir
+		indexes a tree.
+
+	•	BAAI/bge-m3 is the one embedder: all-MiniLM-L6-v2 is dropped from the
+		manifest, the images and the remote worker, and the history index is
+		rebuilt with bge-m3 when it was built with MiniLM.
+
+	•	remote:write is granted in ASK and AUTO; github:merge and natural-form
+		git:publish pushes are recognised. The launcher logs in to the
+		registry and pulls on the first start, refuses an image that names
+		no registry, and opens with a banner naming the release.
+
+	•	!cd DIR moves the session, and the corpus picked after a split
+		opens. Fetched HTML is decoded in the charset its Content-Type
+		names. A base image carrying the deployment's own rules, skills or
+		notes is no longer labelled redistributable.
+
+	•	About 32,000 lines nothing used are deleted: 451 dead C++ functions,
+		experiments/, the SPEAR Chrome host-gateway remains, and stale notes.
+		The documentation is checked against the code, with a SPEAR Chrome
+		chapter, and its figures and UML diagrams redrawn.
+
 v0.5.1 (14 dec 2026)
 
 The images of 0.5.0 are found again, and SPEAR has a UML model.

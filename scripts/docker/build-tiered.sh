@@ -13,7 +13,7 @@
 # Every option has an equivalent in local.conf (~/.config/spear; SPEAR_BASE_CORPORA,
 # SPEAR_ENTITY, SPEAR_BAKE, SPEAR_PROJECT_TREES, ...), read before the flags; a
 # flag overrides the configured value. So on a machine whose local.conf names
-# its commons and entity, `build-tiered.sh base` alone is enough.
+# its base corpora and entity, `build-tiered.sh base` alone is enough.
 #
 # A project adds its own standards too: --licensed takes the licensed documents
 # of --standards DIR (a store holding, say, only one private standard), appended over the
@@ -239,7 +239,7 @@ base)
     exists "$RUNTIME" || build_harness runtime
     TAG="${TAG:-spear:$VERSION-base}"
 
-    # The registry (whole map), then the commons staged: index cut to them, the
+    # The registry (whole map), then the base corpora staged: index cut to them, the
     # content from the machine's dirs and content trees, the standards, the
     # knowledge seed, and the baked corpora.
 

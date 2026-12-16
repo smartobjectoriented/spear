@@ -117,6 +117,8 @@ class EmbeddedBrowser(policy.Gateway):
                 "LANG": "C.UTF-8",
                 "SPEAR_CHROME_PAIR_FILE": str(Path(cwd) / "pairing.txt"),
             }
+            if os.environ.get("SPEAR_BROWSER_STEP_MS", "").isdigit():
+                env["SPEAR_BROWSER_STEP_MS"] = os.environ["SPEAR_BROWSER_STEP_MS"]
             argv = [
                 str(NODE), str(CLI), "mcp",
                 "--extension", "--no-webmcp", "--codegen", "none",

@@ -9,8 +9,8 @@
  * and memories, so the chat picks the index up at its next launch or right
  * after /reindex.
  *
- *     spear-index [root] [--max-files N] [--exclude DIR]... [--collection NAME]
- *                 [--include-build] [--allow-partial]
+ *     spear-chat corpus index-dir [root] [--max-files N] [--exclude DIR]...
+ *         [--collection NAME] [--include-build] [--allow-partial]
  *
  * --max-files is a runaway guard, not a scope tool: reaching it is an error,
  * because a truncated index answers from whichever directories came first.

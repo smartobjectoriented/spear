@@ -6,7 +6,7 @@
 # container starts, with no re-indexing -- which takes hours and needs every
 # corpus tree present. The index is built on the host and is not in the
 # repository, so a clean clone produces an image that starts and answers, with
-# retrieval empty until `spear-index` fills it. Only the source trees are
+# retrieval empty until `spear-chat corpus index-dir` fills it. Only the source trees are
 # mounted, because they are the user's own working copies and change daily.
 #
 # Corpora are addressed RELATIVE to SPEAR_CORPUS_ROOT (see projects.docker.json)

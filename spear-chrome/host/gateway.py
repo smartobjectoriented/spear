@@ -151,6 +151,10 @@ ALLOWED_TOOLS = {
                   "button": S},
         "required": (),
     },
+    "browser_scroll_to": {
+        "props": {"target": S, "element": S},
+        "required": ("target",),
+    },
     "browser_hover": {
         "props": {"target": S, "element": S},
         "required": (),
@@ -226,9 +230,10 @@ ALLOWED_TOOLS = {
     },
 }
 
-# Conservative read/write classification: only snapshot reads. Everything
-# else is annotated as potentially mutating regardless of actual semantics.
-READ_ONLY_TOOLS = frozenset({"browser_snapshot", "browser_history", "browser_downloads"})
+# Conservative read/write classification: only tools that read or scroll.
+# Everything else is annotated as potentially mutating.
+READ_ONLY_TOOLS = frozenset({"browser_snapshot", "browser_scroll_to", "browser_history",
+                             "browser_downloads"})
 
 
 def _bounded_text(value, limit, label):

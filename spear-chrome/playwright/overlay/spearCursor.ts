@@ -106,7 +106,8 @@ function coveringElement(element: Element): string {
   const titleId = panel.getAttribute('aria-labelledby');
   const title = titleId ? document.getElementById(titleId.split(' ')[0])?.textContent : null;
   const kind = panel.getAttribute('role') || panel.tagName.toLowerCase();
-  const name = (panel.getAttribute('aria-label') || title || panel.textContent || '').trim().slice(0, 60);
+  const heading = panel.querySelector('h1,h2,h3,[role="heading"]')?.textContent;
+  const name = (panel.getAttribute('aria-label') || title || heading || panel.textContent || '').trim().slice(0, 60);
   return name ? `${kind} "${name}"` : kind;
 }
 

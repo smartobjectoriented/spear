@@ -63,14 +63,14 @@ const char *machine_config_target(void)
 }
 
 /**
- * @brief The commented menu seeded below the marker: local.conf.example.
+ * @brief The commented menu seeded below the marker: local.conf.template.
  *
  * @return Its path.
  */
 
-const char *machine_config_example(void)
+const char *machine_config_template(void)
 {
-	return sp_path_join(machine_config_app_dir(), "local.conf.example", NULL);
+	return sp_path_join(machine_config_app_dir(), "local.conf.template", NULL);
 }
 
 /**
@@ -494,18 +494,18 @@ static int run(const sp_val *args, machine_config_remote_revision_fn remote_revi
 
 	/*
 	 * Below the marker: an existing file's own additions, else the
-	 * commented menu of local.conf.example.
+	 * commented menu of local.conf.template.
 	 */
 
 	if (existing) {
 		local = machine_config_split_local(existing);
-	} else if (sp_streq(name, "local.conf") && sp_fs_exists(machine_config_example())) {
-		const char *example = sp_fs_read_text(machine_config_example());
+	} else if (sp_streq(name, "local.conf") && sp_fs_exists(machine_config_template())) {
+		const char *tmpl = sp_fs_read_text(machine_config_template());
 
-		if (!example)
+		if (!tmpl)
 			return -1;
 
-		local = machine_config_split_local(example);
+		local = machine_config_split_local(tmpl);
 	} else {
 		local = "";
 	}

@@ -42,7 +42,7 @@ tracked content; nothing is written there.
        ``env.sh`` and by the image scripts (``scripts/docker/build.sh``,
        ``spear-image``). Written by ``scripts/spear-configure``, which keeps
        what follows its local-additions marker
-   * - ``client/local.conf.example``
+   * - ``client/local.conf.template``
      - yes
      - its shape, for reading; ``spear-configure`` writes the real one
    * - ``<config>/active-model.conf``

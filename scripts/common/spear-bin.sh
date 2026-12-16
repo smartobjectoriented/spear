@@ -130,18 +130,37 @@ _spear_migrate_client() {
 		mkdir -p "$(dirname "$2")" && mv "$1" "$2" && echo "spear: moved $1 -> $2" >&2
 	}
 
+	# The assignments of $1 to a variable $2 does not set, appended to $2.
+
+	_spear_mig_missing() {
+		local line var added=""
+		while IFS= read -r line; do
+			[[ "$line" =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)= ]] || continue
+			var="${BASH_REMATCH[2]}"
+			[ "$var" != SPEAR_STATE_DIR ] || continue
+			grep -Eq "^[[:space:]]*(export[[:space:]]+)?$var=" "$2" 2>/dev/null && continue
+			[ -n "$added" ] || printf '\n# Settings of %s that %s lacked.\n' "$1" "$2" >> "$2"
+			printf '%s\n' "$line" >> "$2" && added=1
+		done < "$1"
+		[ -z "$added" ] || echo "spear: added the settings of $1 missing from $2" >&2
+	}
+
 	# 1. local.conf, machine.env being its former name. What the
 	# configuration directory already holds stays first; the client copy is
 	# appended to it.
 
 	# The old code read machine.env only when there was no local.conf: beside
-	# one, it is a stale copy and goes to the backup like the others.
+	# one, it goes to the backup, and only its settings the configuration
+	# lacks are added to it.
+	#
+	# SPEAR_STATE_DIR is left out: it decides where the state goes below.
 
 	mkdir -p "$config" || return 0
 	for name in local.conf machine.env; do
 		_spear_mig_untracked "$name" || continue
 		src="$client/$name"
 		if [ "$name" = machine.env ] && [ -e "$client/local.conf" -o -n "$adopted" ]; then
+			_spear_mig_missing "$src" "$config/local.conf"
 			pending+=("$src")
 			continue
 		fi

@@ -3,7 +3,7 @@
 skinparam linetype polyline
 start
 :spear-image build <tier> -> build-tiered.sh <tier>;
-:read ~/.config/spear/local.conf (SPEAR_COMMONS, SPEAR_BAKE, ...);
+:read ~/.config/spear/local.conf (SPEAR_BASE_CORPORA, SPEAR_BAKE, ...);
 switch (tier?)
 case (harness)
   :build_harness(): Dockerfile.harness
@@ -16,7 +16,7 @@ case (base)
   :spear-tools gen-registry;
   :stage-index, stage-content,
   stage-standards, stage-knowledge,
-  stage-corpora (--bake COMMONS);
+  stage-corpora (--bake BASE_CORPORA);
   :docker build Dockerfile.base
   FROM runtime -> <tag>-content;
   :build_harness tools code;

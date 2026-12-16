@@ -12,7 +12,7 @@
 #     spear-image pull    <base|project|all>                 (refresh local tags from registry)
 #     spear-image init-project [--bake a,b] [--name NAME] [--refresh]
 #     spear-image config  [KEY [VALUE | --add a,b | --rm a,b | --unset]]
-#                         (the settings the builds read: commons, bake, registry...)
+#                         (the settings the builds read: base-corpora, bake, registry...)
 #     spear-image list
 #     spear-image inspect <public|reds|private|TAG>
 #     spear-image run     <public|reds|private|TAG> [spear-docker options] [-- harness args]

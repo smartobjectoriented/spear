@@ -96,7 +96,43 @@ function validEndpoint(value: string): boolean {
 }
 
 """)
-    text = once(text, "const ConnectApp: React.FC = () => {", "const APPROVAL_KEY = 'spear-approval';\n\nfunction spearSession(request: string): string {\n  return request.split('.')[0];\n}\n\n// What a SPEAR session was given: the tabs it was allowed, or the connect\n// page itself when it was given a blank tab.\nasync function rememberApproval(request: string, selection: Selection): Promise<void> {\n  let tabIds = selection.tabIds ?? [];\n  if (selection.groupId === undefined && !tabIds.length) {\n    const self = await chrome.tabs.getCurrent();\n    tabIds = self?.id ? [self.id] : [];\n  }\n  localStorage.setItem(APPROVAL_KEY, JSON.stringify({ session: spearSession(request), tabIds }));\n}\n\nasync function approvedSelection(request: string): Promise<Selection | null> {\n  let approval: { session?: string, tabIds?: number[] };\n  try {\n    approval = JSON.parse(localStorage.getItem(APPROVAL_KEY) || '{}');\n  } catch {\n    return null;\n  }\n  if (approval.session !== spearSession(request))\n    return null;\n  const open = await Promise.all((approval.tabIds ?? []).map(id => chrome.tabs.get(id).then(() => id, () => 0)));\n  const tabIds = open.filter(id => id);\n  return tabIds.length ? { tabIds } : {};\n}\n\nconst ConnectApp: React.FC = () => {")
+    text = once(text, "const ConnectApp: React.FC = () => {", """const APPROVAL_KEY = 'spear-approval';
+
+// The user approves SPEAR once per Chrome session: session storage ends
+// when Chrome closes. A later SPEAR, of this launch or the next, gets the
+// tabs given last, or the connect page itself as a blank tab.
+async function rememberApproval(selection: Selection): Promise<void> {
+  let tabIds = selection.tabIds ?? [];
+
+  if (selection.groupId === undefined && !tabIds.length) {
+    const self = await chrome.tabs.getCurrent();
+    tabIds = self?.id ? [self.id] : [];
+  }
+
+  await chrome.storage.session.set({ [APPROVAL_KEY]: { tabIds } });
+}
+
+async function approvedSelection(): Promise<Selection | null> {
+  const stored = await chrome.storage.session.get(APPROVAL_KEY);
+  const approval = stored[APPROVAL_KEY] as { tabIds?: number[] } | undefined;
+
+  if (!approval)
+    return null;
+
+  const open = await Promise.all((approval.tabIds ?? []).map(id => chrome.tabs.get(id).then(() => id, () => 0)));
+  const tabIds = open.filter(id => id);
+  return tabIds.length ? { tabIds } : {};
+}
+
+// SPEAR works in front of the user: its tab active, its window focused.
+async function focusTab(tabId: number): Promise<void> {
+  const tab = await chrome.tabs.update(tabId, { active: true });
+
+  if (tab?.windowId !== undefined)
+    await chrome.windows.update(tab.windowId, { focused: true });
+}
+
+const ConnectApp: React.FC = () => {""")
     text = once(text, "const [selection, setSelection] = useState<Selection>({});",
                 "const [selection, setSelection] = useState<Selection>({});\n"
                 "  const [endpoint, setEndpoint] = useState('');\n"
@@ -121,7 +157,7 @@ function validEndpoint(value: string): boolean {
         if (!reply?.success)
           throw new Error('Pairing refused');
         // Before connecting: given a blank tab, this page navigates away.
-        await rememberApproval(request, selection);
+        await rememberApproval(selection);
       }
       const response = await chrome.runtime.sendMessage<PageMessage>({ type: 'connect', options, selection });
       if (!response?.success)
@@ -167,13 +203,15 @@ function validEndpoint(value: string): boolean {
           const response = await chrome.runtime.sendNativeMessage('ch.spear.chrome', { action: 'ready', request });
           if (!response?.ready)
             throw new Error('Pairing unavailable');
-          // SPEAR lets go of Chrome after each turn. The session the user
-          // approved comes back to its tabs without asking again.
-          const approved = await approvedSelection(request);
+          const self = await chrome.tabs.getCurrent();
+          if (self?.id)
+            await focusTab(self.id);
+          // SPEAR lets go of Chrome after each turn. Once approved in this
+          // Chrome session, it comes back to its tabs without asking again.
+          const approved = await approvedSelection();
           if (approved) {
-            const self = await chrome.tabs.getCurrent();
             if (await connect(approved, request) && approved.tabIds?.length && self?.id) {
-              await chrome.tabs.update(approved.tabIds[0], { active: true });
+              await focusTab(approved.tabIds[0]);
               await chrome.tabs.remove(self.id);
             }
             return;
@@ -287,7 +325,7 @@ def main():
     data.update(name="SPEAR Chrome", description="SPEAR browser automation", key=old_pin["publicKey"])
     data["action"]["default_title"] = "SPEAR Chrome"
     for permission in ("nativeMessaging", "history", "bookmarks", "downloads",
-                       "browsingData", "contentSettings", "privacy"):
+                       "browsingData", "contentSettings", "privacy", "storage"):
         if permission not in data["permissions"]:
             data["permissions"].append(permission)
     chromium = root / "packages/playwright-core/src/server/chromium"

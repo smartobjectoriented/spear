@@ -140,15 +140,6 @@ Scenario *shapes_partial_slot_supported(const Family *family);
 Scenario *shapes_word_order(const Family *family);
 
 /**
- * @brief The question of shapes_word_order() over a rule that assigns both words.
- *
- * @param family  Vocabulary of the scenario.
- * @return The answerable scenario, targeting SHAPES_CONTROL.
- */
-
-Scenario *shapes_word_order_supported(const Family *family);
-
-/**
  * @brief An approved structure that resolves one member and not the other.
  *
  * @param family  Vocabulary of the scenario.

@@ -67,8 +67,6 @@ static const struct net4 private4_exceptions[] = {
 };
 
 static const struct net4 shared4 = { { 100, 64, 0, 0 }, 10 };
-static const struct net4 loopback4 = { { 127, 0, 0, 0 }, 8 };
-static const struct net4 linklocal4 = { { 169, 254, 0, 0 }, 16 };
 static const struct net4 multicast4 = { { 224, 0, 0, 0 }, 4 };
 static const struct net4 reserved4 = { { 240, 0, 0, 0 }, 4 };
 
@@ -93,8 +91,6 @@ static const struct net6 reserved6[] = {
 	{ { 0xf000 }, 5 }, { { 0xf800 }, 6 }, { { 0xfe00 }, 9 },
 };
 
-static const struct net6 linklocal6 = { { 0xfe80 }, 10 };
-static const struct net6 sitelocal6 = { { 0xfec0 }, 10 };
 static const struct net6 multicast6 = { { 0xff00 }, 8 };
 
 /**
@@ -561,44 +557,6 @@ bool Ip::is_global() const
 		return false;
 
 	return !Ip::is_private(this);
-}
-
-/**
- * @brief Loopback: 127.0.0.0/8 or ::1.
- *
- * @return True for a loopback address.
- */
-
-bool Ip::is_loopback() const
-{
-	static const uint8_t one[16] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 };
-
-	if (this->version == 4)
-		return in_nets4(this, &loopback4, 1);
-
-	return !memcmp(this->addr, one, sizeof(one));
-}
-
-/**
- * @brief Link-local: 169.254.0.0/16 or fe80::/10.
- *
- * @return True for a link-local address.
- */
-
-bool Ip::is_link_local() const
-{
-	return in_nets4(this, &linklocal4, 1) || in_nets6(this, &linklocal6, 1);
-}
-
-/**
- * @brief Site-local: fec0::/10, which RFC 3879 deprecated.
- *
- * @return True for a site-local IPv6 address; never for IPv4.
- */
-
-bool Ip::is_site_local() const
-{
-	return in_nets6(this, &sitelocal6, 1);
 }
 
 /**
@@ -1460,46 +1418,4 @@ char *sp_net_hostname(void)
 	gethostname(name, sizeof(name) - 1);
 
 	return sp_strdup(name);
-}
-
-/**
- * @brief The fully qualified name of this machine.
- *
- * @return The first name the resolver gives for the host name that holds a
- *         dot; the host name itself when it knows none.
- */
-
-char *sp_net_fqdn(void)
-{
-	char *name = sp_net_hostname();
-	struct addrinfo hints = { .ai_socktype = SOCK_STREAM }, *list = NULL;
-	struct hostent entry, *found = NULL;
-	char buf[8192];
-	const void *addr;
-	socklen_t addr_len;
-	int err, i;
-
-	if (getaddrinfo(name, NULL, &hints, &list) || !list)
-		return name;
-
-	if (list->ai_family == AF_INET6) {
-		addr = &((struct sockaddr_in6 *)list->ai_addr)->sin6_addr;
-		addr_len = sizeof(struct in6_addr);
-	} else {
-		addr = &((struct sockaddr_in *)list->ai_addr)->sin_addr;
-		addr_len = sizeof(struct in_addr);
-	}
-
-	if (!gethostbyaddr_r(addr, addr_len, list->ai_family, &entry, buf, sizeof(buf), &found,
-			     &err) && found) {
-		name = sp_strdup(found->h_name);
-
-		for (i = 0; !strchr(name, '.') && found->h_aliases && found->h_aliases[i]; i++)
-			if (strchr(found->h_aliases[i], '.'))
-				name = sp_strdup(found->h_aliases[i]);
-	}
-
-	freeaddrinfo(list);
-
-	return name;
 }

@@ -153,7 +153,6 @@ static void test_model_turn(void)
 {
 	Vec *tools = Vec::create();
 	Vec *messages = Vec::create();
-	enum runtime_terminal_reason reason;
 	Set *ids;
 
 	tools->push(ToolDefinition::create("read", "Reads \xC3\xA9",
@@ -170,9 +169,8 @@ static void test_model_turn(void)
 	SP_EXPECT_INT((int64_t)Set::len(ids), 1);
 	SP_EXPECT(Set::has(ids, "k1"));
 
-	SP_EXPECT(runtime_terminal_reason_parse("tool_budget_exhausted", &reason));
-	SP_EXPECT_STR(runtime_terminal_reason_str(reason), "tool_budget_exhausted");
-	SP_EXPECT(!runtime_terminal_reason_parse("nope", &reason));
+	SP_EXPECT_STR(runtime_terminal_reason_str(RUNTIME_TERMINAL_REASON_TOOL_BUDGET_EXHAUSTED),
+		      "tool_budget_exhausted");
 }
 
 /**

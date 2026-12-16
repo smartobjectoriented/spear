@@ -106,34 +106,6 @@ const Set *answer_repair_repairable(void)
 }
 
 /**
- * @brief Findings a rewrite cannot fix: a bound nothing states is not a wording problem.
- *
- * @return The finding kinds; never NULL.
- */
-
-const Set *answer_repair_not_repairable(void)
-{
-	pthread_once(&sets_once, sets_init);
-
-	return not_repairable;
-}
-
-/**
- * @brief Findings that bear on what was concluded.
- *
- * A repair may legitimately change the conclusion to settle one of these.
- *
- * @return The finding kinds; never NULL.
- */
-
-const Set *answer_repair_conclusion_bearing(void)
-{
-	pthread_once(&sets_once, sets_init);
-
-	return conclusion_bearing;
-}
-
-/**
  * @brief Findings about the wording around a conclusion that still stands.
  *
  * @return The finding kinds; never NULL.

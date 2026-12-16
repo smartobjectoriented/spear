@@ -676,37 +676,6 @@ sp_val *build_pairs_render_dpo_strings(const sp_val *record,
 }
 
 /**
- * @brief Renders the whole conversation with one answer attached, for equivalence checks.
- *
- * @param record     Trainer record.
- * @param side       "chosen" or "rejected".
- * @param tokenizer  Chat template to render with.
- * @return The rendered conversation; NULL with a pending error on failure.
- * @exception KeyError when the record lacks "prompt" or the side.
- */
-
-char *build_pairs_conversational_reference(const sp_val *record, const char *side,
-					   const BuildPairsTokenizer *tokenizer)
-{
-	sp_val *prompt = need(record, "prompt");
-	sp_val *answer, *messages;
-
-	if (!prompt)
-		return NULL;
-
-	answer = need(record, side);
-
-	if (!answer)
-		return NULL;
-
-	messages = spv_slice(prompt, 0, SP_END);
-	spv_extend(messages, answer);
-
-	return tokenizer->apply_chat_template(messages, record_tools(record),
-					      false);
-}
-
-/**
  * @brief Reads one trace file as a list of rows.
  *
  * @param phase  Source phase whose file is read.

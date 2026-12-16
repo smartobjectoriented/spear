@@ -158,23 +158,6 @@ Vec *Vec::copy() const
 }
 
 /**
- * @brief Reverses a vector in place.
- *
- */
-
-void Vec::reverse()
-{
-	size_t i;
-
-	for (i = 0; i < this->len / 2; i++) {
-		void *tmp = this->items[i];
-
-		this->items[i] = this->items[this->len - 1 - i];
-		this->items[this->len - 1 - i] = tmp;
-	}
-}
-
-/**
  * @brief Finds an item by identity.
  *
  * @param v     Vector to search; may be NULL.

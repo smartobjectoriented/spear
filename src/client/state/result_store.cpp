@@ -122,26 +122,6 @@ ResultReference *ResultStore::put(struct sp_bytes content, const char *task_id,
 }
 
 /**
- * @brief Stores a text as its UTF-8 bytes; see ResultStore::put().
- *
- * @param content   The text to keep.
- * @param task_id   Owning task, or NULL.
- * @param metadata  A dict kept beside the result, or NULL for none.
- * @return The reference; NULL with a pending error.
- * @exception OSError when a file cannot be written.
- */
-
-ResultReference *ResultStore::put_text(const char *content, const char *task_id,
-					       const sp_val *metadata)
-{
-	struct sp_bytes payload = { (const uint8_t *)sp_or(content, ""), 0 };
-
-	payload.len = strlen((const char *)payload.data);
-
-	return this->put(payload, task_id, metadata);
-}
-
-/**
  * @brief Reads a stored result back, checking its digest.
  *
  * A caller naming its task may only read results belonging to it or to no

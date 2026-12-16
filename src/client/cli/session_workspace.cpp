@@ -247,18 +247,6 @@ Workspace *session_workspace_workspace(void)
 }
 
 /**
- * @brief Replaces the session's workspace.
- *
- * @param workspace  New workspace; may be NULL.
- */
-
-void session_workspace_set_workspace(Workspace *workspace)
-{
-	ensure_init();
-	st.workspace = workspace;
-}
-
-/**
  * @brief Names the other writable trees and the one way to address them.
  *
  * @return A sentence for the prompt, with its leading space; "" when the
@@ -502,18 +490,6 @@ sp_val *session_workspace_project_spec(void)
 }
 
 /**
- * @brief Replaces the bound project's specification.
- *
- * @param spec  New specification, a dict.
- */
-
-void session_workspace_set_project_spec(sp_val *spec)
-{
-	ensure_init();
-	st.project_spec = spec;
-}
-
-/**
  * @brief Name of the bound project.
  *
  * @return The name.
@@ -527,18 +503,6 @@ const char *session_workspace_project(void)
 }
 
 /**
- * @brief Replaces the name of the bound project, and nothing derived from it.
- *
- * @param name  New name.
- */
-
-void session_workspace_set_project_name(const char *name)
-{
-	ensure_init();
-	st.project = name;
-}
-
-/**
  * @brief Where the tools run: the directory the session was launched in.
  *
  * @return Its real path.
@@ -549,18 +513,6 @@ const char *session_workspace_project_root(void)
 	ensure_init();
 
 	return st.project_root;
-}
-
-/**
- * @brief Replaces the directory the tools run in.
- *
- * @param path  New root.
- */
-
-void session_workspace_set_project_root(const char *path)
-{
-	ensure_init();
-	st.project_root = path;
 }
 
 /**
@@ -654,18 +606,6 @@ const char *session_workspace_memories_file(void)
 }
 
 /**
- * @brief Replaces the memories file.
- *
- * @param path  New path.
- */
-
-void session_workspace_set_memories_file(const char *path)
-{
-	ensure_init();
-	st.memories_file = path;
-}
-
-/**
  * @brief The conversation this process holds.
  *
  * @return Its name; NULL for the corpus's default one.
@@ -751,18 +691,6 @@ enum execution_mode session_workspace_execution_mode(void)
 }
 
 /**
- * @brief Replaces the execution mode of the session.
- *
- * @param mode  New mode.
- */
-
-void session_workspace_set_execution_mode(enum execution_mode mode)
-{
-	ensure_init();
-	st.execution_mode = mode;
-}
-
-/**
  * @brief Capability policy of the session.
  *
  * @return The policy.
@@ -773,21 +701,6 @@ CapabilityPolicy *session_workspace_capability_policy(void)
 	ensure_init();
 
 	return st.capability_policy;
-}
-
-/**
- * @brief Whether the session was launched in auto mode.
- *
- * A display flag only: decisions read the execution mode.
- *
- * @return True when it was.
- */
-
-bool session_workspace_bypass_permissions(void)
-{
-	ensure_init();
-
-	return st.bypass_permissions;
 }
 
 /**
@@ -3185,42 +3098,6 @@ const char *session_workspace_preserve_third_party_header(const char *old, const
 }
 
 /**
- * @brief Programs that only read.
- *
- * @return Their names.
- */
-
-const Set *session_workspace_readonly_bins(void)
-{
-	static Set *bins;
-
-	if (!bins)
-		bins = Set::of("cat", "ls", "grep", "egrep", "fgrep", "find", "head", "tail", "wc",
-				 "stat", "file", "pwd", "tree", "du", "df", "which", "type",
-				 "readlink", "basename", "dirname", "md5sum", "sha256sum", "diff",
-				 "sort", "uniq", "cut", "awk", "sed", NULL);
-
-	return bins;
-}
-
-/**
- * @brief Subcommands of git that only read.
- *
- * @return Their names.
- */
-
-const Set *session_workspace_git_readonly(void)
-{
-	static Set *subcommands;
-
-	if (!subcommands)
-		subcommands = Set::of("status", "log", "diff", "show", "branch", "ls-files",
-					"blame", "describe", "rev-parse", "reflog", "stash", NULL);
-
-	return subcommands;
-}
-
-/**
  * @brief Command policy of the session.
  *
  * @return The policy, bound to the workspace.
@@ -3244,63 +3121,6 @@ ToolRuntimeCommandRunner *session_workspace_command_runner(void)
 	ensure_init();
 
 	return st.command_runner;
-}
-
-/**
- * @brief Replaces the command runner of the session.
- *
- * @param runner  New runner; may be NULL.
- */
-
-void session_workspace_set_command_runner(ToolRuntimeCommandRunner *runner)
-{
-	ensure_init();
-	st.command_runner = runner;
-}
-
-/**
- * @brief Tells whether every stage of a pipeline is a known read-only command.
- *
- * Any redirection or substitution makes it false.
- *
- * @param cmd  The command.
- * @return True when it only reads.
- */
-
-bool session_workspace_is_readonly_cmd(const char *cmd)
-{
-	Strv *segments;
-
-	if (Re::search_p("[><]|\\$\\(|`", 0, cmd))
-		return false;
-
-	if (Re::search_p("\\bsed\\b[^|;&]*-i", 0, cmd))
-		return false;
-
-	segments = Re::split_p("\\||&&|;", 0, cmd, 0);
-
-	for (size_t i = 0; i < segments->len; i++) {
-		Strv *tok = sp_split(sp_strip(segments->items[i]), NULL);
-
-		if (!tok->len)
-			continue;
-
-		if (sp_streq(tok->items[0], "cd"))
-			continue;
-
-		if (sp_streq(tok->items[0], "git")) {
-			if (tok->len > 1 && Set::has(session_workspace_git_readonly(), tok->items[1]) &&
-			    !sp_streq(tok->items[1], "stash"))
-				continue;
-
-			return false;
-		}
-
-		if (!Set::has(session_workspace_readonly_bins(), tok->items[0]))
-			return false;
-	}
-
-	return true;
 }
 
 /**

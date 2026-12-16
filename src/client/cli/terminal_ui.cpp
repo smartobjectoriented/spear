@@ -187,32 +187,6 @@ static void ensure_init(void)
 	pthread_once(&init_once, init_once_fn);
 }
 
-/**
- * @brief Runs what the module does once, before its first use.
- *
- * Routes the standard output through the status line and reads
- * SPEAR_TURN_LIVENESS and SPEAR_HARNESS_STEP_ALLOWANCE. Every function of the
- * module calls it on first use; a program calls it at start to learn of a bad
- * setting before anything else runs.
- *
- * @return 0, or -1 with a pending error.
- * @exception ValueError when SPEAR_TURN_LIVENESS is not an integer.
- */
-
-int terminal_ui_init(void)
-{
-	ensure_init();
-
-	if (turn_liveness_error) {
-		sp_raise(&ValueError, "invalid literal for int() with base 10: %s",
-			 sp_repr(turn_liveness_error));
-
-		return -1;
-	}
-
-	return 0;
-}
-
 static void say_flush(const char *fmt, ...) SP_PRINTF(1, 2);
 
 /**
@@ -695,17 +669,6 @@ void terminal_ui_terminal_output_exit(void)
 }
 
 /**
- * @brief Creates a status line with nothing shown.
- *
- * @return The status line.
- */
-
-StatusLine *StatusLine::create()
-{
-	return SP_NEW(StatusLine);
-}
-
-/**
  * @brief Starts the clock every activity of the turn shows.
  *
  */
@@ -757,29 +720,6 @@ void StatusLine::show(const char *text)
 	fflush(stdout);
 	this->pending = true;
 	this->writing = false;
-	funlockfile(stdout);
-	terminal_ui_terminal_output_exit();
-}
-
-/**
- * @brief Erases the status text, for output that needs to keep the line.
- *
- */
-
-void StatusLine::clear()
-{
-	terminal_ui_terminal_output_enter();
-	flockfile(stdout);
-
-	if (this->pending) {
-		fflush(stdout);
-		this->writing = true;
-		fputs("\r\033[K", stdout);
-		fflush(stdout);
-		this->pending = false;
-		this->writing = false;
-	}
-
 	funlockfile(stdout);
 	terminal_ui_terminal_output_exit();
 }
@@ -1146,40 +1086,6 @@ void Liveness::harness_step_exit(Liveness *self, struct liveness_step *step)
 }
 
 /**
- * @brief Reports the harness step that is past its own deadline.
- *
- * @param self  Clock.
- * @param now   Monotonic time to judge at, a float; NULL for the current time.
- * @return The overrun, or NULL when there is none.
- */
-
-struct liveness_overrun_result *Liveness::overrun(Liveness *self, sp_val *now)
-{
-	struct liveness_overrun_result *result;
-	struct liveness_step *step;
-	double t;
-
-	pthread_mutex_lock(&self->step_lock);
-	step = self->step;
-	pthread_mutex_unlock(&self->step_lock);
-
-	if (!step)
-		return NULL;
-
-	t = now ? spv_as_float(now, 0) : sp_time_monotonic();
-
-	if (!(t > step->deadline))
-		return NULL;
-
-	result = SP_NEW(struct liveness_overrun_result);
-	result->name = step->name;
-	result->seconds = t - step->started;
-	result->task_id = step->task_id;
-
-	return result;
-}
-
-/**
  * @brief Takes one watchdog decision and requests the cancellation it calls for.
  *
  * Decision and request are one critical section, so a step closing between
@@ -1249,34 +1155,6 @@ out:
 		sp_err_clear();
 
 	return result;
-}
-
-/**
- * @brief How long the turn has shown no sign of life.
- *
- * A harness step within its deadline, like a command within its timeout,
- * counts as life.
- *
- * @param self  Clock.
- * @param now   Monotonic time to judge at, a float; NULL for the current time.
- * @return Seconds of silence, 0 when the turn is alive.
- */
-
-double Liveness::silent_for(Liveness *self, sp_val *now)
-{
-	double t = now ? spv_as_float(now, 0) : sp_time_monotonic();
-	struct liveness_step *step;
-
-	/* A step within its deadline is the harness working, not the provider silent. */
-
-	pthread_mutex_lock(&self->step_lock);
-	step = self->step;
-	pthread_mutex_unlock(&self->step_lock);
-
-	if (step)
-		return t < step->deadline ? 0.0 : t - step->deadline;
-
-	return t < self->until ? 0.0 : t - fmax(self->at, self->until);
 }
 
 /**

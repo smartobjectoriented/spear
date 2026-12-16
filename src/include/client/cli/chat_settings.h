@@ -273,15 +273,6 @@ FileSessionStore *chat_settings_session_store(void);
 const char *chat_settings_checkpoint_root(void);
 
 /**
- * @brief Tells whether turns are captured as training episodes.
- *
- * @return false when SPEAR_TRAINING_CAPTURE is "0", "false", "no" or "off",
- *         whatever its case; true otherwise.
- */
-
-bool chat_settings_training_capture_enabled(void);
-
-/**
  * @brief Gives the store of captured training episodes.
  *
  * @return The store rooted at audit/training-data under the state directory;

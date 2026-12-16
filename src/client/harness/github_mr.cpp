@@ -123,17 +123,6 @@ sp_val *GithubTransportReply::json() const
 }
 
 /**
- * @brief Builds the bare interface, whose request is not implemented.
- *
- * @return A transport with no request function.
- */
-
-GithubMrTransport *GithubMrTransport::create()
-{
-	return new GithubMrTransport();
-}
-
-/**
  * @brief Sends one request through a transport.
  *
  * @param method   HTTP method.
@@ -1084,9 +1073,4 @@ sp_val *GithubMrClient::merge(const sp_val *number, const char *expected_sha,
 		"state", spv_str("closed"), "mergeable_state", NULL,
 		"merged_commit_sha", spv_str(merged_sha), "web_url", NULL,
 		"message", spv_str("pull request merged and verified"), NULL);
-}
-
-GithubMrClient *github_mr_configure_from_env(const sp_val *env)
-{
-	return GithubMrClient::from_env(env);
 }

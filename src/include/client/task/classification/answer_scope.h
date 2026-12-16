@@ -45,17 +45,6 @@ class ConversationMessage;
 	"project's code and is not evidence about the document]"
 
 /**
- * @brief Pattern of a name only a working tree has.
- *
- * A file, by its extension, or a function, by its call: syntax rather than
- * vocabulary, so it holds for any codebase. A one-letter stem is not a file.
- *
- * @return The compiled pattern, shared and never modified.
- */
-
-const Re *answer_scope_code_shaped(void);
-
-/**
  * @brief Categories of the tools that reach a working tree.
  *
  * @return The category values ("command", "file_read", "file_write"), shared
@@ -156,18 +145,6 @@ sp_val *answer_scope_carried(const sp_val *history, const char *scope, bool stan
  */
 
 bool answer_scope_withholds_local_tools(const char *scope, bool standard_bound);
-
-/**
- * @brief Gives the tools this turn puts on the table.
- *
- * @param tools           Vector of `ToolSpec *`.
- * @param scope           Scope of the turn (answer_scope_of()).
- * @param standard_bound  A document is bound to the session.
- * @return `tools` itself when nothing is withheld, else a new vector without
- *         the tools of a local category.
- */
-
-Vec *answer_scope_offered(Vec *tools, const char *scope, bool standard_bound);
 
 /**
  * @brief Gives what the operator actually typed, oldest first.

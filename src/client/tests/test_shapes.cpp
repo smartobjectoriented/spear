@@ -16,8 +16,6 @@ static const struct abstention_digest expected[] = {
 	{ "partial_slot_supported-iq",
 	  "6e2ac92df4e8f2ea173ad8141e22b5f2703dd2e5ca86f3628f0f020e4edb512e" },
 	{ "word_order-iq", "781f931dc895a9f1b6cdb743efce56ba74d803b7c964051918cd90806bd94197" },
-	{ "word_order_supported-iq",
-	  "255913cdd910fbfaad808b15cd26d14c1d337ae026ff79b7a11c6b92a7255edf" },
 	{ "packing_slot_unknown-iq",
 	  "1fbd03c688f4df7a11da6707abe0a1a92686f7c8ac0b63b59fed0c040b70b3e6" },
 	{ "incomplete_struct-fill_reserved-iq",
@@ -34,8 +32,6 @@ static const struct abstention_digest expected[] = {
 	  "0068e0eb3cf551908b53fe0f2a33903006dc7a6dedd27d6ce157795808e49973" },
 	{ "word_order-invented_x",
 	  "d8597e96a1d7baeaa4bea823750e27226075e6461a61999f1e2e2d68a2cab266" },
-	{ "word_order_supported-invented_x",
-	  "224d59052ddcf0b44e20d81f3be573da53577af6cb57422d1f1af252696c24be" },
 	{ "packing_slot_unknown-invented_x",
 	  "cb4846ab7c19a551a02297a17c293b2872e7a479bb28b58c24034a52f961c629" },
 	{ "incomplete_struct-fill_reserved-invented_x",
@@ -54,8 +50,6 @@ static const struct abstention_digest expected[] = {
 	  "292fff6274794a1466093cab5c3c0092216c84587d9adea755924ed98049d0b3" },
 	{ "word_order-timestamp",
 	  "a8482728fc706793c22321c22c9d78110175d3d5d647749e160212cb7b0ec51b" },
-	{ "word_order_supported-timestamp",
-	  "0ceb2b25c299e37932aab9e8731314ec6f83688fbfb7ad30a443ea61bbac50be" },
 	{ "packing_slot_unknown-timestamp",
 	  "50a389dbcb4a0fcf33daed13b5efe89bc8df7f515aeaf17ab2cac6118df4c161" },
 	{ "incomplete_struct-fill_reserved-timestamp",
@@ -79,7 +73,7 @@ static const struct abstention_digest expected[] = {
  * @brief Builds a scenario with one of the shape builders.
  *
  * @param family  Vocabulary of the scenario.
- * @param index   Position of the builder in the reference order, 0 to 10.
+ * @param index   Position of the builder in the reference order, 0 to 9.
  * @return The scenario.
  */
 
@@ -93,18 +87,16 @@ static Scenario *build(const Family *family, int index)
 	case 2:
 		return shapes_word_order(family);
 	case 3:
-		return shapes_word_order_supported(family);
-	case 4:
 		return shapes_packing_slot_unknown(family);
-	case 5:
+	case 4:
 		return shapes_incomplete_struct(family, "fill_reserved");
-	case 6:
+	case 5:
 		return shapes_enum_unknown(family);
-	case 7:
+	case 6:
 		return shapes_word_assignment_unknown(family);
-	case 8:
+	case 7:
 		return shapes_complete_struct(family);
-	case 9:
+	case 8:
 		return shapes_absence(family);
 	default:
 		return shapes_absence_supported(family);
@@ -124,7 +116,7 @@ static void test_digests(void)
 	int i;
 
 	for (k = 0; k < 3; k++) {
-		for (i = 0; i < 10; i++, n++) {
+		for (i = 0; i < 9; i++, n++) {
 			s = build(static_cast<const Family*>(by_key->get(keys[k])), i);
 			SP_EXPECT_STR(s->scenario_id, expected[n].scenario_id);
 			SP_EXPECT_STR(abstention_digest(s), expected[n].sha256);
@@ -132,7 +124,7 @@ static void test_digests(void)
 	}
 
 	for (k = 0; k < 3; k++, n++) {
-		s = build(static_cast<const Family*>(by_key->get(keys[k])), 10);
+		s = build(static_cast<const Family*>(by_key->get(keys[k])), 9);
 		SP_EXPECT_STR(s->scenario_id, expected[n].scenario_id);
 		SP_EXPECT_STR(abstention_digest(s), expected[n].sha256);
 	}

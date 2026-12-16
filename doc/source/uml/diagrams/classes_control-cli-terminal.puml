@@ -42,18 +42,12 @@ package "cli" <<Frame>> {
     + {static} harness_step_exit(Liveness*, liveness_step*) : void
     + {static} overrun(Liveness*, sp_val*) : liveness_overrun_result*
     + {static} watchdog(Liveness*, CancellationSource*, int64_t, sp_val*) : liveness_watchdog_result*
-    + {static} silent_for(Liveness*, sp_val*) : double
   }
   class liveness_step <<struct>> {
     + name : const char*
     + deadline : double
     + task_id : const char*
 
-  }
-  class liveness_overrun_result <<struct>> {
-    + name : const char*
-    + seconds : double
-    + task_id : const char*
   }
   class liveness_watchdog_result <<struct>> {
     + kind : liveness_watchdog_kind
@@ -93,7 +87,6 @@ RuntimeObserver <|-- CliRuntimeObserver
 SpinnerProgress o--> "1" Spinner : spinner
 Liveness *--> "0..1" liveness_step : step
 liveness_step --> "0..1" liveness_step : previous
-Liveness ..> liveness_overrun_result
 Liveness ..> liveness_watchdog_result
 Liveness ..> CancellationSource : watchdog cancels
 liveness_watchdog_result --> liveness_watchdog_kind

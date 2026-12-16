@@ -263,8 +263,7 @@ static int float_of(const sp_val *value, double *out)
 /**
  * @brief Builds a record from a dict of its fields, with defaults for the rest.
  *
- * Shared by the reading of a sidecar entry and MemoryRecord::from_val(): every
- * failure, whatever its type, is left pending for the caller to rename.
+ * Every failure, whatever its type, is left pending for the caller to rename.
  *
  * @param raw           Fields to read.
  * @param memory_id     Identifier of the record.
@@ -326,53 +325,6 @@ static MemoryRecord *record_from_fields(const sp_val *raw, const char *memory_id
 				 text_of(lookup(raw, "updated_at", spv_str(updated_dflt))),
 				 confidence, tags, supersedes, superseded_by, last_validated,
 				 active);
-}
-
-/**
- * @brief Reads a record back from its dict.
- *
- * @param raw  A dict as MemoryRecord::to_val() makes it; confidence, tags,
- *             supersedes, superseded_by, last_validated and active may be
- *             missing.
- * @return The record; NULL with a pending error.
- * @exception MemoryStoreError when a key is missing or a value is mistyped.
- */
-
-MemoryRecord *MemoryRecord::from_val(const sp_val *raw)
-{
-	static const char *const required[] = {
-		"memory_id", "content", "scope", "source", "provenance", "created_at",
-		"updated_at",
-	};
-	MemoryRecord *record;
-	size_t i;
-
-	if (!spv_is_dict(raw))
-		return static_cast<MemoryRecord*>(sp_raise(&MemoryStoreError, "malformed memory record"));
-
-	for (i = 0; i < SP_ARRAY_LEN(required); i++) {
-		if (!spv_has(raw, required[i]))
-			return static_cast<MemoryRecord*>(sp_raise(&MemoryStoreError, "malformed memory record"));
-	}
-
-	record = record_from_fields(raw, text_of(spv_get(raw, "memory_id")),
-				    text_of(spv_get(raw, "content")),
-				    text_of(spv_get(raw, "scope")),
-				    text_of(spv_get(raw, "source")),
-				    text_of(spv_get(raw, "provenance")),
-				    text_of(spv_get(raw, "created_at")),
-				    text_of(spv_get(raw, "updated_at")));
-
-	if (!record) {
-		if (!sp_err_is(&TypeError) && !sp_err_is(&ValueError))
-			return NULL;
-
-		sp_err_clear();
-
-		return static_cast<MemoryRecord*>(sp_raise(&MemoryStoreError, "malformed memory record"));
-	}
-
-	return record;
 }
 
 /**
@@ -903,23 +855,6 @@ MemorySelection *MarkdownMemoryStore::select(const char *query,
 
 	return MemorySelection::create(selected, query, (int64_t)active->len,
 				    (int64_t)(active->len - selected->len));
-}
-
-/**
- * @brief Number of memories in the Markdown file.
- *
- * @return The count; -1 with a pending error.
- * @exception MemoryStoreError as MarkdownMemoryStore::records().
- */
-
-int64_t MarkdownMemoryStore::count()
-{
-	Vec *records = this->records();
-
-	if (!records)
-		return -1;
-
-	return (int64_t)records->len;
 }
 
 /**

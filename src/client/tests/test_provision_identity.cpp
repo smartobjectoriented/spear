@@ -101,7 +101,6 @@ static void test_keys(void)
 		      "c1:994bc581fa66");
 	SP_EXPECT_STR(ProvisionIdentityKey::str(ProvisionKey::create("8", "Rule", NULL)),
 		      "Rule §8");
-	SP_EXPECT_STR((ProvisionKey::create("8", "Rule", spv_int(3)))->bare_label(), "8-3");
 }
 
 /**
@@ -135,9 +134,6 @@ static void test_ledger(void)
 			      &resolved, &ambiguous), 0);
 	SP_EXPECT_INT(resolved->len, 1);
 	SP_EXPECT_INT(ambiguous->len, 1);
-	SP_EXPECT_STR(sp_join("|", ledger->kinds_for("8.3.1.5", spv_int(1))),
-		      "Permission|Recommendation|Rule");
-	SP_EXPECT(ledger->covers_section("8.3"));
 	SP_EXPECT(ledger->has(ProvisionKey::create("8.3.1.5", "Rule", spv_int(1))));
 }
 

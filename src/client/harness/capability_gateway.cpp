@@ -55,22 +55,6 @@ static double round3(double value)
 }
 
 /**
- * @brief Tells whether a terminal command is addressed to the gateway.
- *
- * Once it is, the gateway answers it, with a result or a refusal, and no
- * shell sees it. Recognised as host_commands_recognised() recognises every
- * command SPEAR answers.
- *
- * @param command  The terminal command; NULL reads as "".
- * @return true when the command addresses spear-capability.
- */
-
-bool capability_gateway_is_capability_command(const char *command)
-{
-	return sp_streq(host_commands_recognised(command), CAPABILITY_GATEWAY_COMMAND);
-}
-
-/**
  * @brief Names how the pending provider failure is recorded.
  *
  * @return The outcome of the failure the pending error stands for.

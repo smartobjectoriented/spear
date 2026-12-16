@@ -67,40 +67,6 @@ public:
 	 */
 
 	const char *section() const;
-
-	/**
-	 * @brief Gives the caption's source id.
-	 *
-	 * @return The caption's "source_id", "" when it has none.
-	 */
-
-	const char *source_id() const;
-
-	/**
-	 * @brief Gives the caption's text on one line.
-	 *
-	 * @return The text with every whitespace run folded to one space.
-	 */
-
-	const char *title() const;
-
-	/**
-	 * @brief Gives the provision key of every row, in the order they were read.
-	 *
-	 * @return The keys (TableRowKey *); NULL with a pending error when
-	 *         reading a row's records fails.
-	 */
-
-	Vec *keys() const;
-
-	/**
-	 * @brief Gives the row unit whose leading key is `key`.
-	 *
-	 * @param key   The number a row starts with.
-	 * @return The first such row; NULL when there is none.
-	 */
-
-	sp_val *row_for(int64_t key) const;
 };
 
 /**
@@ -116,18 +82,5 @@ public:
  */
 
 Vec *evidence_graph_tables_in(const sp_val *units);
-
-/**
- * @brief Links rows and captions in both directions.
- *
- * A caption hit can reach its rows, and a row hit keeps the table it came
- * from.
- *
- * @param units       List of units, as for evidence_graph_tables_in().
- * @param to_caption  Receives a dict: row source id -> caption unit.
- * @param to_rows     Receives a dict: caption source id -> list of row units.
- */
-
-void evidence_graph_link(const sp_val *units, sp_val **to_caption, sp_val **to_rows);
 
 #endif

@@ -156,17 +156,4 @@ Vec *evidence_fetch_statement_facts(const char *text,
 
 Vec *evidence_fetch_unit_facts(const sp_val *payload);
 
-/**
- * @brief Gives the ranges a fetched diagram line prints beside a name.
- *
- * The repository's own stated-range parser decides what counts. A diagram
- * range is local to its word: it establishes a width, never a physical
- * position.
- *
- * @param payload  The tool's result, as for evidence_fetch_unit_facts().
- * @return The accepted ranges (ParsedBitRange *), in reading order.
- */
-
-Vec *evidence_fetch_diagram_ranges(const sp_val *payload);
-
 #endif

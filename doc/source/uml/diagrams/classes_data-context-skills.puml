@@ -1,13 +1,8 @@
 @startuml
 !include style.iuml
 
-package "common" #EEEEEE {
-  class Object
-}
-
 package "normative" #EEEEEE {
   class ProvisionKey
-  class ProvisionRecord
 }
 
 package "context" {
@@ -29,7 +24,6 @@ package "context" {
     +{static} library_save_layered(const char*, const char*, const char*, const char*, const skill_library_save_opts*) : Skill*
     +library_missing_requirements(skill_library_which_fn, void*) : Strv*
     +library_applies_to(const skill_library_applies_to_opts*) : bool
-    +{static} library_reconcile(const Vec*, SkillLibraryCollection*, const char*) : sp_val*
   }
 
   struct skill_library_applies_to_opts {
@@ -46,11 +40,6 @@ package "context" {
     +now : const tm*
   }
 
-  abstract class SkillLibraryCollection {
-    +{abstract} get(const Strv*) : sp_val*
-    +{abstract} upsert(const Strv*, const Strv*, const sp_val*) : int
-    +{abstract} remove(const Strv*) : int
-  }
 
   class Correction {
     +key : ProvisionKey*
@@ -64,10 +53,7 @@ package "context" {
   }
 }
 
-Object <|-- SkillLibraryCollection
 Skill ..> skill_library_applies_to_opts
 Skill ..> skill_library_save_opts
-Skill ..> SkillLibraryCollection : library_reconcile()
 Correction --> "1" ProvisionKey : key
-Correction ..> ProvisionRecord : metadata_overlay_status_of()
 @enduml

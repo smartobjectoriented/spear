@@ -4,7 +4,6 @@
 package "standard (Standards): structure store, review and access" {
   class StandardStructureStore {
     +store : StandardStore*
-    {static} +build_manifest(structures, standard_id, revision, ...) : StandardStructureManifest*
     +save(manifest, structures) : char*
     +load_manifest(standard_id, revision) : StandardStructureManifest*
     +load(standard_id, revision, manifest, structures) : int
@@ -64,7 +63,6 @@ package "standard (Standards): structure store, review and access" {
 }
 
 StandardStructureStore o--> "store" StandardStore
-StandardStructureStore ..> StandardStructureManifest : build_manifest
 StandardStructureStore ..> StandardStructureSet : save / load
 StandardStructureReview o--> "structures_store" StandardStructureStore
 StandardStructureReview o--> "manifest" StandardStructureManifest

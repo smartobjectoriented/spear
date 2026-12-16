@@ -599,22 +599,6 @@ static void add_positioned(const EvidenceLedger *self, Set *covered)
 }
 
 /**
- * @brief Collects the octets the evidence actually places.
- *
- * @return The octet indexes of every field with an offset and a length, each
- *         as decimal text.
- */
-
-Set *EvidenceLedger::positioned_octets() const
-{
-	Set *covered = Set::create();
-
-	add_positioned(this, covered);
-
-	return covered;
-}
-
-/**
  * @brief Tells whether the ledger holds any structural fact.
  *
  * @return true when a field, a label, a record or a cell was observed.

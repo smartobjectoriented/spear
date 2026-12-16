@@ -225,22 +225,6 @@ public:
 	Strv *identifier_forms() const;
 
 	/**
-	 * @brief Selects the units that restrict rather than permit.
-	 *
-	 * @return Vector of EvidenceUnit * whose text prohibits or bounds a quantity.
-	 */
-
-	Vec *restrictive_units() const;
-
-	/**
-	 * @brief Tells whether a retrieved unit states a bound.
-	 *
-	 * @return True when the text of some unit states a maximum, a minimum or an exact count.
-	 */
-
-	bool states_a_bound() const;
-
-	/**
 	 * @brief Resolves the provisions an answer cites.
 	 *
 	 * Asked of the provision ledger: substring matching against unit text cannot
@@ -268,19 +252,6 @@ public:
 	 */
 
 	Vec *cited_units(const char *answer) const;
-
-	/**
-	 * @brief Gives the exact provision instances an answer rests on.
-	 *
-	 * Carried through rather than derived again from the rendered citation: a
-	 * printed label may name several declarations.
-	 *
-	 * @param answer  Answer text; NULL reads as empty.
-	 * @return Vector of ProvisionInstanceId *, one per cited record; NULL
-	 *         with a pending error on failure.
-	 */
-
-	Vec *cited_instances(const char *answer) const;
 
 	/**
 	 * @brief Gives the level of the units that carry the given citations.

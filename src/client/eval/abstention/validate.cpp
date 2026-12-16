@@ -147,19 +147,6 @@ const Set *validate_failure_classes(void)
 }
 
 /**
- * @brief The metadata keys every record has to carry.
- *
- * @return The shared list of keys; read only.
- */
-
-const Strv *validate_required_fields(void)
-{
-	pthread_once(&tables_once, tables_init);
-
-	return required_list;
-}
-
-/**
  * @brief Joins the contents of messages with spaces.
  *
  * A missing or empty content counts as "", any content that is not a string

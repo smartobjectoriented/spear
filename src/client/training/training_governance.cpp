@@ -60,21 +60,6 @@ bool data_origin_parse(const char *text, enum data_origin *origin)
 }
 
 /**
- * @brief Allocates a decision with no reason and every other field unset.
- *
- * @return The new decision.
- */
-
-GovernanceDecision *GovernanceDecision::create()
-{
-	GovernanceDecision *self = SP_NEW(GovernanceDecision);
-
-	self->reasons = Strv::create();
-
-	return self;
-}
-
-/**
  * @brief Allocates the production policy.
  *
  * No project filter, no holdout group, and only normal usage and manual

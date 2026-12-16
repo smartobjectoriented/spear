@@ -5,9 +5,7 @@ package "runtime" <<Frame>> {
   class ReviewService {
     + runtime : AgentRuntime*
     + role : AgentRoleSpec*
-    + active_cancellation : CancellationSource*
     + {static} create(AgentRuntime*, AgentRoleSpec*, reviewer_child_session_factory_fn, void*, ...) : ReviewService*
-    + cancel_active(const char*) : bool
     + review(const ReviewRequest*, AgentContext*, const Vec*, reviewer_tool_executor_fn, void*, BudgetManager*) : ReviewResult*
     + {static} ingest(AgentContext*, const ReviewResult*) : int
   }

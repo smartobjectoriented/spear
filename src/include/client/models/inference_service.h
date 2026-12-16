@@ -29,27 +29,6 @@ class TrainingLauncherCommandRunner;
 SP_EXC_DECLARE(InferenceServiceError);
 
 /**
- * @brief Where the inference service is in its life cycle.
- */
-
-enum inference_service_status {
-	INFERENCE_SERVICE_STATUS_RUNNING,  /**< "RUNNING" */
-	INFERENCE_SERVICE_STATUS_STOPPED,  /**< "STOPPED" */
-	INFERENCE_SERVICE_STATUS_STARTING, /**< "STARTING" */
-	INFERENCE_SERVICE_STATUS_STOPPING, /**< "STOPPING" */
-	INFERENCE_SERVICE_STATUS_UNKNOWN,  /**< "UNKNOWN" */
-};
-
-/**
- * @brief The text value of a service status.
- *
- * @param status  The status.
- * @return The value, e.g. "RUNNING".
- */
-
-const char *inference_service_status_str(enum inference_service_status status);
-
-/**
  * @brief Who is using the GPU the training run wants.
  */
 
@@ -59,15 +38,6 @@ enum gpu_workload_owner {
 	GPU_WORKLOAD_OWNER_BUSY_BY_OTHER_WORKLOAD,    /**< "BUSY_BY_OTHER_WORKLOAD" */
 	GPU_WORKLOAD_OWNER_BUSY_UNKNOWN,              /**< "BUSY_UNKNOWN" */
 };
-
-/**
- * @brief The text value of a GPU owner.
- *
- * @param owner  The owner.
- * @return The value, e.g. "AVAILABLE".
- */
-
-const char *gpu_workload_owner_str(enum gpu_workload_owner owner);
 
 /**
  * @brief What one look at, or one action on, the inference service found.

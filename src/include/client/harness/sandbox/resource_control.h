@@ -35,15 +35,6 @@ enum cgroup_availability {
 };
 
 /**
- * @brief The value of a cgroup availability state.
- *
- * @param availability  The state.
- * @return The string given with each enumerator.
- */
-
-const char *cgroup_availability_str(enum cgroup_availability availability);
-
-/**
  * @brief Pure execution contract derived from already-granted capabilities.
  *
  * Immutable once built. Capabilities are held by their value, the string of

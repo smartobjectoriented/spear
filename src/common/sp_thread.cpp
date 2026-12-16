@@ -227,41 +227,6 @@ void Lock::acquire(Lock *lock)
 }
 
 /**
- * @brief Takes the lock unless it stays held for the whole timeout.
- *
- * A timeout of 0 is acquire(blocking=False).
- *
- * @param lock     Lock.
- * @param timeout  Seconds to wait, or SP_NO_TIMEOUT.
- * @return true when the lock was taken.
- */
-
-bool Lock::acquire_timeout(Lock *lock, double timeout)
-{
-	struct deadline dl = deadline_in(timeout);
-	bool taken;
-
-	pthread_mutex_lock(&lock->mutex);
-
-	while (lock->locked) {
-		if (dl.forever) {
-			pthread_cond_wait(&lock->cv, &lock->mutex);
-		} else {
-			if (monotonic() >= dl.at)
-				break;
-
-			cv_wait_until(&lock->cv, &lock->mutex, dl.at);
-		}
-	}
-
-	taken = !lock->locked;
-	lock->locked = true;
-	pthread_mutex_unlock(&lock->mutex);
-
-	return taken;
-}
-
-/**
  * @brief Releases the lock.
  *
  * @param lock  Lock.
@@ -283,24 +248,6 @@ int Lock::release(Lock *lock)
 		return SP_RAISE_INT(&RuntimeError, "release unlocked lock");
 
 	return 0;
-}
-
-/**
- * @brief Tells whether the lock is held by anyone.
- *
- * @param lock  Lock.
- * @return true when it is held.
- */
-
-bool Lock::get_locked(Lock *lock)
-{
-	bool held;
-
-	pthread_mutex_lock(&lock->mutex);
-	held = lock->locked;
-	pthread_mutex_unlock(&lock->mutex);
-
-	return held;
 }
 
 /**
@@ -1026,17 +973,6 @@ bool Thread::is_alive(Thread *thread)
 const char *Thread::get_name() const
 {
 	return this->name;
-}
-
-/**
- * @brief Tells whether the thread is a daemon.
- *
- * @return The daemon flag given at creation.
- */
-
-bool Thread::get_daemon() const
-{
-	return this->daemon;
 }
 
 /**

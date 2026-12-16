@@ -39,12 +39,6 @@ class WorkingState;
 SP_EXC_DECLARE(SessionError);
 
 /**
- * @brief The stored session belongs to another configuration (a SessionError).
- */
-
-SP_EXC_DECLARE(SessionCompatibilityError);
-
-/**
  * @brief What a session event records; the string form is the JSONL value.
  */
 
@@ -104,17 +98,6 @@ public:
 
 	static SessionConfiguration *create(const char *workspace, const char *project,
 						    const char *execution_mode);
-
-	/**
-	 * @brief Tells whether a session stored under this configuration may resume under another.
-	 *
-	 * Provider and model are informational and intentionally resume-compatible.
-	 *
-	 * @param current  The configuration of the resuming process.
-	 * @return true when workspace, project, execution mode and both versions match.
-	 */
-
-	bool compatible_with(const SessionConfiguration *current) const;
 
 	/**
 	 * @brief The configuration as a dict of its seven fields.
@@ -345,7 +328,6 @@ public:
 
 class SessionStore : public Object {
 public:
-
 	/**
 	 * @brief Returns a new opaque session identifier.
 	 *
@@ -390,35 +372,6 @@ public:
 	 */
 
 	virtual SessionSnapshot *load_snapshot(const char *session_id) = 0;
-
-	/**
-	 * @brief Restores a snapshot and replays the durable reducer events after it.
-	 *
-	 * An unmatched tool start becomes a cancelled grounded action and a
-	 * synthetic error result; it is deliberately never re-executed. Tool calls
-	 * left without a result by a crash are cancelled the same way. The resume is
-	 * appended to the log and the restored snapshot is saved.
-	 *
-	 * When a standard is bound and a standard store is given, the bound source
-	 * must still be the one the store holds; an index that changed underneath
-	 * is recorded and invalidates the cached retrieval.
-	 *
-	 * @param session_id      Session to restore.
-	 * @param current         Configuration of the resuming process.
-	 * @param standard_store  The normative-standard store, or NULL to skip the
-	 *                        check of the bound standard.
-	 * @param handle          Receives the handle of the resumed session.
-	 * @param snapshot        Receives the restored snapshot.
-	 * @return 0, or -1 with a pending error.
-	 * @exception SessionCompatibilityError when the configuration differs or the
-	 *            bound standard is unavailable or has changed.
-	 * @exception SessionError when the snapshot or the log cannot be read, or
-	 *            the resume cannot be recorded.
-	 */
-
-	int restore_session(const char *session_id, SessionConfiguration *current,
-			    StandardStore *standard_store, SessionHandle **handle,
-			    SessionSnapshot **snapshot);
 };
 
 /**
@@ -547,17 +500,6 @@ public:
 	 */
 
 	int save(const SessionSnapshot *snapshot);
-
-	/**
-	 * @brief Refuses a stored configuration the session cannot resume under.
-	 *
-	 * @param stored  The configuration found in the store.
-	 * @return 0, or -1 with a pending error.
-	 * @exception SessionCompatibilityError when workspace, project or runtime
-	 *            configuration differ.
-	 */
-
-	int assert_compatible(const SessionConfiguration *stored) const;
 };
 
 #endif

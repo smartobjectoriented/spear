@@ -76,26 +76,6 @@ const char *standard_content_type_str(enum standard_content_type value)
 }
 
 /**
- * @brief Reads a content type from its stored name.
- *
- * @param text  Name to read; NULL matches nothing.
- * @param out   Receives the content type.
- * @return false when the name is not a content type.
- */
-
-bool standard_content_type_parse(const char *text, enum standard_content_type *out)
-{
-	int i = name_index(content_type_names, SP_ARRAY_LEN(content_type_names), text);
-
-	if (i < 0)
-		return false;
-
-	*out = (enum standard_content_type)i;
-
-	return true;
-}
-
-/**
  * @brief Gives the stored name of a layout kind.
  *
  * @param value  Layout kind.
@@ -105,26 +85,6 @@ bool standard_content_type_parse(const char *text, enum standard_content_type *o
 const char *standard_layout_kind_str(enum standard_layout_kind value)
 {
 	return layout_kind_names[value];
-}
-
-/**
- * @brief Reads a layout kind from its stored name.
- *
- * @param text  Name to read; NULL matches nothing.
- * @param out   Receives the layout kind.
- * @return false when the name is not a layout kind.
- */
-
-bool standard_layout_kind_parse(const char *text, enum standard_layout_kind *out)
-{
-	int i = name_index(layout_kind_names, SP_ARRAY_LEN(layout_kind_names), text);
-
-	if (i < 0)
-		return false;
-
-	*out = (enum standard_layout_kind)i;
-
-	return true;
 }
 
 /**
@@ -140,26 +100,6 @@ const char *standard_modality_str(enum standard_modality value)
 }
 
 /**
- * @brief Reads a modality from its stored name.
- *
- * @param text  Name to read; NULL matches nothing.
- * @param out   Receives the modality.
- * @return false when the name is not a modality.
- */
-
-bool standard_modality_parse(const char *text, enum standard_modality *out)
-{
-	int i = name_index(modality_names, SP_ARRAY_LEN(modality_names), text);
-
-	if (i < 0)
-		return false;
-
-	*out = (enum standard_modality)i;
-
-	return true;
-}
-
-/**
  * @brief Gives the stored name of a validation status.
  *
  * @param value  Validation status.
@@ -169,26 +109,6 @@ bool standard_modality_parse(const char *text, enum standard_modality *out)
 const char *human_validation_status_str(enum human_validation_status value)
 {
 	return validation_status_names[value];
-}
-
-/**
- * @brief Reads a validation status from its stored name.
- *
- * @param text  Name to read; NULL matches nothing.
- * @param out   Receives the validation status.
- * @return false when the name is not a validation status.
- */
-
-bool human_validation_status_parse(const char *text, enum human_validation_status *out)
-{
-	int i = name_index(validation_status_names, SP_ARRAY_LEN(validation_status_names), text);
-
-	if (i < 0)
-		return false;
-
-	*out = (enum human_validation_status)i;
-
-	return true;
 }
 
 /**

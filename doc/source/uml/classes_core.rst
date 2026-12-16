@@ -172,9 +172,9 @@ Coding Core: agent roles
 
 ``AgentRoleSpec`` (``agent/integration/agent_roles.h``) bounds a sub-agent by
 role: allowed tools, turn and tool budgets, and capability flags.
-The factories ``agent_roles_explorer_role()``,
-``agent_roles_reviewer_role()`` and ``agent_roles_planning_role()`` take their
-own option structs and return read-only specs; ``validate_registry()`` checks
+The factories ``agent_roles_explorer_role()`` and
+``agent_roles_reviewer_role()`` take their own option structs and return
+read-only specs; ``validate_registry()`` checks
 the allowed tools against the ``ToolRegistry``.
 
 .. _uml_classes_core_models_messages:

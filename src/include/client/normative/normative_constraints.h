@@ -85,14 +85,6 @@ extern const char *const normative_constraints_verifier_system;
 extern const char *const normative_constraints_confirm_system;
 
 /**
- * @brief Lists every status.
- *
- * @return The six NORMATIVE_CONSTRAINTS_* statuses, in declaration order.
- */
-
-const Strv *normative_constraints_statuses(void);
-
-/**
  * @brief One provision, as a change has to honour it.
  */
 

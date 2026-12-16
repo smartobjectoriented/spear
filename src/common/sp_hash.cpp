@@ -588,19 +588,6 @@ char *sp_md5_hex(const char *text)
 }
 
 /**
- * @brief MD5 of a byte string, in hexadecimal.
- *
- * @param data  Bytes to hash.
- * @param len   Number of bytes.
- * @return 32 hexadecimal digits.
- */
-
-char *sp_md5_hex_bytes(const void *data, size_t len)
-{
-	return Hash::hex(SP_HASH_MD5, data, len);
-}
-
-/**
  * @brief One-shot BLAKE2b with a key and an output size, in hexadecimal.
  *
  * @param data         Bytes to hash.
@@ -1015,98 +1002,6 @@ char *sp_uuid4(void)
 }
 
 /**
- * @brief Value of a hexadecimal digit.
- *
- * @param c  Character.
- * @return 0 to 15, or -1 when c is not a hexadecimal digit.
- */
-
-static int hex_value(char c)
-{
-	if (c >= '0' && c <= '9')
-		return c - '0';
-
-	if (c >= 'a' && c <= 'f')
-		return c - 'a' + 10;
-
-	if (c >= 'A' && c <= 'F')
-		return c - 'A' + 10;
-
-	return -1;
-}
-
-/**
- * @brief Parses a UUID and writes it back in canonical form.
- *
- * Accepts what a UUID constructor accepts: braces, an "urn:uuid:" prefix,
- * dashes anywhere, either letter case.
- *
- * @param text  UUID text.
- * @return The canonical lowercase form with dashes; NULL with a pending error.
- * @exception ValueError when the text is not 32 hexadecimal digits.
- */
-
-char *sp_uuid_parse(const char *text)
-{
-	char *hex = sp_replace(sp_replace(text, "urn:", ""), "uuid:", "");
-	char digits[33], *body;
-	bool negative = false, nonzero = false;
-	size_t n = 0;
-	const char *p;
-
-	hex = sp_replace(sp_strip_chars(hex, "{}"), "-", "");
-
-	if (sp_cplen(hex) != 32)
-		return static_cast<char*>(sp_raise(&ValueError, "badly formed hexadecimal UUID string"));
-
-	/*
-	 * The 32 characters are read as a base 16 integer literal: blanks around
-	 * it, a sign, a 0x prefix and single underscores between digits all pass.
-	 */
-
-	body = sp_strip(hex);
-	p = body;
-
-	if (*p == '+' || *p == '-')
-		negative = *p++ == '-';
-
-	if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) {
-		p += 2;
-
-		if (*p == '_')
-			p++;
-	}
-
-	if (hex_value(*p) < 0)
-		goto invalid;
-
-	for (; *p; p++) {
-		if (*p == '_') {
-			if (hex_value(p[1]) < 0)
-				goto invalid;
-
-			continue;
-		}
-
-		if (hex_value(*p) < 0)
-			goto invalid;
-
-		nonzero = nonzero || *p != '0';
-		digits[n++] = *p;
-	}
-
-	if (negative && nonzero)
-		return static_cast<char*>(sp_raise(&ValueError, "int is out of range (need a 128-bit value)"));
-
-	digits[n] = '\0';
-
-	return uuid_dashed(sp_lower(sp_zfill(digits, 32)));
-
-invalid:
-	return static_cast<char*>(sp_raise(&ValueError, "invalid literal for int() with base 16: %s", sp_repr(hex)));
-}
-
-/**
  * @brief Standard Base64 with padding.
  *
  * @param data  Bytes to encode.
@@ -1117,19 +1012,6 @@ invalid:
 char *sp_b64encode(const void *data, size_t len)
 {
 	return b64_encode(static_cast<const uint8_t*>(data), len, b64_std, true);
-}
-
-/**
- * @brief URL-safe Base64 ('-' and '_') with padding.
- *
- * @param data  Bytes to encode.
- * @param len   Number of bytes.
- * @return The encoded text.
- */
-
-char *sp_urlsafe_b64encode(const void *data, size_t len)
-{
-	return b64_encode(static_cast<const uint8_t*>(data), len, b64_url, true);
 }
 
 /**
@@ -1272,29 +1154,6 @@ struct sp_bytes sp_b64decode(const char *text, bool validate)
 	out[n] = '\0';
 
 	return bytes_of(out, n);
-}
-
-/**
- * @brief Decodes URL-safe Base64, without validation.
- *
- * @param text  Encoded text.
- * @return The bytes; data is NULL with a pending error on failure.
- * @exception ValueError on bad padding, bad length or non-ASCII text.
- */
-
-struct sp_bytes sp_urlsafe_b64decode(const char *text)
-{
-	char *std = sp_strdup(text);
-	char *p;
-
-	for (p = std; *p; p++) {
-		if (*p == '-')
-			*p = '+';
-		else if (*p == '_')
-			*p = '/';
-	}
-
-	return sp_b64decode(std, false);
 }
 
 /**
@@ -1695,20 +1554,6 @@ int64_t Random::randrange(int64_t start, int64_t stop, int64_t step)
 }
 
 /**
- * @brief Integer in [a, b], both ends included.
- *
- * @param a  Lowest value.
- * @param b  Highest value.
- * @return The integer; test sp_err(), any value being valid.
- * @exception ValueError when b < a.
- */
-
-int64_t Random::randint(int64_t a, int64_t b)
-{
-	return this->randrange(a, b + 1, 1);
-}
-
-/**
  * @brief Index of a random element of a sequence of n items.
  *
  * @param n  Length of the sequence.
@@ -1722,65 +1567,6 @@ ssize_t Random::choice(size_t n)
 		return SP_RAISE_INT(&IndexError, "Cannot choose from an empty sequence");
 
 	return (ssize_t)this->randbelow((int64_t)n);
-}
-
-/**
- * @brief Random element of a list of strings.
- *
- * @param items  List to pick from.
- * @return The element; NULL with a pending error when the list is empty.
- * @exception IndexError when the list is empty.
- */
-
-const char *Random::choice_str(const Strv *items)
-{
-	ssize_t i = this->choice(items ? items->len : 0);
-
-	return i < 0 ? NULL : items->items[i];
-}
-
-/**
- * @brief Shuffles an array of pointers in place.
- *
- * @param items  Array to shuffle.
- * @param n      Number of items.
- */
-
-void Random::shuffle(void **items, size_t n)
-{
-	size_t i, j;
-	void *tmp;
-
-	for (i = n; i-- > 1;) {
-		j = (size_t)this->randbelow((int64_t)i + 1);
-		tmp = items[i];
-		items[i] = items[j];
-		items[j] = tmp;
-	}
-}
-
-/**
- * @brief Shuffles a list of strings in place.
- *
- * @param items  List to shuffle.
- */
-
-void Random::shuffle_strv(Strv *items)
-{
-	if (items)
-		this->shuffle((void **)items->items, items->len);
-}
-
-/**
- * @brief Shuffles a vector in place.
- *
- * @param items  Vector to shuffle.
- */
-
-void Random::shuffle_vec(Vec *items)
-{
-	if (items)
-		this->shuffle(items->items, items->len);
 }
 
 /**
@@ -1851,30 +1637,4 @@ size_t *Random::sample(size_t n, size_t k)
 	}
 
 	return result;
-}
-
-/**
- * @brief Picks k distinct elements of a list of strings, in selection order.
- *
- * @param items  Population.
- * @param k      Number of elements wanted.
- * @return The sample; NULL with a pending error when k exceeds the population.
- * @exception ValueError when the sample is larger than the population.
- */
-
-Strv *Random::sample_strv(const Strv *items, size_t k)
-{
-	size_t n = items ? items->len : 0, i;
-	size_t *picked = this->sample(n, k);
-	Strv *out;
-
-	if (!picked)
-		return NULL;
-
-	out = Strv::create();
-
-	for (i = 0; i < k; i++)
-		out->push(items->items[picked[i]]);
-
-	return out;
 }

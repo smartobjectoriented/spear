@@ -135,14 +135,6 @@ public:
 	 */
 
 	static CapabilitiesCapability *create();
-
-	/**
-	 * @brief Gives what a trace records of a capability.
-	 *
-	 * @return {"id", "provider", "name", "action", "family", "provenance"}.
-	 */
-
-	sp_val *to_val() const;
 };
 
 /**

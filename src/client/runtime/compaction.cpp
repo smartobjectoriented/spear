@@ -40,50 +40,6 @@ static int64_t monotonic_ns(void)
 }
 
 /**
- * @brief Gives the serialized name of a compaction mode.
- *
- * @param mode  Compaction mode.
- * @return "manual" or "automatic".
- */
-
-const char *compaction_mode_str(enum compaction_mode mode)
-{
-	switch (mode) {
-	case COMPACTION_MODE_MANUAL:
-		return "manual";
-	case COMPACTION_MODE_AUTOMATIC:
-		return "automatic";
-	default:
-		return NULL;
-	}
-}
-
-/**
- * @brief Reads a compaction mode from its serialized name.
- *
- * @param text  Serialized name; may be NULL.
- * @param out   Receives the mode when the name is known.
- * @return true for "manual" and "automatic".
- */
-
-bool compaction_mode_parse(const char *text, enum compaction_mode *out)
-{
-	if (sp_streq(text, "manual")) {
-		*out = COMPACTION_MODE_MANUAL;
-
-		return true;
-	}
-
-	if (sp_streq(text, "automatic")) {
-		*out = COMPACTION_MODE_AUTOMATIC;
-
-		return true;
-	}
-
-	return false;
-}
-
-/**
  * @brief Builds an evidence reference.
  *
  * @param reference_id  What is cited.

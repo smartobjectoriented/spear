@@ -104,7 +104,6 @@ static void test_controller(void)
 		      "read_file returned the same result 3 times. Use the result already provi"
 		      "ded or change the query instead of repeating it unchanged.");
 	obs = ctl->observe_call("skill_view", sp_json_loads("{\"name\": \"s\"}"), sp_repeat("y", 600), "call_0", false);
-	ctl->record_persisted_result("call_0", "/tmp/spill.txt");
 	SP_EXPECT_STR(obs->notice, NULL);
 	SP_EXPECT_STR(obs->stub, NULL);
 	obs = ctl->observe_call("skill_view", sp_json_loads("{\"name\": \"s\"}"), sp_repeat("y", 600), "call_1", false);
@@ -112,9 +111,7 @@ static void test_controller(void)
 	SP_EXPECT_STR(obs->stub,
 		      "[hermes note: this result is byte-identical to the skill_view result ear"
 		      "lier this turn (tool_call_id call_0). Refer to that result; it has not c"
-		      "hanged. Args: {\"name\":\"s\"}]\n[The referenced result was persisted to"
-		      ": /tmp/spill.txt \342\200\224 page through it with read_file if you need"
-		      " the full content.]");
+		      "hanged. Args: {\"name\":\"s\"}]");
 	obs = ctl->observe_call("skill_view", sp_json_loads("{\"name\": \"s\"}"), sp_repeat("y", 600), "call_2", false);
 	SP_EXPECT_STR(obs->notice,
 		      "[hermes note: this is the 3rd consecutive identical call to skill_view w"
@@ -124,9 +121,7 @@ static void test_controller(void)
 	SP_EXPECT_STR(obs->stub,
 		      "[hermes note: this result is byte-identical to the skill_view result ear"
 		      "lier this turn (tool_call_id call_0). Refer to that result; it has not c"
-		      "hanged. Args: {\"name\":\"s\"}]\n[The referenced result was persisted to"
-		      ": /tmp/spill.txt \342\200\224 page through it with read_file if you need"
-		      " the full content.]");
+		      "hanged. Args: {\"name\":\"s\"}]");
 	obs = ctl->observe_call("skill_view", sp_json_loads("{\"name\": \"s\"}"), sp_repeat("y", 600), "call_3", false);
 	SP_EXPECT_STR(obs->notice,
 		      "[hermes note: this is the 4th consecutive identical call to skill_view w"
@@ -136,9 +131,7 @@ static void test_controller(void)
 	SP_EXPECT_STR(obs->stub,
 		      "[hermes note: this result is byte-identical to the skill_view result ear"
 		      "lier this turn (tool_call_id call_0). Refer to that result; it has not c"
-		      "hanged. Args: {\"name\":\"s\"}]\n[The referenced result was persisted to"
-		      ": /tmp/spill.txt \342\200\224 page through it with read_file if you need"
-		      " the full content.]");
+		      "hanged. Args: {\"name\":\"s\"}]");
 	obs = ctl->observe_call("skill_view", sp_json_loads("{\"name\": \"s\"}"), sp_repeat("y", 600), "call_4", false);
 	SP_EXPECT_STR(obs->notice,
 		      "[hermes note: this is the 5th consecutive identical call to skill_view w"
@@ -148,9 +141,7 @@ static void test_controller(void)
 	SP_EXPECT_STR(obs->stub,
 		      "[hermes note: this result is byte-identical to the skill_view result ear"
 		      "lier this turn (tool_call_id call_0). Refer to that result; it has not c"
-		      "hanged. Args: {\"name\":\"s\"}]\n[The referenced result was persisted to"
-		      ": /tmp/spill.txt \342\200\224 page through it with read_file if you need"
-		      " the full content.]");
+		      "hanged. Args: {\"name\":\"s\"}]");
 	SP_EXPECT(ctl->halt() != NULL);
 	SP_EXPECT_STR(ctl->halt()->action, "halt");
 	SP_EXPECT_STR(ctl->halt()->code,

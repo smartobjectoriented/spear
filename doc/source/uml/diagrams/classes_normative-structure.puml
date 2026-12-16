@@ -83,10 +83,6 @@ package "standard (Standards): extracted table and bitfield structure" {
     +key() : char*
     +provenance() : sp_val*
   }
-  struct diagram_geometry_independent_pair {
-    +first : const Cell*
-    +second : const Cell*
-  }
 }
 
 StandardStructureSet *--> "tables *" StandardTableCandidate
@@ -101,5 +97,4 @@ StandardTableContinuation ..> StandardTableCandidate : from / to
 StandardTableCandidate ..> geometry_status
 StandardTableRow ..> header_candidate
 StandardStructureStandardTableCell ..> provenance_quality
-diagram_geometry_independent_pair o--> "first, second" Cell
 @enduml

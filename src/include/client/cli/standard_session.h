@@ -13,34 +13,12 @@ class RequirementSet;
 class StandardBinding;
 
 /**
- * @brief Tells whether any turn of this session has engaged the bound standard.
- *
- * It widens the scope test for follow-ups, which refer back to a bound turn
- * instead of restating its subject.
- *
- * @return The flag; false until a turn engages the standard.
- */
-
-bool standard_session_standard_engaged_before(void);
-
-/**
  * @brief Sets whether the session has engaged the bound standard.
  *
  * @param engaged  The new value; false when the session is cleared.
  */
 
 void standard_session_set_standard_engaged_before(bool engaged);
-
-/**
- * @brief Gives what the operator read in front of the next question.
- *
- * A question may name no standard while the file it points at does. Consumed
- * by the next turn's scope decision, then cleared.
- *
- * @return The text, "" when there is none.
- */
-
-const char *standard_session_standard_read_context(void);
 
 /**
  * @brief Sets what the operator read in front of the next question.

@@ -21,17 +21,6 @@
 
 SP_EXC_DEFINE(SFTDatasetError, RuntimeError);
 
-static const char *const SAMPLE_FIELDS[] = {
-	"sample_id", "episode_id", "source_turn_id", "task_id", "split_group_id",
-	"schema_version", "messages", "tools", "target", "target_message_index", "sample_type",
-	"source_labels", "task_outcome", "verification_state", "mutation_generation",
-	"tool_action_ids", "recovery_turn_ids", "provenance_classes", "memory_provenance_ids",
-	"redaction_status", "quality_gates_passed", "review_status", "review_flags",
-	"length_status", "character_count", "token_count", "token_count_kind", "message_count",
-	"tool_schema_size", "source_episode_checksum", "harness_commit", "tool_view_hash",
-	"system_prompt_hash", "fingerprint", "split",
-};
-
 /**
  * @brief Gives the stored text of a sample type.
  *
@@ -325,57 +314,6 @@ static const char *text_of(const sp_val *v)
 }
 
 /**
- * @brief Converts a stored sequence to a list, as the tuple constructor does.
- *
- * @param v  The stored value: a list, or a string taken character by character.
- * @return A shallow list copy; NULL with a pending TypeError for other values.
- */
-
-static sp_val *as_list(const sp_val *v)
-{
-	sp_val *out;
-	size_t i;
-
-	if (spv_is_list(v))
-		return spv_copy(v);
-
-	if (!spv_is_str(v))
-		return static_cast<sp_val*>(sp_raise(&TypeError, "'%s' object is not iterable", type_name(v)));
-
-	out = spv_list();
-
-	for (i = 0; i < sp_cplen(spv_as_str(v)); i++)
-		spv_append(out, spv_str(sp_cpslice(spv_as_str(v), (int64_t)i, (int64_t)i + 1)));
-
-	return out;
-}
-
-/**
- * @brief Converts a stored sequence of texts, as the tuple constructor does.
- *
- * @param v  The stored value.
- * @return The texts; NULL with a pending TypeError when v is not iterable.
- */
-
-static Strv *as_strv(const sp_val *v)
-{
-	sp_val *list = as_list(v);
-	Strv *out;
-	sp_val *item;
-
-	if (!list)
-		return NULL;
-
-	out = Strv::create();
-
-	SPV_LIST_FOREACH(list, item) {
-		out->push(text_of(item));
-	}
-
-	return out;
-}
-
-/**
  * @brief Raises the error a missing attribute lookup gives.
  *
  * @param v  The value that is not a dict.
@@ -385,101 +323,6 @@ static Strv *as_strv(const sp_val *v)
 static void *no_get(const sp_val *v)
 {
 	return sp_raise(&AttributeError, "'%s' object has no attribute 'get'", type_name(v));
-}
-
-/**
- * @brief Builds a sample from its stored dict form and checks its structure.
- *
- * @param raw  The stored dict.
- * @return The sample; NULL with a pending error.
- * @exception SFTDatasetError when raw is not a dict of the supported schema,
- *            omits a field, is not a well-formed conversation or its target
- *            disagrees with its messages.
- */
-
-SftSample *SftSample::from_val(const sp_val *raw)
-{
-	static const char *const sequences[] = {
-		"messages", "tools", "source_labels", "tool_action_ids", "recovery_turn_ids",
-		"provenance_classes", "memory_provenance_ids", "quality_gates_passed",
-		"review_flags",
-	};
-	SftSample *sample;
-	sp_val *values[SP_ARRAY_LEN(sequences)];
-	sp_val *target;
-	size_t i;
-
-	if (!spv_is_dict(raw) ||
-	    !spv_eq(spv_get(raw, "schema_version"), spv_int(SFT_DATASET_SFT_SCHEMA_VERSION)))
-		return static_cast<SftSample*>(sp_raise(&SFTDatasetError, "unsupported or malformed SFT sample"));
-
-	for (i = 0; i < SP_ARRAY_LEN(SAMPLE_FIELDS); i++) {
-		if (!spv_has(raw, SAMPLE_FIELDS[i]))
-			return static_cast<SftSample*>(sp_raise(&SFTDatasetError, "SFT sample omits required fields"));
-	}
-
-	for (i = 0; i < SP_ARRAY_LEN(sequences); i++) {
-		values[i] = as_list(spv_get(raw, sequences[i]));
-
-		if (!values[i])
-			return NULL;
-	}
-
-	sample = SftSample::create();
-	sample->sample_id = text_of(spv_get(raw, "sample_id"));
-	sample->episode_id = text_of(spv_get(raw, "episode_id"));
-	sample->source_turn_id = text_of(spv_get(raw, "source_turn_id"));
-	sample->task_id = text_of(spv_get(raw, "task_id"));
-	sample->split_group_id = text_of(spv_get(raw, "split_group_id"));
-	sample->schema_version = spv_as_int(spv_get(raw, "schema_version"), 0);
-	sample->messages = spv_deepcopy(values[0]);
-	sample->tools = spv_deepcopy(values[1]);
-	sample->target = spv_deepcopy(spv_get(raw, "target"));
-	sample->target_message_index = spv_as_int(spv_get(raw, "target_message_index"), 0);
-	sample->sample_type = text_of(spv_get(raw, "sample_type"));
-	sample->source_labels = as_strv(values[2]);
-	sample->task_outcome = text_of(spv_get(raw, "task_outcome"));
-	sample->verification_state = text_of(spv_get(raw, "verification_state"));
-	sample->mutation_generation = spv_as_int(spv_get(raw, "mutation_generation"), 0);
-	sample->tool_action_ids = as_strv(values[3]);
-	sample->recovery_turn_ids = as_strv(values[4]);
-	sample->provenance_classes = as_strv(values[5]);
-	sample->memory_provenance_ids = as_strv(values[6]);
-	sample->redaction_status = spv_deepcopy(spv_get(raw, "redaction_status"));
-	sample->quality_gates_passed = as_strv(values[7]);
-	sample->review_status = text_of(spv_get(raw, "review_status"));
-	sample->review_flags = as_strv(values[8]);
-	sample->length_status = text_of(spv_get(raw, "length_status"));
-	sample->character_count = spv_as_int(spv_get(raw, "character_count"), 0);
-	sample->token_count = spv_as_int(spv_get(raw, "token_count"), 0);
-	sample->token_count_kind = text_of(spv_get(raw, "token_count_kind"));
-	sample->message_count = spv_as_int(spv_get(raw, "message_count"), 0);
-	sample->tool_schema_size = spv_as_int(spv_get(raw, "tool_schema_size"), 0);
-	sample->source_episode_checksum = text_of(spv_get(raw, "source_episode_checksum"));
-	sample->harness_commit = spv_get(raw, "harness_commit")
-					 ? text_of(spv_get(raw, "harness_commit")) : NULL;
-	sample->tool_view_hash = text_of(spv_get(raw, "tool_view_hash"));
-	sample->system_prompt_hash = text_of(spv_get(raw, "system_prompt_hash"));
-	sample->fingerprint = text_of(spv_get(raw, "fingerprint"));
-	sample->split = text_of(spv_get(raw, "split"));
-
-	if (sft_dataset_validate_structure(sample->messages, sample->tools,
-					   sample->target_message_index, false) < 0)
-		goto fail;
-
-	target = spv_at(sample->messages, sample->target_message_index);
-
-	if (!spv_eq(sample->target, target))
-		return static_cast<SftSample*>(sp_raise(&SFTDatasetError, "SFT target metadata disagrees with messages"));
-
-	return sample;
-
-fail:
-	if (sp_err_is(&KeyError) || sp_err_is(&TypeError) || sp_err_is(&ValueError) ||
-	    sp_err_is(&IndexError))
-		return static_cast<SftSample*>(sp_raise(&SFTDatasetError, "malformed SFT sample: %s", sp_err_msg()));
-
-	return NULL;
 }
 
 /**

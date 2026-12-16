@@ -2522,28 +2522,6 @@ static GitlabMrClient *gitlab_client(void)
 }
 
 /**
- * @brief Gives the GitLab client injected in place of the configured one.
- *
- * @return The injected client, or NULL.
- */
-
-GitlabMrClient *tool_handlers_gitlab_client_override(void)
-{
-	return gitlab_client_override;
-}
-
-/**
- * @brief Injects a GitLab client, kept apart from the session's own cached one.
- *
- * @param client  The client; NULL to go back to the configured one.
- */
-
-void tool_handlers_set_gitlab_client_override(GitlabMrClient *client)
-{
-	gitlab_client_override = client;
-}
-
-/**
  * @brief Runs one GitLab operation with a client.
  *
  * @param ctx     The caller's state.
@@ -3034,28 +3012,6 @@ static GithubMrClient *github_client(void)
 		github_client_cache = GithubMrClient::from_env(NULL);
 
 	return github_client_cache;
-}
-
-/**
- * @brief Gives the GitHub client injected in place of the configured one.
- *
- * @return The injected client, or NULL.
- */
-
-GithubMrClient *tool_handlers_github_client_override(void)
-{
-	return github_client_override;
-}
-
-/**
- * @brief Injects a GitHub client, kept apart from the session's own cached one.
- *
- * @param client  The client; NULL to go back to the configured one.
- */
-
-void tool_handlers_set_github_client_override(GithubMrClient *client)
-{
-	github_client_override = client;
 }
 
 /**
@@ -3905,16 +3861,4 @@ bool tool_handlers_network_enabled(void)
 	}
 
 	return network_enabled;
-}
-
-/**
- * @brief Sets whether this session may reach the internet.
- *
- * @param enabled  The new setting.
- */
-
-void tool_handlers_set_network_enabled(bool enabled)
-{
-	network_enabled = enabled;
-	network_ready = true;
 }

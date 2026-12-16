@@ -675,163 +675,6 @@ static void build_sets(void)
 }
 
 /**
- * @brief Programs that only read: SAFE runs them.
- *
- * The deployment's observers, declared in SPEAR_OBSERVE_COMMANDS, are part of
- * it; the variable is read once, at the first call.
- *
- * @return The program names.
- */
-
-const Set *CommandPolicy::read_only_bins()
-{
-	return S(read_only_bins);
-}
-
-/**
- * @brief git subcommands that only read.
- *
- * @return The subcommand names.
- */
-
-const Set *CommandPolicy::git_read_only()
-{
-	return S(git_read_only);
-}
-
-/**
- * @brief Programs that write the workspace: build tools, test runners, tee, cp.
- *
- * @return The program names.
- */
-
-const Set *CommandPolicy::workspace_mutating_bins()
-{
-	return S(workspace_mutating_bins);
-}
-
-/**
- * @brief Programs judged by name: privilege, removal, shells and interpreters.
- *
- * @return The program names.
- */
-
-const Set *CommandPolicy::dangerous_bins()
-{
-	return S(dangerous_bins);
-}
-
-/**
- * @brief Shell builtins, which carry no capability of their own.
- *
- * @return The builtin names.
- */
-
-const Set *CommandPolicy::shell_builtins()
-{
-	return S(shell_builtins);
-}
-
-/**
- * @brief Programs that need the network.
- *
- * @return The program names.
- */
-
-const Set *CommandPolicy::network_bins()
-{
-	return S(network_bins);
-}
-
-/**
- * @brief Programs that open an ssh connection.
- *
- * @return The program names.
- */
-
-const Set *CommandPolicy::ssh_bins()
-{
-	return S(ssh_bins);
-}
-
-/**
- * @brief Container runtimes.
- *
- * @return The program names.
- */
-
-const Set *CommandPolicy::container_bins()
-{
-	return S(container_bins);
-}
-
-/**
- * @brief Programs that query the GPU.
- *
- * @return The program names.
- */
-
-const Set *CommandPolicy::gpu_bins()
-{
-	return S(gpu_bins);
-}
-
-/**
- * @brief git subcommands that read the network and write the workspace.
- *
- * @return The subcommand names.
- */
-
-const Set *CommandPolicy::git_network_write()
-{
-	return S(git_network_write);
-}
-
-/**
- * @brief git subcommands that keep their own repository's records as they work.
- *
- * @return The subcommand names.
- */
-
-const Set *CommandPolicy::git_local_write()
-{
-	return S(git_local_write);
-}
-
-/**
- * @brief git subcommands that write a remote only.
- *
- * @return The subcommand names.
- */
-
-const Set *CommandPolicy::git_network_only()
-{
-	return S(git_network_only);
-}
-
-/**
- * @brief git subcommands that record a commit.
- *
- * @return The subcommand names.
- */
-
-const Set *CommandPolicy::git_commit()
-{
-	return S(git_commit);
-}
-
-/**
- * @brief git subcommands that merge.
- *
- * @return The subcommand names.
- */
-
-const Set *CommandPolicy::git_merge()
-{
-	return S(git_merge);
-}
-
-/**
  * @brief Gives the subcommand of a git argv, "" when git_command cannot read it.
  *
  * @param self  Classifier.
@@ -1262,17 +1105,6 @@ bool CommandPolicy::inside_sandbox(const char *value) const
 	}
 
 	return false;
-}
-
-/**
- * @brief Capabilities ASK confirms even for a read-only command.
- *
- * @return The capability values.
- */
-
-const Set *CommandPolicy::sensitive_capabilities()
-{
-	return S(sensitive_capabilities);
 }
 
 /**
@@ -3526,17 +3358,6 @@ Vec *CommandPolicy::stage_argvs(const char *command, int64_t depth) const
 	}
 
 	return found;
-}
-
-/**
- * @brief Programs that build or test: their output is the build's to write.
- *
- * @return The program names.
- */
-
-const Set *CommandPolicy::build_bins()
-{
-	return S(build_bins);
 }
 
 /**

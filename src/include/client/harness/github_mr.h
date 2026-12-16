@@ -122,14 +122,6 @@ public:
 class GithubMrTransport : public Object {
 public:
 	/**
-	 * @brief Builds the bare interface, whose request is not implemented.
-	 *
-	 * @return A transport whose request() is not implemented.
-	 */
-
-	static GithubMrTransport *create();
-
-	/**
 	 * @brief Sends one request through a transport.
 	 *
 	 * @param method   HTTP method.
@@ -309,15 +301,5 @@ struct github_mr_client_merge_opts {
 	bool capability;         /**< The dedicated merge capability is granted (auto mode). */
 	bool no_network;         /**< The session has no network access. */
 };
-
-/**
- * @brief Convenience for the registry wiring: builds a client from the environment.
- *
- * @param env  A dict standing for the environment; NULL reads the process environment.
- * @return The client; NULL with a pending error on failure.
- * @exception GitHubMRConfigError as for GithubMrClient::from_env().
- */
-
-GithubMrClient *github_mr_configure_from_env(const sp_val *env);
 
 #endif

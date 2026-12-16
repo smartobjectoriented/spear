@@ -331,41 +331,6 @@ tool_handlers_registered_search_corpus(ToolExecutionContext *context,
 				       const sp_val *args);
 
 /**
- * @brief Gives the GitLab client injected in place of the configured one.
- *
- * @return The injected client, or NULL when the client is built from the
- *         operator's configuration.
- */
-
-GitlabMrClient *tool_handlers_gitlab_client_override(void);
-
-/**
- * @brief Injects a GitLab client, kept apart from the session's own cached one.
- *
- * @param client  The client every GitLab operation uses from now on; NULL to
- *                go back to the configured one.
- */
-
-void tool_handlers_set_gitlab_client_override(GitlabMrClient *client);
-
-/**
- * @brief Gives the GitHub client injected in place of the configured one.
- *
- * @return The injected client, or NULL.
- */
-
-GithubMrClient *tool_handlers_github_client_override(void);
-
-/**
- * @brief Injects a GitHub client, kept apart from the session's own cached one.
- *
- * @param client  The client every GitHub operation uses from now on; NULL to
- *                go back to the configured one.
- */
-
-void tool_handlers_set_github_client_override(GithubMrClient *client);
-
-/**
  * @brief Handles gitlab_mr_status: reads one merge request's state.
  *
  * The model names an iid and nothing else; the project, the endpoint and the
@@ -553,14 +518,6 @@ bool tool_handlers_browser_enabled(void);
  */
 
 void tool_handlers_browser_release(void);
-
-/**
- * @brief Overrides what tool_handlers_network_enabled() answers.
- *
- * @param enabled  The answer from now on.
- */
-
-void tool_handlers_set_network_enabled(bool enabled);
 
 /**
  * @brief Cache key of the number of writes a read-only turn attempted.

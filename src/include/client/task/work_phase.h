@@ -608,14 +608,6 @@ public:
 	Strv *investigation_gaps() const;
 
 	/**
-	 * @brief Whether both halves of the gap are in hand.
-	 *
-	 * @return True when no investigation gap remains.
-	 */
-
-	bool investigation_complete() const;
-
-	/**
 	 * @brief Takes a plan, keeping only the items the evidence actually backs.
 	 *
 	 * A second item for the same provision revises the first. Rejected items are
@@ -661,15 +653,6 @@ public:
 	 */
 
 	sp_val *local_gaps(const WorkItem *work) const;
-
-	/**
-	 * @brief Open work items waiting on another that is not finished yet.
-	 *
-	 * @return Unfinished dependency key -> keys of the work items waiting on it
-	 *         (Set *).
-	 */
-
-	Map *blocked_work_items() const;
 
 	/**
 	 * @brief The work items not finished yet.
@@ -730,14 +713,6 @@ public:
 	 */
 
 	WriteDecision *may_write(const char *path);
-
-	/**
-	 * @brief Records that the gate turned a write away.
-	 *
-	 * @return self.
-	 */
-
-	WorkPhaseLedger *refuse_write();
 
 	/**
 	 * @brief Records a mutation that reached the tree, and the phase it landed in.
@@ -866,16 +841,6 @@ public:
 	 */
 
 	Vec *awaiting_validation() const;
-
-	/**
-	 * @brief The requirements a failing project build leaves unproven.
-	 *
-	 * @param command  The failing command; unused, may be NULL.
-	 * @return The requirements awaiting validation (Requirement *) while a
-	 *         validation is failing, else empty.
-	 */
-
-	Vec *build_broken_for(const char *command) const;
 
 	/**
 	 * @brief Binding requirements no work item has taken on yet.

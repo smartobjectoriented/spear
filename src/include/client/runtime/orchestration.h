@@ -111,16 +111,6 @@ enum delegation_status {
 const char *delegation_status_str(enum delegation_status status);
 
 /**
- * @brief Reads a delegation status from its serialized name.
- *
- * @param text  Serialized name; may be NULL.
- * @param out   Receives the status when the name is known.
- * @return true when the name is one of the statuses.
- */
-
-bool delegation_status_parse(const char *text, enum delegation_status *out);
-
-/**
  * @brief Work handed to a trusted child role, with its allowance.
  *
  * A request may only narrow what the role already allows.
@@ -585,8 +575,6 @@ public:
 	void *child_session_factory_ctx;
 	orchestration_model_override_resolver_fn model_override_resolver; /**< May be NULL. */
 	void *model_override_resolver_ctx;
-	CancellationSource *active_cancellation;	/**< Internal: the running
-								 *   child's own source. */
 
 	/**
 	 * @brief Creates an exploration service.
@@ -608,17 +596,6 @@ public:
 						  void *child_session_factory_ctx,
 						  orchestration_model_override_resolver_fn model_override_resolver,
 						  void *model_override_resolver_ctx);
-
-	/**
-	 * @brief Cancels only the child currently running, never the parent.
-	 *
-	 * May be called from another thread than the one exploring.
-	 *
-	 * @param reason  Why; NULL means "Explorer cancelled".
-	 * @return true when a running child was cancelled by this call.
-	 */
-
-	bool cancel_active(const char *reason);
 
 	/**
 	 * @brief Explores once per deduplication key and folds the report into the parent.

@@ -81,16 +81,6 @@ enum standard_content_type {
 
 const char *standard_content_type_str(enum standard_content_type value);
 
-/**
- * @brief Reads a content type from its stored name.
- *
- * @param text  Name to read; NULL matches nothing.
- * @param out   Receives the content type.
- * @return false when the name is not a content type.
- */
-
-bool standard_content_type_parse(const char *text, enum standard_content_type *out);
-
 /** How a unit sat on the page, as evidence for a later geometry-aware pass. */
 
 enum standard_layout_kind {
@@ -109,16 +99,6 @@ enum standard_layout_kind {
  */
 
 const char *standard_layout_kind_str(enum standard_layout_kind value);
-
-/**
- * @brief Reads a layout kind from its stored name.
- *
- * @param text  Name to read; NULL matches nothing.
- * @param out   Receives the layout kind.
- * @return false when the name is not a layout kind.
- */
-
-bool standard_layout_kind_parse(const char *text, enum standard_layout_kind *out);
 
 /** The normative keyword a unit uses. */
 
@@ -140,16 +120,6 @@ enum standard_modality {
 
 const char *standard_modality_str(enum standard_modality value);
 
-/**
- * @brief Reads a modality from its stored name.
- *
- * @param text  Name to read; NULL matches nothing.
- * @param out   Receives the modality.
- * @return false when the name is not a modality.
- */
-
-bool standard_modality_parse(const char *text, enum standard_modality *out);
-
 /** How far an operator has reviewed an ingested corpus. */
 
 enum human_validation_status {
@@ -167,16 +137,6 @@ enum human_validation_status {
  */
 
 const char *human_validation_status_str(enum human_validation_status value);
-
-/**
- * @brief Reads a validation status from its stored name.
- *
- * @param text  Name to read; NULL matches nothing.
- * @param out   Receives the validation status.
- * @return false when the name is not a validation status.
- */
-
-bool human_validation_status_parse(const char *text, enum human_validation_status *out);
 
 /**
  * @brief Builds the default retrieval configuration recorded with a binding.

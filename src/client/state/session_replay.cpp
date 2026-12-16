@@ -155,27 +155,6 @@ ResultComparison *ResultComparison::create(const sp_val *expected_results, const
 }
 
 /**
- * @brief Tells whether the content pass could run: a key, and a fingerprint.
- *
- * @return true when there is a key and at least one expectation has a fingerprint.
- */
-
-bool ResultComparison::content_checkable() const
-{
-	const sp_val *row;
-
-	if (!this->key)
-		return false;
-
-	SPV_LIST_FOREACH(this->expected, row) {
-		if (spv_truthy(spv_get(row, SESSION_REPLAY_CONTENT_FIELD)))
-			return true;
-	}
-
-	return false;
-}
-
-/**
  * @brief The structured verdict a call arrived with.
  *
  * @param item  What the call produced.

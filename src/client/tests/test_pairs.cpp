@@ -35,7 +35,6 @@ static void test_registration(void)
 
 	SP_EXPECT_STR(sp_json_dumps(step), "{\"tool\": \"standard.search\", \"args\": {}, "
 					   "\"result\": {}}");
-	pairs_item("late", PAIRS_SUPPORTED, "q", spv_list(), "a", NULL, NULL);
 	SP_EXPECT_INT((int64_t)spv_len(pairs_pairs()), 36);
 	SP_EXPECT_STR(spv_get_str(spv_at(pairs_pairs(), -1), "pair_id"), "syn-sup-11");
 	SP_EXPECT_STR(spv_get_str(spv_at(pairs_pairs(), 0), "note"), "");

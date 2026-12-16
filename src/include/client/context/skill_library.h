@@ -22,7 +22,6 @@
 #include <common/sp.h>
 
 class Skill;
-class SkillLibraryCollection;
 
 /**
  * @brief Finds a command on this machine.
@@ -207,23 +206,6 @@ public:
 	bool library_applies_to(const struct skill_library_applies_to_opts *opts) const;
 
 	/**
-	 * @brief Makes the index agree with the directory and reports what moved.
-	 *
-	 * Only what changed is embedded: the digest of the indexed document is kept
-	 * beside it. Records with no file behind them are dropped.
-	 *
-	 * @param skills      Skill *, the library on disk.
-	 * @param collection  Index to reconcile.
-	 * @param project     Project recorded with each indexed skill; NULL reads as "".
-	 * @return A dict with the counts indexed, removed and added; NULL with a
-	 *         pending error when the collection fails.
-	 */
-
-	static sp_val *library_reconcile(const Vec *skills,
-					 SkillLibraryCollection *collection,
-					 const char *project);
-
-	/**
 	 * @brief Writes a skill file, preserving what a previous version established.
 	 *
 	 * An overwrite keeps the original creation stamp and bumps the version. Scope
@@ -264,43 +246,6 @@ struct skill_library_save_opts {
 	const Strv *scope;    /**< NULL or empty keeps the previous one */
 	const Strv *requires_; /**< NULL or empty keeps the previous one */
 	const struct tm *now;           /**< local time to stamp; NULL takes the clock */
-};
-
-/**
- * @brief The part of a vector collection the library is reconciled against.
- */
-
-class SkillLibraryCollection : public Object {
-public:
-	/**
-	 * @brief Reads every record with the fields named in include.
-	 *
-	 * @param include  Fields wanted, such as "metadatas".
-	 * @return A dict with "ids" and one list per included field; NULL with a
-	 *         pending error.
-	 */
-
-	virtual sp_val *get(const Strv *include) = 0;
-
-	/**
-	 * @brief Adds or replaces records.
-	 *
-	 * @param ids        Their ids.
-	 * @param documents  Their texts.
-	 * @param metadatas  A list of dicts, one per record.
-	 * @return 0, or -1 with a pending error.
-	 */
-
-	virtual int upsert(const Strv *ids, const Strv *documents, const sp_val *metadatas) = 0;
-
-	/**
-	 * @brief Removes records.
-	 *
-	 * @param ids  Their ids.
-	 * @return 0, or -1 with a pending error.
-	 */
-
-	virtual int remove(const Strv *ids) = 0;
 };
 
 #endif

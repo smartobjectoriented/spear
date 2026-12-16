@@ -96,16 +96,6 @@ enum path_rollback_status {
 const char *path_rollback_status_str(enum path_rollback_status status);
 
 /**
- * @brief Reads a path rollback status from its value.
- *
- * @param value  The value; NULL names no status.
- * @param out    Receives the status on success.
- * @return true when the value names a status.
- */
-
-bool path_rollback_status_parse(const char *value, enum path_rollback_status *out);
-
-/**
  * @brief Outcome of a whole rollback.
  */
 
@@ -124,16 +114,6 @@ enum rollback_status {
  */
 
 const char *rollback_status_str(enum rollback_status status);
-
-/**
- * @brief Reads a rollback status from its value.
- *
- * @param value  The value; NULL names no status.
- * @param out    Receives the status on success.
- * @return true when the value names a status.
- */
-
-bool rollback_status_parse(const char *value, enum rollback_status *out);
 
 /**
  * @brief One captured path: what it was before the task, and what the task left.
@@ -401,15 +381,6 @@ public:
 	 */
 
 	RollbackResult *rollback(Checkpoint *checkpoint, bool all_or_nothing);
-
-	/**
-	 * @brief The checkpoint as a dict, for display.
-	 *
-	 * @param checkpoint  The checkpoint.
-	 * @return The same dict as Checkpoint::to_val().
-	 */
-
-	sp_val *inspect(const Checkpoint *checkpoint);
 
 	/**
 	 * @brief Reads captured pre-task bytes without exposing checkpoint paths.

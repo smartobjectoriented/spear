@@ -83,7 +83,6 @@ package "common: network, SQL, embedding wire" as common_misc {
   class Ip {
     +version : int
     +{static} parse(text) : Ip*
-    +is_loopback() : bool
     +{static} is_private(const Ip*) : bool
   }
   class Ipnet {
@@ -112,19 +111,11 @@ package "common: network, SQL, embedding wire" as common_misc {
     +row_factory : sp_sql_row_kind
   }
   class EmbedProtocol {
-    +{static} encode_request(const embed_request_fields*) : sp_bytes
     +{static} decode_request(raw, size_t) : sp_val*
     +{static} encode_response_header(int64_t, int64_t) : sp_bytes
     +{static} encode_error(message, kind) : sp_bytes
     +{static} decode_response(raw, size_t, sp_val**, sp_bytes*) : int
     +{static} unpack_vectors(header, sp_bytes, size_t*, size_t*) : float*
-  }
-  class embed_request_fields <<struct>> {
-    +model : const char*
-    +texts : const Strv*
-    +prefix : const char*
-    +normalize : bool
-    +batch_size : int64_t
   }
 }
 
@@ -140,7 +131,6 @@ Ipnet *-- Ip : address
 Sql ..> SqlCursor : execute()
 SqlCursor --> Sql : db
 Sql ..> sp_sql_opts
-EmbedProtocol ..> embed_request_fields
 
 common_http -[hidden]down- common_misc
 @enduml

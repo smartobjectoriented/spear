@@ -60,17 +60,6 @@ double sp_time_now(void)
 }
 
 /**
- * @brief Current time in nanoseconds since the epoch.
- *
- * @return The time.
- */
-
-int64_t sp_time_ns(void)
-{
-	return clock_ns(CLOCK_REALTIME);
-}
-
-/**
  * @brief Seconds of a clock that never goes back, for measuring intervals.
  *
  * @return The clock's value; only differences are meaningful.
@@ -86,17 +75,6 @@ double sp_time_monotonic(void)
 }
 
 /**
- * @brief sp_time_monotonic() in nanoseconds.
- *
- * @return The clock's value.
- */
-
-int64_t sp_time_monotonic_ns(void)
-{
-	return clock_ns(CLOCK_MONOTONIC);
-}
-
-/**
  * @brief Seconds of the highest-resolution clock, for timing code.
  *
  * @return The clock's value; only differences are meaningful.
@@ -105,17 +83,6 @@ int64_t sp_time_monotonic_ns(void)
 double sp_time_perf_counter(void)
 {
 	return sp_time_monotonic();
-}
-
-/**
- * @brief sp_time_perf_counter() in nanoseconds.
- *
- * @return The clock's value.
- */
-
-int64_t sp_time_perf_counter_ns(void)
-{
-	return clock_ns(CLOCK_MONOTONIC);
 }
 
 /**
@@ -537,19 +504,6 @@ Datetime Datetime::now(bool utc)
 }
 
 /**
- * @brief The current UTC date-time as a naive value.
- *
- * @return The value.
- */
-
-Datetime Datetime::utcnow()
-{
-	Datetime dt = { floor_div(clock_ns(CLOCK_REALTIME), 1000), 0, false, NULL };
-
-	return dt;
-}
-
-/**
  * @brief The date-time of a timestamp.
  *
  * The timestamp is rounded to the microsecond, halves to even.
@@ -808,19 +762,6 @@ char *Datetime::date_isoformat() const
 }
 
 /**
- * @brief Today's local date in ISO 8601: "2024-05-01".
- *
- * @return The text.
- */
-
-char *sp_date_today_isoformat(void)
-{
-	Datetime dt = Datetime::now(false);
-
-	return dt.date_isoformat();
-}
-
-/**
  * @brief The current date-time in ISO 8601, in one call.
  *
  * Datetime::now_iso(true, "seconds") gives "2024-05-01T12:30:00+00:00".
@@ -861,249 +802,6 @@ static bool digits(const char *s, size_t n, int *out)
 	}
 
 	return true;
-}
-
-/**
- * @brief Parses the date part of an ISO 8601 string.
- *
- * Only the form is checked here; the ranges of month and day are checked
- * when the value is built, with their own messages.
- *
- * @param s    Date text.
- * @param n    Its length.
- * @param ymd  Receives year, month and day.
- * @return true when the text has the form of a date.
- */
-
-static bool iso_date(const char *s, size_t n, int ymd[3])
-{
-	int y, m, d, w, wd = 1;
-	bool ext = n > 4 && s[4] == '-';
-	size_t pos = ext ? 5 : 4;
-
-	if (n < 7 || !digits(s, 4, &y))
-		return false;
-
-	if (s[pos] == 'W') {
-		int64_t jan4, monday, yy;
-		int jan1_wd;
-
-		if (!digits(s + pos + 1, 2, &w))
-			return false;
-
-		pos += 3;
-
-		if (pos < n) {
-			if (ext && s[pos++] != '-')
-				return false;
-
-			if (pos + 1 != n || !digits(s + pos, 1, &wd) || wd < 1 || wd > 7)
-				return false;
-		} else if (pos != n) {
-			return false;
-		}
-
-		jan1_wd = (int)(((days_from_civil(y, 1, 1) + 3) % 7 + 7) % 7) + 1;
-
-		if (w < 1 || w > 53 || (w == 53 && !(jan1_wd == 4 || (jan1_wd == 3 && is_leap(y)))))
-			return false;
-
-		jan4 = days_from_civil(y, 1, 4);
-		monday = jan4 - (((jan4 + 3) % 7 + 7) % 7);
-		civil_from_days(monday + (int64_t)(w - 1) * 7 + (wd - 1), &yy, &ymd[1], &ymd[2]);
-		ymd[0] = (int)yy;
-
-		return true;
-	}
-
-	if (!digits(s + pos, 2, &m))
-		return false;
-
-	pos += 2;
-
-	if (ext && s[pos++] != '-')
-		return false;
-
-	if (pos + 2 != n || !digits(s + pos, 2, &d))
-		return false;
-
-	ymd[0] = y;
-	ymd[1] = m;
-	ymd[2] = d;
-
-	return true;
-}
-
-/**
- * @brief Parses "HH[:MM[:SS[.f...]]]" or its basic form into four fields.
- *
- * @param s     Text.
- * @param n     Its length.
- * @param comp  Receives hour, minute, second and microsecond.
- * @return true on success.
- */
-
-static bool iso_hms(const char *s, size_t n, int comp[4])
-{
-	bool has_sep = false;
-	size_t pos = 0, i;
-	int c;
-
-	comp[0] = comp[1] = comp[2] = comp[3] = 0;
-
-	for (c = 0; c < 3; c++) {
-		if (n - pos < 2 || !digits(s + pos, 2, &comp[c]))
-			return false;
-
-		pos += 2;
-
-		if (c == 0)
-			has_sep = pos < n && s[pos] == ':';
-
-		if (pos >= n || c >= 2)
-			break;
-
-		if (has_sep && s[pos] != ':')
-			return false;
-
-		pos += has_sep;
-	}
-
-	if (pos < n) {
-		size_t take;
-		int frac;
-
-		if (s[pos] != '.' && s[pos] != ',')
-			return false;
-
-		pos++;
-		take = n - pos < 6 ? n - pos : 6;
-
-		if (!take || !digits(s + pos, take, &frac))
-			return false;
-
-		for (i = take; i < 6; i++)
-			frac *= 10;
-
-		for (i = pos + take; i < n; i++)
-			if (s[i] < '0' || s[i] > '9')
-				return false;
-
-		comp[3] = frac;
-	}
-
-	return true;
-}
-
-/**
- * @brief Parses the time part of an ISO 8601 string, offset included.
- *
- * As for the date, only the form is checked.
- *
- * @param s       Time text.
- * @param n       Its length.
- * @param comp    Receives hour, minute, second and microsecond.
- * @param aware   Receives whether an offset was given.
- * @param offset  Receives the offset in seconds.
- * @return true when the text has the form of a time.
- */
-
-static bool iso_time(const char *s, size_t n, int comp[4], bool *aware, int32_t *offset)
-{
-	const char *tz = NULL;
-	size_t tlen = n, i;
-	int tzc[4];
-
-	*aware = false;
-	*offset = 0;
-
-	if (n < 2)
-		return false;
-
-	for (i = 0; i < n && !tz; i++)
-		if (s[i] == '-')
-			tz = s + i;
-
-	for (i = 0; i < n && !tz; i++)
-		if (s[i] == '+')
-			tz = s + i;
-
-	for (i = 0; i < n && !tz; i++)
-		if (s[i] == 'Z')
-			tz = s + i;
-
-	if (tz)
-		tlen = (size_t)(tz - s);
-
-	if (!iso_hms(s, tlen, comp))
-		return false;
-
-	if (tz && *tz == 'Z' && tlen + 1 == n) {
-		*aware = true;
-	} else if (tz) {
-		size_t zlen = n - tlen - 1;
-
-		if (zlen == 0 || zlen == 1 || zlen == 3 || !iso_hms(tz + 1, zlen, tzc))
-			return false;
-
-		*aware = true;
-		*offset = (tzc[0] * 3600 + tzc[1] * 60 + tzc[2]) * (*tz == '-' ? -1 : 1);
-	}
-
-	return true;
-}
-
-/**
- * @brief Parses ISO 8601 text as the date-time constructor from it does.
- *
- * Accepts "YYYY-MM-DD", "YYYYMMDD" and week dates "YYYY-Www[-D]", followed
- * by any separator character and a time "HH[:MM[:SS[.f...]]]" or
- * "HHMM[SS[.f...]]" ("," also starts the fraction; digits past the sixth
- * are dropped), then "Z" or an offset "+HH[:MM[:SS[.ffffff]]]".
- *
- * @param text  Text to parse.
- * @param out   Receives the value; aware when an offset was given.
- * @return 0, or -1 with a pending error.
- * @exception ValueError "Invalid isoformat string: '...'" for a malformed
- *            text; a field out of range gets the message of
- *            Datetime::make(), such as "month must be in 1..12".
- */
-
-int Datetime::fromisoformat(const char *text, Datetime *out)
-{
-	const char *s = text ? text : "";
-	size_t n = strlen(s), sep;
-	int ymd[3], comp[4] = { 0, 0, 0, 0 };
-	bool aware = false;
-	int32_t offset = 0;
-
-	if (n < 7)
-		goto invalid;
-
-	/* Where the date ends depends on its form: extended, basic or week date. */
-
-	if (s[4] == '-')
-		sep = s[5] == 'W' ? (n > 8 && s[8] == '-' ? 10 : 8) : 10;
-	else
-		sep = s[4] == 'W' ? (n > 7 && s[7] >= '0' && s[7] <= '9' ? 8 : 7) : 8;
-
-	if (sep > n)
-		goto invalid;
-
-	if (!iso_date(s, sep, ymd))
-		goto invalid;
-
-	if (sep + 1 < n && !iso_time(s + sep + 1, n - sep - 1, comp, &aware, &offset))
-		goto invalid;
-
-	if (sep + 1 == n)
-		goto invalid;
-
-	return Datetime::make(ymd[0], ymd[1], ymd[2], comp[0], comp[1], comp[2], comp[3], aware,
-				offset, out);
-
-invalid:
-	return SP_RAISE_INT(&ValueError, "Invalid isoformat string: %s", sp_repr(s));
 }
 
 /**

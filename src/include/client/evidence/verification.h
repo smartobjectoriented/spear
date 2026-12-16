@@ -48,16 +48,6 @@ enum verification_category {
 const char *verification_category_str(enum verification_category category);
 
 /**
- * @brief Reads a category from its wire value.
- *
- * @param value     Text to read; NULL matches nothing.
- * @param category  Receives the category when the text names one.
- * @return false when the text names no category, and then *category is untouched.
- */
-
-bool verification_category_parse(const char *value, enum verification_category *category);
-
-/**
  * @brief How much of the change a check covers.
  */
 
@@ -76,16 +66,6 @@ enum verification_coverage {
  */
 
 const char *verification_coverage_str(enum verification_coverage coverage);
-
-/**
- * @brief Reads a coverage from its wire value.
- *
- * @param value     Text to read; NULL matches nothing.
- * @param coverage  Receives the coverage when the text names one.
- * @return false when the text names no coverage, and then *coverage is untouched.
- */
-
-bool verification_coverage_parse(const char *value, enum verification_coverage *coverage);
 
 /**
  * @brief Where the current generation of changes stands when a turn completes.
@@ -107,17 +87,6 @@ enum completion_verification_status {
  */
 
 const char *completion_verification_status_str(enum completion_verification_status status);
-
-/**
- * @brief Reads a status from its wire value.
- *
- * @param value   Text to read; NULL matches nothing.
- * @param status  Receives the status when the text names one.
- * @return false when the text names no status, and then *status is untouched.
- */
-
-bool completion_verification_status_parse(const char *value,
-					  enum completion_verification_status *status);
 
 /**
  * @brief Gives the categories that never stand as evidence that a change works.
@@ -233,14 +202,6 @@ public:
 	static CompletionEvaluation *create(enum completion_verification_status status,
 						    int64_t mutation_generation,
 						    Vec *evidence, const char *reason);
-
-	/**
-	 * @brief Tells whether the evaluation is a verified completion.
-	 *
-	 * @return true when the status is VERIFIED.
-	 */
-
-	bool meaningfully_verified() const;
 };
 
 /**

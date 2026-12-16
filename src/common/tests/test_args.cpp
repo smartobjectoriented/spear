@@ -2538,11 +2538,9 @@ static void test_getters(void)
 	SP_EXPECT_INT(Args::get_int(ns, "jobs", 0), 4);
 	SP_EXPECT(!Args::get_bool(ns, "force"));
 	SP_EXPECT_STR(sp_join(",", Args::get_strv(ns, "paths")), "a.c,b.c");
-	SP_EXPECT(Args::get_ptr(ns, "func") != NULL);
 	SP_EXPECT(Args::has(ns, "func") && !Args::has(ns, "message"));
 	SP_EXPECT(Args::get_strv(ns, "repo") == NULL);
 	SP_EXPECT(Args::get_float(ns, "jobs", 0) == 4.0);
-	SP_EXPECT_STR(p->get_prog(), "vcs");
 
 	ns = watch_parser()->parse(Strv::create());
 	SP_EXPECT(Args::has(ns, "session") && Args::get(ns, "session") == NULL);

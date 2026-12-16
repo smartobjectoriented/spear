@@ -59,16 +59,6 @@ enum tool_category {
 const char *tool_category_str(enum tool_category category);
 
 /**
- * @brief Reads a category from its value.
- *
- * @param value     Text to read; NULL matches nothing.
- * @param category  Receives the category when the text names one.
- * @return false when the text names none, and then *category is untouched.
- */
-
-bool tool_category_parse(const char *value, enum tool_category *category);
-
-/**
  * @brief Whether a tool changes anything.
  */
 
@@ -86,16 +76,6 @@ enum tool_mutability {
  */
 
 const char *tool_mutability_str(enum tool_mutability mutability);
-
-/**
- * @brief Reads a mutability from its value.
- *
- * @param value       Text to read; NULL matches nothing.
- * @param mutability  Receives the mutability when the text names one.
- * @return false when the text names none, and then *mutability is untouched.
- */
-
-bool tool_mutability_parse(const char *value, enum tool_mutability *mutability);
 
 /** @brief Default of tool_result_policy.model_context_chars. */
 
@@ -229,19 +209,6 @@ public:
 	 */
 
 	Vec *definitions_for_model(const char *role, const Set *names,
-					     const char *toolset) const;
-
-	/**
-	 * @brief Gives the same tools as chat-completion function declarations.
-	 *
-	 * @param role     Role the tools are for; NULL reads as "main".
-	 * @param names    Keep the tools named here; NULL keeps every name.
-	 * @param toolset  Registry namespace; NULL reads as "default".
-	 * @return A list of {"type": "function", "function": {"name", "description",
-	 *         "parameters"}} dicts.
-	 */
-
-	sp_val *openai_definitions_for_model(const char *role, const Set *names,
 					     const char *toolset) const;
 
 	/**

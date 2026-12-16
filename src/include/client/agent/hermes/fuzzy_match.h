@@ -72,19 +72,6 @@ struct fuzzy_match_fuzzy_find_and_replace_result {
 typedef Vec *(*fuzzy_match_strategy_fn)(const char *content, const char *pattern);
 
 /**
- * @brief The typographic characters read as their ASCII equivalent.
- *
- * Smart quotes, dashes, the ellipsis, the minus sign and the space separators
- * other than the plain space. A replacement may be longer than one character
- * (the em dash gives "--").
- *
- * @return A map from one character to its replacement (const char *), which
- *         must not be modified.
- */
-
-const Map *fuzzy_match_unicode_map(void);
-
-/**
  * @brief Whether the requested edit is already present in the file.
  *
  * The usual patch failure is an edit sent again after it landed. Conservative
@@ -191,9 +178,10 @@ Vec *fuzzy_match_strategy_trimmed_boundary(const char *content, const char *patt
 /**
  * @brief Strategy 7: exact, then line-trimmed, on ASCII-normalised copies.
  *
- * Both sides go through fuzzy_match_unicode_map(). Finds nothing when the
- * normalisation changes neither. The regions are mapped back to the original
- * content, a replacement being possibly longer than its character.
+ * Both sides go through the ASCII reading of typographic characters. Finds
+ * nothing when the normalisation changes neither. The regions are mapped back
+ * to the original content, a replacement being possibly longer than its
+ * character.
  *
  * @param content  Text to search in.
  * @param pattern  Text to find.

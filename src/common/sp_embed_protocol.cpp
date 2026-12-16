@@ -11,44 +11,6 @@ SP_EXC_DEFINE(ProtocolError, Exception);
 SP_EXC_DEFINE(EncodingError, Exception);
 
 /**
- * @brief Gives the `kind` a failure of this type is reported under.
- *
- * @param type  ProtocolError or EncodingError.
- * @return EMBED_PROTOCOL_KIND_PROTOCOL or EMBED_PROTOCOL_KIND_ENCODING; NULL for any
- *         other type.
- */
-
-const char *EmbedProtocol::error_kind(const struct sp_exc_type *type)
-{
-	if (type == &ProtocolError)
-		return EMBED_PROTOCOL_KIND_PROTOCOL;
-
-	if (type == &EncodingError)
-		return EMBED_PROTOCOL_KIND_ENCODING;
-
-	return NULL;
-}
-
-/**
- * @brief Gives the exit status of a failure of this type.
- *
- * @param type  ProtocolError or EncodingError.
- * @return EMBED_PROTOCOL_EXIT_PROTOCOL or EMBED_PROTOCOL_EXIT_ENCODING; -1 for any
- *         other type.
- */
-
-int EmbedProtocol::error_exit_status(const struct sp_exc_type *type)
-{
-	if (type == &ProtocolError)
-		return EMBED_PROTOCOL_EXIT_PROTOCOL;
-
-	if (type == &EncodingError)
-		return EMBED_PROTOCOL_EXIT_ENCODING;
-
-	return -1;
-}
-
-/**
  * @brief Names the type of a decoded JSON value.
  *
  * @param v  Value.
@@ -108,34 +70,6 @@ static sp_val *require(const sp_val *request, const char *field, enum spv_kind k
 		return static_cast<sp_val*>(sp_raise(&ProtocolError, "%s is %s", sp_repr(field), description));
 
 	return value;
-}
-
-/**
- * @brief Builds a request.
- *
- * @param fields  The fields of the request.
- * @return The JSON object as bytes, with EMBED_PROTOCOL_VERSION_KEY first.
- */
-
-struct sp_bytes EmbedProtocol::encode_request(const struct embed_request_fields *fields)
-{
-	sp_val *request = spv_dict();
-	struct sp_bytes out;
-	char *text;
-
-	spv_set(request, EMBED_PROTOCOL_VERSION_KEY, spv_int(EMBED_PROTOCOL_VERSION));
-	spv_set(request, "model", spv_str(fields->model));
-	spv_set(request, "texts", spv_from_strv(fields->texts));
-	spv_set(request, "prefix", spv_str(fields->prefix));
-	spv_set(request, "max_seq_length", spv_copy(fields->max_seq_length));
-	spv_set(request, "normalize", spv_bool(fields->normalize));
-	spv_set(request, "batch_size", spv_int(fields->batch_size));
-	spv_set(request, "trust_remote_code", spv_bool(fields->trust_remote_code));
-	text = sp_json_dumps(request);
-	out.data = (const uint8_t *)text;
-	out.len = text ? strlen(text) : 0;
-
-	return out;
 }
 
 /**

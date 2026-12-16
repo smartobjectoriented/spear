@@ -102,29 +102,6 @@ const char *delegation_status_str(enum delegation_status status)
 }
 
 /**
- * @brief Reads a delegation status from its serialized name.
- *
- * @param text  Serialized name; may be NULL.
- * @param out   Receives the status when the name is known.
- * @return true when the name is one of the statuses.
- */
-
-bool delegation_status_parse(const char *text, enum delegation_status *out)
-{
-	size_t i;
-
-	for (i = 0; i < SP_ARRAY_LEN(delegation_status_names); i++) {
-		if (sp_streq(text, delegation_status_names[i])) {
-			*out = (enum delegation_status)i;
-
-			return true;
-		}
-	}
-
-	return false;
-}
-
-/**
  * @brief Creates a validated delegation request.
  *
  * @param parent_task_id             Task delegating the work.
@@ -1187,26 +1164,6 @@ ExplorationService *ExplorationService::create(AgentRuntime *runtime,
 }
 
 /**
- * @brief Cancels only the child currently running, never the parent.
- *
- * May be called from another thread than the one exploring.
- *
- * @param reason  Why; NULL means "Explorer cancelled".
- * @return true when a running child was cancelled by this call.
- */
-
-bool ExplorationService::cancel_active(const char *reason)
-{
-	CancellationSource *source = this->active_cancellation;
-
-	if (!source)
-		return false;
-
-	return source->cancel(reason ? reason : "Explorer cancelled",
-					  CANCELLATION_SCOPE_TASK);
-}
-
-/**
  * @brief Finds the report the parent already holds under a key.
  *
  * @param parent  Runtime context of the parent task.
@@ -1670,13 +1627,9 @@ ExplorationReport *ExplorationService::explore(const ExplorationRequest *request
 	if (!state)
 		return NULL;
 
-	/*
-	 * Linked, not shared: cancelling the parent cancels the child, while
-	 * ExplorationService::cancel_active() stops the child alone.
-	 */
+	/* Linked, not shared: cancelling the parent cancels the child. */
 
 	cancellation_linked_cancellation(parent->cancellation, &local_source, &child_token);
-	this->active_cancellation = local_source;
 
 	items = context_items(this, request, parent);
 	if (!items)
@@ -1726,7 +1679,6 @@ ExplorationReport *ExplorationService::explore(const ExplorationRequest *request
 
 	result = this->runtime->run(child, false);
 	report = result ? build_report(request, child, result) : NULL;
-	this->active_cancellation = NULL;
 
 	if (!report) {
 		if (!sp_err_is(&Exception))

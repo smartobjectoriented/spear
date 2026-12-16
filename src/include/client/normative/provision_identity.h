@@ -103,15 +103,6 @@ class UnlabelledBodyKey;
 const Strv *provision_identity_labelled_kinds(void);
 
 /**
- * @brief Gives every kind of evidence the store contains.
- *
- * @return The labelled kinds, then Requirement, Informative, ScopePreamble and
- *         TableRow.
- */
-
-const Strv *provision_identity_kinds(void);
-
-/**
  * @brief One occurrence of a printed label in a text.
  */
 
@@ -437,14 +428,6 @@ public:
 	 */
 
 	static const ProvisionKey *of(const ProvisionIdentityKey *key);
-
-	/**
-	 * @brief Gives what a careless citation would write. Not an identity.
-	 *
-	 * @return "<section>-<ordinal>", or the section alone without ordinal.
-	 */
-
-	char *bare_label() const;
 };
 
 /**
@@ -624,37 +607,12 @@ public:
 	ForceAssessment *force() const;
 
 	/**
-	 * @brief Lists every modal verb in the text, whoever it belongs to.
-	 *
-	 * @return The modal words in lower case, each once, in order of first occurrence;
-	 *         NULL with a pending error when the assessment fails.
-	 */
-
-	Strv *lexical_modalities() const;
-
-	/**
-	 * @brief Gives the ceiling: the strongest force this role could ever establish.
-	 *
-	 * @return A NORMATIVE_FORCE_*_FORCE level; test sp_err() after the call.
-	 */
-
-	int64_t normative_authority() const;
-
-	/**
 	 * @brief Gives the ceiling and the words together: what grounds a claim.
 	 *
 	 * @return A NORMATIVE_FORCE_*_FORCE level; test sp_err() after the call.
 	 */
 
 	int64_t effective_force() const;
-
-	/**
-	 * @brief Gives what the document prints. May not be unique.
-	 *
-	 * @return The record's key.
-	 */
-
-	const ProvisionIdentityKey *citation_key() const;
 
 	/**
 	 * @brief Gives what identifies this declaration.
@@ -743,25 +701,6 @@ Vec *provision_identity_reconstructed_tables(const sp_val *units);
 
 Vec *provision_identity_records_for_units(const sp_val *units,
 						    const Vec *tables);
-
-/**
- * @brief Joins a declaration split across an extraction boundary, read-only.
- *
- * One logical provision occupying two extraction units is one instance with
- * two provenance spans. The conditions are strict: exactly two records share
- * a provision key (or a section and body kind, for unlabelled body text), on
- * adjacent pages, the first one stopping mid-clause and the second not
- * declaring the label again. Anything else stays as it is.
- *
- * @param records  Vector of ProvisionRecord *.
- * @param joined   Receives the keys of the joined records (const struct
- *                 provision_identity_key *), sorted by printed form; may be NULL.
- * @return Vector of ProvisionRecord *: the records, each joined pair
- *         replaced by one record.
- */
-
-Vec *provision_identity_reconstruct_page_splits(const Vec *records,
-							  Vec **joined);
 
 /**
  * @brief A citation that names more than one provision.
@@ -877,36 +816,6 @@ public:
 	Vec *instances_for(const ProvisionIdentityKey *key) const;
 
 	/**
-	 * @brief Tells whether a declaration is in the ledger.
-	 *
-	 * @param identity  Instance id.
-	 * @return true when it is.
-	 */
-
-	bool contains_instance(const ProvisionInstanceId *identity) const;
-
-	/**
-	 * @brief Tells whether this declaration was retrieved and is a proven declaration.
-	 *
-	 * @param identity  Instance id.
-	 * @return true when it is present with status DECLARATION.
-	 */
-
-	bool covers_instance(const ProvisionInstanceId *identity) const;
-
-	/**
-	 * @brief Tells whether at least one proven declaration carries this printed label.
-	 *
-	 * Weaker than it looks when the label is reused: it says something with that
-	 * label was read, never which one.
-	 *
-	 * @param key   Printed key.
-	 * @return true when one is present.
-	 */
-
-	bool covers_citation(const ProvisionIdentityKey *key) const;
-
-	/**
 	 * @brief Tells whether a printed label was retrieved and is unambiguous.
 	 *
 	 * False when the label names several declarations: grounding a claim on it
@@ -919,17 +828,6 @@ public:
 	bool has(const ProvisionIdentityKey *key) const;
 
 	/**
-	 * @brief Lists the occurrences that could not be proven declarations.
-	 *
-	 * Preserved rather than discarded, so an extraction diagnostic can show them.
-	 * They ground nothing.
-	 *
-	 * @return Map from ProvisionInstanceId::str() to ProvisionRecord *.
-	 */
-
-	Map *candidates() const;
-
-	/**
 	 * @brief Gives the sole declaration for a label.
 	 *
 	 * @param key   Printed key, or NULL.
@@ -937,28 +835,6 @@ public:
 	 */
 
 	ProvisionRecord *get(const ProvisionIdentityKey *key) const;
-
-	/**
-	 * @brief Lists every provision kind sharing one section and ordinal.
-	 *
-	 * @param section  Dotted section number.
-	 * @param ordinal  Ordinal, or NULL for the provisions without one.
-	 * @return The kinds, sorted, each once.
-	 */
-
-	Strv *kinds_for(const char *section, const sp_val *ordinal) const;
-
-	/**
-	 * @brief Tells whether something from a section was read. Informational only.
-	 *
-	 * It never establishes that the provision an answer relies on was among it,
-	 * and must not satisfy a provision-level grounding requirement.
-	 *
-	 * @param section  Dotted section number.
-	 * @return true when a key of the ledger sits in the section or below it.
-	 */
-
-	bool covers_section(const char *section) const;
 
 	/**
 	 * @brief Finds the provision a citation names.

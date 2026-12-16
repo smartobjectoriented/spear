@@ -719,16 +719,6 @@ char *sp_cpslice(const char *s, int64_t start, int64_t end);
 size_t sp_cplen(const char *s);
 
 /**
- * @brief Reads one code point of a string.
- *
- * @param s  String to read.
- * @param i  Index in code points; negative counts from the end.
- * @return The code point; 0 when i is out of range.
- */
-
-uint32_t sp_cpat(const char *s, int64_t i);
-
-/**
  * @brief Tells whether a string is made of digits only.
  *
  * @param s  String to test.
@@ -756,15 +746,6 @@ bool sp_isalpha(const char *s);
 bool sp_isalnum(const char *s);
 
 /**
- * @brief Tells whether a string is made of whitespace only.
- *
- * @param s  String to test.
- * @return true when s is not empty and every code point is whitespace.
- */
-
-bool sp_isspace(const char *s);
-
-/**
  * @brief Tells whether the letters of a string are all upper case.
  *
  * @param s  String to test.
@@ -772,15 +753,6 @@ bool sp_isspace(const char *s);
  */
 
 bool sp_isupper(const char *s);
-
-/**
- * @brief Tells whether the letters of a string are all lower case.
- *
- * @param s  String to test.
- * @return true when s has at least one cased letter and none in upper case.
- */
-
-bool sp_islower(const char *s);
 
 /**
  * @brief Tells whether a string is pure ASCII.
@@ -822,20 +794,6 @@ char *sp_ljust(const char *s, size_t width, char fill);
  */
 
 char *sp_rjust(const char *s, size_t width, char fill);
-
-/**
- * @brief Pads a string on both sides.
- *
- * An odd amount of padding puts the extra character on the left when width
- * is odd, on the right when it is even.
- *
- * @param s      String to pad.
- * @param width  Width to reach, in code points.
- * @param fill   Padding character, ASCII.
- * @return The padded copy; a copy of s when it is already that wide.
- */
-
-char *sp_center(const char *s, size_t width, char fill);
 
 /**
  * @brief Pads a number with zeros on the left, after its sign.

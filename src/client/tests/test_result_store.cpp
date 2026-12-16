@@ -18,7 +18,8 @@ static void test_put_get(void)
 	char *dir = sp_fs_mkdtemp("spear-test-results-", NULL, NULL);
 	ResultStore *store = ResultStore::create(dir);
 	sp_val *metadata = spv_dict_of("a", spv_list_of(2, spv_int(1), spv_int(2)), NULL);
-	ResultReference *ref = store->put_text("hello", "t1", metadata);
+	ResultReference *ref = store->put((struct sp_bytes){ (const uint8_t *)"hello", 5 }, "t1",
+					  metadata);
 	const char *reference = "result_af1c7c89bd6359e3e93443fd5cb80451e57edd632375e016021d8b61801900a5";
 
 	SP_EXPECT(ref != NULL);

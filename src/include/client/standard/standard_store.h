@@ -464,17 +464,6 @@ public:
 					   const char *candidate_id);
 
 	/**
-	 * @brief The archived generations of a revision.
-	 *
-	 * @param standard_id  Standard identifier.
-	 * @param revision     Revision label.
-	 * @return The generation ids, sorted; NULL with a pending error on failure.
-	 * @exception StandardStoreError when the revision's path is invalid.
-	 */
-
-	Strv *list_generations(const char *standard_id, const char *revision);
-
-	/**
 	 * @brief Whether the indexes were built on the active corpus.
 	 *
 	 * Derived from what each index manifest claims to be built on: a stored flag

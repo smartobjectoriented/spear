@@ -157,24 +157,6 @@ const char *corpus_registry_detect_project(const sp_val *projects, const char *c
 Map *corpus_registry_corpora_below(const sp_val *projects, const char *cwd);
 
 /**
- * @brief Finds the registered corpus under a directory, when there is an obvious one.
- *
- * Two signals are unambiguous enough: exactly one registered corpus directly
- * below the directory, or one whose base name matches the directory's.
- *
- * @param projects    The projects, {name: spec}.
- * @param cwd         Directory to look under; NULL for the current one.
- * @param candidates  Receives the sorted names of the corpora directly below,
- *                    or of all those below when none is direct. May be NULL.
- * @return The corpus name, or NULL when the choice is ambiguous or empty.
- *         NULL is also the failure value: test sp_err().
- * @exception KeyError when an entry has no "path".
- */
-
-const char *corpus_registry_enclosing_corpus(const sp_val *projects, const char *cwd,
-					     Strv **candidates);
-
-/**
  * @brief Lists the sub-trees of a directory big enough to deserve their own corpus.
  *
  * An already registered tree is reported without being counted. Snapshot

@@ -73,7 +73,6 @@ package "bridge" <<Frame>> {
     + start_turn(const sp_val*) : int64_t
     + mark_interrupted() : void
     + finish(const char*, const sp_val*, const char*, const char*) : sp_val*
-    + get_events() : sp_val*
   }
   class turn_tracker_opts <<struct>> {
     + sink : bridge_events_sink_fn

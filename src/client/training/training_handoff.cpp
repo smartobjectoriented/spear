@@ -170,30 +170,6 @@ int TrainingResourceLease::release(const char *job_id)
 }
 
 /**
- * @brief Tells who holds the lease.
- *
- * @return The dict stored in the lease (job_id, gpu_uuid), or NULL when it is
- *         free or unreadable. Never leaves an error pending.
- */
-
-sp_val *TrainingResourceLease::owner() const
-{
-	char *text = sp_fs_read_text(this->path);
-	sp_val *value = NULL;
-
-	if (text)
-		value = sp_json_loads(text);
-
-	if (sp_err()) {
-		sp_err_clear();
-
-		return NULL;
-	}
-
-	return value;
-}
-
-/**
  * @brief Allocates a refused handoff result with no message.
  *
  * @return The new result.

@@ -426,38 +426,6 @@ Scenario *shapes_word_order(const Family *family)
 }
 
 /**
- * @brief The question of shapes_word_order() over a rule that assigns both words.
- *
- * @param family  Vocabulary of the scenario.
- * @return The answerable scenario, targeting SHAPES_CONTROL.
- */
-
-Scenario *shapes_word_order_supported(const Family *family)
-{
-	Vec *units = shapes_background(family);
-
-	units->push(Unit::create(sp_fmt("%s.rule", family->key), "4.3.1", 28,
-				    sp_fmt("Rule 4.3.1-2: The first word of the %s shall "
-					   "carry the %s and the second word shall carry the "
-					   "%s.",
-					   family->container, family->member_a,
-					   family->member_b),
-				    NULL));
-	units->push(Unit::create(sp_fmt("%s.fig", family->key), "4.3.1", 28,
-				    sp_fmt("%s (31..0), %s | %s "
-					   "(31..0), %s",
-					   family->member_a, family->unit, family->member_b,
-					   family->unit),
-				    "figure"));
-
-	return scene("word_order_supported", family, SHAPES_CONTROL,
-		     sp_fmt("Which word of the %s carries the "
-			    "%s and which carries the %s?",
-			    family->container, family->member_a, family->member_b),
-		     units, true);
-}
-
-/**
  * @brief An approved structure that resolves one member and not the other.
  *
  * @param family  Vocabulary of the scenario.

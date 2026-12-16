@@ -34,18 +34,9 @@ package "agent (integration)" {
     +verification_policy : VerificationPolicy*
     +read_only : bool
     +role : const char*
-    +{static} from_session_snapshot(...) : AgentContext*
     +apply_state_event(...) : StateEvent*
-    +rollback_checkpoint() : RollbackResult*
   }
 
-  struct agent_context_from_session_snapshot_opts {
-    +output_reserve : sp_val*
-    +observer : RuntimeObserver*
-    +compaction_policy : CompactionPolicy*
-    +verification_policy : VerificationPolicy*
-    +checkpoint_manager : CheckpointManager*
-  }
 
   class AgentResult {
     +task_id : const char*
@@ -129,7 +120,6 @@ AgentContext o--> TraceEmitter
 AgentContext o--> SessionHandle
 AgentContext o--> VerificationPolicy
 AgentContext ..> Host : coding_host()
-AgentContext ..> agent_context_from_session_snapshot_opts
 AgentResult --> runtime_terminal_reason
 NullRuntimeObserver --|> RuntimeObserver
 CliRuntimeObserver --|> RuntimeObserver

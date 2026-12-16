@@ -58,7 +58,6 @@ package "evidence (Verification & Evidence): implementation verdict" {
     +mutation_generation : int64_t
     +evidence : Vec*
     +reason : const char*
-    +meaningfully_verified() : bool
   }
 
 }

@@ -178,40 +178,13 @@ OpenaiClient *OpenaiClient::with_transport(OpenaiClientTransport *transport, con
 }
 
 /**
- * @brief Creates a chat completion and returns it whole.
- *
- * POST <base_url>chat/completions.
- *
- * @param params  The request: "model", "messages", and any of "tools",
- *                "max_tokens", "temperature", ... plus the request options.
- * @return The chat completion object ("choices", "usage", ...); NULL with a
- *         pending error.
- * @exception ValueError when params asks for "stream": use
- *            OpenaiClient::chat_completions_stream().
- * @exception APIStatusError (or its subtype for the status) on a 4xx or 5xx
- *            answer left after the retries.
- * @exception APIConnectionError, APITimeoutError when no answer came back.
- * @exception APIResponseValidationError when the answer is not JSON.
- * @exception KeyboardInterrupt when interrupted.
- */
-
-sp_val *OpenaiClient::chat_completions_create(const sp_val *params)
-{
-	if (spv_truthy(spv_get(params, "stream")))
-		return static_cast<sp_val*>(sp_raise(&ValueError, "stream=True needs "
-				"OpenaiClient::chat_completions_stream()"));
-
-	return this->request("POST", "/chat/completions", params);
-}
-
-/**
  * @brief Creates a chat completion and delivers it chunk by chunk.
  *
  * Sends params with "stream": true and calls on_chunk for every object the
  * server streams, in order, until the "[DONE]" marker, the end of the body
  * or a non-zero return of on_chunk. Errors come in two phases, told apart by
  * *opened: before the stream opens they are the ones of
- * OpenaiClient::chat_completions_create(), after automatic retries; once it
+ * any request, after automatic retries; once it
  * is open nothing is retried and a broken connection is raised bare.
  *
  * @param params    The request, as for the non-streaming call.
@@ -255,23 +228,6 @@ int OpenaiClient::chat_completions_stream(const sp_val *params, openai_client_ch
 sp_val *OpenaiClient::models_list()
 {
 	return this->request("GET", "/models", NULL);
-}
-
-/**
- * @brief Computes embeddings.
- *
- * POST <base_url>embeddings.
- *
- * @param params  The request: "model", "input" (a str or a list of str), ...
- * @return The answer: {"data": [{"index": i, "embedding": [...]}, ...],
- *         "usage": ...}; NULL with a pending error.
- * @exception APIStatusError, APIConnectionError, APITimeoutError,
- *            APIResponseValidationError as for a chat completion.
- */
-
-sp_val *OpenaiClient::embeddings_create(const sp_val *params)
-{
-	return this->request("POST", "/embeddings", params);
 }
 
 /**

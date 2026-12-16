@@ -367,17 +367,3 @@ char *sp_app_config_file(const char *name)
 {
 	return sp_path_join(sp_app_config_dir(), name, NULL);
 }
-
-/**
- * @brief The server directory.
- *
- * @return SPEAR_SERVER_DIR when set and not empty, else server/ under
- *         sp_app_root().
- */
-
-const char *sp_app_server_dir(void)
-{
-	const char *env = env_nonempty("SPEAR_SERVER_DIR");
-
-	return env ? env : sp_cat(sp_app_root(), "/server", NULL);
-}

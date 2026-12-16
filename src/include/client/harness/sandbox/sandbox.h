@@ -63,15 +63,6 @@ enum sandbox_availability {
 };
 
 /**
- * @brief The value of a sandbox availability state.
- *
- * @param availability  The state.
- * @return The string given with each enumerator.
- */
-
-const char *sandbox_availability_str(enum sandbox_availability availability);
-
-/**
  * @brief Where the sandbox binds the launcher's ssh agent socket.
  */
 

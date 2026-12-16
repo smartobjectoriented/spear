@@ -461,17 +461,6 @@ void ProgressMonitor::record_progress(const char *evidence)
 }
 
 /**
- * @brief Gives the number of consecutive actions without progress.
- *
- * @return The count.
- */
-
-int64_t ProgressMonitor::consecutive_without_progress() const
-{
-	return this->without_progress;
-}
-
-/**
  * @brief Renders the monitor state for a session snapshot.
  *
  * @return A dict with the keys schema_version, stall_threshold,

@@ -91,15 +91,6 @@ enum mode {
 };
 
 /**
- * @brief The value of a mode: "safe", "ask" or "auto".
- *
- * @param mode  The mode.
- * @return Its value, a static string.
- */
-
-const char *mode_str(enum mode mode);
-
-/**
  * @brief Reads a mode from its value, ignoring case and surrounding whitespace.
  *
  * @param value  The mode as text; NULL is not a mode.
@@ -149,14 +140,6 @@ public:
 
 class GitlabMrTransport : public Object {
 public:
-	/**
-	 * @brief Builds the bare interface, whose request is not implemented.
-	 *
-	 * @return A transport whose request() is not implemented.
-	 */
-
-	static GitlabMrTransport *create();
-
 	/**
 	 * @brief Sends one request through a transport.
 	 *
@@ -386,15 +369,5 @@ struct gitlab_mr_client_merge_skip_ci_opts {
 	bool no_network;         /**< The session has no network access. */
 	const sp_val *cancel_pending_pipeline_id; /**< Pending pipeline to cancel; NULL for none. */
 };
-
-/**
- * @brief Convenience for the registry wiring: builds a client from the environment.
- *
- * @param env  A dict standing for the environment; NULL reads the process environment.
- * @return The client; NULL with a pending error on failure.
- * @exception GitLabMRConfigError as for GitlabMrClient::from_env().
- */
-
-GitlabMrClient *gitlab_mr_configure_from_env(const sp_val *env);
 
 #endif

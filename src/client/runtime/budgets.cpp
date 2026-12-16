@@ -724,30 +724,3 @@ BudgetManager *BudgetManager::from_val(const sp_val *raw)
 
 	return manager;
 }
-
-/**
- * @brief Reports every kind, limited or not.
- *
- * @return A dict: kind name -> {"allocated", "consumed", "remaining",
- *         "approximate"}, in the order of the kinds.
- */
-
-sp_val *BudgetManager::metrics() const
-{
-	sp_val *metrics = spv_dict();
-	size_t i;
-
-	for (i = 0; i < BUDGET_KIND_COUNT; i++) {
-		const char *name = budget_kind_names[i];
-		const BudgetLimit *limit = static_cast<const BudgetLimit*>(this->limits->get(name));
-
-		spv_set(metrics, name,
-			spv_dict_of("allocated", limit ? spv_int(limit->amount) : NULL,
-				    "consumed", spv_int(spv_get_int(this->consumed, name, 0)),
-				    "remaining", this->remaining((enum budget_kind)i),
-				    "approximate", spv_bool(Set::has(this->approximate, name)),
-				    NULL));
-	}
-
-	return metrics;
-}

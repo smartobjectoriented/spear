@@ -19,54 +19,6 @@ SP_EXC_DEFINE(InferenceServiceError, RuntimeError);
 static Map *values(const char *output);
 
 /**
- * @brief The text value of a service status.
- *
- * @param status  The status.
- * @return The value, e.g. "RUNNING".
- */
-
-const char *inference_service_status_str(enum inference_service_status status)
-{
-	switch (status) {
-	case INFERENCE_SERVICE_STATUS_RUNNING:
-		return "RUNNING";
-	case INFERENCE_SERVICE_STATUS_STOPPED:
-		return "STOPPED";
-	case INFERENCE_SERVICE_STATUS_STARTING:
-		return "STARTING";
-	case INFERENCE_SERVICE_STATUS_STOPPING:
-		return "STOPPING";
-	case INFERENCE_SERVICE_STATUS_UNKNOWN:
-		break;
-	}
-
-	return "UNKNOWN";
-}
-
-/**
- * @brief The text value of a GPU owner.
- *
- * @param owner  The owner.
- * @return The value, e.g. "AVAILABLE".
- */
-
-const char *gpu_workload_owner_str(enum gpu_workload_owner owner)
-{
-	switch (owner) {
-	case GPU_WORKLOAD_OWNER_AVAILABLE:
-		return "AVAILABLE";
-	case GPU_WORKLOAD_OWNER_BUSY_BY_MANAGED_INFERENCE:
-		return "BUSY_BY_MANAGED_INFERENCE";
-	case GPU_WORKLOAD_OWNER_BUSY_BY_OTHER_WORKLOAD:
-		return "BUSY_BY_OTHER_WORKLOAD";
-	case GPU_WORKLOAD_OWNER_BUSY_UNKNOWN:
-		break;
-	}
-
-	return "BUSY_UNKNOWN";
-}
-
-/**
  * @brief Builds a result.
  *
  * @param status             Service status value.

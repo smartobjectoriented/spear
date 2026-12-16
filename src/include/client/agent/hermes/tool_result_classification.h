@@ -27,27 +27,6 @@
 const Set *tool_result_classification_file_mutating_tool_names(void);
 
 /**
- * @brief The tools whose interrupted execution is safe to discard.
- *
- * They can change neither external state nor the session. A tool that is not
- * listed, plugin and MCP tools included, is taken to have effects.
- *
- * @return The set, which must not be modified.
- */
-
-const Set *tool_result_classification_no_effect_tool_names(void);
-
-/**
- * @brief Whether a tool may have changed something.
- *
- * @param tool_name  Name of the tool.
- * @return false only for the tools of
- *         tool_result_classification_no_effect_tool_names().
- */
-
-bool tool_result_classification_tool_may_have_side_effect(const char *tool_name);
-
-/**
  * @brief Whether the result of a file mutation proves that the write landed.
  *
  * The result must be a JSON object without a truthy "error"; write_file must

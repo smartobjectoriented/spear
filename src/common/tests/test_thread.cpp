@@ -129,7 +129,6 @@ static void test_locks(void)
 	struct shared sh = { .lock = Lock::create() };
 	Thread *a, *b;
 	Rlock *rlock = Rlock::create();
-	double start;
 
 	a = Thread::spawn(count_up, &sh, "counter-a", false);
 	b = Thread::spawn(count_up, &sh, NULL, false);
@@ -142,13 +141,6 @@ static void test_locks(void)
 	SP_EXPECT(sp_startswith(b->get_name(), "Thread-"));
 
 	Lock::acquire(sh.lock);
-	SP_EXPECT(Lock::get_locked(sh.lock));
-	SP_EXPECT(!Lock::acquire_timeout(sh.lock, 0));
-	start = now();
-	SP_EXPECT(!Lock::acquire_timeout(sh.lock, 0.2));
-	SP_EXPECT(now() - start >= 0.19 && now() - start < 1);
-	SP_EXPECT(Lock::release(sh.lock) == 0);
-	SP_EXPECT(Lock::acquire_timeout(sh.lock, 0));
 	SP_EXPECT(Lock::release(sh.lock) == 0);
 	SP_EXPECT(Lock::release(sh.lock) < 0 && sp_err_is(&RuntimeError));
 	SP_EXPECT_STR(sp_err_msg(), "release unlocked lock");
@@ -185,7 +177,6 @@ static void test_event_cond(void)
 	Event::clear(sh.event);
 	SP_EXPECT(!Event::is_set(sh.event));
 	SP_EXPECT(Thread::join_timeout(t, 5));
-	SP_EXPECT(t->get_daemon());
 
 	SP_EXPECT(!Cond::wait(sh.cond, 0) && sp_err_is(&RuntimeError));
 	SP_EXPECT_STR(sp_err_msg(), "cannot wait on un-acquired lock");

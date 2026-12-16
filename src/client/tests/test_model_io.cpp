@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Tests of cli/model_io: the provider flags, the history sanitiser, the
- * context budget and the context window's source. Expected values are the
+ * Tests of cli/model_io: the provider flags, the history sanitiser and the
+ * context window's source. Expected values are the
  * reference output for the same inputs.
  */
 
@@ -54,83 +54,6 @@ static void test_sanitize_history(void)
 		      "[{\"role\": \"user\", \"content\": \"a\\n\\nb\"}, "
 		      "{\"role\": \"assistant\", \"content\": \"c\"}, "
 		      "{\"role\": \"user\", \"content\": \"d\"}]");
-}
-
-/**
- * @brief Builds the request the budget checks shrink.
- *
- * @return Six messages: a system prompt with retrieved context, a tool
- *         result and four history bodies.
- */
-
-static sp_val *sample_messages(void)
-{
-	return spv_list_of(
-		6,
-		spv_dict_of("role", spv_str("system"), "content",
-			    spv_str(sp_cat(sp_repeat("S", 100), "## Retrieved Context",
-					   sp_repeat("R", 8000), NULL)),
-			    NULL),
-		spv_dict_of("role", spv_str("user"), "content",
-			    spv_str(sp_cat("[tool result] ", sp_repeat("x", 3000), NULL)), NULL),
-		spv_dict_of("role", spv_str("assistant"), "content", spv_str(sp_repeat("y", 2000)),
-			    NULL),
-		spv_dict_of("role", spv_str("user"), "content", spv_str(sp_repeat("z", 700)), NULL),
-		spv_dict_of("role", spv_str("user"), "content", spv_str(sp_repeat("q", 700)), NULL),
-		spv_dict_of("role", spv_str("user"), "content", spv_str(sp_repeat("w", 700)), NULL));
-}
-
-/**
- * @brief Gives the content of one message of a request.
- *
- * @param msgs   The request.
- * @param index  The message.
- * @return Its content.
- */
-
-static const char *content_at(const sp_val *msgs, int64_t index)
-{
-	return spv_get_str(spv_at(msgs, index), "content");
-}
-
-/**
- * @brief The retrieved context goes first, then tool results, then old bodies.
- */
-
-static void test_enforce_ctx_budget(void)
-{
-	sp_val *messages = sample_messages();
-	sp_val *out;
-
-	model_io_set_ctx_limit(4000);
-	out = model_io_enforce_ctx_budget(messages, 1000);
-	SP_EXPECT_INT(sp_cplen(content_at(out, 0)), 1533);
-	SP_EXPECT(sp_endswith(content_at(out, 0), "RRRRRRRR\n…(retrieved context trimmed to fit)…"));
-	SP_EXPECT_INT(sp_cplen(content_at(out, 1)), 3014);
-	SP_EXPECT_INT(sp_cplen(content_at(messages, 0)), 8120);
-
-	model_io_set_ctx_limit(2500);
-	out = model_io_enforce_ctx_budget(messages, 1000);
-	SP_EXPECT_INT(sp_cplen(content_at(out, 0)), 144);
-	SP_EXPECT(sp_endswith(content_at(out, 0), "to fit window)"));
-	SP_EXPECT_INT(sp_cplen(content_at(out, 1)), 512);
-	SP_EXPECT(sp_endswith(content_at(out, 1), "xx\n…(trimmed)…"));
-	SP_EXPECT_INT(sp_cplen(content_at(out, 2)), 512);
-	SP_EXPECT_INT(sp_cplen(content_at(out, 3)), 700);
-	SP_EXPECT_INT(sp_cplen(content_at(out, 5)), 700);
-
-	model_io_set_ctx_limit(1000);
-	out = model_io_enforce_ctx_budget(
-		spv_list_of(2,
-			    spv_dict_of("role", spv_str("system"), "content",
-					spv_str(sp_cat("## Retrieved Context", sp_repeat("R", 100),
-						       NULL)),
-					NULL),
-			    spv_dict_of("role", spv_str("user"), "content",
-					spv_str(sp_repeat("\xC3\xA9", 4000)), NULL)),
-		0);
-	SP_EXPECT_STR(content_at(out, 0), "## (retrieved context dropped to fit window)");
-	SP_EXPECT_INT(sp_cplen(content_at(out, 1)), 4000);
 }
 
 /**
@@ -218,7 +141,6 @@ int main(void)
 	sp_init();
 	SP_RUN(test_provider_from_argv);
 	SP_RUN(test_sanitize_history);
-	SP_RUN(test_enforce_ctx_budget);
 	SP_RUN(test_resolve_context_window);
 	SP_RUN(test_served_context_window);
 

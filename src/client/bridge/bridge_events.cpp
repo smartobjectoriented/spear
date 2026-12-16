@@ -47,26 +47,6 @@ const Strv *bridge_events_outcomes(void)
 }
 
 /**
- * @brief Every key an event may carry, in the order it is written.
- *
- * Nothing of the console, the question or the reasoning is among them.
- *
- * @return The key names; shared, never modified.
- */
-
-const Strv *bridge_events_payload_fields(void)
-{
-	static const Strv *fields;
-
-	if (!fields)
-		fields = Strv::of("id", "type", "session", "group", "turn", "state",
-				    "outcome", "started_at", "finished_at", "duration_ms",
-				    "task_id", NULL);
-
-	return fields;
-}
-
-/**
  * @brief Formats an RFC 3339 timestamp, seconds precision, local zone named.
  *
  * @param moment  Seconds since the epoch (int or float); NULL for now.
@@ -247,17 +227,6 @@ sp_val *TurnTracker::finish(const char *outcome, const sp_val *moment, const cha
 }
 
 /**
- * @brief Lists the finished turns of the session, oldest first, bounded.
- *
- * @return A new list holding the journal's event dicts.
- */
-
-sp_val *TurnTracker::get_events() const
-{
-	return spv_copy(this->events);
-}
-
-/**
  * @brief Summarises what the bridge observed of the turns.
  *
  * "turns_seen" always; "last_outcome" (the bridge_events_outcome_fields()
@@ -288,17 +257,6 @@ sp_val *TurnTracker::describe() const
 		spv_set(out, "open_turn", spv_get(this->open, "turn"));
 
 	return out;
-}
-
-/**
- * @brief Gives the ids of the events still in the journal.
- *
- * @return A copy of the id set.
- */
-
-Set *TurnTracker::known_ids() const
-{
-	return this->ids->copy();
 }
 
 /**

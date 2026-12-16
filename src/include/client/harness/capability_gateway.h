@@ -111,19 +111,6 @@ typedef bool (*capability_gateway_may_mutate_fn)(void *ctx);
 #define CAPABILITY_GATEWAY_PROVIDER_ERROR "provider_error"
 
 /**
- * @brief Tells whether a terminal command is addressed to the gateway.
- *
- * Once it is, the gateway answers it, with a result or a refusal, and no
- * shell sees it. Recognised as host_commands_recognised() recognises every
- * command SPEAR answers.
- *
- * @param command  The terminal command; NULL reads as "".
- * @return true when the command addresses spear-capability.
- */
-
-bool capability_gateway_is_capability_command(const char *command);
-
-/**
  * @brief The deployment's providers for one session: started on first use,
  *        listed once per connection, and closed together.
  */

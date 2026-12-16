@@ -903,29 +903,6 @@ static void load(void)
 }
 
 /**
- * @brief Registers one preference item.
- *
- * The item is the dict {"pair_id", "class", "user", "evidence", "chosen",
- * "rejected", "note"}. An item registered after pairs_pairs() was first
- * read is not part of what pairs_pairs() returns.
- *
- * @param pid       Pair identifier, e.g. "syn-cmp-01".
- * @param cls       One of the PAIRS_COMPLEMENT .. PAIRS_SUPPORTED values.
- * @param user      Question asked by the user.
- * @param evidence  List of evidence steps from pairs_e(), in the order they were obtained.
- * @param chosen    Answer the pair prefers.
- * @param rejected  Authored losing answer, NULL when it is to be sampled.
- * @param note      Free remark, NULL for none.
- */
-
-void pairs_item(const char *pid, const char *cls, const char *user, sp_val *evidence,
-		const char *chosen, const char *rejected, const char *note)
-{
-	pthread_once(&load_once, load);
-	add_item(pid, cls, user, evidence, chosen, rejected, note);
-}
-
-/**
  * @brief Every built-in preference item, in declaration order.
  *
  * @return The shared list of item dicts; read only.

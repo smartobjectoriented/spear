@@ -87,15 +87,6 @@ public:
 	const char *blocked_reason;	/**< NULL when completed */
 
 	/**
-	 * @brief The wire value of a check run status.
-	 *
-	 * @param status  Status to name.
-	 * @return "completed" or "blocked".
-	 */
-
-	static const char *status_str(enum check_run_status status);
-
-	/**
 	 * @brief Builds a check run and validates it.
 	 *
 	 * @param status          Completed or blocked.
@@ -217,14 +208,6 @@ public:
 					      void *generation_ctx,
 					      task_contract_runner_source_epoch_fn source_epoch,
 					      void *source_epoch_ctx);
-
-	/**
-	 * @brief The declaration this runner executes.
-	 *
-	 * @return The declaration given at construction.
-	 */
-
-	TaskContractDeclaration *declaration() const;
 
 	/**
 	 * @brief Produces observations for every declared check at the current tree state.

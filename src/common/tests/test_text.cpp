@@ -22,69 +22,71 @@ static bool every_line(void *ctx, const char *line)
 }
 
 /**
- * @brief Wrapping and filling under each option.
+ * @brief Wrapping under each option.
  */
 
-static void test_fill(void)
+static void test_wrap(void)
 {
 	const struct sp_text_wrap_opts d = SP_TEXT_WRAP_DEFAULTS;
 	struct sp_text_wrap_opts o = d;
 	Strv *lines;
 
 	o.width = 12;
-	SP_EXPECT_STR(sp_text_fill(F, &o),
+	SP_EXPECT_STR(sp_join("\n", sp_text_wrap(F, &o)),
 		      "Look, goof-\nball -- use\nthe -b\noption! The\nquick brown\nfox jumps\nover "
 		      "the\nlazy dog.");
 	o.break_on_hyphens = false;
-	SP_EXPECT_STR(sp_text_fill(F, &o),
+	SP_EXPECT_STR(sp_join("\n", sp_text_wrap(F, &o)),
 		      "Look,\ngoof-ball --\nuse the -b\noption! The\nquick brown\nfox jumps\nover t"
 		      "he\nlazy dog.");
 	o = d;
 	o.width = 6;
 	o.break_long_words = false;
-	SP_EXPECT_STR(sp_text_fill("supercalifragilistic is long-winded", &o),
+	SP_EXPECT_STR(sp_join("\n", sp_text_wrap("supercalifragilistic is long-winded", &o)),
 		      "supercalifragilistic\nis\nlong-\nwinded");
 	o = d;
 	o.width = 7;
-	SP_EXPECT_STR(sp_text_fill("supercalifragilistic is long-winded", &o),
+	SP_EXPECT_STR(sp_join("\n", sp_text_wrap("supercalifragilistic is long-winded", &o)),
 		      "superca\nlifragi\nlistic\nis\nlong-\nwinded");
-	SP_EXPECT_STR(sp_text_fill("a-very-long-hyphenated-word here", &o),
+	SP_EXPECT_STR(sp_join("\n", sp_text_wrap("a-very-long-hyphenated-word here", &o)),
 		      "a-very-\nlong-hy\nphenate\nd-word\nhere");
 	o = d;
 	o.width = 20;
 	o.initial_indent = "* ";
 	o.subsequent_indent = "    ";
-	SP_EXPECT_STR(sp_text_fill(F, &o),
+	SP_EXPECT_STR(sp_join("\n", sp_text_wrap(F, &o)),
 		      "* Look, goof-ball --\n    use the -b\n    option! The\n    quick brown fox\n"
 		      "    jumps over the\n    lazy dog.");
 	o.max_lines = 2;
-	SP_EXPECT_STR(sp_text_fill(F, &o), "* Look, goof-ball --\n    use the -b [...]");
+	SP_EXPECT_STR(sp_join("\n", sp_text_wrap(F, &o)), "* Look, goof-ball --\n    use the -b [...]");
 	o.placeholder = "...";
-	SP_EXPECT_STR(sp_text_fill(F, &o), "* Look, goof-ball --\n    use the -b...");
+	SP_EXPECT_STR(sp_join("\n", sp_text_wrap(F, &o)), "* Look, goof-ball --\n    use the -b...");
 	o = d;
 	o.width = 30;
 	o.fix_sentence_endings = true;
-	SP_EXPECT_STR(sp_text_fill("It ends here. Then\nmore? Yes!\tok \"done.\" Mr. Smith", &o),
+	SP_EXPECT_STR(sp_join("\n", sp_text_wrap("It ends here. Then\nmore? Yes!\tok \"done.\" "
+						 "Mr. Smith", &o)),
 		      "It ends here.  Then more?\nYes!      ok \"done.\"  Mr.\nSmith");
 	o = d;
 	o.width = 15;
 	o.drop_whitespace = false;
 	o.replace_whitespace = false;
 	o.expand_tabs = false;
-	SP_EXPECT_STR(sp_text_fill("  two  spaces\there  and\nthere  ", &o),
+	SP_EXPECT_STR(sp_join("\n", sp_text_wrap("  two  spaces\there  and\nthere  ", &o)),
 		      "  two  spaces\t\nhere  and\nthere\n  ");
 	o = d;
 	o.width = 10;
 	o.tabsize = 4;
-	SP_EXPECT_STR(sp_text_fill("a\tb\tc\td\te", &o), "a   b   c\nd   e");
+	SP_EXPECT_STR(sp_join("\n", sp_text_wrap("a\tb\tc\td\te", &o)), "a   b   c\nd   e");
 	o = d;
 	o.width = 10;
-	SP_EXPECT_STR(sp_text_fill("naïve café 中文字中文字中文字 x--y em--dash", &o),
+	SP_EXPECT_STR(sp_join("\n",
+			      sp_text_wrap("naïve café 中文字中文字中文字 x--y em--dash", &o)),
 		      "na\303\257ve caf\303\251\n\344\270\255\346\226\207\345\255\227\344\270\255"
 		      "\346\226\207\345\255\227\344\270\255\346\226\207\345\255\227\nx--y em--\ndas"
 		      "h");
-	SP_EXPECT_STR(sp_text_fill("", &o), "");
-	SP_EXPECT_STR(sp_text_fill("   ", &o), "");
+	SP_EXPECT_STR(sp_join("\n", sp_text_wrap("", &o)), "");
+	SP_EXPECT_STR(sp_join("\n", sp_text_wrap("   ", &o)), "");
 	lines = sp_text_wrap_width("one two three four five six", 9);
 	SP_EXPECT_INT(lines->len, 4);
 	SP_EXPECT_STR(lines->items[0], "one two");
@@ -111,39 +113,14 @@ static void test_errors(void)
 	SP_EXPECT(sp_text_wrap("x", &o) == NULL && sp_err_is(&ValueError));
 	SP_EXPECT_STR(sp_err_msg(), "placeholder too large for max width");
 	sp_err_clear();
-	SP_EXPECT(sp_text_shorten("abc", 3, NULL) == NULL && sp_err_is(&ValueError));
-	sp_err_clear();
 }
 
 /**
- * @brief Shortening, dedenting, indenting and tab expansion.
+ * @brief Indenting and tab expansion.
  */
 
 static void test_misc(void)
 {
-	struct sp_text_wrap_opts o = SP_TEXT_WRAP_DEFAULTS;
-
-	SP_EXPECT_STR(sp_text_shorten("Hello  world!", 12, NULL), "Hello world!");
-	SP_EXPECT_STR(sp_text_shorten("Hello  world!", 11, NULL), "Hello [...]");
-	SP_EXPECT_STR(sp_text_shorten("  The quick\tbrown\n fox jumps  ", 15, NULL),
-		      "The quick [...]");
-	SP_EXPECT_STR(sp_text_shorten("abcdefghijklmnop", 10, NULL), "[...]");
-	SP_EXPECT_STR(sp_text_shorten("a b", 6, NULL), "a b");
-	SP_EXPECT_STR(sp_text_shorten("\344\270\255\346\226\207 \345\255\227\347\254"
-			"\246 \345\276\210\351\225\277 \347\232\204\345"
-			"\217\245\345\255\220", 9, NULL),
-		      "\344\270\255\346\226\207 [...]");
-	o.placeholder = " (more)";
-	SP_EXPECT_STR(sp_text_shorten("Look, goof-ball -- use the -b option! The quick "
-			"brown fox jumps over the lazy dog.", 20, &o),
-		      "Look, goof- (more)");
-	SP_EXPECT_STR(sp_text_dedent("    a\n      b\n    c\n"), "a\n  b\nc\n");
-	SP_EXPECT_STR(sp_text_dedent("\tx\n\t\ty\n"), "x\n\ty\n");
-	SP_EXPECT_STR(sp_text_dedent("  a\n\tb\n"), "  a\n\tb\n");
-	SP_EXPECT_STR(sp_text_dedent("  \n    x\n  \t\n    y"), "\nx\n\ny");
-	SP_EXPECT_STR(sp_text_dedent("no indent\n  here"), "no indent\n  here");
-	SP_EXPECT_STR(sp_text_dedent("  a\r\n  b\r\n"), "a\r\nb\r\n");
-	SP_EXPECT_STR(sp_text_dedent(""), "");
 	SP_EXPECT_STR(sp_text_indent("a\n\nb\n  \nc", "> ", NULL, NULL), "> a\n\n> b\n  \n> c");
 	SP_EXPECT_STR(sp_text_indent("x\r\ny\rz\n", "> ", NULL, NULL), "> x\r\n> y\r> z\n");
 	SP_EXPECT_STR(sp_text_indent("", "> ", NULL, NULL), "");
@@ -197,7 +174,7 @@ static void test_html(void)
 int main(void)
 {
 	sp_init();
-	SP_RUN(test_fill);
+	SP_RUN(test_wrap);
 	SP_RUN(test_errors);
 	SP_RUN(test_misc);
 	SP_RUN(test_html);

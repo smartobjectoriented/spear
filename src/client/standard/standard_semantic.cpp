@@ -800,17 +800,6 @@ StandardFieldDefinition *StandardFieldDefinition::create()
 }
 
 /**
- * @brief Tells whether the field's own label states bits in value coordinates.
- *
- * @return true when the coordinate domain is value-local.
- */
-
-bool StandardFieldDefinition::value_local() const
-{
-	return this->coordinate_domain == COORDINATE_DOMAIN_VALUE_LOCAL;
-}
-
-/**
  * @brief Serializes a field definition.
  *
  * @return A dict with one key per field, in declaration order, enums by name.

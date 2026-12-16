@@ -164,83 +164,6 @@ const char *Table::section() const
 }
 
 /**
- * @brief Gives the caption's source id.
- *
- * @return The caption's "source_id", "" when it has none.
- */
-
-const char *Table::source_id() const
-{
-	return text_of(this->caption, "source_id");
-}
-
-/**
- * @brief Gives the caption's text on one line.
- *
- * @return The text with every whitespace run folded to one space.
- */
-
-const char *Table::title() const
-{
-	return clean(spv_as_str(spv_get(this->caption, "text")));
-}
-
-/**
- * @brief Gives the provision key of every row, in the order they were read.
- *
- * @return The keys (TableRowKey *); NULL with a pending error when
- *         reading a row's records fails.
- */
-
-Vec *Table::keys() const
-{
-	const char *identity = provision_identity_table_identity(this->caption);
-	Vec *found = Vec::create();
-	sp_val *row;
-	size_t i;
-
-	SPV_LIST_FOREACH(this->rows, row) {
-		Vec *records = provision_identity_records_from_unit(row, identity);
-
-		if (!records && sp_err())
-			return NULL;
-
-		for (i = 0; records && i < records->len; i++) {
-			const ProvisionRecord *record = static_cast<const ProvisionRecord*>(records->items[i]);
-			const TableRowKey *key = TableRowKey::of(record->key);
-
-			if (key)
-				found->push((void *)key);
-		}
-	}
-
-	return found;
-}
-
-/**
- * @brief Gives the row unit whose leading key is `key`.
- *
- * @param key   The number a row starts with.
- * @return The first such row; NULL when there is none.
- */
-
-sp_val *Table::row_for(int64_t key) const
-{
-	sp_val *row;
-
-	SPV_LIST_FOREACH(this->rows, row) {
-		int64_t found;
-
-		if (provision_identity_table_row_match(clean(spv_as_str(spv_get(row, "text"))),
-						       &found, NULL) &&
-		    found == key)
-			return row;
-	}
-
-	return NULL;
-}
-
-/**
  * @brief Gives a field of a unit for ordering: the value, or 0 when it is falsy.
  *
  * @param unit  The unit.
@@ -345,34 +268,4 @@ Vec *evidence_graph_tables_in(const sp_val *units)
 	}
 
 	return found;
-}
-
-/**
- * @brief Links rows and captions in both directions.
- *
- * A caption hit can reach its rows, and a row hit keeps the table it came
- * from.
- *
- * @param units       List of units, as for evidence_graph_tables_in().
- * @param to_caption  Receives a dict: row source id -> caption unit.
- * @param to_rows     Receives a dict: caption source id -> list of row units.
- */
-
-void evidence_graph_link(const sp_val *units, sp_val **to_caption, sp_val **to_rows)
-{
-	Vec *tables = evidence_graph_tables_in(units);
-	sp_val *row;
-	size_t i;
-
-	*to_caption = spv_dict();
-	*to_rows = spv_dict();
-
-	for (i = 0; i < tables->len; i++) {
-		Table *table = static_cast<Table*>(tables->items[i]);
-
-		spv_set(*to_rows, table->source_id(), spv_copy(table->rows));
-
-		SPV_LIST_FOREACH(table->rows, row)
-			spv_set(*to_caption, text_of(row, "source_id"), table->caption);
-	}
 }

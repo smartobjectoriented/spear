@@ -191,15 +191,6 @@ char *tools_tool_error(const char *message, const sp_val *extra);
 sp_val *tools_new_state(void);
 
 /**
- * @brief Forgets which reads were already served: after a compaction they
- *        are new again.
- *
- * @param state  The turn's tool state.
- */
-
-void tools_reset_dedup(sp_val *state);
-
-/**
  * @brief Forgets the served reads of one file: a write makes them stale.
  *
  * @param state     The turn's tool state.

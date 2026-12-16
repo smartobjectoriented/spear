@@ -293,20 +293,6 @@ LocalDoctorReport *LocalDoctorReport::create(sp_val *checks, const char *state,
 }
 
 /**
- * @brief The report as a JSON-ready dict.
- *
- * @return A fresh dict with the keys checks, state, reasons, in that order;
- *         checks is copied deeply.
- */
-
-sp_val *LocalDoctorReport::to_val() const
-{
-	return spv_dict_of("checks", spv_deepcopy(this->checks),
-			   "state", spv_str(this->state),
-			   "reasons", spv_from_strv(this->reasons), NULL);
-}
-
-/**
  * @brief The current UTC time in ISO 8601, microseconds included when non-zero.
  *
  * @return E.g. "2026-12-13T10:00:00.123456+00:00".
@@ -1191,28 +1177,6 @@ remote_readiness_load_cached_remote_readiness(TrainingStore *store)
 		sp_err_clear();
 
 	return report;
-}
-
-/**
- * @brief Reads the cached verdict of the store rooted at a directory.
- *
- * Same as remote_readiness_load_cached_remote_readiness() for a caller that
- * holds the store's path and not the store; nothing is created.
- *
- * @param root  The store's root directory; resolved to an absolute path.
- * @return The report, or NULL with no error pending.
- */
-
-RemoteReadinessReport *remote_readiness_load_cached_remote_readiness_at(const char *root)
-{
-	TrainingStore shim = { 0 };
-
-	shim.root = sp_path_resolve(root, false);
-
-	if (!shim.root)
-		return NULL;
-
-	return remote_readiness_load_cached_remote_readiness(&shim);
 }
 
 /**

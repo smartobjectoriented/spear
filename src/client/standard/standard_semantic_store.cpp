@@ -1503,29 +1503,3 @@ int StandardSemanticStore::load(const char *standard_id, const char *revision,
 
 	return 0;
 }
-
-/**
- * @brief Whether the definitions of a revision can be used.
- *
- * @param standard_id  Standard identifier.
- * @param revision     Revision label.
- * @return "READY", or "UNAVAILABLE (" the reason ")"; NULL with a pending
- *         error when the load fails in a way that is not a refusal.
- */
-
-char *StandardSemanticStore::state(const char *standard_id, const char *revision)
-{
-	if (this->load(standard_id, revision, NULL, NULL) < 0) {
-		if (sp_err_is(&StandardSemanticError) || sp_err_is(&StandardStoreError) ||
-		    sp_err_is(&FileNotFoundError)) {
-			char *reason = sp_fmt("UNAVAILABLE (%s)", sp_err_msg());
-
-			sp_err_clear();
-			return reason;
-		}
-
-		return NULL;
-	}
-
-	return sp_strdup("READY");
-}

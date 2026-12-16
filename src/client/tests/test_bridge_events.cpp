@@ -47,7 +47,7 @@ static void test_stamp(void)
 }
 
 /**
- * @brief One event per opened turn, the interrupt mark, the bounded journal.
+ * @brief One event per opened turn and the interrupt mark.
  */
 
 static void test_tracker(void)
@@ -76,10 +76,6 @@ static void test_tracker(void)
 	tracker->start_turn(NULL);
 	tracker->finish(BRIDGE_EVENTS_OUTCOME_IDLE, NULL, NULL, NULL);
 	SP_EXPECT_INT(delivered, 3);
-	SP_EXPECT_INT(spv_len(tracker->get_events()), 2);
-	SP_EXPECT_INT(spv_get_int(spv_at(tracker->get_events(), 0), "turn", 0), 2);
-	SP_EXPECT_INT(Set::len(tracker->known_ids()), 2);
-	SP_EXPECT(!Set::has(tracker->known_ids(), "spear.turn.finished:s1:1"));
 
 	tracker->start_turn(NULL);
 	description = tracker->describe();

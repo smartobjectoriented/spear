@@ -120,15 +120,6 @@ public:
 	Set *files() const;
 
 	/**
-	 * @brief Tells whether a name was put in front of the model this turn.
-	 *
-	 * @param token  The name, in any spelling the normalisation folds together.
-	 * @return true when its normalised spelling was seen.
-	 */
-
-	bool knows(const char *token) const;
-
-	/**
 	 * @brief Gives the audit's record, ordered so two runs write the same bytes.
 	 *
 	 * @return A list of CodeIdentifier::to_val() dicts, by sorted normalised spelling.

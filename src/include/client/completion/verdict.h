@@ -167,18 +167,6 @@ public:
 			    Strv **changed);
 
 	/**
-	 * @brief Lists every verifying command after the last change, and whether it passed.
-	 *
-	 * @param log     The turn's VerdictEvidence, in call order.
-	 * @param policy  Classifies the commands; NULL uses a policy without hints.
-	 * @return A vector of struct agent_verification_run, in order: passed means
-	 *         not refused, not timed out, and exited 0.
-	 */
-
-	static Vec *verification_runs(const Vec *log,
-						const VerificationPolicy *policy);
-
-	/**
 	 * @brief Writes the compact text of one call for the transcript and the tool log.
 	 *
 	 * A display ("OK: <path> updated", "(exit N)", "ERROR: ..."): its head is

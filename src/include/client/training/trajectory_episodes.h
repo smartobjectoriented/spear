@@ -122,32 +122,4 @@ struct trajectory_episodes_rows_from_file_result {
 
 Vec *trajectory_episodes_rows_from_file(const char *path);
 
-/**
- * @brief One line of a trajectories file, as trajectory_episodes_episodes_from_file() converts it.
- */
-
-struct trajectory_episodes_episodes_from_file_result {
-	TrainingEpisode *episode; /**< NULL when the line was not converted. */
-	const char *error;                /**< "line <n>: <reason>"; NULL when it was. */
-};
-
-/**
- * @brief Converts every non-blank line of a trajectories file, in order.
- *
- * A line that does not parse or cannot be converted is reported rather than
- * fatal. Each row is converted with its zero-based line number as index.
- *
- * @param path          The trajectories.jsonl file.
- * @param system        System prompt of every turn; NULL for "".
- * @param session_id    NULL when none.
- * @param tool_schemas  Dict: tool name -> {"description", "input_schema"}; NULL for none.
- * @return struct trajectory_episodes_episodes_from_file_result *; NULL with a
- *         pending error.
- * @exception OSError when the file cannot be read.
- */
-
-Vec *trajectory_episodes_episodes_from_file(const char *path, const char *system,
-						      const char *session_id,
-						      const sp_val *tool_schemas);
-
 #endif

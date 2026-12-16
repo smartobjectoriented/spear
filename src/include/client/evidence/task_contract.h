@@ -200,22 +200,6 @@ public:
 	Vec *failed() const;
 
 	/**
-	 * @brief Gives the checks whose evidence predates the current tree.
-	 *
-	 * @return The results (CheckResult *) of status CHECK_STATUS_STALE.
-	 */
-
-	Vec *stale() const;
-
-	/**
-	 * @brief Gives the checks with no usable evidence.
-	 *
-	 * @return The results (CheckResult *) of status CHECK_STATUS_UNVERIFIED.
-	 */
-
-	Vec *unverified() const;
-
-	/**
 	 * @brief Gives the optional checks that could not be attempted.
 	 *
 	 * @return The results (CheckResult *) of status CHECK_STATUS_BLOCKED
@@ -223,14 +207,6 @@ public:
 	 */
 
 	Vec *blocked_optional() const;
-
-	/**
-	 * @brief Gives the checks that passed on the current tree.
-	 *
-	 * @return The results (CheckResult *) of status CHECK_STATUS_VERIFIED.
-	 */
-
-	Vec *verified() const;
 };
 
 /**
@@ -261,32 +237,6 @@ public:
 	 */
 
 	static TaskContract *create(const char *contract_id, const Vec *checks);
-
-	/**
-	 * @brief Gives the checks the contract cannot be verified without.
-	 *
-	 * @return The required checks (CheckSpec *), in declaration order.
-	 */
-
-	Vec *required_checks() const;
-
-	/**
-	 * @brief Gives the checks that only inform.
-	 *
-	 * @return The optional checks (CheckSpec *), in declaration order.
-	 */
-
-	Vec *optional_checks() const;
-
-	/**
-	 * @brief Gives the declaration of one check.
-	 *
-	 * @param check_id  Identifier of the check.
-	 * @return The check; NULL with a pending error when it is not declared.
-	 * @exception KeyError when the contract declares no such check.
-	 */
-
-	CheckSpec *spec_for(const char *check_id) const;
 
 	/**
 	 * @brief Reduces recorded observations to per-check results.

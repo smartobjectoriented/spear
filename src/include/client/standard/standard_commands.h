@@ -137,17 +137,6 @@ public:
 	bool drop_companion(const char *standard_id);
 
 	/**
-	 * @brief Gives the active binding as a session carries it.
-	 *
-	 * @return The binding as a dict, with a "companions" list when there are
-	 *         any; NULL when none is bound, and NULL with a pending error on
-	 *         failure (test sp_err()).
-	 * @exception StandardCommandError when a binding is invalid.
-	 */
-
-	sp_val *session_binding();
-
-	/**
 	 * @brief Explains a binding the store can no longer honour, without guessing.
 	 *
 	 * Reports what the binding file names and, best effort, what the store still
@@ -239,17 +228,6 @@ struct standard_commands_load_structure_set_result {
 	StandardIngestionManifest *corpus;   /**< Verified corpus manifest. */
 	sp_val *layout;                               /**< Parsed `layout.json` (dict). */
 };
-
-/**
- * @brief Every operator action the handler implements, in help order.
- *
- * The usage string and the help listing are both rendered from this table,
- * so an action cannot be handled and go missing from the help.
- *
- * @return The table, ended by an entry whose name is NULL.
- */
-
-const struct standard_commands_action *standard_commands_standard_actions(void);
 
 /**
  * @brief Gives the one-line usage of `/standard`.

@@ -355,14 +355,6 @@ public:
 	void print_help(FILE *file);
 
 	/**
-	 * @brief The program name the parser prints.
-	 *
-	 * @return The name.
-	 */
-
-	const char *get_prog() const;
-
-	/**
 	 * @brief A list of string choices, for struct sp_args_opt.
 	 *
 	 * @param first  The first choice, followed by the others and a NULL.
@@ -445,17 +437,6 @@ public:
 	 */
 
 	static Strv *get_strv(const sp_val *ns, const char *dest);
-
-	/**
-	 * @brief An opaque default set with Args::set_default(), such as the
-	 *        function that handles a subcommand.
-	 *
-	 * @param ns    The namespace.
-	 * @param dest  The key.
-	 * @return The pointer; NULL when the value is not one.
-	 */
-
-	static void *get_ptr(const sp_val *ns, const char *dest);
 };
 
 /** A help section, or a set of mutually exclusive arguments. */

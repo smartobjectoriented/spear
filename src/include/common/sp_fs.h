@@ -304,15 +304,6 @@ char *sp_path_stem(const char *path);
 char *sp_path_suffix(const char *path);
 
 /**
- * @brief Every suffix of the name: "a.tar.gz" gives ".tar", ".gz".
- *
- * @param path  Path.
- * @return The suffixes, dots included.
- */
-
-Strv *sp_path_suffixes(const char *path);
-
-/**
  * @brief Components of a path object, the root first when there is one.
  *
  * @param path  Path.
@@ -333,17 +324,6 @@ Strv *sp_path_parts(const char *path);
  */
 
 char *sp_path_with_name(const char *path, const char *name);
-
-/**
- * @brief Path with the stem of its name replaced, the suffix kept.
- *
- * @param path  Path.
- * @param stem  New stem.
- * @return The new path; NULL with a pending error.
- * @exception ValueError as sp_path_with_name().
- */
-
-char *sp_path_with_stem(const char *path, const char *stem);
 
 /**
  * @brief Path with its suffix replaced, added, or removed when suffix is "".
@@ -377,20 +357,6 @@ char *sp_path_relative_to(const char *path, const char *other);
  */
 
 bool sp_path_is_relative_to(const char *path, const char *other);
-
-/**
- * @brief Matches a path against a glob pattern, from the right.
- *
- * A relative pattern must match the last components of the path, an
- * absolute one the whole path. "*" and "?" stay inside one component.
- *
- * @param path     Path.
- * @param pattern  Glob pattern.
- * @return true on a match; false with a pending error for an empty pattern.
- * @exception ValueError "empty pattern".
- */
-
-bool sp_path_match(const char *path, const char *pattern);
 
 /**
  * @brief "file://" URI of an absolute path, percent-encoded.
@@ -780,18 +746,6 @@ FILE *sp_fs_open(const char *path, const char *mode);
 int sp_fs_chmod(const char *path, int mode);
 
 /**
- * @brief Creates an empty file, or updates the times of an existing one.
- *
- * @param path      File to touch.
- * @param mode      Permission bits of a created file (0666 by default).
- * @param exist_ok  When false, an existing file is an error.
- * @return 0, or -1 with a pending error.
- * @exception OSError from open() (FileExistsError when exist_ok is false).
- */
-
-int sp_fs_touch(const char *path, int mode, bool exist_ok);
-
-/**
  * @brief Sets the size of a file.
  *
  * @param path  File to resize.
@@ -933,20 +887,6 @@ FILE *sp_fd_fdopen(int fd, const char *mode);
 int sp_fd_flock(int fd, int op);
 
 /**
- * @brief Takes or releases a POSIX record lock on the whole file (lockf).
- *
- * @param fd  Descriptor.
- * @param op  LOCK_SH, LOCK_EX or LOCK_UN, optionally with LOCK_NB.
- * @return 0, or -1 with a pending error.
- * @exception BlockingIOError or PermissionError when LOCK_NB is set and the
- *            lock is held.
- * @exception OSError from fcntl().
- * @exception KeyboardInterrupt when SIGINT arrived while waiting.
- */
-
-int sp_fd_lockf(int fd, int op);
-
-/**
  * @brief Flushes a directory to disk, so that a rename in it survives a crash.
  *
  * @param path  Directory.
@@ -982,17 +922,6 @@ char *sp_file_readline(FILE *stream);
 struct sp_bytes *sp_file_read_all(FILE *stream);
 
 /**
- * @brief Reads the whole standard input as UTF-8 text, newlines translated.
- *
- * @return The text; NULL with a pending error.
- * @exception OSError from the read.
- * @exception UnicodeDecodeError on malformed UTF-8.
- * @exception KeyboardInterrupt when SIGINT arrived while blocked.
- */
-
-char *sp_stdin_read(void);
-
-/**
  * @brief Writes a string to a stream.
  *
  * @param stream  Destination.
@@ -1012,16 +941,6 @@ int sp_file_write(FILE *stream, const char *text);
  */
 
 int sp_file_flush(FILE *stream);
-
-/**
- * @brief Flushes a stream and its file to stable storage.
- *
- * @param stream  Stream to flush.
- * @return 0, or -1 with a pending error.
- * @exception OSError from the write or fsync().
- */
-
-int sp_file_sync(FILE *stream);
 
 /**
  * @brief Closes a stream, reporting a failed final flush.
@@ -1290,17 +1209,6 @@ int sp_fs_replace(const char *src, const char *dst);
 int sp_fs_copyfile(const char *src, const char *dst);
 
 /**
- * @brief Copies a file and its permission bits.
- *
- * @param src  Source file.
- * @param dst  Destination file, or a directory to copy into.
- * @return The path written; NULL with a pending error.
- * @exception OSError as sp_fs_copyfile().
- */
-
-char *sp_fs_copy(const char *src, const char *dst);
-
-/**
  * @brief Copies a file with its permission bits, times and extended attributes.
  *
  * @param src  Source file.
@@ -1337,21 +1245,6 @@ struct sp_copytree_opts {
  */
 
 char *sp_fs_copytree(const char *src, const char *dst, const struct sp_copytree_opts *opts);
-
-/**
- * @brief Moves a file or a directory, across file systems if needed.
- *
- * When dst is an existing directory the source is moved inside it.
- *
- * @param src  Source.
- * @param dst  Destination.
- * @return The final path; NULL with a pending error.
- * @exception ShutilError "Destination path '...' already exists", or
- *            "Cannot move a directory '...' into itself '...'.".
- * @exception OSError from the copy or the removal.
- */
-
-char *sp_fs_move(const char *src, const char *dst);
 
 /**
  * @brief Creates a symbolic link.
@@ -1546,21 +1439,6 @@ char *sp_fs_mkdtemp(const char *prefix, const char *suffix, const char *dir);
 int sp_fs_mkstemp(const char *prefix, const char *suffix, const char *dir, char **path);
 
 /**
- * @brief sp_fs_mkstemp() wrapped in a stream open for reading and writing.
- *
- * The file is not removed when the stream is closed.
- *
- * @param prefix  Start of the name; NULL is "tmp".
- * @param suffix  End of the name; NULL is "".
- * @param dir     Where to create it; NULL is sp_fs_gettempdir().
- * @param path    Receives the absolute path of the file.
- * @return The stream; NULL with a pending error.
- * @exception OSError from open().
- */
-
-FILE *sp_fs_named_tempfile(const char *prefix, const char *suffix, const char *dir, char **path);
-
-/**
  * @brief Value of an environment variable.
  *
  * @param name  Variable name.
@@ -1656,14 +1534,6 @@ int sp_fs_chdir(const char *path);
  */
 
 int64_t sp_os_getpid(void);
-
-/**
- * @brief Identifier of the parent process.
- *
- * @return The parent's pid.
- */
-
-int64_t sp_os_getppid(void);
 
 /**
  * @brief Real user identifier of the process.

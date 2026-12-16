@@ -246,15 +246,6 @@ public:
 	 */
 
 	static BudgetManager *from_val(const sp_val *raw);
-
-	/**
-	 * @brief Reports every kind, limited or not.
-	 *
-	 * @return A dict: kind name -> {"allocated", "consumed", "remaining",
-	 *         "approximate"}, in the order of the kinds.
-	 */
-
-	sp_val *metrics() const;
 };
 
 #endif

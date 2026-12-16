@@ -131,16 +131,6 @@ enum terminal_status {
 const char *terminal_status_str(enum terminal_status status);
 
 /**
- * @brief Reads a terminal status from its wire value.
- *
- * @param text  Wire value; may be NULL.
- * @param out   Receives the status on success.
- * @return False when text names no terminal status.
- */
-
-bool terminal_status_parse(const char *text, enum terminal_status *out);
-
-/**
  * @brief Progress of one plan step. COMPLETED and SKIPPED cannot be reopened.
  */
 
@@ -199,16 +189,6 @@ enum action_status {
  */
 
 const char *action_status_str(enum action_status status);
-
-/**
- * @brief Reads an action status from its wire value.
- *
- * @param text  Wire value; may be NULL.
- * @param out   Receives the status on success.
- * @return False when text names no action status.
- */
-
-bool action_status_parse(const char *text, enum action_status *out);
 
 /**
  * @brief What a verification said, or that it did not run.
@@ -609,30 +589,6 @@ public:
 					   const sp_val *max_tool_actions);
 
 	/**
-	 * @brief The plan steps already completed, in plan order.
-	 *
-	 * @return The steps (PlanStep *).
-	 */
-
-	Vec *completed_steps() const;
-
-	/**
-	 * @brief The plan steps not started yet, in plan order.
-	 *
-	 * @return The steps (PlanStep *).
-	 */
-
-	Vec *pending_steps() const;
-
-	/**
-	 * @brief The plan steps that are blocked, in plan order.
-	 *
-	 * @return The steps (PlanStep *).
-	 */
-
-	Vec *blocked_steps() const;
-
-	/**
 	 * @brief The one active plan step.
 	 *
 	 * @return The step, or NULL when none is active.
@@ -731,29 +687,6 @@ public:
 	 */
 
 	static WorkingState *from_val(const sp_val *raw);
-
-	/**
-	 * @brief Rebuilds a state from its JSON text.
-	 *
-	 * @param value  What WorkingState::to_json() produced.
-	 * @return The state; NULL with a pending error.
-	 * @exception SerializationError when value is not valid JSON, or as
-	 *            WorkingState::from_val().
-	 */
-
-	static WorkingState *from_json(const char *value);
-
-	/**
-	 * @brief Builds a state by applying events in order.
-	 *
-	 * @param task_id  Identifier of the task.
-	 * @param events   Events to apply (StateEvent *); may be NULL.
-	 * @return The state; NULL with a pending error.
-	 * @exception DuplicateEventError as WorkingState::apply().
-	 * @exception StateTransitionError as WorkingState::apply() and WorkingState::create().
-	 */
-
-	static WorkingState *replay_state(const char *task_id, const Vec *events);
 };
 
 #endif

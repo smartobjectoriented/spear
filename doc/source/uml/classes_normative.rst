@@ -276,8 +276,6 @@ candidate reports. The actions themselves are a table of
 (``standard_tools.h``) registers the model-facing tools ``search``,
 ``fetch``, ``cite`` and ``get_structure`` in the harness ``ToolRegistry``;
 its handlers are static functions taking the service as ``self``.
-``TerminalProgress`` (``standard_progress.h``) is the progress callback of
-long store operations.
 
 Answer policy of a standards turn
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -391,8 +389,7 @@ extraction produces from the layout: table candidates made of rows and cells,
 bitfield candidates made of bit labels and spans, and continuations across
 pages. Three enums carry the confidence that later stages test:
 ``geometry_status`` of a table, ``provenance_quality`` of a cell and
-``header_candidate`` of a row. ``Cell`` and
-``diagram_geometry_independent_pair`` (``diagram_geometry.h``) read packet
+``header_candidate`` of a row. ``Cell`` (``diagram_geometry.h``) reads packet
 diagram cells back out of the layout without combining their local ranges.
 
 .. raw:: html
@@ -552,8 +549,7 @@ The ``evidence/`` package computes the implementation verdict of a turn and
 keeps the ledgers the answer guards check against. Its enums drive the
 verdicts: ``completion_verification_status``, ``check_status`` and
 ``contract_outcome``. Headers ``agent_recording.h``, ``evidence_bootstrap.h``,
-``evidence_handles.h``, ``evidence_recovery.h`` and
-``evidence_sufficiency.h`` declare functions only.
+``evidence_handles.h`` and ``evidence_recovery.h`` declare functions only.
 
 Implementation verdict
 ~~~~~~~~~~~~~~~~~~~~~~

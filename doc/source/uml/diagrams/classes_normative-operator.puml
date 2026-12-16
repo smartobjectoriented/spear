@@ -32,14 +32,6 @@ package "standard (Standards): /standard actions and tools" {
     +corpus : StandardIngestionManifest*
     +layout : sp_val*
   }
-  class TerminalProgress {
-    +stream : FILE*
-    +label : const char*
-    +phase : int64_t
-    +call(label, done, total) : void
-    {static} +callback(ctx, label, done, total) : void
-    +finish() : void
-  }
 
   class StandardToolService {
     +store : StandardStore*
@@ -72,7 +64,6 @@ package "harness (Tool Execution Host)" {
 StandardOperator o--> "store" StandardStore
 StandardOperator ..> StandardBinding : use / add_companion
 StandardOperator ..> standard_operator_bound_name : bound_names
-StandardOperator ..> TerminalProgress : progress
 standard_commands_load_structure_set_result o--> "manifest" StandardStructureManifest
 standard_commands_load_structure_set_result o--> "structures" StandardStructureSet
 standard_commands_load_structure_set_result o--> "corpus" StandardIngestionManifest

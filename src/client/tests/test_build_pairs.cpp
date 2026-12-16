@@ -145,7 +145,7 @@ static sp_val *sample_record(void)
 }
 
 /**
- * @brief The trainer view, its rendering to strings, and the conversational reference.
+ * @brief The trainer view and its rendering to strings.
  */
 
 static void test_rendering(void)
@@ -175,10 +175,6 @@ static void test_rendering(void)
 		      "<|im_end|>\\n<|im_start|>user\\nQ<|im_end|>\\n<|im_start|>assistant\\n"
 		      "[{\\\"query\\\": \\\"x\\\"}]<|im_end|>\\n<|im_start|>tool\\nR<|im_end|>\\n"
 		      "<|im_start|>assistant\\n\", \"rejected\": \"No.<|im_end|>\"}");
-	SP_EXPECT_STR(build_pairs_conversational_reference(trainer, "chosen", &tokenizer),
-		      "T1|<|im_start|>system\nS<|im_end|>\n<|im_start|>user\nQ<|im_end|>\n"
-		      "<|im_start|>assistant\n[{\"query\": \"x\"}]<|im_end|>\n<|im_start|>tool\nR"
-		      "<|im_end|>\n<|im_start|>assistant\nYes.<|im_end|>\n");
 
 	bad = spv_copy(trainer);
 	spv_set(bad, "chosen", spv_list());

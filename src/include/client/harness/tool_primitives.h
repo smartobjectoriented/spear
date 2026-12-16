@@ -39,16 +39,6 @@ enum execution_mode {
 const char *execution_mode_str(enum execution_mode mode);
 
 /**
- * @brief Reads a mode from its value.
- *
- * @param value  Text to read; NULL matches nothing.
- * @param mode   Receives the mode when the text names one.
- * @return false when the text names no mode, and then *mode is untouched.
- */
-
-bool execution_mode_parse(const char *value, enum execution_mode *mode);
-
-/**
  * @brief What kind of command the policy judged a shell command to be.
  */
 
@@ -68,17 +58,6 @@ enum command_classification {
  */
 
 const char *command_classification_str(enum command_classification classification);
-
-/**
- * @brief Reads a classification from its value.
- *
- * @param value           Text to read; NULL matches nothing.
- * @param classification  Receives the classification when the text names one.
- * @return false when the text names none, and then *classification is untouched.
- */
-
-bool command_classification_parse(const char *value,
-				  enum command_classification *classification);
 
 /**
  * @brief One thing a command or a tool may be granted.
@@ -160,17 +139,6 @@ enum tool_primitives_capability {
 const char *tool_primitives_capability_str(enum tool_primitives_capability capability);
 
 /**
- * @brief Reads a capability from its value.
- *
- * @param value       Text to read; NULL matches nothing.
- * @param capability  Receives the capability when the text names one.
- * @return false when the text names none, and then *capability is untouched.
- */
-
-bool tool_primitives_capability_parse(const char *value,
-				      enum tool_primitives_capability *capability);
-
-/**
  * @brief How a sandboxed command reaches the network.
  */
 
@@ -178,25 +146,6 @@ enum network_backend {
 	NETWORK_BACKEND_CLOSED,
 	NETWORK_BACKEND_SLIRP4NETNS,
 };
-
-/**
- * @brief The backend's value: "closed" or "slirp4netns".
- *
- * @param backend  Backend to name.
- * @return A static string.
- */
-
-const char *network_backend_str(enum network_backend backend);
-
-/**
- * @brief Reads a network backend from its value.
- *
- * @param value    Text to read; NULL matches nothing.
- * @param backend  Receives the backend when the text names one.
- * @return false when the text names none, and then *backend is untouched.
- */
-
-bool network_backend_parse(const char *value, enum network_backend *backend);
 
 /**
  * @brief Immutable per-mode capability boundary.
@@ -210,18 +159,6 @@ public:
 	Set *safe;
 	Set *ask;
 	Set *auto_; /**< The AUTO mode's set; `auto` is a keyword. */
-
-	/**
-	 * @brief Builds a policy from the capabilities each mode grants.
-	 *
-	 * @param safe   Capability values granted in SAFE; copied, NULL for none.
-	 * @param ask    Capability values granted in ASK; copied, NULL for none.
-	 * @param auto_  Capability values granted in AUTO; copied, NULL for none.
-	 * @return The policy.
-	 */
-
-	static CapabilityPolicy *create(const Set *safe, const Set *ask,
-						const Set *auto_);
 
 	/**
 	 * @brief Gives the capabilities a mode grants.

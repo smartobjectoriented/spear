@@ -1191,26 +1191,6 @@ ReviewService *ReviewService::create(AgentRuntime *runtime,
 }
 
 /**
- * @brief Cancels only the review currently running, never the parent.
- *
- * May be called from another thread than the one reviewing.
- *
- * @param reason  Why; NULL means "Reviewer cancelled".
- * @return true when a running review was cancelled by this call.
- */
-
-bool ReviewService::cancel_active(const char *reason)
-{
-	CancellationSource *source = this->active_cancellation;
-
-	if (!source)
-		return false;
-
-	return source->cancel(reason ? reason : "Reviewer cancelled",
-					  CANCELLATION_SCOPE_TASK);
-}
-
-/**
  * @brief Finds a completed review the parent already holds under a key.
  *
  * Only a completed review is reusable: a failed or cancelled one never
@@ -1920,13 +1900,9 @@ ReviewResult *ReviewService::review(const ReviewRequest *request,
 	if (!state)
 		return NULL;
 
-	/*
-	 * Linked, not shared: cancelling the parent cancels the review, while
-	 * ReviewService::cancel_active() stops the review alone.
-	 */
+	/* Linked, not shared: cancelling the parent cancels the review. */
 
 	cancellation_linked_cancellation(parent->cancellation, &local_source, &child_token);
-	this->active_cancellation = local_source;
 
 	items = context_items(this, request);
 	if (!items)
@@ -1977,7 +1953,6 @@ ReviewResult *ReviewService::review(const ReviewRequest *request,
 
 	runtime_result = this->runtime->run(child, false);
 	result = runtime_result ? result_of(request, child, runtime_result) : NULL;
-	this->active_cancellation = NULL;
 
 	if (!result) {
 		if (!sp_err_is(&Exception))

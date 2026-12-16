@@ -93,25 +93,6 @@ const char *const normative_constraints_confirm_system =
 	"sentences\"}.";
 
 /**
- * @brief Lists every status.
- *
- * @return The six NORMATIVE_CONSTRAINTS_* statuses, in declaration order.
- */
-
-const Strv *normative_constraints_statuses(void)
-{
-	static const char *items[] = {
-		NORMATIVE_CONSTRAINTS_SATISFIED,      NORMATIVE_CONSTRAINTS_VIOLATED,
-		NORMATIVE_CONSTRAINTS_NOT_DEMONSTRATED, NORMATIVE_CONSTRAINTS_NOT_APPLICABLE,
-		NORMATIVE_CONSTRAINTS_AMBIGUOUS,      NORMATIVE_CONSTRAINTS_EVIDENCE_CONFLICT,
-	};
-	static const Strv statuses = { items, SP_ARRAY_LEN(items),
-						 SP_ARRAY_LEN(items) };
-
-	return &statuses;
-}
-
-/**
  * @brief Names the modality a force carries in a packet.
  *
  * @param force  Force level.

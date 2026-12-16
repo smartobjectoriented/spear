@@ -29,17 +29,6 @@ static const char *standard_prior_answer = "";
 static RequirementSet *standard_prior_requirements;
 
 /**
- * @brief Tells whether any turn of this session has engaged the bound standard.
- *
- * @return The flag.
- */
-
-bool standard_session_standard_engaged_before(void)
-{
-	return standard_engaged_before;
-}
-
-/**
  * @brief Sets whether the session has engaged the bound standard.
  *
  * @param engaged  The new value.
@@ -48,17 +37,6 @@ bool standard_session_standard_engaged_before(void)
 void standard_session_set_standard_engaged_before(bool engaged)
 {
 	standard_engaged_before = engaged;
-}
-
-/**
- * @brief Gives what the operator read in front of the next question.
- *
- * @return The text, "" when there is none.
- */
-
-const char *standard_session_standard_read_context(void)
-{
-	return standard_read_context;
 }
 
 /**

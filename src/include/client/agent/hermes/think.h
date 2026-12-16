@@ -41,19 +41,4 @@
 
 const char *think_strip_think_blocks(const char *content);
 
-/**
- * @brief The same for content that is not a plain string.
- *
- * Some providers return the content as a list of blocks or as a dict. A list
- * is flattened to the concatenation of its strings and of the "text" of its
- * dict blocks, the thinking, reasoning and redacted_thinking blocks being
- * dropped; a dict gives its "text", else its "content"; any other value is
- * converted to its string form.
- *
- * @param content  Content of the message, of any kind; None gives "".
- * @return The visible text.
- */
-
-const char *think_strip_think_blocks_val(const sp_val *content);
-
 #endif

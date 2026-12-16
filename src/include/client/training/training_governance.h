@@ -58,14 +58,6 @@ public:
 	const char *project;
 	const char *split_group_id;
 	Strv *reasons;       /**< Every ground for exclusion; empty when allowed. */
-
-	/**
-	 * @brief Allocates a decision with no reason and every other field unset.
-	 *
-	 * @return The new decision.
-	 */
-
-	static GovernanceDecision *create();
 };
 
 /**

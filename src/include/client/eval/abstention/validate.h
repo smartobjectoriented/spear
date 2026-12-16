@@ -59,14 +59,6 @@ const Set *validate_failure_classes(void);
 #define VALIDATE_ENTAILMENT_NA "NOT_APPLICABLE"
 
 /**
- * @brief The metadata keys every record has to carry.
- *
- * @return The shared list of keys; read only.
- */
-
-const Strv *validate_required_fields(void);
-
-/**
  * @brief Error of the audit; derives from RuntimeError.
  */
 

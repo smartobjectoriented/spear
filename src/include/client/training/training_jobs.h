@@ -290,18 +290,6 @@ public:
 	Vec *list();
 
 	/**
-	 * @brief Writes what is known of the remote side of a job, atomically.
-	 *
-	 * @param job_id  Identifier of the job.
-	 * @param value   Dict to store as remote.json.
-	 * @return 0 on success, -1 with a pending error on failure.
-	 * @exception TrainingJobError when the identifier is unsafe.
-	 * @exception OSError when the file cannot be written.
-	 */
-
-	int write_remote(const char *job_id, const sp_val *value);
-
-	/**
 	 * @brief Keeps the tail of a job's training log beside its record.
 	 *
 	 * @param job_id         Identifier of the job.

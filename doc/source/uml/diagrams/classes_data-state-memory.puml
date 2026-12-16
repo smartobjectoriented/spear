@@ -54,7 +54,6 @@ package "state" {
     +root : const char*
     +{static} create(const char*) : ResultStore*
     +put(sp_bytes, const char*, const sp_val*) : ResultReference*
-    +put_text(const char*, const char*, const sp_val*) : ResultReference*
     +get(const char*, const char*, sp_bytes*) : int
     +get_text(const char*, const char*) : char*
     +metadata(const char*) : sp_val*

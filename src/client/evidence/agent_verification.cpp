@@ -235,40 +235,6 @@ static Vec *verification_runs(const Strv *tool_log,
 }
 
 /**
- * @brief Tells whether the turn changed a file and ran nothing at all after it.
- *
- * Deliberately loose: this drives the mid-turn nudge, and a turn that ran
- * something has at least been pointed at the question. What that something
- * established is settled at the end, by
- * agent_verification_unverified_write_note().
- *
- * @param tool_log  Tool log of the turn.
- * @return true when a write succeeded and no command tool ran after the last one.
- */
-
-bool agent_verification_unverified_change(const Strv *tool_log)
-{
-	int64_t last_change = -1;
-	bool ran_after = false;
-	size_t i;
-
-	for (i = 0; tool_log && i < tool_log->len; i++) {
-		char *head, *output;
-		const char *name = split_entry(tool_log->items[i], &head, &output);
-
-		if (agent_notes_write_tools()->contains(name) &&
-		    sp_startswith(output, "OK")) {
-			last_change = (int64_t)i;
-			ran_after = false;
-		} else if (Set::has(ToolRegistry::command_tools(), name) && last_change >= 0) {
-			ran_after = true;
-		}
-	}
-
-	return last_change >= 0 && !ran_after;
-}
-
-/**
  * @brief Tells whether every verification the turn ran was a compile of loose files.
  *
  * Such a command is a compiler asked not to produce a program: it links

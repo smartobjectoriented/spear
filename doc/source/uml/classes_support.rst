@@ -94,7 +94,7 @@ every search returns a ``Match`` that points back at its ``Re``. The
 in one call. ``Matcher``
 (``sp_difflib.h``) is ``difflib.SequenceMatcher``: it owns its matching
 blocks and opcodes, which come back as small arrays of plain structs.
-``sp_text_wrap_opts`` configures ``sp_text_fill()`` in ``sp_text.h``.
+``sp_text_wrap_opts`` configures ``sp_text_wrap()`` in ``sp_text.h``.
 
 .. raw:: html
 
@@ -475,8 +475,7 @@ model's chat template.
 The benches are classes of statics, each with its own ``main()``.
 ``CapabilitiesBench`` and ``KnowledgeBench`` measure token cost, discovery
 and latency against a served model, from the cases of ``Catalog`` and of
-``knowledge_bench_case``. ``ModeluseHarness`` runs questions through a real
-``ToolRegistry``. The skill-gate bench compares requests to ``Skill``
+``knowledge_bench_case``. The skill-gate bench compares requests to ``Skill``
 triggers with the ``StoreEmbedder``, and ``bench_embedders.h`` scores
 candidate embedding models over a ``VectorStore`` collection.
 ``run_eval.h`` declares only an entry point.

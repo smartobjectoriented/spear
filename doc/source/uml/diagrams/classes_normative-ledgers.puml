@@ -39,7 +39,6 @@ package "evidence (Verification & Evidence): ledgers behind the answer guards" {
     +rows : sp_val*
     +section() : const char*
     +keys() : Vec*
-    +row_for(key) : sp_val*
   }
   class Member {
     +label : const char*
@@ -65,7 +64,6 @@ package "evidence (Verification & Evidence): ledgers behind the answer guards" {
     +sections : Set*
     +provisions : ProvisionLedger*
     +observe(payload, text) : ClauseLedger*
-    +covers_provision(key) : bool
     +covers(section) : bool
   }
   struct conformance_guard_guard_result {

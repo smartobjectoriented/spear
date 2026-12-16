@@ -22,7 +22,6 @@ package "normative (Normative Runtime): provision identity and force" {
 
   class ProvisionKey {
     +ordinal : sp_val*
-    +bare_label() : char*
   }
   class TableRowKey {
     +table : const char*
@@ -76,8 +75,6 @@ package "normative (Normative Runtime): provision identity and force" {
     +observe(payload) : ProvisionLedger*
     +get(key) : ProvisionRecord*
     +instances_for(key) : Vec*
-    +covers_instance(identity) : bool
-    +covers_citation(key) : bool
     +resolve(reference) : const ProvisionKey*
     +references_in(text, resolved, ambiguous) : int
   }
@@ -104,7 +101,6 @@ package "normative (Normative Runtime): provision identity and force" {
     +default_ceiling : int64_t
     {static} +from_mapping(data) : RoleTaxonomy*
     +ceiling(role) : int64_t
-    +may_establish(role, force) : bool
   }
   class ForceAssessment {
     +role : const char*

@@ -31,9 +31,6 @@ class TraceEmitter;
 /**
  * @brief Runs one shell command across the caller's security boundary.
  *
- * A caller that only has the output text builds its answer with
- * ToolRouter::normalize_handler_result().
- *
  * @param ctx      The pointer set beside the callback.
  * @param command  The command line.
  * @return The result; NULL with a pending error, which the router turns into
@@ -100,16 +97,6 @@ enum tool_result_status {
  */
 
 const char *tool_result_status_str(enum tool_result_status status);
-
-/**
- * @brief Reads a status from its value.
- *
- * @param value   Text to read; NULL matches nothing.
- * @param status  Receives the status when the text names one.
- * @return false when the text names none, and then *status is untouched.
- */
-
-bool tool_result_status_parse(const char *value, enum tool_result_status *status);
 
 /**
  * @brief What a handler returns: the output plus what it observed doing.
@@ -425,22 +412,6 @@ public:
 	ToolResultEnvelope *execute(ToolExecutionContext *context,
 					     const char *tool_call_id, const char *name,
 					     const sp_val *arguments, const char *toolset);
-
-	/**
-	 * @brief Reads a result out of the text protocol older handlers speak.
-	 *
-	 * The outcome is encoded in the text: a leading "CANCELLED" is a
-	 * cancellation, a leading "ERROR" a failure (a timeout when it says "timed
-	 * out"), a non-zero "(exit N)" a failure, a leading "(ALREADY EXECUTED" a
-	 * cached answer, anything else a success. A result that is neither ok nor
-	 * cached takes its status value as error category and the first 240 code
-	 * points of its first line as error summary.
-	 *
-	 * @param text  What the handler produced; NULL reads as "".
-	 * @return The structured result.
-	 */
-
-	static ToolHandlerResult *normalize_handler_result(const char *text);
 };
 
 #endif

@@ -14,7 +14,6 @@ package "normative (Normative Runtime): claims, coverage, requirements" {
     +provisions : ProvisionLedger*
     +observe(payload) : NormativeEvidence*
     +knows_anything() : bool
-    +states_a_bound() : bool
     +cited_provisions(answer, resolved, ambiguous) : int
     +level_for(citations) : int64_t
     +states_bound_of(value) : bool

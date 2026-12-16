@@ -102,16 +102,6 @@ enum tool_result_status {
 const char *tool_result_status_str(enum tool_result_status status);
 
 /**
- * @brief Reads a status from its value.
- *
- * @param value   Text to read; NULL matches nothing.
- * @param status  Receives the status when the text names one.
- * @return false when the text names none, and then *status is untouched.
- */
-
-bool tool_result_status_parse(const char *value, enum tool_result_status *status);
-
-/**
  * @brief What a handler returns: the output plus what it observed doing.
  *
  * Immutable once handed to the router.

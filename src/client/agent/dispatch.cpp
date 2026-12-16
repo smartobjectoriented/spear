@@ -688,21 +688,6 @@ static const struct dispatch_handler handlers[] = {
 };
 
 /**
- * @brief The tools the core executes, in their declaration order.
- *
- * @param count  Receives the number of entries; may be NULL.
- * @return The table, which must not be modified.
- */
-
-const struct dispatch_handler *dispatch_handlers(size_t *count)
-{
-	if (count)
-		*count = SP_ARRAY_LEN(handlers);
-
-	return handlers;
-}
-
-/**
  * @brief The handler of one tool.
  *
  * @param name  Tool name; NULL gives NULL.

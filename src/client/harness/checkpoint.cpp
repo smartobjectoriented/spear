@@ -132,26 +132,6 @@ const char *path_rollback_status_str(enum path_rollback_status status)
 }
 
 /**
- * @brief Reads a path rollback status from its value.
- *
- * @param value  The value; NULL names no status.
- * @param out    Receives the status on success.
- * @return true when the value names a status.
- */
-
-bool path_rollback_status_parse(const char *value, enum path_rollback_status *out)
-{
-	int found;
-
-	if (!parse_value(path_status_values, SP_ARRAY_LEN(path_status_values), value, &found))
-		return false;
-
-	*out = (enum path_rollback_status)found;
-
-	return true;
-}
-
-/**
  * @brief The value of a rollback status.
  *
  * @param status  The status.
@@ -161,26 +141,6 @@ bool path_rollback_status_parse(const char *value, enum path_rollback_status *ou
 const char *rollback_status_str(enum rollback_status status)
 {
 	return rollback_values[status];
-}
-
-/**
- * @brief Reads a rollback status from its value.
- *
- * @param value  The value; NULL names no status.
- * @param out    Receives the status on success.
- * @return true when the value names a status.
- */
-
-bool rollback_status_parse(const char *value, enum rollback_status *out)
-{
-	int found;
-
-	if (!parse_value(rollback_values, SP_ARRAY_LEN(rollback_values), value, &found))
-		return false;
-
-	*out = (enum rollback_status)found;
-
-	return true;
 }
 
 /**

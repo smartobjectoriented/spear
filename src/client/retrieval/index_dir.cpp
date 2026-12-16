@@ -297,20 +297,6 @@ const char *index_dir_root(void)
 }
 
 /**
- * @brief Gives the tag of the tree.
- *
- * @return The first eight hex digits of the MD5 of index_dir_root().
- */
-
-const char *index_dir_tag(void)
-{
-	if (ensure_configured() < 0)
-		sp_err_clear();
-
-	return tag;
-}
-
-/**
  * @brief Gives the collection the index is written to.
  *
  * @return The one named by --collection, else "adhoc_" followed by the tag.

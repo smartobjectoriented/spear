@@ -65,20 +65,6 @@ struct runtime_observer_activity;
 #define TERMINAL_UI_RENDER_DIFF_MAX_LINES 60
 
 /**
- * @brief Runs what the module does once, before its first use.
- *
- * Routes the standard output through the status line and reads
- * SPEAR_TURN_LIVENESS and SPEAR_HARNESS_STEP_ALLOWANCE. Every function of the
- * module calls it on first use; a program calls it at start to learn of a bad
- * setting before anything else runs.
- *
- * @return 0, or -1 with a pending error.
- * @exception ValueError when SPEAR_TURN_LIVENESS is not an integer.
- */
-
-int terminal_ui_init(void);
-
-/**
  * @brief A turn made interruptible, between its enter and its exit.
  */
 

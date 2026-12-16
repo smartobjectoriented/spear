@@ -174,26 +174,6 @@ const char *terminal_status_str(enum terminal_status status)
 }
 
 /**
- * @brief Reads a terminal status from its wire value.
- *
- * @param text  Wire value; may be NULL.
- * @param out   Receives the status on success.
- * @return False when text names no terminal status.
- */
-
-bool terminal_status_parse(const char *text, enum terminal_status *out)
-{
-	int found = enum_lookup(terminal_status_names, SP_ARRAY_LEN(terminal_status_names), text);
-
-	if (found < 0)
-		return false;
-
-	*out = (enum terminal_status)found;
-
-	return true;
-}
-
-/**
  * @brief The wire value of a plan step status.
  *
  * @param status  Status to name.
@@ -268,26 +248,6 @@ bool action_kind_parse(const char *text, enum action_kind *out)
 const char *action_status_str(enum action_status status)
 {
 	return action_status_names[status];
-}
-
-/**
- * @brief Reads an action status from its wire value.
- *
- * @param text  Wire value; may be NULL.
- * @param out   Receives the status on success.
- * @return False when text names no action status.
- */
-
-bool action_status_parse(const char *text, enum action_status *out)
-{
-	int found = enum_lookup(action_status_names, SP_ARRAY_LEN(action_status_names), text);
-
-	if (found < 0)
-		return false;
-
-	*out = (enum action_status)found;
-
-	return true;
 }
 
 /**
@@ -954,63 +914,6 @@ WorkingState *WorkingState::start(const char *task_id, const char *objective,
 		return NULL;
 
 	return state;
-}
-
-/**
- * @brief Lists the plan steps holding one status, in plan order.
- *
- * @param self    State.
- * @param status  Status wanted.
- * @return The steps (PlanStep *).
- */
-
-static Vec *steps_with_status(const WorkingState *self,
-					enum plan_step_status status)
-{
-	Vec *found = Vec::create();
-	size_t i;
-
-	for (i = 0; i < self->plan_steps->len; i++) {
-		PlanStep *step = static_cast<PlanStep*>(self->plan_steps->entries[i].value);
-
-		if (step->status == status)
-			found->push(step);
-	}
-
-	return found;
-}
-
-/**
- * @brief The plan steps already completed, in plan order.
- *
- * @return The steps (PlanStep *).
- */
-
-Vec *WorkingState::completed_steps() const
-{
-	return steps_with_status(this, PLAN_STEP_STATUS_COMPLETED);
-}
-
-/**
- * @brief The plan steps not started yet, in plan order.
- *
- * @return The steps (PlanStep *).
- */
-
-Vec *WorkingState::pending_steps() const
-{
-	return steps_with_status(this, PLAN_STEP_STATUS_PENDING);
-}
-
-/**
- * @brief The plan steps that are blocked, in plan order.
- *
- * @return The steps (PlanStep *).
- */
-
-Vec *WorkingState::blocked_steps() const
-{
-	return steps_with_status(this, PLAN_STEP_STATUS_BLOCKED);
 }
 
 /**
@@ -2432,30 +2335,4 @@ WorkingState *WorkingState::from_json(const char *value)
 	}
 
 	return WorkingState::from_val(raw);
-}
-
-/**
- * @brief Builds a state by applying events in order.
- *
- * @param task_id  Identifier of the task.
- * @param events   Events to apply (StateEvent *); may be NULL.
- * @return The state; NULL with a pending error.
- * @exception DuplicateEventError as WorkingState::apply().
- * @exception StateTransitionError as WorkingState::apply() and WorkingState::create().
- */
-
-WorkingState *WorkingState::replay_state(const char *task_id, const Vec *events)
-{
-	WorkingState *state = WorkingState::create(task_id);
-	size_t i;
-
-	if (!state)
-		return NULL;
-
-	for (i = 0; events && i < events->len; i++) {
-		if (state->apply(SP_VEC_AT(StateEvent, events, i)) < 0)
-			return NULL;
-	}
-
-	return state;
 }

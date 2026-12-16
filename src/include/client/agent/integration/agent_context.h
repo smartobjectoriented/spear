@@ -500,36 +500,6 @@ public:
 	int post_init();
 
 	/**
-	 * @brief Rebuilds a context around durable state.
-	 *
-	 * The checkpoint is only reattached when a manager is given to load it with.
-	 *
-	 * @param snapshot           State read back from the session.
-	 * @param session            Handle the snapshot came from.
-	 * @param backend            Model backend to resume with.
-	 * @param context_engine     Composer of the model's input.
-	 * @param trace              Where the task's events go.
-	 * @param tools              Tools offered, ToolDefinition *.
-	 * @param tool_executor      Runs the tool calls.
-	 * @param tool_executor_ctx  State handed back to tool_executor.
-	 * @param context_limit      Window the runtime plans against.
-	 * @param opts               Optional parts; NULL for the defaults.
-	 * @return The context; NULL with a pending error on failure.
-	 * @exception ValueError when the snapshot and the handle name different sessions.
-	 */
-
-	static AgentContext *from_session_snapshot(const SessionSnapshot *snapshot,
-							   SessionHandle *session,
-							   ModelBackend *backend,
-							   ContextEngine *context_engine,
-							   TraceEmitter *trace,
-							   Vec *tools,
-							   agent_context_tool_executor_fn tool_executor,
-							   void *tool_executor_ctx,
-							   int64_t context_limit,
-							   const struct agent_context_from_session_snapshot_opts *opts);
-
-	/**
 	 * @brief The identifier of the task the context runs.
 	 *
 	 * @return The working state's task identifier.
@@ -560,29 +530,6 @@ public:
 	StateEvent *apply_state_event(enum state_event_type event_type,
 					      enum state_source source, sp_val *data);
 
-	/**
-	 * @brief Rolls the task's checkpoint back, through the task's own state.
-	 *
-	 * A rollback that did not fully succeed is recorded as a failed action, and
-	 * the outcome is persisted in the session.
-	 *
-	 * @return What the rollback did; NULL with a pending error on failure.
-	 * @exception RuntimeError when the task has no active checkpoint.
-	 */
-
-	RollbackResult *rollback_checkpoint();
-};
-
-/**
- * @brief What AgentContext::from_session_snapshot() takes besides its required arguments.
- */
-
-struct agent_context_from_session_snapshot_opts {
-	sp_val *output_reserve;				/**< An int, or NULL. */
-	RuntimeObserver *observer;		/**< NULL shows nothing. */
-	CompactionPolicy *compaction_policy;	/**< NULL takes the default. */
-	VerificationPolicy *verification_policy;	/**< NULL takes the default. */
-	CheckpointManager *checkpoint_manager;	/**< NULL resumes unable to roll back. */
 };
 
 /**

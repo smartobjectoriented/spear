@@ -48,25 +48,6 @@ enum compaction_mode {
 };
 
 /**
- * @brief Gives the serialized name of a compaction mode.
- *
- * @param mode  Compaction mode.
- * @return "manual" or "automatic".
- */
-
-const char *compaction_mode_str(enum compaction_mode mode);
-
-/**
- * @brief Reads a compaction mode from its serialized name.
- *
- * @param text  Serialized name; may be NULL.
- * @param out   Receives the mode when the name is known.
- * @return true for "manual" and "automatic".
- */
-
-bool compaction_mode_parse(const char *text, enum compaction_mode *out);
-
-/**
  * @brief A plan step as the projection carries it.
  */
 

@@ -293,19 +293,6 @@ public:
 	static bool space_parse(const char *text, enum vector_store_space *space);
 
 	/**
-	 * @brief Converts field names into a selection.
-	 *
-	 * @param names    Any of "documents", "metadatas", "embeddings", "distances";
-	 *                 NULL gives VECTOR_STORE_INCLUDE_DEFAULT and an empty list
-	 *                 VECTOR_STORE_INCLUDE_NOTHING.
-	 * @param include  Receives the enum vector_store_include bits.
-	 * @return 0; -1 with a pending error on failure.
-	 * @exception ValueError when a name is not a field.
-	 */
-
-	static int include_parse(const Strv *names, unsigned *include);
-
-	/**
 	 * @brief Tells whether a directory holds a store.
 	 *
 	 * @param path  Directory.
@@ -366,22 +353,6 @@ public:
 	 */
 
 	static void close(VectorStore *store);
-
-	/**
-	 * @brief Gives the directory a store was opened on.
-	 *
-	 * @return The path given at opening.
-	 */
-
-	const char *get_path() const;
-
-	/**
-	 * @brief Tells whether a store was opened read-only.
-	 *
-	 * @return true when no call may change it.
-	 */
-
-	bool get_readonly() const;
 
 	/**
 	 * @brief Replaces the function that embeds texts given without vectors.

@@ -47,26 +47,6 @@ const Strv *bridge_events_outcomes(void)
 }
 
 /**
- * @brief Every key an event may carry, in the order it is written.
- *
- * Nothing of the console, the question or the reasoning is among them.
- *
- * @return The key names; shared, never modified.
- */
-
-const Strv *bridge_events_payload_fields(void)
-{
-	static const Strv *fields;
-
-	if (!fields)
-		fields = Strv::of("id", "type", "session", "group", "turn", "state",
-				    "outcome", "started_at", "finished_at", "duration_ms",
-				    "task_id", NULL);
-
-	return fields;
-}
-
-/**
  * @brief Formats an RFC 3339 timestamp, seconds precision, local zone named.
  *
  * @param moment  Seconds since the epoch (int or float); NULL for now.

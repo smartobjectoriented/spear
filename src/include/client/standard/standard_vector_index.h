@@ -432,17 +432,6 @@ struct sp_bytes standard_vector_index_encode_vectors(const float *rows, size_t c
 						     size_t dimension);
 
 /**
- * @brief The vectors of a loaded index, by source id.
- *
- * For inspection and tests: a search reads index["matrix"] directly.
- *
- * @param index  An index as StandardStore::load_vector_index() returns it.
- * @return A dict of source id to a list of floats, in index order.
- */
-
-sp_val *standard_vector_index_vector_entries(const sp_val *index);
-
-/**
  * @brief Cosine similarity of two unit-length vectors: their dot product.
  *
  * The result has no error value: test sp_err() after the call.

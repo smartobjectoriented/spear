@@ -23,24 +23,6 @@
 static const char *const SHA256 = "^[0-9a-f]{64}$";
 
 /**
- * @brief The current UTC time to the second, as "YYYY-MM-DDTHH:MM:SS+00:00".
- *
- * @return The timestamp.
- */
-
-static char *utc_now(void)
-{
-	char text[64];
-	time_t now = time(NULL);
-	struct tm tm;
-
-	gmtime_r(&now, &tm);
-	strftime(text, sizeof(text), "%Y-%m-%dT%H:%M:%S+00:00", &tm);
-
-	return sp_strdup(text);
-}
-
-/**
  * @brief The message of the TypeError raised when a non-mapping is indexed by a string.
  *
  * @param raw  The value that was indexed.
@@ -178,72 +160,6 @@ StandardStructureManifest *StandardStructureManifest::from_val(const sp_val *raw
 	self->created_at = text_of(spv_get(raw, "created_at"));
 
 	return self;
-}
-
-/**
- * @brief Summarises a structure set, pinning what it was derived from.
- *
- * @param structures          The structure set.
- * @param standard_id         Standard identifier.
- * @param revision            Revision label.
- * @param corpus_fingerprint  Fingerprint of the corpus the set was derived from.
- * @param layout_fingerprint  Fingerprint of the layout it was read with.
- * @param extractor_version   Version of the corpus extractor.
- * @param created_at          Creation time; NULL for the current UTC time, to the second.
- * @return The manifest.
- */
-
-StandardStructureManifest *StandardStructureStore::build_manifest(const StandardStructureSet *structures,
-									   const char *standard_id,
-									   const char *revision,
-									   const char *corpus_fingerprint,
-									   const char *layout_fingerprint,
-									   const char *extractor_version,
-									   const char *created_at)
-{
-	StandardStructureManifest *manifest = StandardStructureManifest::create();
-	size_t i;
-
-	/*
-	 * The three fingerprints are the point of the manifest: they say which
-	 * corpus and layout these structures describe, so a later read can tell
-	 * whether they still describe the current ones.
-	 */
-
-	manifest->schema_version = STANDARD_STRUCTURE_STRUCTURE_SCHEMA_VERSION;
-	manifest->standard_id = standard_id;
-	manifest->revision = revision;
-	manifest->corpus_fingerprint = corpus_fingerprint;
-	manifest->layout_fingerprint = layout_fingerprint;
-	manifest->extractor_version = extractor_version;
-	manifest->structure_extractor_version = STANDARD_STRUCTURE_STRUCTURE_EXTRACTOR_VERSION;
-	manifest->table_count = (int64_t)structures->tables->len;
-	manifest->bitfield_count = (int64_t)structures->bitfields->len;
-	manifest->continuation_count = (int64_t)structures->continuations->len;
-
-	for (i = 0; i < structures->tables->len; i++) {
-		const StandardTableCandidate *table =
-			SP_VEC_AT(StandardTableCandidate, structures->tables, i);
-
-		manifest->warning_count += (int64_t)table->warnings->len;
-
-		switch (table->geometry_status) {
-		case GEOMETRY_STATUS_AUTO_GEOMETRY_OK:
-			manifest->auto_geometry_ok++;
-			break;
-		case GEOMETRY_STATUS_NEEDS_REVIEW:
-			manifest->needs_review++;
-			break;
-		case GEOMETRY_STATUS_REJECTED_GEOMETRY:
-			manifest->rejected_geometry++;
-			break;
-		}
-	}
-
-	manifest->structure_fingerprint = standard_structure_structure_fingerprint(structures);
-	manifest->created_at = !sp_empty(created_at) ? created_at : utc_now();
-
-	return manifest;
 }
 
 /**

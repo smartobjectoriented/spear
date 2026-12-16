@@ -102,29 +102,6 @@ const char *delegation_status_str(enum delegation_status status)
 }
 
 /**
- * @brief Reads a delegation status from its serialized name.
- *
- * @param text  Serialized name; may be NULL.
- * @param out   Receives the status when the name is known.
- * @return true when the name is one of the statuses.
- */
-
-bool delegation_status_parse(const char *text, enum delegation_status *out)
-{
-	size_t i;
-
-	for (i = 0; i < SP_ARRAY_LEN(delegation_status_names); i++) {
-		if (sp_streq(text, delegation_status_names[i])) {
-			*out = (enum delegation_status)i;
-
-			return true;
-		}
-	}
-
-	return false;
-}
-
-/**
  * @brief Creates a validated delegation request.
  *
  * @param parent_task_id             Task delegating the work.

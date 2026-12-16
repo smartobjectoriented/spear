@@ -232,23 +232,6 @@ bool lifecycle_parse(const char *value, enum lifecycle *out)
 }
 
 /**
- * @brief Provenances that can never make a record active on their own word.
- *
- * @return The string values of those provenances.
- */
-
-const Set *workspace_knowledge_propose_only(void)
-{
-	static Set *set;
-
-	if (!set)
-		set = Set::of("MODEL_DERIVED", "EXTERNAL_CAPABILITY", "TOOL_OBSERVATION",
-				"IMPORTED", NULL);
-
-	return set;
-}
-
-/**
  * @brief Creates a source reference.
  *
  * @param kind     "file", "command" or "capability".

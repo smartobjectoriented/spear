@@ -61,14 +61,6 @@ const char *session_workspace_sandbox_mount(void);
 Workspace *session_workspace_workspace(void);
 
 /**
- * @brief Replaces the session's workspace.
- *
- * @param workspace  New workspace; may be NULL.
- */
-
-void session_workspace_set_workspace(Workspace *workspace);
-
-/**
  * @brief Names the other writable trees and the one way to address them.
  *
  * @return A sentence for the prompt, with its leading space; "" when the
@@ -125,14 +117,6 @@ int session_workspace_set_project(const sp_val *spec);
 sp_val *session_workspace_project_spec(void);
 
 /**
- * @brief Replaces the bound project's specification.
- *
- * @param spec  New specification, a dict.
- */
-
-void session_workspace_set_project_spec(sp_val *spec);
-
-/**
  * @brief Name of the bound project.
  *
  * @return The name.
@@ -141,28 +125,12 @@ void session_workspace_set_project_spec(sp_val *spec);
 const char *session_workspace_project(void);
 
 /**
- * @brief Replaces the name of the bound project, and nothing derived from it.
- *
- * @param name  New name.
- */
-
-void session_workspace_set_project_name(const char *name);
-
-/**
  * @brief Where the tools run: the directory the session was launched in.
  *
  * @return Its real path.
  */
 
 const char *session_workspace_project_root(void);
-
-/**
- * @brief Replaces the directory the tools run in.
- *
- * @param path  New root.
- */
-
-void session_workspace_set_project_root(const char *path);
 
 /**
  * @brief The registered tree the index, the history and the memories belong to.
@@ -221,14 +189,6 @@ const char *session_workspace_default_history_file(void);
 const char *session_workspace_memories_file(void);
 
 /**
- * @brief Replaces the memories file.
- *
- * @param path  New path.
- */
-
-void session_workspace_set_memories_file(const char *path);
-
-/**
  * @brief The conversation this process holds.
  *
  * @return Its name; NULL for the corpus's default one.
@@ -273,30 +233,12 @@ CapabilityPolicy *session_workspace_capability_policy_from_argv(const Strv *argv
 enum execution_mode session_workspace_execution_mode(void);
 
 /**
- * @brief Replaces the execution mode of the session.
- *
- * @param mode  New mode.
- */
-
-void session_workspace_set_execution_mode(enum execution_mode mode);
-
-/**
  * @brief Capability policy of the session.
  *
  * @return The policy.
  */
 
 CapabilityPolicy *session_workspace_capability_policy(void);
-
-/**
- * @brief Whether the session was launched in auto mode.
- *
- * A display flag only: decisions read the execution mode.
- *
- * @return True when it was.
- */
-
-bool session_workspace_bypass_permissions(void);
 
 /**
  * @brief Resolves a filesystem tool path inside the workspace.
@@ -607,14 +549,6 @@ CommandPolicy *session_workspace_command_policy(void);
  */
 
 ToolRuntimeCommandRunner *session_workspace_command_runner(void);
-
-/**
- * @brief Replaces the command runner of the session.
- *
- * @param runner  New runner; may be NULL.
- */
-
-void session_workspace_set_command_runner(ToolRuntimeCommandRunner *runner);
 
 /**
  * @brief Tells whether every stage of a pipeline is a known read-only command.

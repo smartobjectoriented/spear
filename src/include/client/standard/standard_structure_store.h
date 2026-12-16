@@ -87,27 +87,6 @@ public:
 	StandardStore *store;
 
 	/**
-	 * @brief Summarises a structure set, pinning what it was derived from.
-	 *
-	 * @param structures          The structure set.
-	 * @param standard_id         Standard identifier.
-	 * @param revision            Revision label.
-	 * @param corpus_fingerprint  Fingerprint of the corpus the set was derived from.
-	 * @param layout_fingerprint  Fingerprint of the layout it was read with.
-	 * @param extractor_version   Version of the corpus extractor.
-	 * @param created_at          Creation time; NULL for the current UTC time, to the second.
-	 * @return The manifest.
-	 */
-
-	static StandardStructureManifest *build_manifest(const StandardStructureSet *structures,
-								  const char *standard_id,
-								  const char *revision,
-								  const char *corpus_fingerprint,
-								  const char *layout_fingerprint,
-								  const char *extractor_version,
-								  const char *created_at);
-
-	/**
 	 * @brief The structure store over a standard store.
 	 *
 	 * @param store  The standard store holding the revisions.

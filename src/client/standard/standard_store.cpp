@@ -31,7 +31,6 @@ SP_EXC_DEFINE(StandardCollisionError, StandardStoreError);
 static const char *const COMPONENT = "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$";
 static const char *const SOURCE_ID = "^std-[0-9a-f]{32}$";
 static const char *const CANDIDATE_ID = "^cand-[0-9a-f]{16}$";
-static const char *const GENERATION_ID = "^gen-[0-9a-f]{16}$";
 
 /*
  * How long a tree stamp is reused within one process: a search reads the
@@ -2745,48 +2744,6 @@ sp_val *StandardStore::load_candidate_diagnostics(const char *standard_id, const
 		return NULL;
 
 	return StandardStore::read_json(sp_path_join(directory, "diagnostics.json", NULL));
-}
-
-/**
- * @brief The archived generations of a revision.
- *
- * @param standard_id  Standard identifier.
- * @param revision     Revision label.
- * @return The generation ids, sorted; NULL with a pending error on failure.
- * @exception StandardStoreError when the revision's path is invalid.
- */
-
-Strv *StandardStore::list_generations(const char *standard_id, const char *revision)
-{
-	Strv *names = Strv::create(), *entries;
-	char *base, *directory;
-	size_t i;
-
-	base = StandardStoreRevision::dir(this, standard_id, revision, false);
-	if (!base)
-		return NULL;
-
-	directory = sp_path_join(base, "generations", NULL);
-
-	if (!sp_fs_is_dir(directory) || sp_fs_is_link(directory))
-		return names;
-
-	entries = sp_fs_iterdir(directory);
-	if (!entries)
-		return NULL;
-
-	for (i = 0; i < entries->len; i++) {
-		const char *entry = entries->items[i];
-		char *name = sp_path_name(entry);
-
-		if (sp_fs_is_dir(entry) && !sp_fs_is_link(entry) &&
-		    Re::fullmatch_p(GENERATION_ID, 0, name))
-			names->push(name);
-	}
-
-	names->sort();
-
-	return names;
 }
 
 /**

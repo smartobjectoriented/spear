@@ -87,13 +87,6 @@ static const struct {
 	"\\b(?:maximum|minimum|at most|at least|how many|upper limit|lower limit|" \
 	"exactly how|no more than|no fewer than|exhaustive)\\b"
 
-/* Evidence that actually states a bound. "three flags exist" does not. */
-
-#define STATES_BOUND                                                           \
-	"\\b(?:at most|at least|no more than|no fewer than|maximum of|minimum of|" \
-	"shall not exceed|shall be limited to|up to (?:a maximum of )?\\d+|"      \
-	"only one|exactly one|no greater than)\\b"
-
 /*
  * How English attaches a number to a bound, one list for both sides: the
  * phrasings a clause states a bound in are the phrasings an answer asserts
@@ -603,47 +596,6 @@ Strv *NormativeEvidence::identifier_forms() const
 }
 
 /**
- * @brief Selects the units that restrict rather than permit.
- *
- * @return Vector of EvidenceUnit * whose text prohibits or bounds a quantity.
- */
-
-Vec *NormativeEvidence::restrictive_units() const
-{
-	Vec *found = Vec::create();
-	size_t i;
-
-	for (i = 0; i < this->units->len; i++) {
-		const EvidenceUnit *unit = static_cast<const EvidenceUnit*>(this->units->items[i]);
-
-		if (Re::search_p(RESTRICTIVE, SP_RE_I, unit->text))
-			found->push((void *)unit);
-	}
-
-	return found;
-}
-
-/**
- * @brief Tells whether a retrieved unit states a bound.
- *
- * @return True when the text of some unit states a maximum, a minimum or an exact count.
- */
-
-bool NormativeEvidence::states_a_bound() const
-{
-	size_t i;
-
-	for (i = 0; i < this->units->len; i++) {
-		const EvidenceUnit *unit = static_cast<const EvidenceUnit*>(this->units->items[i]);
-
-		if (Re::search_p(STATES_BOUND, SP_RE_I, unit->text))
-			return true;
-	}
-
-	return false;
-}
-
-/**
  * @brief Resolves the provisions an answer cites.
  *
  * Asked of the provision ledger: substring matching against unit text cannot
@@ -689,41 +641,6 @@ Vec *NormativeEvidence::cited_units(const char *answer) const
 
 		if (record)
 			found->push(record);
-	}
-
-	return found;
-}
-
-/**
- * @brief Gives the exact provision instances an answer rests on.
- *
- * Carried through rather than derived again from the rendered citation: a
- * printed label may name several declarations.
- *
- * @param answer  Answer text; NULL reads as empty.
- * @return Vector of ProvisionInstanceId *, one per cited record; NULL
- *         with a pending error on failure.
- */
-
-Vec *NormativeEvidence::cited_instances(const char *answer) const
-{
-	Vec *records = this->cited_units(answer);
-	Vec *found;
-	size_t i;
-
-	if (!records)
-		return NULL;
-
-	found = Vec::create();
-
-	for (i = 0; i < records->len; i++) {
-		ProvisionInstanceId *identity =
-			(static_cast<const ProvisionRecord*>(records->items[i]))->instance_id();
-
-		if (!identity)
-			return NULL;
-
-		found->push(identity);
 	}
 
 	return found;

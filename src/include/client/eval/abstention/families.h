@@ -74,20 +74,4 @@ Vec *families_families(void);
 
 Map *families_by_key(void);
 
-/**
- * @brief The families an engineer has a prior about.
- *
- * @return Vector of Family *, in declaration order.
- */
-
-Vec *families_familiar(void);
-
-/**
- * @brief The invented families, about which there is nothing to expect.
- *
- * @return Vector of Family *, in declaration order.
- */
-
-Vec *families_invented(void);
-
 #endif

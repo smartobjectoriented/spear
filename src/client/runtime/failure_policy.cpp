@@ -98,29 +98,6 @@ const char *retry_action_str(enum retry_action action)
 }
 
 /**
- * @brief Reads a retry action from its serialized name.
- *
- * @param text  Serialized name; may be NULL.
- * @param out   Receives the action when the name is known.
- * @return true when the name is one of the actions.
- */
-
-bool retry_action_parse(const char *text, enum retry_action *out)
-{
-	size_t i;
-
-	for (i = 0; i < SP_ARRAY_LEN(retry_action_names); i++) {
-		if (sp_streq(text, retry_action_names[i])) {
-			*out = (enum retry_action)i;
-
-			return true;
-		}
-	}
-
-	return false;
-}
-
-/**
  * @brief Creates a failure.
  *
  * @param kind       Classification.

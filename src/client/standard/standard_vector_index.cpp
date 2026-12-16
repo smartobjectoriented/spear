@@ -1542,42 +1542,6 @@ struct sp_bytes standard_vector_index_encode_vectors(const float *rows, size_t c
 }
 
 /**
- * @brief The vectors of a loaded index, by source id.
- *
- * For inspection and tests: a search reads index["matrix"] directly.
- *
- * @param index  An index as StandardStore::load_vector_index() returns it.
- * @return A dict of source id to a list of floats, in index order.
- */
-
-sp_val *standard_vector_index_vector_entries(const sp_val *index)
-{
-	const VectorMatrix *matrix = static_cast<const VectorMatrix*>(spv_as_ptr(spv_get(index, "matrix")));
-	sp_val *ids = spv_get(index, "ids"), *entries = spv_dict();
-	size_t i, j, n;
-
-	n = spv_len(ids);
-
-	if (!matrix)
-		return entries;
-
-	if (matrix->rows < n)
-		n = matrix->rows;
-
-	for (i = 0; i < n; i++) {
-		const float *row = vector_matrix_row(matrix, i);
-		sp_val *values = spv_list();
-
-		for (j = 0; j < matrix->dimension; j++)
-			spv_append(values, spv_float((double)row[j]));
-
-		spv_set(entries, spv_str_or(spv_at(ids, (int64_t)i), ""), values);
-	}
-
-	return entries;
-}
-
-/**
  * @brief Cosine similarity of two unit-length vectors: their dot product.
  *
  * The result has no error value: test sp_err() after the call.

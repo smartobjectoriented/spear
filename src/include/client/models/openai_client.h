@@ -377,20 +377,6 @@ public:
 	sp_val *models_list();
 
 	/**
-	 * @brief Computes embeddings.
-	 *
-	 * POST <base_url>embeddings.
-	 *
-	 * @param params  The request: "model", "input" (a str or a list of str), ...
-	 * @return The answer: {"data": [{"index": i, "embedding": [...]}, ...],
-	 *         "usage": ...}; NULL with a pending error.
-	 * @exception APIStatusError, APIConnectionError, APITimeoutError,
-	 *            APIResponseValidationError as for a chat completion.
-	 */
-
-	sp_val *embeddings_create(const sp_val *params);
-
-	/**
 	 * @brief Sends any request of the API and returns the decoded answer.
 	 *
 	 * @param method  "GET", "POST", "DELETE", ...

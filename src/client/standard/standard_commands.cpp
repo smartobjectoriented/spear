@@ -964,20 +964,6 @@ static const struct standard_commands_action standard_actions[] = {
 };
 
 /**
- * @brief Every operator action the handler implements, in help order.
- *
- * The usage string and the help listing are both rendered from this table,
- * so an action cannot be handled and go missing from the help.
- *
- * @return The table, ended by an entry whose name is NULL.
- */
-
-const struct standard_commands_action *standard_commands_standard_actions(void)
-{
-	return standard_actions;
-}
-
-/**
  * @brief Gives the one-line usage of `/standard`.
  *
  * @return "usage: /standard " followed by the action names joined by "|".

@@ -50,16 +50,6 @@ enum geometry_status {
 
 const char *geometry_status_str(enum geometry_status value);
 
-/**
- * @brief Reads a geometry status from its stored name.
- *
- * @param text  Name to read; NULL matches nothing.
- * @param out   Receives the geometry status.
- * @return false when the name is not a geometry status.
- */
-
-bool geometry_status_parse(const char *text, enum geometry_status *out);
-
 /** Why a cell carries the canonical sources it does. */
 
 enum provenance_quality {
@@ -78,16 +68,6 @@ enum provenance_quality {
 
 const char *provenance_quality_str(enum provenance_quality value);
 
-/**
- * @brief Reads a provenance quality from its stored name.
- *
- * @param text  Name to read; NULL matches nothing.
- * @param out   Receives the provenance quality.
- * @return false when the name is not a provenance quality.
- */
-
-bool provenance_quality_parse(const char *text, enum provenance_quality *out);
-
 /** Whether a row reads as the header of its table. */
 
 enum header_candidate {
@@ -104,16 +84,6 @@ enum header_candidate {
  */
 
 const char *header_candidate_str(enum header_candidate value);
-
-/**
- * @brief Reads a header verdict from its stored name.
- *
- * @param text  Name to read; NULL matches nothing.
- * @param out   Receives the header verdict.
- * @return false when the name is not a header verdict.
- */
-
-bool header_candidate_parse(const char *text, enum header_candidate *out);
 
 /** One proposed cell of a table candidate. */
 

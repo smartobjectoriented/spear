@@ -85,16 +85,6 @@ const Strv *bridge_events_outcome_fields(void);
 const Strv *bridge_events_outcomes(void);
 
 /**
- * @brief Every key an event may carry, in the order it is written.
- *
- * Nothing of the console, the question or the reasoning is among them.
- *
- * @return The key names; shared, never modified.
- */
-
-const Strv *bridge_events_payload_fields(void);
-
-/**
  * @brief Formats an RFC 3339 timestamp, seconds precision, local zone named.
  *
  * @param moment  Seconds since the epoch (int or float); NULL for now.

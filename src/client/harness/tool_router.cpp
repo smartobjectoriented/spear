@@ -93,29 +93,6 @@ const char *tool_result_status_str(enum tool_result_status status)
 }
 
 /**
- * @brief Reads a status from its value.
- *
- * @param value   Text to read; NULL matches nothing.
- * @param status  Receives the status when the text names one.
- * @return false when the text names none, and then *status is untouched.
- */
-
-bool tool_result_status_parse(const char *value, enum tool_result_status *status)
-{
-	size_t i;
-
-	for (i = 0; value && i < SP_ARRAY_LEN(status_values); i++) {
-		if (strcmp(status_values[i], value) == 0) {
-			*status = (enum tool_result_status)i;
-
-			return true;
-		}
-	}
-
-	return false;
-}
-
-/**
  * @brief Builds a handler result with every other field at its default.
  *
  * Set the other fields directly.

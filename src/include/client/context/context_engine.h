@@ -297,13 +297,6 @@ public:
 
 	static ContextSnapshot *create();
 
-	/**
-	 * @brief Tells whether the selection fits the window.
-	 *
-	 * @return true when nothing overflows.
-	 */
-
-	bool within_budget() const;
 };
 
 /**

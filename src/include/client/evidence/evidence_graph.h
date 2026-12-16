@@ -93,14 +93,6 @@ public:
 
 	Vec *keys() const;
 
-	/**
-	 * @brief Gives the row unit whose leading key is `key`.
-	 *
-	 * @param key   The number a row starts with.
-	 * @return The first such row; NULL when there is none.
-	 */
-
-	sp_val *row_for(int64_t key) const;
 };
 
 /**
@@ -116,18 +108,5 @@ public:
  */
 
 Vec *evidence_graph_tables_in(const sp_val *units);
-
-/**
- * @brief Links rows and captions in both directions.
- *
- * A caption hit can reach its rows, and a row hit keeps the table it came
- * from.
- *
- * @param units       List of units, as for evidence_graph_tables_in().
- * @param to_caption  Receives a dict: row source id -> caption unit.
- * @param to_rows     Receives a dict: caption source id -> list of row units.
- */
-
-void evidence_graph_link(const sp_val *units, sp_val **to_caption, sp_val **to_rows);
 
 #endif

@@ -103,20 +103,6 @@
 		SP_RE_S)
 
 /**
- * @brief Pattern of a name only a working tree has.
- *
- * A file, by its extension, or a function, by its call: syntax rather than
- * vocabulary, so it holds for any codebase. A one-letter stem is not a file.
- *
- * @return The compiled pattern, shared and never modified.
- */
-
-const Re *answer_scope_code_shaped(void)
-{
-	return CODE_SHAPED;
-}
-
-/**
  * @brief Categories of the tools that reach a working tree.
  *
  * @return The category values ("command", "file_read", "file_write"), shared

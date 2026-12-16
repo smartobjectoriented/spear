@@ -149,30 +149,6 @@ static char *summary_of(enum verification_category category, enum verification_c
 			enum verification_outcome outcome);
 
 /**
- * @brief Finds a wire value in a table of names.
- *
- * @param names  The table.
- * @param count  Number of names.
- * @param value  Text to find; NULL matches nothing.
- * @return The index, or -1.
- */
-
-static int name_index(const char *const *names, size_t count, const char *value)
-{
-	size_t i;
-
-	if (!value)
-		return -1;
-
-	for (i = 0; i < count; i++) {
-		if (strcmp(names[i], value) == 0)
-			return (int)i;
-	}
-
-	return -1;
-}
-
-/**
  * @brief The category's wire value, e.g. "unit_test".
  *
  * @param category  Category to name.
@@ -182,26 +158,6 @@ static int name_index(const char *const *names, size_t count, const char *value)
 const char *verification_category_str(enum verification_category category)
 {
 	return category_names[category];
-}
-
-/**
- * @brief Reads a category from its wire value.
- *
- * @param value     Text to read; NULL matches nothing.
- * @param category  Receives the category when the text names one.
- * @return false when the text names no category, and then *category is untouched.
- */
-
-bool verification_category_parse(const char *value, enum verification_category *category)
-{
-	int found = name_index(category_names, SP_ARRAY_LEN(category_names), value);
-
-	if (found < 0)
-		return false;
-
-	*category = (enum verification_category)found;
-
-	return true;
 }
 
 /**
@@ -217,26 +173,6 @@ const char *verification_coverage_str(enum verification_coverage coverage)
 }
 
 /**
- * @brief Reads a coverage from its wire value.
- *
- * @param value     Text to read; NULL matches nothing.
- * @param coverage  Receives the coverage when the text names one.
- * @return false when the text names no coverage, and then *coverage is untouched.
- */
-
-bool verification_coverage_parse(const char *value, enum verification_coverage *coverage)
-{
-	int found = name_index(coverage_names, SP_ARRAY_LEN(coverage_names), value);
-
-	if (found < 0)
-		return false;
-
-	*coverage = (enum verification_coverage)found;
-
-	return true;
-}
-
-/**
  * @brief The status's wire value, e.g. "partially_verified".
  *
  * @param status  Status to name.
@@ -246,27 +182,6 @@ bool verification_coverage_parse(const char *value, enum verification_coverage *
 const char *completion_verification_status_str(enum completion_verification_status status)
 {
 	return status_names[status];
-}
-
-/**
- * @brief Reads a status from its wire value.
- *
- * @param value   Text to read; NULL matches nothing.
- * @param status  Receives the status when the text names one.
- * @return false when the text names no status, and then *status is untouched.
- */
-
-bool completion_verification_status_parse(const char *value,
-					  enum completion_verification_status *status)
-{
-	int found = name_index(status_names, SP_ARRAY_LEN(status_names), value);
-
-	if (found < 0)
-		return false;
-
-	*status = (enum completion_verification_status)found;
-
-	return true;
 }
 
 /**
@@ -399,17 +314,6 @@ CompletionEvaluation *CompletionEvaluation::create(enum completion_verification_
 	self->reason = reason ? reason : "";
 
 	return self;
-}
-
-/**
- * @brief Tells whether the evaluation is a verified completion.
- *
- * @return true when the status is VERIFIED.
- */
-
-bool CompletionEvaluation::meaningfully_verified() const
-{
-	return this->status == COMPLETION_VERIFICATION_STATUS_VERIFIED;
 }
 
 /**

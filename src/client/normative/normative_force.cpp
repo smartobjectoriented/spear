@@ -328,19 +328,6 @@ int64_t RoleTaxonomy::ceiling(const char *role) const
 }
 
 /**
- * @brief Tells whether a role may establish a force.
- *
- * @param role   Role name.
- * @param force  Force to establish.
- * @return True when force does not exceed the role's ceiling.
- */
-
-bool RoleTaxonomy::may_establish(const char *role, int64_t force) const
-{
-	return force <= this->ceiling(role);
-}
-
-/**
  * @brief Builds the conventional taxonomy, once.
  */
 

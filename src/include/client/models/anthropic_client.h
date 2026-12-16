@@ -419,31 +419,6 @@ public:
 					     const char *base_url);
 
 	/**
-	 * @brief Creates a message and returns it whole.
-	 *
-	 * POST <base_url>v1/messages.
-	 *
-	 * @param params  The request.
-	 * @return The message object: "id", "type", "role", "model", "content" (a
-	 *         list of blocks), "stop_reason", "stop_sequence", "usage"; NULL with
-	 *         a pending error.
-	 * @exception ValueError when params asks for "stream", or when "max_tokens"
-	 *            is so large that the answer may take longer than ten minutes
-	 *            and no "timeout" is given: such a request must be streamed.
-	 * @exception TypeError when no credential could be resolved.
-	 * @exception anthropic_APIStatusError (or its subtype for the status) on a
-	 *            4xx or 5xx answer left after the retries.
-	 * @exception anthropic_APIConnectionError, anthropic_APITimeoutError when no
-	 *            answer came back.
-	 * @exception anthropic_APIResponseValidationError when the answer is not JSON.
-	 * @exception anthropic_AnthropicError, anthropic_WorkloadIdentityError when
-	 *            the bearer token cannot be minted.
-	 * @exception KeyboardInterrupt when interrupted.
-	 */
-
-	sp_val *messages_create(const sp_val *params);
-
-	/**
 	 * @brief Creates a message, follows it as it streams and returns it whole.
 	 *
 	 * Sends params with "stream": true and reads the stream to its end, building

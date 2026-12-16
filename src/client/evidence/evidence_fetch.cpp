@@ -442,39 +442,3 @@ Vec *evidence_fetch_unit_facts(const sp_val *payload)
 
 	return found;
 }
-
-/**
- * @brief Gives the ranges a fetched diagram line prints beside a name.
- *
- * The repository's own stated-range parser decides what counts. A diagram
- * range is local to its word: it establishes a width, never a physical
- * position.
- *
- * @param payload  The tool's result, as for evidence_fetch_unit_facts().
- * @return The accepted ranges (ParsedBitRange *), in reading order.
- */
-
-Vec *evidence_fetch_diagram_ranges(const sp_val *payload)
-{
-	const sp_val *unit = unit_of(payload);
-	Vec *found = Vec::create();
-	RangeContext *context;
-	Vec *parsed;
-	size_t i;
-
-	if (!unit)
-		return found;
-
-	context = RangeContext::create();
-	context->in_bitfield_region = true;
-	parsed = standard_stated_range_parse_stated_ranges(text_of(unit, "text"), context);
-
-	for (i = 0; parsed && i < parsed->len; i++) {
-		ParsedBitRange *range = static_cast<ParsedBitRange*>(parsed->items[i]);
-
-		if (range->status == RANGE_STATUS_ACCEPTED)
-			found->push(range);
-	}
-
-	return found;
-}

@@ -19,37 +19,6 @@
 #include <common/sp_proc.h>
 
 /**
- * @brief The value of a cgroup availability state.
- *
- * @param availability  The state.
- * @return The string given with each enumerator.
- */
-
-const char *cgroup_availability_str(enum cgroup_availability availability)
-{
-	switch (availability) {
-	case CGROUP_AVAILABILITY_UNKNOWN:
-		return "unknown";
-	case CGROUP_AVAILABILITY_AVAILABLE:
-		return "available";
-	case CGROUP_AVAILABILITY_SYSTEMD_RUN_ABSENT:
-		return "systemd_run_absent";
-	case CGROUP_AVAILABILITY_DELEGATED:
-		return "delegated";
-	case CGROUP_AVAILABILITY_SYSTEMCTL_ABSENT:
-		return "systemctl_absent";
-	case CGROUP_AVAILABILITY_USER_BUS_UNAVAILABLE:
-		return "user_bus_unavailable";
-	case CGROUP_AVAILABILITY_CONTROLLERS_UNAVAILABLE:
-		return "controllers_unavailable";
-	case CGROUP_AVAILABILITY_REFUSED:
-		return "refused";
-	}
-
-	return "unknown";
-}
-
-/**
  * @brief Builds a profile from its required fields, without any check.
  *
  * The other booleans are false and the path lists empty; the caller sets

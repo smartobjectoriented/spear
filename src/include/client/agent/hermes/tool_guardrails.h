@@ -337,21 +337,6 @@ public:
 					  const char *result, const sp_val *failed);
 
 	/**
-	 * @brief Tracks the consecutive identical calls, for the loop notice only.
-	 *
-	 * tool_call_guardrail_controller_observe_call() without a call identifier
-	 * and for a call that did not fail.
-	 *
-	 * @param tool_name  Name of the tool that ran.
-	 * @param args       Its parsed arguments; anything but a dict reads as {}.
-	 * @param result     Its result text; NULL never forms a streak.
-	 * @return The notice; NULL when there is none.
-	 */
-
-	const char *observe_identical_call(const char *tool_name, const sp_val *args,
-					   const char *result);
-
-	/**
 	 * @brief Tracks the consecutive identical calls: loop notice and duplicate stub.
 	 *
 	 * The streak is the run of calls with the same tool, the same canonical

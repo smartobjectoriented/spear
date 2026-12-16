@@ -96,26 +96,6 @@ ToolRegistry *tool_routing_tool_registry(void);
 ToolRouter *tool_routing_tool_router(void);
 
 /**
- * @brief Gives the tools a turn with no bound standard offers, in canonical form.
- *
- * Model-visible tools other than the standard's own and the coding core's;
- * the web tools are left out of an offline session.
- *
- * @return A vector of ToolDefinition *; NULL with a pending error.
- */
-
-Vec *tool_routing_canonical_tools(void);
-
-/**
- * @brief Gives the same tools as tool_routing_canonical_tools() as chat-completion functions.
- *
- * @return A list of {"type": "function", "function": {...}} dicts; NULL with
- *         a pending error.
- */
-
-sp_val *tool_routing_tools(void);
-
-/**
  * @brief Optional arguments of tool_routing_route_tool_envelope().
  */
 

@@ -255,29 +255,6 @@ const char *event_status_str(enum event_status status)
 }
 
 /**
- * @brief Finds the status that has this string value.
- *
- * @param value  A value such as "ok".
- * @param out    Receives the status.
- * @return false when no status has this value; *out is then untouched.
- */
-
-bool event_status_parse(const char *value, enum event_status *out)
-{
-	size_t i;
-
-	for (i = 1; value && i < SP_ARRAY_LEN(event_status_values); i++) {
-		if (sp_streq(event_status_values[i], value)) {
-			*out = (enum event_status)i;
-
-			return true;
-		}
-	}
-
-	return false;
-}
-
-/**
  * @brief Returns an opaque task identifier unrelated to prompt contents.
  *
  * @return "task_" followed by 32 hexadecimal digits.

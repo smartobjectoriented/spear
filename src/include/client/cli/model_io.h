@@ -199,30 +199,6 @@ sp_val *model_io_enforce_ctx_budget(const sp_val *messages, int64_t max_out);
 Vec *model_io_canonical_history(const sp_val *history);
 
 /**
- * @brief Runs one streaming chat completion with native tool calls.
- *
- * Waits out a server that is still loading its model or not up yet (up to 120
- * attempts, five seconds apart), retries a tool call the server could not
- * parse up to three times, and cuts the reply when the same long line repeats
- * eight times in a row. The request is first shrunk to the context window.
- *
- * @param client     The chat-completions client.
- * @param messages   A list of chat-completion message dicts.
- * @param use_tools  Offers the session's tools (tool_routing_tools()).
- * @param spinner    Shown the loading state and the live token count; may be NULL.
- * @param text       Receives the reply's text.
- * @param calls      Receives a list of {"id", "name", "arguments"} dicts,
- *                   ordered by tool-call index, arguments as a JSON string.
- * @return 0, or -1 with a pending error.
- * @exception RuntimeError when the server never became ready, or kept
- *            emitting an unparseable tool call.
- * @exception APIStatusError for any other error status of the server.
- */
-
-int model_io_chat_once(OpenaiClient *client, const sp_val *messages, bool use_tools,
-		       Spinner *spinner, char **text, sp_val **calls);
-
-/**
  * @brief Gives the path of the editable tool-usage rules.
  *
  * @return `tool-guide.md` in the application directory.

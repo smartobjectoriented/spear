@@ -60,28 +60,6 @@ static const char *const provenance_quality_names[] = {
 static const char *const header_candidate_names[] = { "TRUE", "FALSE", "UNKNOWN" };
 
 /**
- * @brief Looks a name up in a table of enum names.
- *
- * @param names  The names, indexed by enum value.
- * @param n      Number of names.
- * @param text   Name to find; NULL matches nothing.
- * @return The index, or -1.
- */
-
-static int name_index(const char *const *names, size_t n, const char *text)
-{
-	if (!text)
-		return -1;
-
-	for (size_t i = 0; i < n; i++) {
-		if (strcmp(names[i], text) == 0)
-			return (int)i;
-	}
-
-	return -1;
-}
-
-/**
  * @brief Gives the stored name of a geometry status.
  *
  * @param value  Geometry status.
@@ -91,26 +69,6 @@ static int name_index(const char *const *names, size_t n, const char *text)
 const char *geometry_status_str(enum geometry_status value)
 {
 	return geometry_status_names[value];
-}
-
-/**
- * @brief Reads a geometry status from its stored name.
- *
- * @param text  Name to read; NULL matches nothing.
- * @param out   Receives the geometry status.
- * @return false when the name is not a geometry status.
- */
-
-bool geometry_status_parse(const char *text, enum geometry_status *out)
-{
-	int i = name_index(geometry_status_names, SP_ARRAY_LEN(geometry_status_names), text);
-
-	if (i < 0)
-		return false;
-
-	*out = (enum geometry_status)i;
-
-	return true;
 }
 
 /**
@@ -126,26 +84,6 @@ const char *provenance_quality_str(enum provenance_quality value)
 }
 
 /**
- * @brief Reads a provenance quality from its stored name.
- *
- * @param text  Name to read; NULL matches nothing.
- * @param out   Receives the provenance quality.
- * @return false when the name is not a provenance quality.
- */
-
-bool provenance_quality_parse(const char *text, enum provenance_quality *out)
-{
-	int i = name_index(provenance_quality_names, SP_ARRAY_LEN(provenance_quality_names), text);
-
-	if (i < 0)
-		return false;
-
-	*out = (enum provenance_quality)i;
-
-	return true;
-}
-
-/**
  * @brief Gives the stored name of a header verdict.
  *
  * @param value  Header verdict.
@@ -155,26 +93,6 @@ bool provenance_quality_parse(const char *text, enum provenance_quality *out)
 const char *header_candidate_str(enum header_candidate value)
 {
 	return header_candidate_names[value];
-}
-
-/**
- * @brief Reads a header verdict from its stored name.
- *
- * @param text  Name to read; NULL matches nothing.
- * @param out   Receives the header verdict.
- * @return false when the name is not a header verdict.
- */
-
-bool header_candidate_parse(const char *text, enum header_candidate *out)
-{
-	int i = name_index(header_candidate_names, SP_ARRAY_LEN(header_candidate_names), text);
-
-	if (i < 0)
-		return false;
-
-	*out = (enum header_candidate)i;
-
-	return true;
 }
 
 /**

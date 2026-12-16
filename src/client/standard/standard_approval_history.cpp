@@ -90,28 +90,6 @@ const char *evidence_status_str(enum evidence_status status)
 }
 
 /**
- * @brief Reads an evidence status from its stored name.
- *
- * @param text    The stored name.
- * @param status  Receives the evidence status.
- * @return false when text names no evidence status.
- */
-
-bool evidence_status_parse(const char *text, enum evidence_status *status)
-{
-	size_t i;
-
-	for (i = 0; i < SP_ARRAY_LEN(EVIDENCE_STATUS_NAMES); i++) {
-		if (sp_streq(text, EVIDENCE_STATUS_NAMES[i])) {
-			*status = (enum evidence_status)i;
-			return true;
-		}
-	}
-
-	return false;
-}
-
-/**
  * @brief The current UTC time to the second, as "YYYY-MM-DDTHH:MM:SS+00:00".
  *
  * @return The timestamp.

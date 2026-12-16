@@ -345,51 +345,6 @@ TaskContract *TaskContract::create(const char *contract_id, const Vec *checks)
 }
 
 /**
- * @brief Gives the checks of a contract that are, or are not, required.
- *
- * @param self      The contract.
- * @param required  Which kind to keep.
- * @return The checks (CheckSpec *), in declaration order.
- */
-
-static Vec *checks_where(const TaskContract *self, bool required)
-{
-	Vec *found = Vec::create();
-	size_t i;
-
-	for (i = 0; i < self->checks->len; i++) {
-		CheckSpec *spec = static_cast<CheckSpec*>(self->checks->items[i]);
-
-		if (spec->required == required)
-			found->push(spec);
-	}
-
-	return found;
-}
-
-/**
- * @brief Gives the checks the contract cannot be verified without.
- *
- * @return The required checks (CheckSpec *), in declaration order.
- */
-
-Vec *TaskContract::required_checks() const
-{
-	return checks_where(this, true);
-}
-
-/**
- * @brief Gives the checks that only inform.
- *
- * @return The optional checks (CheckSpec *), in declaration order.
- */
-
-Vec *TaskContract::optional_checks() const
-{
-	return checks_where(this, false);
-}
-
-/**
  * @brief Gives the declaration of one check.
  *
  * @param check_id  Identifier of the check.

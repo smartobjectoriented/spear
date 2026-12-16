@@ -263,22 +263,6 @@ public:
 	static TaskContract *create(const char *contract_id, const Vec *checks);
 
 	/**
-	 * @brief Gives the checks the contract cannot be verified without.
-	 *
-	 * @return The required checks (CheckSpec *), in declaration order.
-	 */
-
-	Vec *required_checks() const;
-
-	/**
-	 * @brief Gives the checks that only inform.
-	 *
-	 * @return The optional checks (CheckSpec *), in declaration order.
-	 */
-
-	Vec *optional_checks() const;
-
-	/**
 	 * @brief Gives the declaration of one check.
 	 *
 	 * @param check_id  Identifier of the check.

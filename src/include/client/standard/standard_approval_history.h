@@ -86,16 +86,6 @@ enum evidence_status {
 
 const char *evidence_status_str(enum evidence_status status);
 
-/**
- * @brief Reads an evidence status from its stored name.
- *
- * @param text    The stored name.
- * @param status  Receives the evidence status.
- * @return false when text names no evidence status.
- */
-
-bool evidence_status_parse(const char *text, enum evidence_status *status);
-
 /** One human decision, exactly as it was made. Never modified once sealed. */
 
 class StandardApprovalEvent {

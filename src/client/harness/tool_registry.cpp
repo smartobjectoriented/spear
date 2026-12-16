@@ -65,26 +65,6 @@ const char *tool_category_str(enum tool_category category)
 }
 
 /**
- * @brief Reads a category from its value.
- *
- * @param value     Text to read; NULL matches nothing.
- * @param category  Receives the category when the text names one.
- * @return false when the text names none, and then *category is untouched.
- */
-
-bool tool_category_parse(const char *value, enum tool_category *category)
-{
-	int index = value_index(category_values, SP_ARRAY_LEN(category_values), value);
-
-	if (index < 0)
-		return false;
-
-	*category = (enum tool_category)index;
-
-	return true;
-}
-
-/**
  * @brief The mutability's value: "read_only", "mutating" or "conditional".
  *
  * @param mutability  Mutability to name.
@@ -94,26 +74,6 @@ bool tool_category_parse(const char *value, enum tool_category *category)
 const char *tool_mutability_str(enum tool_mutability mutability)
 {
 	return mutability_values[mutability];
-}
-
-/**
- * @brief Reads a mutability from its value.
- *
- * @param value       Text to read; NULL matches nothing.
- * @param mutability  Receives the mutability when the text names one.
- * @return false when the text names none, and then *mutability is untouched.
- */
-
-bool tool_mutability_parse(const char *value, enum tool_mutability *mutability)
-{
-	int index = value_index(mutability_values, SP_ARRAY_LEN(mutability_values), value);
-
-	if (index < 0)
-		return false;
-
-	*mutability = (enum tool_mutability)index;
-
-	return true;
 }
 
 /**

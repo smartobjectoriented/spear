@@ -88,29 +88,6 @@ const char *source_type_str(enum source_type type)
 }
 
 /**
- * @brief Reads a source type from its recorded name.
- *
- * @param value  Recorded name.
- * @param out    Receives the source type.
- * @return false when the name is not a source type.
- */
-
-bool source_type_parse(const char *value, enum source_type *out)
-{
-	size_t i;
-
-	for (i = 0; i < SP_ARRAY_LEN(source_type_names); i++) {
-		if (sp_streq(value, source_type_names[i])) {
-			*out = (enum source_type)i;
-
-			return true;
-		}
-	}
-
-	return false;
-}
-
-/**
  * @brief Builds a set of source type names from a list of source types.
  *
  * @param count  Number of source types that follow.

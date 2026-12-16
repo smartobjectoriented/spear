@@ -187,32 +187,6 @@ static void ensure_init(void)
 	pthread_once(&init_once, init_once_fn);
 }
 
-/**
- * @brief Runs what the module does once, before its first use.
- *
- * Routes the standard output through the status line and reads
- * SPEAR_TURN_LIVENESS and SPEAR_HARNESS_STEP_ALLOWANCE. Every function of the
- * module calls it on first use; a program calls it at start to learn of a bad
- * setting before anything else runs.
- *
- * @return 0, or -1 with a pending error.
- * @exception ValueError when SPEAR_TURN_LIVENESS is not an integer.
- */
-
-int terminal_ui_init(void)
-{
-	ensure_init();
-
-	if (turn_liveness_error) {
-		sp_raise(&ValueError, "invalid literal for int() with base 10: %s",
-			 sp_repr(turn_liveness_error));
-
-		return -1;
-	}
-
-	return 0;
-}
-
 static void say_flush(const char *fmt, ...) SP_PRINTF(1, 2);
 
 /**

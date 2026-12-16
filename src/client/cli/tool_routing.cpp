@@ -46,8 +46,6 @@
 
 static ToolRegistry *tool_registry;
 static ToolRouter *tool_router;
-static Vec *canonical_tools;
-static sp_val *tools;
 
 static ToolExecutionContext *execution_context(AgentContext *agent_context,
 							sp_val *cache, const char *task_id,
@@ -1444,84 +1442,6 @@ ToolRouter *tool_routing_tool_router(void)
 	}
 
 	return tool_router;
-}
-
-/**
- * @brief Names the tools a turn with no bound standard offers.
- *
- * @return The names; NULL with a pending error.
- */
-
-static Set *unbound_tool_names(void)
-{
-	struct tool_registry_list_specs_opts opts = { 0 };
-	ToolRegistry *registry = tool_routing_tool_registry();
-	const Strv *coding = ToolRegistry::coding_tool_names();
-	Set *names = Set::create();
-	Vec *specs;
-	size_t i;
-
-	if (!registry)
-		return NULL;
-
-	opts.model_visible = spv_bool(true);
-	specs = registry->list_specs(&opts);
-
-	if (!specs)
-		return NULL;
-
-	for (i = 0; i < specs->len; i++) {
-		const ToolSpec *spec = SP_VEC_AT(ToolSpec, specs, i);
-
-		if (sp_startswith(spec->name, "standard.") || coding->contains(spec->name))
-			continue;
-
-		if (tool_handlers_network_enabled() || spec->category != TOOL_CATEGORY_WEB)
-			Set::add(names, spec->name);
-	}
-
-	return names;
-}
-
-/**
- * @brief Gives the tools a turn with no bound standard offers, in canonical form.
- *
- * @return A vector of ToolDefinition *; NULL with a pending error.
- */
-
-Vec *tool_routing_canonical_tools(void)
-{
-	if (!canonical_tools) {
-		Set *names = unbound_tool_names();
-
-		if (!names)
-			return NULL;
-
-		canonical_tools = tool_registry->definitions_for_model(NULL, names,
-								      NULL);
-	}
-
-	return canonical_tools;
-}
-
-/**
- * @brief Gives the same tools as chat-completion functions.
- *
- * @return The list; NULL with a pending error.
- */
-
-sp_val *tool_routing_tools(void)
-{
-	if (!tools) {
-		Set *names = unbound_tool_names();
-
-		if (!names)
-			return NULL;
-
-		tools = tool_registry->openai_definitions_for_model(NULL, names, NULL);
-	}
-
-	return tools;
 }
 
 /**

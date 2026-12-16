@@ -356,17 +356,6 @@ ContextSnapshot *ContextSnapshot::create()
 }
 
 /**
- * @brief Tells whether the selection fits the window.
- *
- * @return true when nothing overflows.
- */
-
-bool ContextSnapshot::within_budget() const
-{
-	return this->overflow_tokens == 0;
-}
-
-/**
  * @brief Creates an engine.
  *
  * @param estimator  Token estimator; NULL selects the approximate one.

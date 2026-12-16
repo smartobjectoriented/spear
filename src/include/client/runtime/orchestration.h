@@ -111,16 +111,6 @@ enum delegation_status {
 const char *delegation_status_str(enum delegation_status status);
 
 /**
- * @brief Reads a delegation status from its serialized name.
- *
- * @param text  Serialized name; may be NULL.
- * @param out   Receives the status when the name is known.
- * @return true when the name is one of the statuses.
- */
-
-bool delegation_status_parse(const char *text, enum delegation_status *out);
-
-/**
  * @brief Work handed to a trusted child role, with its allowance.
  *
  * A request may only narrow what the role already allows.

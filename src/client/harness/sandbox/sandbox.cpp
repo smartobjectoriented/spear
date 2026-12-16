@@ -29,31 +29,6 @@
 #include <common/sp_shlex.h>
 
 /**
- * @brief The value of a sandbox availability state.
- *
- * @param availability  The state.
- * @return The string given with each enumerator.
- */
-
-const char *sandbox_availability_str(enum sandbox_availability availability)
-{
-	switch (availability) {
-	case SANDBOX_AVAILABILITY_UNKNOWN:
-		return "unknown";
-	case SANDBOX_AVAILABILITY_AVAILABLE:
-		return "available";
-	case SANDBOX_AVAILABILITY_ABSENT:
-		return "absent";
-	case SANDBOX_AVAILABILITY_INEXECUTABLE:
-		return "inexecutable";
-	case SANDBOX_AVAILABILITY_REFUSED:
-		return "refused";
-	}
-
-	return "unknown";
-}
-
-/**
  * @brief Seconds since the epoch, as the clock on the wall reads them.
  *
  * @return The time, with sub-second precision.

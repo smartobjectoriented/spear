@@ -161,14 +161,6 @@ public:
 	static ResultComparison *create(const sp_val *expected_results, const char *key);
 
 	/**
-	 * @brief Tells whether the content pass could run: a key, and a fingerprint.
-	 *
-	 * @return true when there is a key and at least one expectation has a fingerprint.
-	 */
-
-	bool content_checkable() const;
-
-	/**
 	 * @brief Compares one arrived result against the expectation at its position.
 	 *
 	 * @param item  What the call produced.

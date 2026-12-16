@@ -1049,25 +1049,6 @@ static bool is_idempotent(const ToolCallGuardrailController *self,
 }
 
 /**
- * @brief Tracks the consecutive identical calls, for the loop notice only.
- *
- * tool_call_guardrail_controller_observe_call() without a call identifier
- * and for a call that did not fail.
- *
- * @param tool_name  Name of the tool that ran.
- * @param args       Its parsed arguments; anything but a dict reads as {}.
- * @param result     Its result text; NULL never forms a streak.
- * @return The notice; NULL when there is none.
- */
-
-const char *ToolCallGuardrailController::observe_identical_call(const char *tool_name,
-								const sp_val *args,
-								const char *result)
-{
-	return this->observe_call(tool_name, args, result, "", false)->notice;
-}
-
-/**
  * @brief English ordinal suffix of a count.
  *
  * @param count  The count.

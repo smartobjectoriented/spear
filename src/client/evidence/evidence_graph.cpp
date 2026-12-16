@@ -218,29 +218,6 @@ Vec *Table::keys() const
 }
 
 /**
- * @brief Gives the row unit whose leading key is `key`.
- *
- * @param key   The number a row starts with.
- * @return The first such row; NULL when there is none.
- */
-
-sp_val *Table::row_for(int64_t key) const
-{
-	sp_val *row;
-
-	SPV_LIST_FOREACH(this->rows, row) {
-		int64_t found;
-
-		if (provision_identity_table_row_match(clean(spv_as_str(spv_get(row, "text"))),
-						       &found, NULL) &&
-		    found == key)
-			return row;
-	}
-
-	return NULL;
-}
-
-/**
  * @brief Gives a field of a unit for ordering: the value, or 0 when it is falsy.
  *
  * @param unit  The unit.
@@ -345,34 +322,4 @@ Vec *evidence_graph_tables_in(const sp_val *units)
 	}
 
 	return found;
-}
-
-/**
- * @brief Links rows and captions in both directions.
- *
- * A caption hit can reach its rows, and a row hit keeps the table it came
- * from.
- *
- * @param units       List of units, as for evidence_graph_tables_in().
- * @param to_caption  Receives a dict: row source id -> caption unit.
- * @param to_rows     Receives a dict: caption source id -> list of row units.
- */
-
-void evidence_graph_link(const sp_val *units, sp_val **to_caption, sp_val **to_rows)
-{
-	Vec *tables = evidence_graph_tables_in(units);
-	sp_val *row;
-	size_t i;
-
-	*to_caption = spv_dict();
-	*to_rows = spv_dict();
-
-	for (i = 0; i < tables->len; i++) {
-		Table *table = static_cast<Table*>(tables->items[i]);
-
-		spv_set(*to_rows, table->source_id(), spv_copy(table->rows));
-
-		SPV_LIST_FOREACH(table->rows, row)
-			spv_set(*to_caption, text_of(row, "source_id"), table->caption);
-	}
 }

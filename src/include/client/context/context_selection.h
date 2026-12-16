@@ -60,16 +60,6 @@ enum source_type {
 const char *source_type_str(enum source_type type);
 
 /**
- * @brief Reads a source type from its recorded name.
- *
- * @param value  Recorded name.
- * @param out    Receives the source type.
- * @return false when the name is not a source type.
- */
-
-bool source_type_parse(const char *value, enum source_type *out);
-
-/**
  * The phases context is selected for. A MIXED request is selected three
  * times, once per pass; a MIXED question that asks for no change is read
  * against both sides.

@@ -18,22 +18,6 @@
 #include <common/sp_time.h>
 
 /**
- * @brief Gives the directory of the eval programs in the application tree.
- *
- * @return The eval directory.
- */
-
-const char *run_eval_here(void)
-{
-	static const char *here;
-
-	if (!here)
-		here = sp_app_file("eval");
-
-	return here;
-}
-
-/**
  * @brief Pads a text with spaces to a width counted in characters.
  *
  * @param text   The text.

@@ -36,29 +36,6 @@ static const char *const capability_values[] = {
 	"secrets",
 };
 
-static const char *const network_backend_values[] = { "closed", "slirp4netns" };
-
-/**
- * @brief Finds a value in a table of enum values.
- *
- * @param values  Table, indexed by the enum.
- * @param count   Number of entries.
- * @param value   Text to find; NULL matches nothing.
- * @return The index, or -1 when the text names no entry.
- */
-
-static int value_index(const char *const *values, size_t count, const char *value)
-{
-	size_t i;
-
-	for (i = 0; value && i < count; i++) {
-		if (strcmp(values[i], value) == 0)
-			return (int)i;
-	}
-
-	return -1;
-}
-
 /**
  * @brief The mode's value: "safe", "ask" or "auto".
  *
@@ -69,26 +46,6 @@ static int value_index(const char *const *values, size_t count, const char *valu
 const char *execution_mode_str(enum execution_mode mode)
 {
 	return execution_mode_values[mode];
-}
-
-/**
- * @brief Reads a mode from its value.
- *
- * @param value  Text to read; NULL matches nothing.
- * @param mode   Receives the mode when the text names one.
- * @return false when the text names no mode, and then *mode is untouched.
- */
-
-bool execution_mode_parse(const char *value, enum execution_mode *mode)
-{
-	int index = value_index(execution_mode_values, SP_ARRAY_LEN(execution_mode_values), value);
-
-	if (index < 0)
-		return false;
-
-	*mode = (enum execution_mode)index;
-
-	return true;
 }
 
 /**
@@ -105,28 +62,6 @@ const char *command_classification_str(enum command_classification classificatio
 }
 
 /**
- * @brief Reads a classification from its value.
- *
- * @param value           Text to read; NULL matches nothing.
- * @param classification  Receives the classification when the text names one.
- * @return false when the text names none, and then *classification is untouched.
- */
-
-bool command_classification_parse(const char *value,
-				  enum command_classification *classification)
-{
-	int index = value_index(command_classification_values,
-				SP_ARRAY_LEN(command_classification_values), value);
-
-	if (index < 0)
-		return false;
-
-	*classification = (enum command_classification)index;
-
-	return true;
-}
-
-/**
  * @brief The capability's value.
  *
  * In declaration order: "filesystem:read", "host:read", "workspace:write",
@@ -140,60 +75,6 @@ bool command_classification_parse(const char *value,
 const char *tool_primitives_capability_str(enum tool_primitives_capability capability)
 {
 	return capability_values[capability];
-}
-
-/**
- * @brief Reads a capability from its value.
- *
- * @param value       Text to read; NULL matches nothing.
- * @param capability  Receives the capability when the text names one.
- * @return false when the text names none, and then *capability is untouched.
- */
-
-bool tool_primitives_capability_parse(const char *value,
-				      enum tool_primitives_capability *capability)
-{
-	int index = value_index(capability_values, SP_ARRAY_LEN(capability_values), value);
-
-	if (index < 0)
-		return false;
-
-	*capability = (enum tool_primitives_capability)index;
-
-	return true;
-}
-
-/**
- * @brief The backend's value: "closed" or "slirp4netns".
- *
- * @param backend  Backend to name.
- * @return A static string.
- */
-
-const char *network_backend_str(enum network_backend backend)
-{
-	return network_backend_values[backend];
-}
-
-/**
- * @brief Reads a network backend from its value.
- *
- * @param value    Text to read; NULL matches nothing.
- * @param backend  Receives the backend when the text names one.
- * @return false when the text names none, and then *backend is untouched.
- */
-
-bool network_backend_parse(const char *value, enum network_backend *backend)
-{
-	int index = value_index(network_backend_values, SP_ARRAY_LEN(network_backend_values),
-				value);
-
-	if (index < 0)
-		return false;
-
-	*backend = (enum network_backend)index;
-
-	return true;
 }
 
 /**

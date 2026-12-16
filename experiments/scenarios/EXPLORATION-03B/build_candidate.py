@@ -1,3 +1,4 @@
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
 from pathlib import Path
 import difflib,hashlib,json,sys
 D=Path(__file__).resolve().parent

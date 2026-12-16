@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Write a user's state into this image's registry, index and common
 # knowledge; spear --build runs it and commits the result.
 

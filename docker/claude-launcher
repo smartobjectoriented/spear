@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Claude Code on this image's corpora, installed as `claude`: prepared for the
 # corpus the current directory is in (spear-claude-setup), then started.
 #

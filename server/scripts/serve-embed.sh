@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Serve the embedding models on an OpenAI-compatible /v1/embeddings endpoint.
 #
 #     serve-embed.sh [--detach]

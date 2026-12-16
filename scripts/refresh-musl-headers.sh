@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Snapshot the SO3 cross-toolchain headers into a stable corpus root.
 #
 # The toolchain lives under build/tmp/, which the build system deletes and

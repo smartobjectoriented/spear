@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Reconstruct a SPEAR runtime directory from a versioned manifest.
 #
 #     scripts/bootstrap-runtime.sh --root ~/spear-runtime

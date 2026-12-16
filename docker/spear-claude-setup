@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Prepare Claude Code, in this container, for the tree the current directory
 # is in: the rules and skills of its corpus are laid out where Claude Code
 # reads them, and the corpus index is registered as its MCP server.

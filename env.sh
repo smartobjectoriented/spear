@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Put this tree's commands on PATH:   . ./env.sh   (from the tree's root)
 #
 # scripts/ and the built programs of bin/ go on PATH, not scripts/docker/.

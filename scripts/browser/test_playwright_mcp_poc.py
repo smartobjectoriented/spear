@@ -1,3 +1,4 @@
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
 """Offline tests for the host-only browser POC."""
 
 import collections

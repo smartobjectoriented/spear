@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # HEIG-VD/REDS AI — launcher with a LOCAL / REMOTE backend selector.
 #
 #   spear-chat              # LOCAL  : laptop llama-server on :8080 (default)

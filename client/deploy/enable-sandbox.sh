@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Unblock the bubblewrap sandbox on an Ubuntu 24.04+ machine.
 # Needs root. Run it ON the target machine:
 #     sudo bash <checkout>/deploy/enable-sandbox.sh

@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Import the pinned Playwright build sources into the browser block.
 # Maintainers run this once, review and commit the tree. Never run at launch.
 set -euo pipefail

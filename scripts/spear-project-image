@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Rebuild and publish a project's image, from the project's own spear-private.
 #
 #     spear-project-image [--reindex] [--no-publish]

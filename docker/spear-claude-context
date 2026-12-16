@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Claude Code's prompt hook in this image: what SPEAR adds to a request by
 # itself -- the passages retrieved from the corpus index and the workspace's
 # recorded knowledge -- printed for the prompt read on stdin.

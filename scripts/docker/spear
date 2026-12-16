@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Run a published SPEAR image with nothing but docker: no checkout of this
 # repository, no registry of your own. It serves any image whose corpora are
 # baked.

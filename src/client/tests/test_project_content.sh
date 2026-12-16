@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Exercise the source snapshot launcher against the real project overlay:
 # the snapshot's intentional links to the image's resources, the merge of
 # project content over them, TMPDIR, snapshot reuse and content hashing,

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Source me first thing from every user-facing SPEAR script.
 #
 # Prints which SPEAR release is running, on stderr so it never mixes with

@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Build llama-server from the pinned llama.cpp revision of the manifest.
 #
 #     build-llama.sh SRC [--cpu | --cuda]

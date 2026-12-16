@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Print the spear-inference unit, ready to install, on stdout.
 #
 #     render-unit.sh --user [--root DIR]

@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Manage SPEAR container images: one entry point over scripts/docker/.
 #
 #     spear-image build   <harness|code|base|project> ...        (tiered, see build-tiered.sh)

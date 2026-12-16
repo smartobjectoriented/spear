@@ -1,4 +1,5 @@
 #!/usr/bin/python3
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
 """Temporary SPEAR Chrome native messaging host and launcher helper (Linux).
 
 The launcher snapshots this file into an owner-only, unmounted runtime

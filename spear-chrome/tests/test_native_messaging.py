@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
 """Offline regression tests for temporary native messaging and request routing."""
 import contextlib
 import importlib.util

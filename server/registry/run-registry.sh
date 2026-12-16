@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Run the private image registry the workstations pull SPEAR images from.
 #
 #     server/registry/run-registry.sh --host NAME [--san NAME|IP]... \

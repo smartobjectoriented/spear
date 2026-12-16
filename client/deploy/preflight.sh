@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Survey a target machine BEFORE deploying the RAG stack. Changes nothing,
 # installs nothing. Run it on the machine, paste the output back.
 #

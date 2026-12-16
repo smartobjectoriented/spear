@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # SPEAR on the current directory, from a shell in the container. The model is
 # the one the launcher was given; an option here overrides it.
 

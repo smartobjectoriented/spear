@@ -1,3 +1,5 @@
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Project-specific image settings, layered over machine configuration.
 # A project's local.conf, like the machine's, is trusted shell code.
 

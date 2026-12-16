@@ -1,3 +1,4 @@
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
 """Build an isolated EXPLORATION-02 candidate against the preregistered tree."""
 from pathlib import Path
 import difflib, hashlib, json, sys

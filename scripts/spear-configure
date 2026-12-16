@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Write client/local.conf, this machine's configuration, from what the machine
 # already has. See src/include/client/cli/machine_config.h, or spear-configure --help.
 REPO="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"

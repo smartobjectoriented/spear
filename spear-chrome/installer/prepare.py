@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
 """Prepare the paired SPEAR extension and Playwright MCP on the Linux host."""
 import argparse
 import base64

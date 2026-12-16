@@ -1,3 +1,5 @@
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # spear-image config: read and change the image settings with a command, not
 # an editor. Sourced by scripts/spear-image, after the machine's local.conf.
 #

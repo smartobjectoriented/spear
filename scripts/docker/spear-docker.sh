@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
 # Run the SPEAR harness container against local checkouts.
 #
 #   scripts/docker/spear-docker.sh [--reds] [--endpoint URL] [--state DIR]

@@ -132,9 +132,8 @@ Experimental integrated objective checkpoint
 ********************************************
 
 EXPLORATION-03C is a candidate kept outside the runtime: its patch and
-recorded comparison live in a local experimental archive
-(``experiments/scenarios/EXPLORATION-03C/``), not in the published source,
-and nothing activates it.
+recorded comparison are not part of the source tree, and nothing
+activates it.
 
 At an existing stall or periodic-review trigger, after the current tool
 batch, the candidate requests a compact ``SPEAR_CHECKPOINT`` JSON line

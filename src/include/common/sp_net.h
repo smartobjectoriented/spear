@@ -107,30 +107,6 @@ public:
 	bool is_global() const;
 
 	/**
-	 * @brief Loopback: 127.0.0.0/8 or ::1.
-	 *
-	 * @return True for a loopback address.
-	 */
-
-	bool is_loopback() const;
-
-	/**
-	 * @brief Link-local: 169.254.0.0/16 or fe80::/10.
-	 *
-	 * @return True for a link-local address.
-	 */
-
-	bool is_link_local() const;
-
-	/**
-	 * @brief Site-local: fec0::/10, which RFC 3879 deprecated.
-	 *
-	 * @return True for a site-local IPv6 address; never for IPv4.
-	 */
-
-	bool is_site_local() const;
-
-	/**
 	 * @brief Multicast: 224.0.0.0/4 or ff00::/8.
 	 *
 	 * @return True for a multicast address.
@@ -403,14 +379,5 @@ void sp_net_close(int fd);
  */
 
 char *sp_net_hostname(void);
-
-/**
- * @brief The fully qualified name of this machine.
- *
- * @return The first name the resolver gives for the host name that holds a
- *         dot; the host name itself when it knows none.
- */
-
-char *sp_net_fqdn(void);
 
 #endif

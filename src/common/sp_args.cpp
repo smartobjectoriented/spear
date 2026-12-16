@@ -2122,17 +2122,6 @@ void Args::print_help(FILE *file)
 }
 
 /**
- * @brief The program name the parser prints.
- *
- * @return The name.
- */
-
-const char *Args::get_prog() const
-{
-	return this->prog;
-}
-
-/**
  * @brief Ends the program from argument handling.
  *
  * @param status   The exit status.
@@ -3454,18 +3443,4 @@ Strv *Args::get_strv(const sp_val *ns, const char *dest)
 	const sp_val *value = spv_get(ns, dest);
 
 	return spv_is_list(value) ? spv_to_strv(value) : NULL;
-}
-
-/**
- * @brief An opaque default set with Args::set_default(), such as the
- *        function that handles a subcommand.
- *
- * @param ns    The namespace.
- * @param dest  The key.
- * @return The pointer; NULL when the value is not one.
- */
-
-void *Args::get_ptr(const sp_val *ns, const char *dest)
-{
-	return spv_as_ptr(spv_get(ns, dest));
 }

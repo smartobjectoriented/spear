@@ -162,17 +162,6 @@ public:
 	static char *join_ex(const char *base, const char *url, bool allow_fragments);
 
 	/**
-	 * @brief Removes the fragment of a URL.
-	 *
-	 * @param url       The URL.
-	 * @param fragment  Receives the fragment, "" when there is none; may be NULL.
-	 * @return The URL without its fragment; NULL with a pending error.
-	 * @exception ValueError as Url::split().
-	 */
-
-	static char *defrag(const char *url, char **fragment);
-
-	/**
 	 * @brief Percent-encodes a string for one component of a URL.
 	 *
 	 * Letters, digits and "_.-~" are never encoded; everything else is, as the
@@ -194,17 +183,6 @@ public:
 	 */
 
 	static char *quote_plus(const char *s, const char *safe);
-
-	/**
-	 * @brief Url::quote() of arbitrary bytes.
-	 *
-	 * @param data  Bytes to encode.
-	 * @param len   Their number.
-	 * @param safe  ASCII characters left as they are; NULL for "/".
-	 * @return The encoded text, always ASCII.
-	 */
-
-	static char *quote_bytes(const uint8_t *data, size_t len, const char *safe);
 
 	/**
 	 * @brief Replaces %XX escapes by the characters they encode.
@@ -271,17 +249,6 @@ public:
 	 */
 
 	static sp_val *parse_qsl(const char *qs, bool keep_blank_values);
-
-	/**
-	 * @brief Parses a query string into a dict of the values of each name.
-	 *
-	 * @param qs                 "a=1&b=2", without the '?'.
-	 * @param keep_blank_values  True keeps the pairs whose value is empty.
-	 * @return A dict from name to the list of its values, in order of first
-	 *         appearance.
-	 */
-
-	static sp_val *parse_qs(const char *qs, bool keep_blank_values);
 };
 
 #endif

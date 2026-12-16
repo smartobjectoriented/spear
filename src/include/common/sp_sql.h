@@ -151,14 +151,6 @@ public:
 	struct sqlite3 *handle();
 
 	/**
-	 * @brief Selects the shape of the rows returned by cursors created from now on.
-	 *
-	 * @param kind  Lists or dicts.
-	 */
-
-	void set_row_factory(enum sp_sql_row_kind kind);
-
-	/**
 	 * @brief Runs one statement.
 	 *
 	 * params is a list for `?` placeholders, a dict for `:name` placeholders, or

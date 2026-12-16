@@ -72,44 +72,6 @@ Strv *sp_text_wrap(const char *text, const struct sp_text_wrap_opts *opts);
 Strv *sp_text_wrap_width(const char *text, int64_t width);
 
 /**
- * @brief Wraps one paragraph and joins the lines with newlines.
- *
- * @param text  Paragraph.
- * @param opts  Options; NULL for the defaults.
- * @return The filled paragraph; NULL with a pending error.
- * @exception ValueError as sp_text_wrap().
- */
-
-char *sp_text_fill(const char *text, const struct sp_text_wrap_opts *opts);
-
-/**
- * @brief Collapses whitespace and truncates to one line of at most width.
- *
- * Whole words are kept as far as they fit, then the placeholder is appended.
- *
- * @param text   Text to shorten.
- * @param width  Longest result allowed.
- * @param opts   Options (placeholder, break rules); width and max_lines are
- *               ignored. NULL for the defaults.
- * @return The shortened text; NULL with a pending error.
- * @exception ValueError when the placeholder is longer than the width.
- */
-
-char *sp_text_shorten(const char *text, int64_t width, const struct sp_text_wrap_opts *opts);
-
-/**
- * @brief Removes the leading whitespace common to every non-blank line.
- *
- * Tabs and spaces are distinct. Lines made only of spaces and tabs become
- * empty and do not count.
- *
- * @param text  Text to dedent.
- * @return The dedented text.
- */
-
-char *sp_text_dedent(const char *text);
-
-/**
  * @brief Adds a prefix at the start of the selected lines.
  *
  * @param text       Text to indent.

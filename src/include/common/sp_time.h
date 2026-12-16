@@ -28,28 +28,12 @@ class Datetime;
 double sp_time_now(void);
 
 /**
- * @brief Current time in nanoseconds since the epoch.
- *
- * @return The time.
- */
-
-int64_t sp_time_ns(void);
-
-/**
  * @brief Seconds of a clock that never goes back, for measuring intervals.
  *
  * @return The clock's value; only differences are meaningful.
  */
 
 double sp_time_monotonic(void);
-
-/**
- * @brief sp_time_monotonic() in nanoseconds.
- *
- * @return The clock's value.
- */
-
-int64_t sp_time_monotonic_ns(void);
 
 /**
  * @brief Seconds of the highest-resolution clock, for timing code.
@@ -289,24 +273,6 @@ public:
 	static char *now_iso(bool utc, const char *timespec);
 
 	/**
-	 * @brief Parses ISO 8601 text as the date-time constructor from it does.
-	 *
-	 * Accepts "YYYY-MM-DD", "YYYYMMDD" and week dates "YYYY-Www[-D]", followed
-	 * by any separator character and a time "HH[:MM[:SS[.f...]]]" or
-	 * "HHMM[SS[.f...]]" ("," also starts the fraction; digits past the sixth
-	 * are dropped), then "Z" or an offset "+HH[:MM[:SS[.ffffff]]]".
-	 *
-	 * @param text  Text to parse.
-	 * @param out   Receives the value; aware when an offset was given.
-	 * @return 0, or -1 with a pending error.
-	 * @exception ValueError "Invalid isoformat string: '...'" for a malformed
-	 *            text; a field out of range gets the message of
-	 *            Datetime::make(), such as "month must be in 1..12".
-	 */
-
-	static int fromisoformat(const char *text, Datetime *out);
-
-	/**
 	 * @brief Formats a date-time with strftime() directives.
 	 *
 	 * %f is the microseconds on six digits, %z the offset "+HHMM" ("" for a
@@ -365,13 +331,5 @@ public:
 
 	int cmp(const Datetime *b) const;
 };
-
-/**
- * @brief Today's local date in ISO 8601: "2024-05-01".
- *
- * @return The text.
- */
-
-char *sp_date_today_isoformat(void);
 
 #endif

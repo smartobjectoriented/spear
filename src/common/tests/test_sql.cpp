@@ -372,8 +372,6 @@ static void test_named_rows(void)
 	SP_EXPECT_INT(spv_get_int(row, "a", -1), 1);
 	SP_EXPECT_INT(spv_as_int(Sql::row_at(row, 1), -1), 2);
 
-	db->set_row_factory(SP_SQL_ROW_LIST);
-	SP_EXPECT_STR(rows_text(db, "select 1 as a, 2 as b"), "[[1, 2]]");
 	Sql::close(db);
 }
 

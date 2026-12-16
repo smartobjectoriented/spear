@@ -73,18 +73,6 @@ public:
 	static void acquire(Lock *lock);
 
 	/**
-	 * @brief Takes the lock unless it stays held for the whole timeout.
-	 *
-	 * A timeout of 0 is acquire(blocking=False).
-	 *
-	 * @param lock     Lock.
-	 * @param timeout  Seconds to wait, or SP_NO_TIMEOUT.
-	 * @return true when the lock was taken.
-	 */
-
-	static bool acquire_timeout(Lock *lock, double timeout);
-
-	/**
 	 * @brief Releases the lock.
 	 *
 	 * @param lock  Lock.
@@ -93,15 +81,6 @@ public:
 	 */
 
 	static int release(Lock *lock);
-
-	/**
-	 * @brief Tells whether the lock is held by anyone.
-	 *
-	 * @param lock  Lock.
-	 * @return true when it is held.
-	 */
-
-	static bool get_locked(Lock *lock);
 };
 
 /**
@@ -411,14 +390,6 @@ public:
 	 */
 
 	const char *get_name() const;
-
-	/**
-	 * @brief Tells whether the thread is a daemon.
-	 *
-	 * @return The daemon flag given at creation.
-	 */
-
-	bool get_daemon() const;
 
 	/**
 	 * @brief The calling thread: threading.current_thread().

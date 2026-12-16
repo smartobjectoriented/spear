@@ -107,15 +107,6 @@ public:
 	static const char *get_pattern(const Re *re);
 
 	/**
-	 * @brief The flags in effect, inline flags included (pattern.flags).
-	 *
-	 * @param re  Compiled pattern.
-	 * @return Bitwise or of SP_RE_*, with SP_RE_U unless SP_RE_A is set.
-	 */
-
-	static int get_flags(const Re *re);
-
-	/**
 	 * @brief Number of capturing groups (pattern.groups).
 	 *
 	 * @param re  Compiled pattern.
@@ -183,16 +174,6 @@ public:
 	 */
 
 	Match *match_at(const char *s, size_t pos) const;
-
-	/**
-	 * @brief Match from a byte offset to the end (pattern.fullmatch(s, pos)).
-	 *
-	 * @param s    Subject.
-	 * @param pos  Byte offset of the match, clamped to the length.
-	 * @return The match, NULL when there is none.
-	 */
-
-	Match *fullmatch_at(const char *s, size_t pos) const;
 
 	/**
 	 * @brief Every non-overlapping match, left to right (pattern.finditer).
@@ -371,23 +352,6 @@ public:
 			   int64_t count);
 
 	/**
-	 * @brief re.subn(pattern, repl, s, count, flags); see Re::subn().
-	 *
-	 * @param pattern  Pattern text.
-	 * @param flags    Bitwise or of SP_RE_*.
-	 * @param repl     Replacement template.
-	 * @param s        Subject.
-	 * @param count    Maximum number of replacements, 0 for all of them.
-	 * @param n        Receives the number of replacements; may be NULL.
-	 * @return The new text; NULL with a pending error.
-	 * @exception ReError when the pattern or the template is not valid.
-	 * @exception IndexError for \g<name> naming a group the pattern lacks.
-	 */
-
-	static char *subn_p(const char *pattern, int flags, const char *repl, const char *s,
-			    int64_t count, size_t *n);
-
-	/**
 	 * @brief re.sub(pattern, function, s, count, flags); see Re::sub_fn().
 	 *
 	 * @param pattern  Pattern text.
@@ -491,17 +455,6 @@ public:
 	 */
 
 	static ssize_t end_named(const Match *m, const char *name);
-
-	/**
-	 * @brief Both offsets of a group (m.span(index)).
-	 *
-	 * @param index  0 for the whole match, else the group number.
-	 * @param start  Receives the start offset or -1; may be NULL.
-	 * @param end    Receives the end offset or -1; may be NULL.
-	 * @return True when the group took part in the match.
-	 */
-
-	bool get_span(size_t index, ssize_t *start, ssize_t *end) const;
 
 	/**
 	 * @brief Number of capturing groups of the pattern that matched.

@@ -27,28 +27,6 @@ static Datetime sample(void)
 }
 
 /**
- * @brief Parses ISO text and gives it back in ISO form, or the error message.
- *
- * @param text  Text to parse.
- * @return The isoformat() of the result, or "Type: message".
- */
-
-static const char *iso_round(const char *text)
-{
-	Datetime dt;
-	const char *out;
-
-	if (Datetime::fromisoformat(text, &dt) < 0) {
-		out = sp_err_format();
-		sp_err_clear();
-
-		return out;
-	}
-
-	return dt.isoformat('T', NULL);
-}
-
-/**
  * @brief isoformat() under every timespec, offsets and separators.
  */
 
@@ -73,43 +51,6 @@ static void test_isoformat(void)
 	Datetime::make(2024, 1, 1, 0, 0, 0, 0, true, 3601, &off);
 	SP_EXPECT_STR(off.isoformat('T', NULL), "2024-01-01T00:00:00+01:00:01");
 	SP_EXPECT_STR(dt.date_isoformat(), "2024-02-29");
-}
-
-/**
- * @brief fromisoformat() on every accepted form and on malformed text.
- */
-
-static void test_fromisoformat(void)
-{
-	Datetime dt;
-
-	SP_EXPECT_STR(iso_round("2024-05-01"), "2024-05-01T00:00:00");
-	SP_EXPECT_STR(iso_round("2024-05-01T12:30"), "2024-05-01T12:30:00");
-	SP_EXPECT_STR(iso_round("2024-05-01T12:30:00Z"), "2024-05-01T12:30:00+00:00");
-	SP_EXPECT_STR(iso_round("2024-05-01 12:30:00.123+02:00"),
-		      "2024-05-01T12:30:00.123000+02:00");
-	SP_EXPECT_STR(iso_round("20240501T123000"), "2024-05-01T12:30:00");
-	SP_EXPECT_STR(iso_round("2024-05-01T12"), "2024-05-01T12:00:00");
-	SP_EXPECT_STR(iso_round("2024-W01-1"), "2024-01-01T00:00:00");
-	SP_EXPECT_STR(iso_round("2024W013"), "2024-01-03T00:00:00");
-	SP_EXPECT_STR(iso_round("2020-W53-7"), "2021-01-03T00:00:00");
-	SP_EXPECT_STR(iso_round("2024-05-01T12:30:00.1234567"), "2024-05-01T12:30:00.123456");
-	SP_EXPECT_STR(iso_round("2024-05-01T12:30:00,5-0130"), "2024-05-01T12:30:00.500000-01:30");
-	SP_EXPECT_STR(iso_round("2024-05-01T24:00"), "ValueError: hour must be in 0..23");
-	SP_EXPECT_STR(iso_round("2024-13-01"), "ValueError: month must be in 1..12");
-	SP_EXPECT_STR(iso_round("2024-02-30"), "ValueError: day is out of range for month");
-	SP_EXPECT_STR(iso_round("2024-05-01T"), "ValueError: Invalid isoformat string: '2024-05-01T'");
-	SP_EXPECT_STR(iso_round("2024-05"), "ValueError: Invalid isoformat string: '2024-05'");
-	SP_EXPECT_STR(iso_round("2024-05-01T12:30:00+0"),
-		      "ValueError: Invalid isoformat string: '2024-05-01T12:30:00+0'");
-	SP_EXPECT_STR(iso_round("2021-W53-1"), "ValueError: Invalid isoformat string: '2021-W53-1'");
-	SP_EXPECT_STR(iso_round("2024-05-01T12:3"),
-		      "ValueError: Invalid isoformat string: '2024-05-01T12:3'");
-
-	SP_EXPECT(Datetime::fromisoformat("2024-05-01 12:30:00.123+02:00", &dt) == 0);
-	SP_EXPECT(dt.timestamp() == 1714559400.123);
-	SP_EXPECT(Datetime::fromisoformat("2024-05-01T12:30:00,5-0130", &dt) == 0);
-	SP_EXPECT(dt.timestamp() == 1714572000.5);
 }
 
 /**
@@ -253,22 +194,19 @@ static void test_arith(void)
 
 static void test_clocks(void)
 {
-	double t0 = sp_time_monotonic(), now = sp_time_now();
-	int64_t n0 = sp_time_monotonic_ns();
+	double t0 = sp_time_monotonic();
 	Datetime dt;
 
 	SP_EXPECT(sp_time_sleep(0.02) == 0);
 	SP_EXPECT(sp_time_monotonic() - t0 >= 0.019);
-	SP_EXPECT(sp_time_monotonic_ns() - n0 >= 19000000);
 	SP_EXPECT(sp_time_perf_counter() > 0);
-	SP_EXPECT(now > 1.7e9 && sp_time_ns() / 1000000000 >= (int64_t)now);
+	SP_EXPECT(sp_time_now() > 1.7e9);
 	SP_EXPECT(sp_time_sleep(-1) < 0);
 	SP_EXPECT_STR(sp_err_format(), "ValueError: sleep length must be non-negative");
 	sp_err_clear();
 
 	dt = Datetime::now(true);
 	SP_EXPECT(dt.aware && sp_endswith(Datetime::now_iso(true, "seconds"), "+00:00"));
-	SP_EXPECT(strlen(sp_date_today_isoformat()) == 10);
 	SP_EXPECT(strlen(Datetime::now_iso(false, "seconds")) == 19);
 }
 
@@ -284,7 +222,6 @@ int main(void)
 	setenv("TZ", "UTC", 1);
 	tzset();
 	SP_RUN(test_isoformat);
-	SP_RUN(test_fromisoformat);
 	SP_RUN(test_timestamp);
 	SP_RUN(test_strftime);
 	SP_RUN(test_strptime);

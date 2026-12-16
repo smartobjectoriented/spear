@@ -109,7 +109,6 @@ static void test_requests(void)
 
 static void test_responses(void)
 {
-	struct embed_request_fields f = { "m", Strv::of("a", NULL), "p", NULL, true, 2, false };
 	sp_val *header;
 	struct sp_bytes body;
 	const char *raw;
@@ -120,10 +119,6 @@ static void test_responses(void)
 	SP_EXPECT_STR((const char *)EmbedProtocol::encode_error("x\xc3\xa9", "encoding").data,
 		      "{\"spear_embed_protocol\": 1, \"status\": \"error\", \"kind\": \"encoding\", "
 		      "\"error\": \"x\\u00e9\"}\n");
-	SP_EXPECT_STR((const char *)EmbedProtocol::encode_request(&f).data,
-		      "{\"spear_embed_protocol\": 1, \"model\": \"m\", \"texts\": [\"a\"], \"prefix\": "
-		      "\"p\", \"max_seq_length\": null, \"normalize\": true, \"batch_size\": 2, "
-		      "\"trust_remote_code\": false}");
 	SP_EXPECT(EmbedProtocol::decode_response((const uint8_t *)"x", 1, &header, &body) < 0);
 	SP_EXPECT_STR(sp_err_msg(), "response has no header line");
 	sp_err_clear();

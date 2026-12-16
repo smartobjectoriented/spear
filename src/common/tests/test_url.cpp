@@ -46,13 +46,11 @@ struct unquote_case {
 };
 
 /**
- * @brief A query string and the JSON of its four parsings.
+ * @brief A query string and the JSON of its two parsings.
  */
 
 struct qs_case {
 	const char *qs;
-	const char *dict;
-	const char *dict_blank;
 	const char *pairs;
 	const char *pairs_blank;
 };
@@ -641,53 +639,33 @@ static const struct unquote_case unquote_cases[] = {
 
 static const struct qs_case qs_cases[] = {
 	{ "a=1&b=2&a=3",
-	  "{\042a\042: [\0421\042, \0423\042], \042b\042: [\0422\042]}",
-	  "{\042a\042: [\0421\042, \0423\042], \042b\042: [\0422\042]}",
 	  "[[\042a\042, \0421\042], [\042b\042, \0422\042], [\042a\042, \0423\042]]",
 	  "[[\042a\042, \0421\042], [\042b\042, \0422\042], [\042a\042, \0423\042]]" },
 	{ "a=&b=1&&c",
-	  "{\042b\042: [\0421\042]}",
-	  "{\042a\042: [\042\042], \042b\042: [\0421\042], \042c\042: [\042\042]}",
 	  "[[\042b\042, \0421\042]]",
 	  "[[\042a\042, \042\042], [\042b\042, \0421\042], [\042c\042, \042\042]]" },
 	{ "a=b=c&d",
-	  "{\042a\042: [\042b=c\042]}",
-	  "{\042a\042: [\042b=c\042], \042d\042: [\042\042]}",
 	  "[[\042a\042, \042b=c\042]]",
 	  "[[\042a\042, \042b=c\042], [\042d\042, \042\042]]" },
 	{ "x=%E2%82%AC+y&z=%zz",
-	  "{\042x\042: [\042\134u20ac y\042], \042z\042: [\042%zz\042]}",
-	  "{\042x\042: [\042\134u20ac y\042], \042z\042: [\042%zz\042]}",
 	  "[[\042x\042, \042\134u20ac y\042], [\042z\042, \042%zz\042]]",
 	  "[[\042x\042, \042\134u20ac y\042], [\042z\042, \042%zz\042]]" },
 	{ "",
-	  "{}",
-	  "{}",
 	  "[]",
 	  "[]" },
 	{ "a",
-	  "{}",
-	  "{\042a\042: [\042\042]}",
 	  "[]",
 	  "[[\042a\042, \042\042]]" },
 	{ "a;b=1",
-	  "{\042a;b\042: [\0421\042]}",
-	  "{\042a;b\042: [\0421\042]}",
 	  "[[\042a;b\042, \0421\042]]",
 	  "[[\042a;b\042, \0421\042]]" },
 	{ "=v&k==",
-	  "{\042\042: [\042v\042], \042k\042: [\042=\042]}",
-	  "{\042\042: [\042v\042], \042k\042: [\042=\042]}",
 	  "[[\042\042, \042v\042], [\042k\042, \042=\042]]",
 	  "[[\042\042, \042v\042], [\042k\042, \042=\042]]" },
 	{ "q=a+b%2Bc&q=",
-	  "{\042q\042: [\042a b+c\042]}",
-	  "{\042q\042: [\042a b+c\042, \042\042]}",
 	  "[[\042q\042, \042a b+c\042]]",
 	  "[[\042q\042, \042a b+c\042], [\042q\042, \042\042]]" },
 	{ "%3D=%26",
-	  "{\042=\042: [\042&\042]}",
-	  "{\042=\042: [\042&\042]}",
 	  "[[\042=\042, \042&\042]]",
 	  "[[\042=\042, \042&\042]]" },
 };
@@ -758,17 +736,12 @@ static void test_split(void)
 
 static void test_join(void)
 {
-	char *fragment;
 	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(join_cases); i++)
 		SP_EXPECT_STR(Url::join(join_cases[i].base, join_cases[i].ref),
 			      join_cases[i].want);
 
-	SP_EXPECT_STR(Url::defrag("http://h/p;x?q#frag", &fragment), "http://h/p;x?q");
-	SP_EXPECT_STR(fragment, "frag");
-	SP_EXPECT_STR(Url::defrag("http://h/p", &fragment), "http://h/p");
-	SP_EXPECT_STR(fragment, "");
 	SP_EXPECT_STR((Url::split_ex("//h/p#f", "https", false))->unsplit(), "https://h/p#f");
 	SP_EXPECT_STR(Url::split_ex("h/p#f", " ht\ttps ", false)->path, "h/p#f");
 	SP_EXPECT_STR(Url::split_ex("h/p#f", " ht\ttps ", false)->scheme, "https");
@@ -800,7 +773,6 @@ static void test_quote(void)
 	raw = Url::unquote_to_bytes("a%00%ffb%4");
 	SP_EXPECT_INT(raw.len, 6);
 	SP_EXPECT(!memcmp(raw.data, "a\0\377b%4", 6));
-	SP_EXPECT_STR(Url::quote_bytes((const uint8_t *)"\0\377 /", 4, NULL), "%00%FF%20/");
 }
 
 /**
@@ -831,10 +803,6 @@ static void test_query(void)
 	sp_err_clear();
 
 	for (i = 0; i < SP_ARRAY_LEN(qs_cases); i++) {
-		SP_EXPECT_STR(sp_json_dumps(Url::parse_qs(qs_cases[i].qs, false)),
-			      qs_cases[i].dict);
-		SP_EXPECT_STR(sp_json_dumps(Url::parse_qs(qs_cases[i].qs, true)),
-			      qs_cases[i].dict_blank);
 		SP_EXPECT_STR(sp_json_dumps(Url::parse_qsl(qs_cases[i].qs, false)),
 			      qs_cases[i].pairs);
 		SP_EXPECT_STR(sp_json_dumps(Url::parse_qsl(qs_cases[i].qs, true)),

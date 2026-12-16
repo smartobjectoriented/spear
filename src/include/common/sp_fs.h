@@ -304,15 +304,6 @@ char *sp_path_stem(const char *path);
 char *sp_path_suffix(const char *path);
 
 /**
- * @brief Every suffix of the name: "a.tar.gz" gives ".tar", ".gz".
- *
- * @param path  Path.
- * @return The suffixes, dots included.
- */
-
-Strv *sp_path_suffixes(const char *path);
-
-/**
  * @brief Components of a path object, the root first when there is one.
  *
  * @param path  Path.
@@ -333,17 +324,6 @@ Strv *sp_path_parts(const char *path);
  */
 
 char *sp_path_with_name(const char *path, const char *name);
-
-/**
- * @brief Path with the stem of its name replaced, the suffix kept.
- *
- * @param path  Path.
- * @param stem  New stem.
- * @return The new path; NULL with a pending error.
- * @exception ValueError as sp_path_with_name().
- */
-
-char *sp_path_with_stem(const char *path, const char *stem);
 
 /**
  * @brief Path with its suffix replaced, added, or removed when suffix is "".
@@ -377,20 +357,6 @@ char *sp_path_relative_to(const char *path, const char *other);
  */
 
 bool sp_path_is_relative_to(const char *path, const char *other);
-
-/**
- * @brief Matches a path against a glob pattern, from the right.
- *
- * A relative pattern must match the last components of the path, an
- * absolute one the whole path. "*" and "?" stay inside one component.
- *
- * @param path     Path.
- * @param pattern  Glob pattern.
- * @return true on a match; false with a pending error for an empty pattern.
- * @exception ValueError "empty pattern".
- */
-
-bool sp_path_match(const char *path, const char *pattern);
 
 /**
  * @brief "file://" URI of an absolute path, percent-encoded.
@@ -780,18 +746,6 @@ FILE *sp_fs_open(const char *path, const char *mode);
 int sp_fs_chmod(const char *path, int mode);
 
 /**
- * @brief Creates an empty file, or updates the times of an existing one.
- *
- * @param path      File to touch.
- * @param mode      Permission bits of a created file (0666 by default).
- * @param exist_ok  When false, an existing file is an error.
- * @return 0, or -1 with a pending error.
- * @exception OSError from open() (FileExistsError when exist_ok is false).
- */
-
-int sp_fs_touch(const char *path, int mode, bool exist_ok);
-
-/**
  * @brief Sets the size of a file.
  *
  * @param path  File to resize.
@@ -931,20 +885,6 @@ FILE *sp_fd_fdopen(int fd, const char *mode);
  */
 
 int sp_fd_flock(int fd, int op);
-
-/**
- * @brief Takes or releases a POSIX record lock on the whole file (lockf).
- *
- * @param fd  Descriptor.
- * @param op  LOCK_SH, LOCK_EX or LOCK_UN, optionally with LOCK_NB.
- * @return 0, or -1 with a pending error.
- * @exception BlockingIOError or PermissionError when LOCK_NB is set and the
- *            lock is held.
- * @exception OSError from fcntl().
- * @exception KeyboardInterrupt when SIGINT arrived while waiting.
- */
-
-int sp_fd_lockf(int fd, int op);
 
 /**
  * @brief Flushes a directory to disk, so that a rename in it survives a crash.
@@ -1305,21 +1245,6 @@ struct sp_copytree_opts {
  */
 
 char *sp_fs_copytree(const char *src, const char *dst, const struct sp_copytree_opts *opts);
-
-/**
- * @brief Moves a file or a directory, across file systems if needed.
- *
- * When dst is an existing directory the source is moved inside it.
- *
- * @param src  Source.
- * @param dst  Destination.
- * @return The final path; NULL with a pending error.
- * @exception ShutilError "Destination path '...' already exists", or
- *            "Cannot move a directory '...' into itself '...'.".
- * @exception OSError from the copy or the removal.
- */
-
-char *sp_fs_move(const char *src, const char *dst);
 
 /**
  * @brief Creates a symbolic link.

@@ -264,25 +264,6 @@ Strv *sp_shlex_split(const char *s)
 }
 
 /**
- * @brief Splits a command line and drops comments: shlex.split(s, comments=True).
- *
- * A `#` outside quotes starts a comment that runs to the end of the line,
- * even in the middle of a word.
- *
- * @param s  Command line.
- * @return The words; NULL with a pending error on failure.
- * @exception ValueError as sp_shlex_split().
- */
-
-Strv *sp_shlex_split_comments(const char *s)
-{
-	if (!s)
-		return static_cast<Strv*>(sp_raise(&ValueError, "s argument must not be None"));
-
-	return lex(s, "#", "");
-}
-
-/**
  * @brief Tokens of a lexer built with punctuation characters.
  *
  * This is list(lexer) for shlex.shlex(s, posix=True, punctuation_chars=...)

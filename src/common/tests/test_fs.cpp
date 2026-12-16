@@ -136,11 +136,9 @@ static void test_pure(void)
 	SP_EXPECT_STR(sp_path_name("a/.."), "..");
 	SP_EXPECT_STR(sp_path_name("/"), "");
 	SP_EXPECT_STR(sp_path_stem("a.tar.gz"), "a.tar");
-	SP_EXPECT_STR(flat(sp_path_suffixes("a.tar.gz")), ".tar|.gz");
 	SP_EXPECT_STR(sp_path_stem("a."), "a.");
 	SP_EXPECT_STR(sp_path_stem("..b"), ".");
 	SP_EXPECT_STR(sp_path_suffix("..b"), ".b");
-	SP_EXPECT_STR(flat(sp_path_suffixes("..b")), "");
 	SP_EXPECT_STR(sp_path_suffix(".bashrc"), "");
 	SP_EXPECT_STR(sp_path_stem("x/y.z."), "y.z.");
 
@@ -155,7 +153,6 @@ static void test_pure(void)
 	SP_EXPECT_STR(take_err(), "ValueError: Invalid name 'x/y'");
 	SP_EXPECT(!sp_path_with_name("a/b", "."));
 	SP_EXPECT_STR(take_err(), "ValueError: Invalid name '.'");
-	SP_EXPECT_STR(sp_path_with_stem("a/b.txt", "z"), "a/z.txt");
 
 	SP_EXPECT_STR(sp_path_relative_to("/a/b/c", "/a"), "b/c");
 	SP_EXPECT_STR(sp_path_relative_to("/a/b", "/a/b"), ".");
@@ -165,16 +162,6 @@ static void test_pure(void)
 	SP_EXPECT(!sp_path_relative_to("a/b", "/a"));
 	SP_EXPECT_STR(take_err(), "ValueError: 'a/b' is not in the subpath of '/a'");
 	SP_EXPECT(!sp_path_is_relative_to("/a/bc", "/a/b"));
-
-	SP_EXPECT(sp_path_match("a/b.c", "*.c"));
-	SP_EXPECT(sp_path_match("/a/b/c.c", "b/*.c"));
-	SP_EXPECT(!sp_path_match("/a/b/c.c", "/b/*.c"));
-	SP_EXPECT(sp_path_match("/a/b.c", "/*/*.c"));
-	SP_EXPECT(sp_path_match("a/b", "*"));
-	SP_EXPECT(!sp_path_match("a/b", "a/*/b"));
-	SP_EXPECT(sp_path_match("x.c", "**.c"));
-	SP_EXPECT(!sp_path_match("a", "") && sp_err_is(&ValueError));
-	sp_err_clear();
 
 	SP_EXPECT_STR(sp_path_as_uri("/a b/\xC3\xA9"), "file:///a%20b/%C3%A9");
 	{
@@ -383,9 +370,6 @@ static void test_read_write(void)
 	SP_EXPECT(sp_file_close(f) == 0);
 
 	SP_EXPECT(sp_fs_truncate("crlf", 1) == 0 && sp_fs_getsize("crlf") == 1);
-	SP_EXPECT(sp_fs_touch("new", 0, true) == 0 && sp_fs_is_file("new"));
-	SP_EXPECT(sp_fs_touch("new", 0, false) < 0 && sp_err_is(&FileExistsError));
-	sp_err_clear();
 	text = sp_fs_read_text("missing");
 	SP_EXPECT(!text && sp_err_is(&FileNotFoundError) && sp_err_errno() == 2);
 	sp_err_clear();
@@ -444,9 +428,6 @@ static void test_tree_ops(void)
 		SP_EXPECT_STR(take_err(), "FileExistsError: [Errno 17] File exists: 'a2'");
 	}
 
-	SP_EXPECT(!sp_fs_move("a2", "a2/b"));
-	SP_EXPECT_STR(take_err(), "Error: Cannot move a directory 'a2' into itself 'a2/b'.");
-	SP_EXPECT_STR(sp_fs_move("a2", "q"), "q/a2");
 	SP_EXPECT(sp_fs_rmtree("q", false) == 0 && !sp_fs_exists("q"));
 
 	{
@@ -456,7 +437,6 @@ static void test_tree_ops(void)
 	}
 	SP_EXPECT(fd >= 0);
 	SP_EXPECT(sp_fd_flock(fd, LOCK_EX | LOCK_NB) == 0 && sp_fd_flock(fd, LOCK_UN) == 0);
-	SP_EXPECT(sp_fd_lockf(fd, LOCK_EX | LOCK_NB) == 0 && sp_fd_lockf(fd, LOCK_UN) == 0);
 	SP_EXPECT(sp_fd_stat(fd, &st) == 0 && (st.mode & 0777) == 0600);
 	sp_fd_close(fd);
 	SP_EXPECT(sp_fs_chmod("top.txt", 0640) == 0 && sp_fs_stat("top.txt", &st) == 0 &&

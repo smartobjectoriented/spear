@@ -275,18 +275,6 @@ char *sp_term_strip_sgr(const char *s)
 }
 
 /**
- * @brief Counts the code points left once the colour sequences are removed.
- *
- * @param s  Text, NULL reads as "".
- * @return Its visible length in code points (wide characters count for one).
- */
-
-size_t sp_term_vlen(const char *s)
-{
-	return sp_cplen(sp_term_strip_sgr(s));
-}
-
-/**
  * @brief Removes every CSI sequence, every terminated OSC sequence and the
  *        prompt ignore markers.
  *
@@ -387,48 +375,6 @@ size_t sp_term_width(const char *s)
 }
 
 /**
- * @brief Wraps the escape sequences of a prompt in the ignore markers, so the
- *        line editor does not count them as columns.
- *
- * Sequences already between markers are left alone.
- *
- * @param prompt  Prompt with CSI or OSC sequences.
- * @return The prompt to give to sp_term_input().
- */
-
-char *sp_term_prompt_escape(const char *prompt)
-{
-	Buf *out = Buf::create();
-	bool ignored = false;
-	const char *s;
-	size_t n;
-
-	for (s = sp_or(prompt, ""); *s; s += n) {
-		n = ignored ? 0 : csi_len(s);
-
-		if (!n && !ignored)
-			n = osc_len(s);
-
-		if (n) {
-			out->addc('\001');
-			out->addn(s, n);
-			out->addc('\002');
-			continue;
-		}
-
-		if (*s == '\001')
-			ignored = true;
-		else if (*s == '\002')
-			ignored = false;
-
-		out->addc(*s);
-		n = 1;
-	}
-
-	return sp_strdup(out->str());
-}
-
-/**
  * @brief Tells whether a file descriptor is a terminal.
  *
  * @param fd  File descriptor.
@@ -496,18 +442,6 @@ void sp_term_size_fallback(int *cols, int *lines, int fb_cols, int fb_lines)
 
 	if (lines)
 		*lines = (int)rows;
-}
-
-/**
- * @brief Size of the terminal, with 80 columns and 24 lines as the fallback.
- *
- * @param cols   Receives the columns, may be NULL.
- * @param lines  Receives the lines, may be NULL.
- */
-
-void sp_term_size(int *cols, int *lines)
-{
-	sp_term_size_fallback(cols, lines, 80, 24);
 }
 
 /**
@@ -629,90 +563,6 @@ int sp_term_setattr(int fd, int when, const struct termios *attrs)
 	return 0;
 }
 
-/**
- * @brief Turns attributes into raw mode: no input or output processing, no
- *        echo, no signals, bytes delivered one by one.
- *
- * @param attrs  Attributes to change in place.
- */
-
-void sp_term_cfmakeraw(struct termios *attrs)
-{
-	attrs->c_iflag &= ~(tcflag_t)(IGNBRK | BRKINT | IGNPAR | PARMRK | INPCK | ISTRIP | INLCR |
-				      IGNCR | ICRNL | IXON | IXANY | IXOFF);
-	attrs->c_oflag &= ~(tcflag_t)OPOST;
-	attrs->c_cflag &= ~(tcflag_t)(PARENB | CSIZE);
-	attrs->c_cflag |= CS8;
-	attrs->c_lflag &= ~(tcflag_t)(ECHO | ECHOE | ECHOK | ECHONL | ICANON | IEXTEN | ISIG |
-				      NOFLSH | TOSTOP);
-	attrs->c_cc[VMIN] = 1;
-	attrs->c_cc[VTIME] = 0;
-}
-
-/**
- * @brief Turns attributes into cbreak mode: no echo and no line assembly,
- *        signals and output processing kept.
- *
- * @param attrs  Attributes to change in place.
- */
-
-void sp_term_cfmakecbreak(struct termios *attrs)
-{
-	attrs->c_lflag &= ~(tcflag_t)(ECHO | ICANON);
-	attrs->c_cc[VMIN] = 1;
-	attrs->c_cc[VTIME] = 0;
-}
-
-/**
- * @brief Puts a tty in raw mode, after pending output is written and pending
- *        input discarded.
- *
- * @param fd     File descriptor of a tty.
- * @param saved  Receives the attributes to restore later, may be NULL.
- * @return 0, or -1 with a pending error.
- * @exception TermiosError when fd is not a terminal.
- */
-
-int sp_term_setraw(int fd, struct termios *saved)
-{
-	struct termios mode;
-
-	if (sp_term_getattr(fd, &mode) < 0)
-		return -1;
-
-	if (saved)
-		*saved = mode;
-
-	sp_term_cfmakeraw(&mode);
-
-	return sp_term_setattr(fd, TCSAFLUSH, &mode);
-}
-
-/**
- * @brief Puts a tty in cbreak mode, after pending output is written and
- *        pending input discarded.
- *
- * @param fd     File descriptor of a tty.
- * @param saved  Receives the attributes to restore later, may be NULL.
- * @return 0, or -1 with a pending error.
- * @exception TermiosError when fd is not a terminal.
- */
-
-int sp_term_setcbreak(int fd, struct termios *saved)
-{
-	struct termios mode;
-
-	if (sp_term_getattr(fd, &mode) < 0)
-		return -1;
-
-	if (saved)
-		*saved = mode;
-
-	sp_term_cfmakecbreak(&mode);
-
-	return sp_term_setattr(fd, TCSAFLUSH, &mode);
-}
-
 /** The attributes to give back to a tty when the process exits. */
 
 struct exit_restore {
@@ -813,29 +663,6 @@ int sp_term_select(int fd, double timeout)
 			return -1;
 		}
 	}
-}
-
-/**
- * @brief Switches a descriptor between blocking and non-blocking reads.
- *
- * @param fd  File descriptor.
- * @param on  True for non-blocking.
- * @return 1 when it was non-blocking before, 0 when it was blocking, -1 with
- *         a pending error.
- * @exception OSError when the descriptor is not valid.
- */
-
-int sp_term_set_nonblocking(int fd, bool on)
-{
-	int flags = fcntl(fd, F_GETFL);
-
-	if (flags < 0 || fcntl(fd, F_SETFL, on ? flags | O_NONBLOCK : flags & ~O_NONBLOCK) < 0) {
-		sp_raise_errno(errno, NULL);
-
-		return -1;
-	}
-
-	return (flags & O_NONBLOCK) ? 1 : 0;
 }
 
 /**
@@ -1383,23 +1210,6 @@ void sp_term_status_clear(void)
 }
 
 /**
- * @brief Tells whether a status line is shown.
- *
- * @return True between sp_term_status_show() and the next clear or print.
- */
-
-bool sp_term_status_pending(void)
-{
-	bool pending;
-
-	sp_term_lock();
-	pending = status_pending;
-	sp_term_unlock();
-
-	return pending;
-}
-
-/**
  * @brief Writes text on standard output, taking the status line back first.
  *
  * Nothing is flushed: standard output keeps its own buffering.
@@ -1416,115 +1226,6 @@ void sp_term_write(const char *text)
 	sp_term_status_clear();
 	fputs(text, stdout);
 	sp_term_unlock();
-}
-
-/**
- * @brief Formats and writes on standard output, as sp_term_write().
- *
- * @param fmt  printf format.
- */
-
-void sp_term_printf(const char *fmt, ...)
-{
-	va_list ap;
-
-	va_start(ap, fmt);
-	sp_term_write(sp_vfmt(fmt, ap));
-	va_end(ap);
-}
-
-/**
- * @brief Writes a line on standard output, as sp_term_write(), and its newline.
- *
- * @param line  Text of the line, NULL reads as "".
- */
-
-void sp_term_puts(const char *line)
-{
-	sp_term_lock();
-	sp_term_write(sp_or(line, ""));
-	sp_term_write("\n");
-	sp_term_unlock();
-}
-
-/**
- * @brief Writes a control sequence on standard output, at once.
- *
- * The status line is left alone: these sequences are what paints it.
- *
- * @param seq  Sequence to write.
- */
-
-static void emit(const char *seq)
-{
-	sp_term_lock();
-	fputs(seq, stdout);
-	fflush(stdout);
-	sp_term_unlock();
-}
-
-/**
- * @brief Moves the cursor up.
- *
- * @param n  Lines; nothing is written for n <= 0.
- */
-
-void sp_term_cursor_up(int n)
-{
-	if (n > 0)
-		emit(sp_fmt("\033[%dA", n));
-}
-
-/**
- * @brief Moves the cursor down.
- *
- * @param n  Lines; nothing is written for n <= 0.
- */
-
-void sp_term_cursor_down(int n)
-{
-	if (n > 0)
-		emit(sp_fmt("\033[%dB", n));
-}
-
-/**
- * @brief Moves the cursor to a column of its line.
- *
- * @param col  Column, 1 being the first.
- */
-
-void sp_term_cursor_column(int col)
-{
-	emit(sp_fmt("\033[%dG", col > 0 ? col : 1));
-}
-
-/**
- * @brief Shows or hides the cursor.
- *
- * @param visible  True to show it.
- */
-
-void sp_term_cursor_visible(bool visible)
-{
-	emit(visible ? SP_TERM_CURSOR_SHOW : SP_TERM_CURSOR_HIDE);
-}
-
-/**
- * @brief Erases the cursor's line and leaves the cursor at its start.
- */
-
-void sp_term_clear_line(void)
-{
-	emit(SP_TERM_ERASE_LINE);
-}
-
-/**
- * @brief Erases from the cursor to the end of its line.
- */
-
-void sp_term_clear_eol(void)
-{
-	emit(SP_TERM_ERASE_EOL);
 }
 
 /**
@@ -1935,25 +1636,6 @@ int sp_term_history_remove(int64_t pos)
 		return -1;
 
 	history_entries()->pop(pos);
-
-	return 0;
-}
-
-/**
- * @brief Replaces an entry of the history.
- *
- * @param pos   0 for the oldest entry.
- * @param line  New text.
- * @return 0, or -1 with a pending error.
- * @exception ValueError when pos is negative or past the last entry.
- */
-
-int sp_term_history_replace(int64_t pos, const char *line)
-{
-	if (history_check(pos) < 0)
-		return -1;
-
-	history_entries()->items[pos] = sp_strdup(sp_or(line, ""));
 
 	return 0;
 }

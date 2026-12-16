@@ -344,15 +344,6 @@ void sp_err_clear(void);
 const char *sp_err_format(void);
 
 /**
- * @brief Formats the pending error as "ValueError('message')".
- *
- * @return The text; "ValueError()" when the message is empty, "" when no
- *         error is pending.
- */
-
-const char *sp_err_repr(void);
-
-/**
  * @brief Tells whether an exception type derives from another.
  *
  * @param type  Type to test.

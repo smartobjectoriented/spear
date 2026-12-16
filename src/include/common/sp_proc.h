@@ -64,7 +64,7 @@ typedef void (*sp_atexit_fn)(void *ctx);
  * SubprocessError and its two subclasses. The payload of CalledProcessError
  * and TimeoutExpired is a dict with "cmd" (list of str), "returncode" (int),
  * "output" and "stdout" (str or None), "stderr" (str or None) and "timeout"
- * (float, TimeoutExpired only); sp_proc_err_result() gives the full result.
+ * (float, TimeoutExpired only).
  */
 
 SP_EXC_DECLARE(SubprocessError);
@@ -218,15 +218,6 @@ int sp_proc_check_returncode(const struct sp_proc_result *result);
  */
 
 void *sp_proc_raise_timeout(const struct sp_proc_result *result);
-
-/**
- * @brief Result carried by a pending CalledProcessError or TimeoutExpired.
- *
- * @return The result (exc.stdout is its out, exc.stderr its err); NULL when
- *         no such error is pending.
- */
-
-struct sp_proc_result *sp_proc_err_result(void);
 
 /**
  * @brief Reading end of one of the child's output pipes, with what was read.
@@ -644,15 +635,6 @@ int sp_signal_restore(int sig, const struct sp_signal_state *state);
  */
 
 const char *sp_signal_name(int sig);
-
-/**
- * @brief Number of a signal from its name.
- *
- * @param name  "SIGTERM" or "TERM"; aliases such as SIGCLD are known.
- * @return The number, or -1 when the name is unknown.
- */
-
-int sp_signal_number(const char *name);
 
 /**
  * @brief Registers a function to run at normal exit: atexit.register(fn, ctx).

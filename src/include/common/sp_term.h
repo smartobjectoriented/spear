@@ -7,9 +7,8 @@
  *
  * Standard output is shared with a status line that a thread repaints:
  * everything a program prints while a status may be shown goes through
- * sp_term_write() / sp_term_printf() / sp_term_puts(), which take the line
- * back first. Lines are edited only when both standard input and output
- * are terminals.
+ * sp_term_write(), which takes the line back first. Lines are edited only
+ * when both standard input and output are terminals.
  */
 
 #ifndef SP_TERM_H
@@ -112,15 +111,6 @@ SP_EXC_DECLARE(TermiosError);
 char *sp_term_strip_sgr(const char *s);
 
 /**
- * @brief Counts the code points left once the colour sequences are removed.
- *
- * @param s  Text, NULL reads as "".
- * @return Its visible length in code points (wide characters count for one).
- */
-
-size_t sp_term_vlen(const char *s);
-
-/**
  * @brief Removes every CSI sequence, every terminated OSC sequence and the
  *        prompt ignore markers.
  *
@@ -152,18 +142,6 @@ int sp_term_cp_width(uint32_t cp);
 size_t sp_term_width(const char *s);
 
 /**
- * @brief Wraps the escape sequences of a prompt in the ignore markers, so the
- *        line editor does not count them as columns.
- *
- * Sequences already between markers are left alone.
- *
- * @param prompt  Prompt with CSI or OSC sequences.
- * @return The prompt to give to sp_term_input().
- */
-
-char *sp_term_prompt_escape(const char *prompt);
-
-/**
  * @brief Tells whether a file descriptor is a terminal.
  *
  * @param fd  File descriptor.
@@ -171,15 +149,6 @@ char *sp_term_prompt_escape(const char *prompt);
  */
 
 bool sp_term_isatty(int fd);
-
-/**
- * @brief Size of the terminal, with 80 columns and 24 lines as the fallback.
- *
- * @param cols   Receives the columns, may be NULL.
- * @param lines  Receives the lines, may be NULL.
- */
-
-void sp_term_size(int *cols, int *lines);
 
 /**
  * @brief Size of the terminal.
@@ -261,48 +230,6 @@ int sp_term_getattr(int fd, struct termios *attrs);
 int sp_term_setattr(int fd, int when, const struct termios *attrs);
 
 /**
- * @brief Turns attributes into raw mode: no input or output processing, no
- *        echo, no signals, bytes delivered one by one.
- *
- * @param attrs  Attributes to change in place.
- */
-
-void sp_term_cfmakeraw(struct termios *attrs);
-
-/**
- * @brief Turns attributes into cbreak mode: no echo and no line assembly,
- *        signals and output processing kept.
- *
- * @param attrs  Attributes to change in place.
- */
-
-void sp_term_cfmakecbreak(struct termios *attrs);
-
-/**
- * @brief Puts a tty in raw mode, after pending output is written and pending
- *        input discarded.
- *
- * @param fd     File descriptor of a tty.
- * @param saved  Receives the attributes to restore later, may be NULL.
- * @return 0, or -1 with a pending error.
- * @exception TermiosError when fd is not a terminal.
- */
-
-int sp_term_setraw(int fd, struct termios *saved);
-
-/**
- * @brief Puts a tty in cbreak mode, after pending output is written and
- *        pending input discarded.
- *
- * @param fd     File descriptor of a tty.
- * @param saved  Receives the attributes to restore later, may be NULL.
- * @return 0, or -1 with a pending error.
- * @exception TermiosError when fd is not a terminal.
- */
-
-int sp_term_setcbreak(int fd, struct termios *saved);
-
-/**
  * @brief Restores, when the process exits, the attributes a tty has now.
  *
  * A program that changes modes calls this first, so an exit path that
@@ -327,18 +254,6 @@ void sp_term_restore_at_exit(int fd);
  */
 
 int sp_term_select(int fd, double timeout);
-
-/**
- * @brief Switches a descriptor between blocking and non-blocking reads.
- *
- * @param fd  File descriptor.
- * @param on  True for non-blocking.
- * @return 1 when it was non-blocking before, 0 when it was blocking, -1 with
- *         a pending error.
- * @exception OSError when the descriptor is not valid.
- */
-
-int sp_term_set_nonblocking(int fd, bool on);
 
 /**
  * @brief Reads once from a descriptor, without any buffering.
@@ -478,14 +393,6 @@ void sp_term_status_show(const char *text);
 void sp_term_status_clear(void);
 
 /**
- * @brief Tells whether a status line is shown.
- *
- * @return True between sp_term_status_show() and the next clear or print.
- */
-
-bool sp_term_status_pending(void);
-
-/**
  * @brief Writes text on standard output, taking the status line back first.
  *
  * Nothing is flushed: standard output keeps its own buffering.
@@ -494,66 +401,6 @@ bool sp_term_status_pending(void);
  */
 
 void sp_term_write(const char *text);
-
-/**
- * @brief Formats and writes on standard output, as sp_term_write().
- *
- * @param fmt  printf format.
- */
-
-void sp_term_printf(const char *fmt, ...) SP_PRINTF(1, 2);
-
-/**
- * @brief Writes a line on standard output, as sp_term_write(), and its newline.
- *
- * @param line  Text of the line, NULL reads as "".
- */
-
-void sp_term_puts(const char *line);
-
-/**
- * @brief Moves the cursor up.
- *
- * @param n  Lines; nothing is written for n <= 0.
- */
-
-void sp_term_cursor_up(int n);
-
-/**
- * @brief Moves the cursor down.
- *
- * @param n  Lines; nothing is written for n <= 0.
- */
-
-void sp_term_cursor_down(int n);
-
-/**
- * @brief Moves the cursor to a column of its line.
- *
- * @param col  Column, 1 being the first.
- */
-
-void sp_term_cursor_column(int col);
-
-/**
- * @brief Shows or hides the cursor.
- *
- * @param visible  True to show it.
- */
-
-void sp_term_cursor_visible(bool visible);
-
-/**
- * @brief Erases the cursor's line and leaves the cursor at its start.
- */
-
-void sp_term_clear_line(void);
-
-/**
- * @brief Erases from the cursor to the end of its line.
- */
-
-void sp_term_clear_eol(void);
 
 /** A thread that repaints the status line at a fixed pace. */
 
@@ -709,17 +556,6 @@ const char *sp_term_history_item(int64_t index);
  */
 
 int sp_term_history_remove(int64_t pos);
-
-/**
- * @brief Replaces an entry of the history.
- *
- * @param pos   0 for the oldest entry.
- * @param line  New text.
- * @return 0, or -1 with a pending error.
- * @exception ValueError when pos is negative or past the last entry.
- */
-
-int sp_term_history_replace(int64_t pos, const char *line);
 
 /**
  * @brief Sets how many lines sp_term_history_write() keeps in the file.

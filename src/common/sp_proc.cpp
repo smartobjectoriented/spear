@@ -1572,21 +1572,6 @@ void *sp_proc_raise_timeout(const struct sp_proc_result *result)
 }
 
 /**
- * @brief Result carried by a pending CalledProcessError or TimeoutExpired.
- *
- * @return The result (exc.stdout is its out, exc.stderr its err); NULL when
- *         no such error is pending.
- */
-
-struct sp_proc_result *sp_proc_err_result(void)
-{
-	if (!sp_err_is(&CalledProcessError) && !sp_err_is(&TimeoutExpired))
-		return NULL;
-
-	return static_cast<sp_proc_result*>(spv_as_ptr(spv_get(sp_err_payload(), "result")));
-}
-
-/**
  * @brief Starts a child without waiting for it: subprocess.Popen(argv, ...).
  *
  * The input, timeout, check and raise_timeout options are ignored here. The
@@ -2632,40 +2617,6 @@ const char *sp_signal_name(int sig)
 		return NULL;
 
 	return signal_names[sig];
-}
-
-/**
- * @brief Number of a signal from its name.
- *
- * @param name  "SIGTERM" or "TERM"; aliases such as SIGCLD are known.
- * @return The number, or -1 when the name is unknown.
- */
-
-int sp_signal_number(const char *name)
-{
-	static const struct {
-		const char *name;
-		int sig;
-	} aliases[] = { { "SIGIOT", SIGABRT }, { "SIGCLD", SIGCHLD }, { "SIGPOLL", SIGIO } };
-	const char *full;
-	size_t i;
-
-	if (sp_empty(name))
-		return -1;
-
-	full = sp_startswith(name, "SIG") ? name : sp_cat("SIG", name, NULL);
-
-	for (i = 1; i <= SIGNAL_MAX; i++) {
-		if (signal_names[i] && sp_streq(signal_names[i], full))
-			return (int)i;
-	}
-
-	for (i = 0; i < SP_ARRAY_LEN(aliases); i++) {
-		if (sp_streq(aliases[i].name, full))
-			return aliases[i].sig;
-	}
-
-	return -1;
 }
 
 /**

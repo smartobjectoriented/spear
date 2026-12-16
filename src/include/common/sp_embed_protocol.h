@@ -113,37 +113,12 @@ SP_EXC_DECLARE(ProtocolError);
 SP_EXC_DECLARE(EncodingError);
 
 /**
- * @brief The fields of a request, each of them named.
- *
- * Named rather than positional: a call that transposed the prefix and the
- * model would be a valid request and a wrong encoding.
- */
-
-struct embed_request_fields {
-	const char *model;            /**< The identifier to load. */
-	const Strv *texts;  /**< Texts to encode. */
-	const char *prefix;           /**< Prepended to every text, verbatim. */
-	const sp_val *max_seq_length; /**< An int, or NULL for the model's own. */
-	bool normalize;               /**< Whether the vectors are scaled to unit length. */
-	int64_t batch_size;           /**< Texts encoded together. */
-	bool trust_remote_code;       /**< Whether the model may run code of its own. */
-};
-
-/**
  * @brief The wire format the embedding worker and its clients share: one JSON
  *        request line in, one JSON header line and float32 vectors out.
  */
 
 class EmbedProtocol {
 public:
-	/**
-	 * @brief Builds a request.
-	 *
-	 * @param fields  The fields of the request.
-	 * @return The JSON object as bytes, with EMBED_PROTOCOL_VERSION_KEY first.
-	 */
-
-	static struct sp_bytes encode_request(const struct embed_request_fields *fields);
 
 	/**
 	 * @brief Parses and validates a request.

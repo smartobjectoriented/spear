@@ -73,34 +73,6 @@ static sp_val *require(const sp_val *request, const char *field, enum spv_kind k
 }
 
 /**
- * @brief Builds a request.
- *
- * @param fields  The fields of the request.
- * @return The JSON object as bytes, with EMBED_PROTOCOL_VERSION_KEY first.
- */
-
-struct sp_bytes EmbedProtocol::encode_request(const struct embed_request_fields *fields)
-{
-	sp_val *request = spv_dict();
-	struct sp_bytes out;
-	char *text;
-
-	spv_set(request, EMBED_PROTOCOL_VERSION_KEY, spv_int(EMBED_PROTOCOL_VERSION));
-	spv_set(request, "model", spv_str(fields->model));
-	spv_set(request, "texts", spv_from_strv(fields->texts));
-	spv_set(request, "prefix", spv_str(fields->prefix));
-	spv_set(request, "max_seq_length", spv_copy(fields->max_seq_length));
-	spv_set(request, "normalize", spv_bool(fields->normalize));
-	spv_set(request, "batch_size", spv_int(fields->batch_size));
-	spv_set(request, "trust_remote_code", spv_bool(fields->trust_remote_code));
-	text = sp_json_dumps(request);
-	out.data = (const uint8_t *)text;
-	out.len = text ? strlen(text) : 0;
-
-	return out;
-}
-
-/**
  * @brief Describes the first malformed UTF-8 sequence of a byte string.
  *
  * @param s  Bytes.

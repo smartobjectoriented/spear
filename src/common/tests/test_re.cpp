@@ -269,7 +269,7 @@ static void test_findall(void)
 }
 
 /**
- * @brief sub() and subn(): templates, counts, empty matches.
+ * @brief sub(): templates, counts, empty matches.
  */
 
 static void test_sub(void)
@@ -310,26 +310,11 @@ static void test_sub(void)
 		{ "\\d", 0, "\\0\\101", "1", 0, "\000A" },
 		{ "(.)", 0, "\\1\\.", "ab", 0, "a\\.b\\." },
 	};
-	static const struct {
-		const char *pattern;
-		int flags;
-		const char *repl, *s, *want;
-		size_t n;
-	} subn[] = {
-		{ "a|(?=b)", 0, "-", "abab", "--b--b", 4 },
-		{ "\\d+", 0, "#", "a1b22c333", "a#b#c#", 3 },
-	};
-	size_t i, n;
+	size_t i;
 
 	for (i = 0; i < SP_ARRAY_LEN(sub); i++)
 		SP_EXPECT_STR(Re::sub_p(sub[i].pattern, sub[i].flags, sub[i].repl, sub[i].s,
 					  sub[i].count), sub[i].want);
-
-	for (i = 0; i < SP_ARRAY_LEN(subn); i++) {
-		SP_EXPECT_STR(Re::subn_p(subn[i].pattern, subn[i].flags, subn[i].repl,
-					   subn[i].s, 0, &n), subn[i].want);
-		SP_EXPECT_INT(n, subn[i].n);
-	}
 }
 
 /**
@@ -452,7 +437,6 @@ static void test_objects(void)
 {
 	Re *re = Re::compile("(?P<y>\\d{4})-(?P<m>\\d\\d)(-(?P<d>\\d\\d))?", 0);
 	Match *m = re->search("on 2024-06 ok");
-	ssize_t start, end;
 	sp_val *dict;
 	int calls = 0;
 
@@ -465,7 +449,6 @@ static void test_objects(void)
 	SP_EXPECT_INT(Match::get_lastindex(m), 2);
 	SP_EXPECT_STR(Match::lastgroup(m), "m");
 	SP_EXPECT_STR(enc(Match::groups(m)), "4:2024,2:06,~,~");
-	SP_EXPECT(!m->get_span(3, &start, &end) && start == -1 && end == -1);
 	SP_EXPECT_STR(Match::expand(m, "\\g<y>/\\g<m>"), "2024/06");
 
 	dict = Match::groupdict(m);
@@ -476,7 +459,6 @@ static void test_objects(void)
 		      "1-2 1:b last=0");
 	SP_EXPECT(!(Re::compile("^b", 0))->search_at("ab", 1));
 	SP_EXPECT_STR(mrepr((Re::compile("b", 0))->match_at("ab", 1)), "1-2 1:b last=0");
-	SP_EXPECT_STR(mrepr((Re::compile("a$", 0))->fullmatch_at("ba", 1)), "1-2 1:a last=0");
 	SP_EXPECT_INT(Match::get_lastindex(Re::search_p("((a)|b)+", 0, "ab")), 1);
 
 	SP_EXPECT_STR(Re::sub_fn_p("\\d+", 0, twice, &calls, "a1b22c", 1), "a2b22c");
@@ -492,8 +474,6 @@ static void test_objects(void)
 	SP_EXPECT(!Re::findall_p("(a)(b)", 0, "ab") && sp_err_is(&ValueError));
 	sp_err_clear();
 
-	SP_EXPECT_INT(Re::get_flags(Re::compile("(?i)a", 0)), 34);
-	SP_EXPECT_INT(Re::get_flags(Re::compile("x", SP_RE_A | SP_RE_M)), 264);
 	SP_EXPECT(!Re::compile("\xC3\xA9\xC3\xA9(", 0));
 	SP_EXPECT_STR(sp_err_msg(), "missing ), unterminated subpattern at position 2");
 	sp_err_clear();

@@ -1502,23 +1502,6 @@ char *sp_rjust(const char *s, size_t width, char fill)
 }
 
 /**
- * @brief Pads a string on both sides.
- *
- * An odd amount of padding puts the extra character on the left when width
- * is odd, on the right when it is even.
- *
- * @param s      String to pad.
- * @param width  Width to reach, in code points.
- * @param fill   Padding character, ASCII.
- * @return The padded copy; a copy of s when it is already that wide.
- */
-
-char *sp_center(const char *s, size_t width, char fill)
-{
-	return pad(s, width, fill, 1);
-}
-
-/**
  * @brief Pads a number with zeros on the left, after its sign.
  *
  * @param s      Text of the number.

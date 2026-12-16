@@ -15,5 +15,8 @@
 
 int main(int argc, char **argv)
 {
-	return sp_app_run(argc, argv, EmbedProbe::main);
+	sp_init();
+	sp_app_init(argc, argv);
+
+	return sp_app_exit_status(EmbedProbe::main(argc, argv));
 }

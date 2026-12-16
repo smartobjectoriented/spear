@@ -22,20 +22,18 @@
 void sp_app_init(int argc, char **argv);
 
 /**
- * @brief Runs a program's entry function between the start-up and the exit report.
+ * @brief The exit status of a program whose entry returned status.
  *
- * Starts the support library, records the arguments, calls entry, then
- * reports an error still pending when it returns: one that was never
- * handled must not exit as if nothing happened.
+ * main() returns it in place of its entry's status: an error still pending
+ * was never handled, and is reported instead of exiting as if nothing
+ * happened. A pending SystemExit carries the status.
  *
- * @param argc   Argument count of main().
- * @param argv   Argument vector of main().
- * @param entry  The program's body.
- * @return The exit status for main(): entry's, 130 after an interrupt, and
- *         at least 1 with an error pending.
+ * @param status  What the entry returned.
+ * @return status, 130 after an interrupt, a SystemExit's status, at least 1
+ *         with another error pending.
  */
 
-int sp_app_run(int argc, char **argv, int (*entry)(int argc, char **argv));
+int sp_app_exit_status(int status);
 
 /**
  * @brief One subcommand of a program that groups several.
@@ -59,9 +57,11 @@ struct sp_command {
 };
 
 /**
- * @brief Runs the subcommand argv[1] names, as sp_app_run() runs a program.
+ * @brief Runs the subcommand argv[1] names as main() runs a program's entry.
  *
- * With no subcommand, -h or --help, lists them.
+ * Starts the support library, records the arguments, and passes the
+ * subcommand's status through sp_app_exit_status(). With no subcommand,
+ * -h or --help, lists them.
  *
  * @param argc      Argument count of main().
  * @param argv      Argument vector of main().

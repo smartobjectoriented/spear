@@ -45,14 +45,14 @@ package "data" as g_data {
   }
 }
 
-g_control <..> g_evidence : "88 / 45"
+g_control <..> g_evidence : "89 / 45"
 g_control <..> g_model : "38 / 2"
 g_control <..> g_norm : "25 / 17"
-g_control <..> g_data : "23 / 1"
+g_control <..> g_data : "24 / 1"
 g_norm <..> g_evidence : "23 / 16"
 g_evidence <..> g_model : "5 / 1"
 g_norm ..> g_data : "2"
-g_evidence ..> g_data : "1"
+g_evidence <..> g_data : "1 / 2"
 g_norm ..> g_model : "1"
 
 normative <..> standard

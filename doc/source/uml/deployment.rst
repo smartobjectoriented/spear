@@ -54,6 +54,17 @@ sends private bases and projects to (the launcher's default is the release's
 base image there, when the checkout names that registry), or from
 ``ghcr.io`` for a public image; the source comes from GitHub.
 
+Browser Use runs the user's own Chrome from the container. On the first
+browser call ``spear-chat`` starts ``controller.py`` from ``/run/spear-browser``
+(the image's copy, refused when it is not root's own), which filters the
+tools and starts Playwright's MCP server in extension mode; that server
+listens on ``127.0.0.1`` of the host network for the SPEAR Chrome extension.
+The launcher registers a temporary native messaging host, ``ch.spear.chrome``
+(``spear-chrome/host/native_messaging.py``, copied outside every bind), and
+starts its watcher; it hands the pairing address over to the extension
+through ``docker exec`` of ``show_pairing.py`` only once the user allows it
+(:ref:`uml_seq_browser`).
+
 .. _uml_deployment_images:
 
 Image tiers
@@ -82,8 +93,9 @@ Image tiers
 project. ``docker/Dockerfile.harness`` gives four targets: ``runtime`` (the
 system libraries, the sandbox tools, ``llama-server`` and the embedding
 models), ``tools`` (``tunnel-client``), ``code`` (the programs of
-``/opt/spear/bin``, the client data files, the entrypoint and the in-container
-commands) and ``harness``, the three together, the only redistributable
+``/opt/spear/bin``, the client data files, the entrypoint, the in-container
+commands and ``/run/spear-browser``, Playwright's MCP server and the SPEAR
+Chrome extension built from ``src/client/browser/playwright/``) and ``harness``, the three together, the only redistributable
 image. ``docker/Dockerfile.base`` and ``docker/Dockerfile.project`` build
 *content* images (``<tag>-content``) from contexts staged by the
 ``spear-tools stage-*`` programs, and ``docker/Dockerfile.code`` lays the

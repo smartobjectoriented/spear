@@ -11,6 +11,8 @@ node "Developer workstation" as ws {
   component "spear-network-watch" as netw
   folder "$HOME/.spear/state" as hstate
   folder "working tree" as htree
+  component "Chrome\n+ SPEAR Chrome extension" as chrome
+  component "native-host.py\n(snapshot of native_messaging.py,\nch.spear.chrome)" as nhost
   node "Docker engine" as docker {
     node "SPEAR container\n(--network host)" as ctr {
       artifact "spear-chat\nentrypoint.sh" as chat
@@ -18,6 +20,8 @@ node "Developer workstation" as ws {
       component "spear-connect\nspear-chat bridge" as bridge
       component "spear-chat corpus" as corpus
       component "llama-server\n(serve-embed.sh, CPU)" as cemb
+      component "controller.py\n(/run/spear-browser)" as bctl
+      component "Playwright MCP\n(node playwright-core/cli.js mcp)" as pw
       folder "/state" as cstate
       folder "/corpora" as corpora
       database "vector-store\n(volume spear-index-*)" as idx
@@ -51,6 +55,12 @@ rag --> cemb : /v1/embeddings
 rag --> tunnel : SPEAR_API_BASE
 tunnel --> llama : ssh
 bridge --> rag : SpearProcess
+rag --> bctl : MCP over stdio
+bctl --> pw : stdio
+launcher --> nhost : register, watch
+chrome --> nhost : Native Messaging
+nhost --> ctr : docker exec show_pairing.py
+chrome --> pw : WebSocket 127.0.0.1
 bridge --> chatgpt : tunnel-client
 corpus --> idx : index
 corpus ..> worker : ssh, EmbedProtocol

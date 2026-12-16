@@ -9,9 +9,13 @@ component "spear-chat\nbridge serve" as brg
 component "spear-chat\n(the chat)" as rag
 component "spear-chat corpus\nmcp, reindex" as corpus
 component "spear-embed-server" as emb
-component "bootstrap-runtime.sh\n--verify --probe" as probe
+component "bootstrap-runtime.sh\n~--verify ~--probe" as probe
 component "llama-server\n(chat model)" as llama_chat
 component "llama-server\n(embedding models)" as llama_emb
+component "controller.py\n(browser controller)" as bctl
+component "Playwright MCP\n(mcp --extension)" as pw
+component "SPEAR Chrome\n(extension)" as ext
+component "native-host.py" as nhost
 
 interface "MCP over HTTP\n/mcp" as i_bridge
 interface "MCP over stdio\n(list_corpora, search_corpus)" as i_corpus
@@ -19,6 +23,9 @@ interface "OpenAI chat\n/chat/completions" as i_chat
 interface "Anthropic\n/v1/messages" as i_msg
 interface "/v1/embeddings" as i_emb
 interface "EmbedProtocol\n(stdin/stdout over ssh)" as i_proto
+interface "MCP over stdio\n(browser_* tools)" as i_brw
+interface "WebSocket\n(loopback)" as i_ws
+interface "Native Messaging\nch.spear.chrome" as i_nm
 
 brg - i_bridge
 chatgpt ..> i_bridge
@@ -37,4 +44,12 @@ corpus ..> i_emb : local index
 probe ..> i_proto
 emb - i_proto
 emb ..> i_emb : EmbedServer
+
+bctl - i_brw
+rag ..> i_brw : McpProvider
+bctl ..> pw : stdio, filtered
+pw -right- i_ws
+ext ..> i_ws
+i_nm -down- nhost
+ext ..> i_nm
 @enduml

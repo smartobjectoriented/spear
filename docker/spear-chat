@@ -4,6 +4,13 @@
 # SPEAR on the current directory, from a shell in the container. The model is
 # the one the launcher was given; an option here overrides it.
 
+# A first word that is not an option names a command (corpus, setup…): it
+# needs no model.
+case "${1:-}" in
+    ""|-*) ;;
+    *) exec /opt/spear/bin/spear-chat "$@" ;;
+esac
+
 MODEL=()
 
 case " $* " in

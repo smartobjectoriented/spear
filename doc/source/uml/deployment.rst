@@ -44,10 +44,10 @@ Notice that the chat model is never in the container: ``SPEAR_API_BASE``
 points at the launcher's ssh ControlMaster tunnel (local port 8082 by
 default), which ``spear-network-watch`` checks and re-opens, towards the
 ``llama-server`` that ``server/inference/serve.sh`` runs on the inference
-host. Corpus indexing can be offloaded too: ``spear-corpus`` sends batches
+host. Corpus indexing can be offloaded too: ``spear-chat corpus`` sends batches
 over ssh in the ``EmbedProtocol`` format to ``spear-embed-server``
 (``embed/run-worker.sh``), which relays them to the host's own embedding
-endpoint. ``spear-connect`` starts ``spear-bridge`` and the OpenAI
+endpoint. ``spear-connect`` starts ``spear-chat bridge serve`` and the OpenAI
 ``tunnel-client`` that lets ChatGPT drive a session. Images are pulled from
 the ``reds-gitlab.heig-vd.ch:5050`` registry that ``scripts/docker/push.sh``
 sends private bases and projects to (the launcher's default is the release's

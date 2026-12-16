@@ -25,9 +25,9 @@
 #
 # The index itself is not built here -- that is the corpora's embeddings, hours
 # of GPU work. Point --index-from at one to copy (another host's, or a release
-# artifact), or build it afterwards with `spear-corpus add --autoindex` /
+# artifact), or build it afterwards with `spear-chat corpus add --autoindex` /
 # `/reindex` (offloading embeddings with SPEAR_EMBED_REMOTE). Likewise the
-# registry: --projects copies one, or `spear-corpus add` writes it corpus by
+# registry: --projects copies one, or `spear-chat corpus add` writes it corpus by
 # corpus.
 #
 # After this, `spear-configure` writes client/local.conf; set SPEAR_ENTITY,
@@ -97,7 +97,7 @@ elif [ -r "$APP/projects.json" ]; then
     echo "   registry  client/projects.json (present)"
 else
     echo "   registry  client/projects.json MISSING -- copy one (--projects FILE) or"
-    echo "             register corpora with 'spear-corpus add'"
+    echo "             register corpora with 'spear-chat corpus add'"
 fi
 
 # ── the index ────────────────────────────────────────────────────────────
@@ -120,7 +120,7 @@ elif [ -d "$IDX" ]; then
     echo "   index     client/${IDX##*/} (present)"
 else
     echo "   index     client/${IDX##*/} MISSING -- copy one (--index-from DIR), or build"
-    echo "             it with 'spear-corpus add --autoindex' / '/reindex'"
+    echo "             it with 'spear-chat corpus add --autoindex' / '/reindex'"
 fi
 
 # ── report what a build would find ─────────────────────────────────────────

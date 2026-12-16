@@ -66,7 +66,7 @@ void sp_app_init(int argc, char **argv)
  * @param commands  The subcommands, ended by one with a NULL name.
  */
 
-static void list_commands(FILE *out, const char *prog, const struct sp_command *commands)
+void sp_app_list_commands(FILE *out, const char *prog, const struct sp_command *commands)
 {
 	fprintf(out, "usage: %s <command> [arguments]\n\ncommands:\n", prog);
 
@@ -99,13 +99,13 @@ int sp_app_run_commands(int argc, char **argv, const struct sp_command *commands
 	prog = sp_app_prog();
 
 	if (argc < 2) {
-		list_commands(stderr, prog, commands);
+		sp_app_list_commands(stderr, prog, commands);
 
 		return 2;
 	}
 
 	if (!strcmp(argv[1], "-h") || !strcmp(argv[1], "--help")) {
-		list_commands(stdout, prog, commands);
+		sp_app_list_commands(stdout, prog, commands);
 
 		return 0;
 	}
@@ -115,7 +115,7 @@ int sp_app_run_commands(int argc, char **argv, const struct sp_command *commands
 
 	if (!command->name) {
 		fprintf(stderr, "%s: unknown command '%s'\n\n", prog, argv[1]);
-		list_commands(stderr, prog, commands);
+		sp_app_list_commands(stderr, prog, commands);
 
 		return 2;
 	}
@@ -161,8 +161,9 @@ bool sp_app_help(int argc, char **argv, const char *usage)
 
 	for (i = 1; i < argc && strcmp(argv[i], "--"); i++) {
 		if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) {
-			printf("usage: %s%s%s\n", sp_app_prog(), usage[0] && usage[0] != '\n' ? " " : "",
-			       usage);
+			/* Without arguments, usage starts with the blank line's first \n. */
+
+			printf("usage: %s%s%s\n", sp_app_prog(), usage[0] == '\n' ? "\n" : " ", usage);
 
 			return true;
 		}
@@ -246,7 +247,7 @@ const char *sp_app_bin_dir(void)
 /**
  * @brief Path of another harness executable, to start it as a child.
  *
- * @param name  Executable name, e.g. "spear-corpus index-dir".
+ * @param name  Executable name, e.g. "spear-chat corpus index-dir".
  * @return name under sp_app_bin_dir(); whether it exists is not checked.
  */
 

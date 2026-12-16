@@ -144,19 +144,19 @@ Indexing a corpus with the embedding offload
 
 .. rst-class:: center
 
-*spear-corpus reindex with the document embeddings computed on the inference host over ssh*
+*spear-chat corpus reindex with the document embeddings computed on the inference host over ssh*
 
-``CorpusCommand::reindex()`` (``src/client/spear-corpus/corpus_command.cpp``)
+``CorpusCommand::reindex()`` (``src/client/cli/corpus_command.cpp``)
 binds the session to each registered corpus in turn and calls
 ``corpus_search_reindex()`` (``src/client/cli/corpus_search.cpp``), as
 ``/reindex`` does: it runs ``index_dir_main()`` (or ``index_corpus_main()``
 for a curated corpus) in the same process, with the arguments of
-``spear-corpus index-dir`` (or ``index``). ``build()`` in
+``spear-chat corpus index-dir`` (or ``index``). ``build()`` in
 ``src/client/retrieval/index_dir.cpp`` writes into a ``<name>__building``
 collection and commits it only at the end (:ref:`uml_state_vector_collection`).
 When a remote target is configured, ``embedding_embed_remote()`` sends the
 chunks over ssh to ``EmbedWorker::main()``
-(``src/client/spear-corpus/embed_worker.cpp``)
+(``src/client/cli/embed_worker.cpp``)
 in slices of ``SPEAR_EMBED_REMOTE_BATCH``. Only an ssh failure (exit 255,
 ``SSH_FAILED``) is retried, at most ``REMOTE_ATTEMPTS`` times with a
 ``REMOTE_RETRY_PAUSE`` wait. Any other non-zero exit raises
@@ -233,7 +233,7 @@ one, mounts the index volumes and passes ``SPEAR_PROJECT_PRIVATE`` when it is
 started inside the project. In the container, ``docker/entrypoint.sh`` sources
 ``docker/project-content.sh``. That script overlays the project's rules,
 skills and benches, and merges ``spear-private/knowledge.sqlite3`` into a
-session-local copy of the common state with ``spear-setup consolidate``. The
+session-local copy of the common state with ``spear-chat setup consolidate``. The
 image is never written. See :ref:`container` and :ref:`projects`.
 
 .. _uml_seq_knowledge_publish:
@@ -261,8 +261,8 @@ Publishing a project's knowledge
 *spear-knowledge-publish merging a user's knowledge into spear-private/knowledge.sqlite3*
 
 ``scripts/spear-knowledge-publish`` needs only docker: it runs the image's own
-``spear-setup consolidate`` (``Consolidate::main()`` in
-``src/client/spear-setup/consolidate.cpp``) with the user's state mounted read-only
+``spear-chat setup consolidate`` (``Consolidate::main()`` in
+``src/client/cli/consolidate.cpp``) with the user's state mounted read-only
 and ``spear-private`` read-write. Without ``--apply`` the common store is an
 in-memory copy, so the run only reports. ``workspace_knowledge_consolidate()``
 (``src/client/state/workspace_knowledge.cpp``) classifies each record of the

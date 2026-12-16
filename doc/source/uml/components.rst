@@ -15,8 +15,8 @@ the ``tests/`` directories and the ``test_*.cpp`` files, and drew an edge
 A to B whenever a file of package A includes a header of package B
 (``<client/B/...>``, ``<server/B/...>``, ``<tools/B/...>`` or
 ``<common/...>``). The program directories (``src/client/spear-chat/``...)
-are left out here and drawn in `Programs`_. The full graph has 147 edges,
-122 of them between the 20 ``src/client`` packages, too many for one
+are left out here and drawn in `Programs`_. The full graph has 148 edges,
+123 of them between the 20 ``src/client`` packages, too many for one
 diagram, so it is split below.
 
 .. _uml_components_libraries:
@@ -44,9 +44,9 @@ Libraries
 *The four libraries and their dependencies*
 
 Each component of ``src/`` is one static library, named in the stereotype
-(``cmake/SpearBlock.cmake``): every package, and every program directory
-but its ``main.cpp``, becomes an object library linked into it. Every package of every component includes ``src/common``. Notice
-that ``src/server`` includes nothing from ``src/client``: the embedding
+(``cmake/SpearBlock.cmake``): every package and every program directory
+becomes an object library linked into it. Every package of every component
+includes ``src/common``. Notice that ``src/server`` includes nothing from ``src/client``: the embedding
 worker depends only on the shared protocol in ``common/sp_embed_protocol.h``.
 In ``src/tools``, only ``docker`` includes client headers (from
 ``retrieval`` and ``state``).
@@ -168,16 +168,23 @@ Programs
 
 .. rst-class:: center
 
-*The programs of bin/ and the packages their directories use*
+*The programs of bin/, the command groups of spear-chat and their packages*
 
-Each program of ``bin/`` is a directory ``src/<component>/spear-*/`` of the
-same name: ``main.cpp`` holds its ``main()`` and the other files are what
-only this program runs (``spear_program`` in ``cmake/SpearBlock.cmake``); it
-links its component's library. An edge is a package whose header a file of
-the program's directory includes, so it shows what each program builds on.
-``spear-chat`` includes ``cli``, every other core package but
-``completion``, and ``retrieval``: one edge stands for the 15.
-``spear-network-watch`` needs only ``common``.
+``bin/`` holds five programs, each a directory ``src/<component>/spear-*/``
+of the same name whose principal file ends with ``main()`` (``spear_program``
+in ``cmake/SpearBlock.cmake``); each links its component's library.
+``spear-chat`` is the client: the chat, and the command groups a first word
+names (``spear-chat corpus reindex``), whose tables end
+``src/client/spear-chat/chat.cpp``.  An edge from a group goes to the
+packages that hold its commands' entry functions: ``corpus``, ``setup`` and
+``claude`` are classes and functions of ``cli``, the index builders of
+``corpus`` are in ``retrieval``, and each other group has its own package.
+The chat itself includes ``cli``, every other core package but
+``completion``, and ``retrieval``: one edge stands for the 15.  An edge from
+another program is a package its directory includes.
+``spear-network-watch`` needs only ``common`` and ``spear-embed-probe`` only
+``retrieval``: they are separate programs because each is copied alone onto
+a machine without SPEAR, the docker host and an inference host.
 ``spear-tools`` gathers the image staging (``tools/docker``) and the
 documentation tools (``tools/design``) as subcommands. The in-container
 commands, such as ``spear-chat`` and ``spear-connect``, are shell scripts of
@@ -189,8 +196,8 @@ the command is the one that runs.
 
 .. _uml_components_interfaces:
 
-Interfaces between programs
----------------------------
+Interfaces between processes
+----------------------------
 
 .. raw:: html
 
@@ -209,17 +216,17 @@ Interfaces between programs
 
 .. rst-class:: center
 
-*Provided and required interfaces of the run-time programs*
+*Provided and required interfaces of the run-time processes*
 
-The wire interfaces the run-time programs provide (lollipop) and require
-(dashed arrow), labelled with the class that speaks them. ``spear-bridge``
-serves MCP over HTTP on ``/mcp`` (``client/bridge/chatgpt_bridge.h``), used
-by ChatGPT and by ``spear-supervisor`` through ``BridgeClient``, and runs
-``spear-chat`` on pipes through ``SpearProcess``. ``spear-chat``
-talks to a model through ``OpenaiClient`` or ``AnthropicClient``
-(``client/models``) and embeds its queries through ``/v1/embeddings``.
-``spear-corpus`` serves the index as MCP over stdio
-(``client/cli/corpus_mcp.h``) and, when indexing is offloaded, sends
-``EmbedProtocol`` batches over ssh to ``spear-embed-server``, whose
-``EmbedServer`` relays them to the embedding ``llama-server``;
-``spear-embed-probe`` checks that path end to end.
+The wire interfaces the run-time processes provide (lollipop) and require
+(dashed arrow), labelled with the class that speaks them; all but the
+embedding server run ``spear-chat``.  ``spear-chat bridge serve`` serves MCP
+over HTTP on ``/mcp`` (``client/bridge/chatgpt_bridge.h``), used by ChatGPT
+and by ``spear-chat supervisor local`` through ``BridgeClient``, and runs the
+chat on pipes through ``SpearProcess``.  The chat talks to a model through
+``OpenaiClient`` or ``AnthropicClient`` (``client/models``) and embeds its
+queries through ``/v1/embeddings``.  ``spear-chat corpus mcp`` serves the
+index as MCP over stdio (``client/cli/corpus_mcp.h``) and, when indexing is
+offloaded, ``spear-chat corpus reindex`` sends ``EmbedProtocol`` batches over
+ssh to ``spear-embed-server``, whose ``EmbedServer`` relays them to the
+embedding ``llama-server``; ``spear-embed-probe`` checks that path end to end.

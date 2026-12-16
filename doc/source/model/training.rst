@@ -130,9 +130,9 @@ The frozen bundle
 .. code-block:: console
 
    $ cd ~/spear/client
-   $ spear-training readiness --source audit/training-data
-   $ spear-training freeze --source audit/training-data --output /tmp/out
-   $ spear-training validate-bundle /tmp/out/bundles/<id>
+   $ spear-chat training readiness --source audit/training-data
+   $ spear-chat training freeze --source audit/training-data --output /tmp/out
+   $ spear-chat training validate-bundle /tmp/out/bundles/<id>
 
 ``--source`` is the episode store, ``audit/training-data`` under ``STATE_DIR``.
 It is required rather than defaulted: freezing the wrong store is not a mistake

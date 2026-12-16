@@ -1566,7 +1566,7 @@ int corpus_search_reindex(void)
 	Strv *argv, *options;
 	int status;
 
-	argv = Strv::of(curated ? "spear-corpus index" : "spear-corpus index-dir",
+	argv = Strv::of(curated ? "spear-chat corpus index" : "spear-chat corpus index-dir",
 			session_workspace_corpus_root(), NULL);
 
 	options = corpus_search_reindex_options();

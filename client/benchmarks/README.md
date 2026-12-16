@@ -9,18 +9,18 @@ Examples (from `spear/client`, with the programs built by `make`):
 
 ```bash
 # Infrastructure smoke run (writes only under audit/benchmarks/)
-spear-eval runner --smoke \
+spear-chat eval runner --smoke \
   --task control-edit --output audit/benchmarks/smoke
 
 # Real local-model trial, one repetition of the control task
-spear-eval runner --real \
+spear-chat eval runner --real \
   --configuration full --task control-edit --repetitions 1 \
   --output audit/benchmarks/real-control
 
 # Resume incomplete runs and aggregate an existing manifest
-spear-eval runner --real --resume \
+spear-chat eval runner --real --resume \
   --output audit/benchmarks/real-control
-spear-eval runner --report \
+spear-chat eval runner --report \
   --output audit/benchmarks/real-control
 ```
 
@@ -124,11 +124,11 @@ are written into a throwaway copy of the finished workspace under
 `.spear-oracle/`, and the run never sees them.  They state the *requirement*,
 so most of them check more than the fixture's test does.
 
-They are C files.  `spear-acceptance-child` is copied beside them and,
-inside the sandbox, compiles each one with the workspace's top-level sources
-and runs every non-static `void test*(void)` function in a process of its
-own.  A file that does not compile is a failed test, and a file that defines
-no test is a failure, not a pass.
+They are C files.  `spear-chat` is copied beside them and, inside the
+sandbox, its `acceptance-child` command compiles each one with the
+workspace's top-level sources and runs every non-static `void test*(void)`
+function in a process of its own.  A file that does not compile is a failed
+test, and a file that defines no test is a failure, not a pass.
 
 The code they exercise was written by the model, so they run under the same
 **Bubblewrap confinement and the same resource contract** as every other

@@ -52,7 +52,7 @@ if [ -f "$_spear_knowledge" ] && [ ! -L "$_spear_knowledge" ]; then
     done
     [ -f "$_spear_image_common/knowledge.sqlite3" ] \
         && cp "$_spear_image_common/knowledge.sqlite3" "$_spear_common/"
-    if "${BIN:-/opt/spear/bin}/spear-setup" consolidate --into "$_spear_common/knowledge.sqlite3" \
+    if "${BIN:-/opt/spear/bin}/spear-chat" setup consolidate --into "$_spear_common/knowledge.sqlite3" \
             "$_spear_knowledge" --apply >/dev/null; then
         export SPEAR_COMMON_STATE_DIR="$_spear_common"
     else

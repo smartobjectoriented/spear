@@ -861,7 +861,7 @@ static int run(void)
 }
 
 /**
- * @brief Entry point of `spear-corpus index`: `[checkout] [--collection NAME]`.
+ * @brief Entry point of `spear-chat corpus index`: `[checkout] [--collection NAME]`.
  *
  * Builds the index in a working collection and swaps it in at the end, so a
  * failure leaves the previous index intact. --help and -h print the usage

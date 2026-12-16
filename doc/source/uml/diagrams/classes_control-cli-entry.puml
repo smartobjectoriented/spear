@@ -54,7 +54,7 @@ package "cli" <<Frame>> {
   }
 }
 
-package "spear-setup" <<Frame>> {
+package "spear-chat setup" <<Frame>> {
   class backend_select_choose_opts <<struct>> {
     + reader : backend_select_reader_fn
     + out : FILE*

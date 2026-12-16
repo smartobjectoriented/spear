@@ -15,7 +15,6 @@ endif()
 function(spear_block name component)
   file(GLOB sources CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
   file(GLOB tests CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test_*.cpp)
-  list(REMOVE_ITEM sources ${CMAKE_CURRENT_SOURCE_DIR}/main.cpp)
 
   if(tests)
     list(REMOVE_ITEM sources ${tests})
@@ -39,17 +38,16 @@ function(spear_block name component)
 endfunction()
 
 # spear_program(<component>): the directory of one program, named after the
-# executable (src/client/spear-chat/). main.cpp holds its main(); the other
-# .cpp files are the code only this program runs. They go into the
-# component's library like a block's, where the tests and the other programs
-# can call them directly. The executable lands in bin/.
+# executable (src/client/spear-chat/). Its .cpp files are the code only this
+# program runs, the main() at the end of one of them (SP_PROGRAM). The
+# executable is built from them; they also go into the component's library
+# like a block's, where the tests reach them. The executable lands in bin/.
 
 function(spear_program component)
   get_filename_component(exe ${CMAKE_CURRENT_SOURCE_DIR} NAME)
   spear_block(${exe} ${component})
-  add_executable(${exe} ${CMAKE_CURRENT_SOURCE_DIR}/main.cpp)
+  add_executable(${exe} $<TARGET_OBJECTS:spear_${component}_${exe}>)
   target_link_libraries(${exe} PRIVATE spear${component})
-  target_compile_options(${exe} PRIVATE ${SPEAR_WARNINGS})
   set_target_properties(${exe} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${SPEAR_BIN_DIR})
   install(TARGETS ${exe} RUNTIME DESTINATION bin)
 endfunction()

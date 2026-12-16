@@ -1,7 +1,7 @@
 @startuml
 !include style.iuml
 
-class "spear-tools/main.cpp" as spear_tools <<(H,#E8E8E8) program>> {
+class "spear-tools/tools.cpp" as spear_tools <<(H,#E8E8E8) program>> {
   +commands : sp_command[]
   +main(argc, argv) : int
 }

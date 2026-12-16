@@ -947,7 +947,7 @@ static const struct standard_commands_action standard_actions[] = {
 			      "[<packet-identity>]",
 	  "approve one candidate structure",
 	  "Records a person's verdict on a candidate register map, with the role of\n"
-	  "each field. spear-standard structure-review prints this command ready to\n"
+	  "each field. spear-chat standard structure-review prints this command ready to\n"
 	  "run." },
 	{ "approval-history", "<id> <revision> [<candidate-id>]", "the recorded approvals",
 	  "Shows the recorded approval decisions, and whether they agree with the\n"

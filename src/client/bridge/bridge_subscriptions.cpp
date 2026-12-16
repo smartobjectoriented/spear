@@ -371,7 +371,7 @@ static void SP_PRINTF(1, 2) log_line(const char *fmt, ...)
 	va_start(ap, fmt);
 	text = sp_vfmt(fmt, ap);
 	va_end(ap);
-	fprintf(stderr, "[spear-bridge] events %s\n", text);
+	fprintf(stderr, "[spear-chat bridge] events %s\n", text);
 	fflush(stderr);
 }
 

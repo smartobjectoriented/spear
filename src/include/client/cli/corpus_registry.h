@@ -27,7 +27,7 @@
  * @brief Usage text of the corpus commands.
  *
  * It carries no "/corpus" prefix: the same text answers the slash command and
- * the spear-corpus program.
+ * the spear-chat corpus program.
  */
 
 #define CORPUS_REGISTRY_CORPUS_USAGE                                        \

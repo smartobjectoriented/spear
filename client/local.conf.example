@@ -2,7 +2,7 @@
 #
 # One file for every operator choice: where a deployment's content lives, what
 # the image tiers bake, and which entity and registry an image belongs to. It
-# is the source of truth read by spear-chat, spear-corpus, spear-image
+# is the source of truth read by spear-chat, spear-image
 # (build and push) and the docker build scripts. It is not tracked.
 #
 # Copy it to local.conf and uncomment what applies: a line left commented is a

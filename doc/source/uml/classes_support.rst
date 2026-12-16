@@ -502,14 +502,14 @@ scope is a ``memory_scope`` of the ``state`` package. ``runner_run_one()``
 runs one task under one ``AblationConfig``; ``scoring_score_task()``
 checks the result, including the acceptance tests, into a ``TaskScore``.
 ``benchmarks.h`` declares only functions, as does ``acceptance_child.h``,
-the entry of ``spear-acceptance-child`` (``src/client/spear-acceptance-child/``).
+the entry of ``spear-chat acceptance-child``.
 
 .. _uml_classes_support_tools:
 
 Tools
 -----
 
-``spear-tools`` (``src/tools/spear-tools/main.cpp``) is one executable with
+``spear-tools`` (``src/tools/spear-tools/tools.cpp``) is one executable with
 a table of eleven ``sp_command`` entries; each entry calls the ``main()`` of
 a design or docker tool.
 

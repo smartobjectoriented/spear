@@ -16,7 +16,7 @@
 /client/share/
 
 # ─────────────────────────────────────────────────────────────────────────
-# Cache reconstructible : index vectoriel (spear-corpus index).
+# Cache reconstructible : index vectoriel (spear-chat corpus index).
 # ─────────────────────────────────────────────────────────────────────────
 /client/vector-store/
 /client/chromadb/

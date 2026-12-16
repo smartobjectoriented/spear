@@ -4,4 +4,4 @@
 # Write a user's state into this image's registry, index and common
 # knowledge; spear --build runs it and commits the result.
 
-exec "${SPEAR_BIN_DIR:-/opt/spear/bin}/spear-setup" bake-state "$@"
+exec "${SPEAR_BIN_DIR:-/opt/spear/bin}/spear-chat" setup bake-state "$@"

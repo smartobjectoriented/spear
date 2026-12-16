@@ -288,7 +288,7 @@ int review_main(int argc, char **argv)
 		return 0;
 
 	if (argc < 2) {
-		sp_eprint("usage: spear-eval abstention-review HARVEST_JSON");
+		sp_eprint("usage: spear-chat eval abstention-review HARVEST_JSON");
 
 		return 1;
 	}

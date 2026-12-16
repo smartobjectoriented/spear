@@ -34,7 +34,7 @@ Files
      - no
      - machine-specific environment: the one file that names what this
        deployment keeps outside the checkout. Read by the launcher, by
-       ``spear-corpus`` and by ``scripts/docker/build.sh``. Written by
+       ``spear-chat corpus`` and by ``scripts/docker/build.sh``. Written by
        ``scripts/spear-configure``
    * - ``client/machine.env.example``
      - yes

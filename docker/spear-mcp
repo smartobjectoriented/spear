@@ -13,4 +13,4 @@
 
 . /opt/spear/embed-endpoint.sh
 
-exec /opt/spear/bin/spear-corpus mcp "$@"
+exec /opt/spear/bin/spear-chat corpus mcp "$@"

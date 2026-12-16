@@ -13,6 +13,15 @@
 #include <common/sp_str.h>
 
 /**
+ * @brief Marks the main() that ends a program's own source file.
+ *
+ * That file is also in its component's library, where a test reaches the
+ * program's functions: weak, its main() gives way to the test's own.
+ */
+
+#define SP_PROGRAM __attribute__((weak))
+
+/**
  * @brief Records the program's arguments; every main() calls it after sp_init().
  *
  * @param argc  Argument count of main().
@@ -41,6 +50,16 @@ struct sp_command {
 	 */
 	bool whole;
 };
+
+/**
+ * @brief Lists a program's subcommands, with a usage line first.
+ *
+ * @param out       Where to write.
+ * @param prog      The program's name.
+ * @param commands  The subcommands, ended by one with a NULL name.
+ */
+
+void sp_app_list_commands(FILE *out, const char *prog, const struct sp_command *commands);
 
 /**
  * @brief Runs the subcommand argv[1] names as main() runs a program's entry.
@@ -108,7 +127,7 @@ const char *sp_app_bin_dir(void);
 /**
  * @brief Path of another harness executable, to start it as a child.
  *
- * @param name  Executable name, e.g. "spear-corpus index-dir".
+ * @param name  Executable name, e.g. "spear-chat corpus index-dir".
  * @return name under sp_app_bin_dir(); whether it exists is not checked.
  */
 

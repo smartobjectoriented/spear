@@ -10,7 +10,7 @@
 #
 # Re-run after a toolchain rebuild, then reindex the corpus:
 #   refresh-musl-headers.sh
-#   spear-corpus reindex musl-headers
+#   spear-chat corpus reindex musl-headers
 #
 #   refresh-musl-headers.sh [toolchain-include-dir] [destination]
 #

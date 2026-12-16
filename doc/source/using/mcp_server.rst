@@ -65,8 +65,8 @@ Rules and skills for Claude Code
 ********************************
 
 The index is one half of what an image knows about a project; its rules and
-skills are the other. ``spear-claude export`` writes the ones that apply to a
-corpus as Claude Code project files, on stdout as a tar:
+skills are the other. ``spear-chat claude export`` writes the ones that apply
+to a corpus as Claude Code project files, on stdout as a tar:
 
 .. code-block:: console
 
@@ -101,7 +101,7 @@ Not the session bridge
 
 ``spear-mcp`` is the corpus index served to any MCP client, over stdio, and it
 serves nothing but search.  It is a different server from the ChatGPT session
-bridge (``spear-bridge`` / ``spear-connect``, :ref:`bridge`): the bridge
+bridge (``spear-chat bridge serve`` / ``spear-connect``, :ref:`bridge`): the bridge
 launches real ``spear-chat`` sessions over HTTP, starts and messages them and
 reads their turns back, and needs the loopback token and an operator-opened
 tunnel to reach ChatGPT.  Neither is the local supervisor (:ref:`local_supervisor`),

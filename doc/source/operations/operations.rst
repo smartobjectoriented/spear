@@ -34,7 +34,7 @@ running without an index is running a different and much worse assistant.
    > /reindex                   # build or rebuild the index
 
 For a tree you are passing through, ``--here`` registers it ad hoc. For one you
-return to, register it properly with ``spear-corpus add`` and set
+return to, register it properly with ``spear-chat corpus add`` and set
 ``autoindex`` so a missing index is built on sight.
 
 Backend unavailable

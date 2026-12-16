@@ -15,8 +15,8 @@ node "Developer workstation" as ws {
     node "SPEAR container\n(--network host)" as ctr {
       artifact "spear-chat\nentrypoint.sh" as chat
       component "spear-chat\n(/opt/spear/bin)" as rag
-      component "spear-connect\nspear-bridge" as bridge
-      component "spear-corpus" as corpus
+      component "spear-connect\nspear-chat bridge" as bridge
+      component "spear-chat corpus" as corpus
       component "llama-server\n(serve-embed.sh, CPU)" as cemb
       folder "/state" as cstate
       folder "/corpora" as corpora

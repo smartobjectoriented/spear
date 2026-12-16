@@ -4,7 +4,7 @@
  * The spear-chat program: a chat with a tool-calling model, augmented by
  * retrieval from the session's corpus. Tools are reached three ways:
  * explicit !commands, automatic detection in a question, and the model's
- * own calls.
+ * own calls. Its main() ends the file.
  */
 
 #include <client/spear-chat/chat.h>
@@ -73,6 +73,53 @@
 #include <client/training/training_controller.h>
 #include <client/training/training_launcher.h>
 #include <client/training/training_store.h>
+#include <client/benchmarks/acceptance_child.h>
+#include <client/benchmarks/runner.h>
+#include <client/bridge/bridge_stats.h>
+#include <client/bridge/bridge_watch.h>
+#include <client/bridge/chatgpt_bridge.h>
+#include <client/cli/backend_select.h>
+#include <client/cli/bake_state.h>
+#include <client/cli/claude_context.h>
+#include <client/cli/claude_export.h>
+#include <client/cli/consolidate.h>
+#include <client/cli/corpus_check.h>
+#include <client/cli/corpus_command.h>
+#include <client/cli/corpus_mcp.h>
+#include <client/cli/corpus_where.h>
+#include <client/cli/embed_worker.h>
+#include <client/cli/index_status.h>
+#include <client/cli/machine_config.h>
+#include <client/cli/mount_trees.h>
+#include <client/cli/sandbox_probe.h>
+#include <client/eval/abstention/assemble.h>
+#include <client/eval/abstention/build.h>
+#include <client/eval/abstention/build_pairs.h>
+#include <client/eval/abstention/freeze.h>
+#include <client/eval/abstention/harvest.h>
+#include <client/eval/abstention/harvest_complement.h>
+#include <client/eval/abstention/harvest_pressure.h>
+#include <client/eval/abstention/probe_heldout.h>
+#include <client/eval/abstention/replay_heldout.h>
+#include <client/eval/abstention/review.h>
+#include <client/eval/abstention/topup.h>
+#include <client/eval/abstention/validate.h>
+#include <client/eval/bench_embedders.h>
+#include <client/eval/capabilities/capabilities_bench.h>
+#include <client/eval/knowledge/knowledge_bench.h>
+#include <client/eval/run_eval.h>
+#include <client/eval/skill_gate/skill_gate_bench.h>
+#include <client/retrieval/index_corpus.h>
+#include <client/retrieval/index_dir.h>
+#include <client/standard/standard_check.h>
+#include <client/standard/standard_review.h>
+#include <client/standard/standard_structure_review.h>
+#include <client/supervisor/local_supervisor.h>
+#include <client/supervisor/supervisor_archive.h>
+#include <client/supervisor/supervisor_worker.h>
+#include <client/training/preference_export.h>
+#include <client/training/training_export.h>
+#include <client/training/training_main.h>
 
 #define C_BOLD TERMINAL_UI_C_BOLD
 #define C_DIM TERMINAL_UI_C_DIM
@@ -3461,6 +3508,8 @@ static int chat_loop(struct session *s)
 	return 0;
 }
 
+static void print_commands(void);
+
 /**
  * @brief Entry point of spear-chat.
  *
@@ -3487,6 +3536,7 @@ int chat_main(int argc, char **argv)
 
 	if (arguments->contains("--help") || arguments->contains("-h")) {
 		startup_banner_print_help();
+		print_commands();
 
 		return 0;
 	}
@@ -3515,4 +3565,243 @@ int chat_main(int argc, char **argv)
 	sp_eprint("%s", sp_err_format());
 
 	return 1;
+}
+
+/*
+ * The commands besides the chat: "spear-chat corpus where" runs CorpusWhere.
+ * Each group is a table of its own, run by a function of the same name.
+ */
+
+static const struct sp_command corpus_commands[] = {
+	{ "check", CorpusCheck::main, "which corpora resolved and which are indexed, at container start" },
+	{ "list", CorpusCommand::main, "the registered corpora", true },
+	{ "add", CorpusCommand::main, "register a corpus: add NAME PATH", true },
+	{ "rm", CorpusCommand::main, "unregister a corpus", true },
+	{ "scan", CorpusCommand::main, "register the build-system checkouts found under a directory", true },
+	{ "where", CorpusWhere::main, "the registered corpus the current directory is in" },
+	{ "reindex", CorpusCommand::reindex, "rebuild registered corpora's indexes, as /reindex does" },
+	{ "index", index_corpus_main, "index a build-system checkout into the vector store" },
+	{ "index-dir", index_dir_main, "index any directory (ad-hoc mode)" },
+	{ "status", IndexStatus::main, "the active embedder and every collection of the index" },
+	{ "mount", MountTrees::main, "the host trees a workstation container binds" },
+	{ "mcp", corpus_mcp_main, "the corpus index as an MCP server on stdio" },
+	{ "embed-worker", EmbedWorker::main, "embedding worker: texts on stdin, vectors on stdout" },
+	{ NULL },
+};
+
+static const struct sp_command eval_commands[] = {
+	{ "run", run_eval_main, "retrieval-only evaluation, without calling the model" },
+	{ "runner", runner_main, "real local-model trials and their manifest" },
+	{ "capabilities", CapabilitiesBench::main, "benchmark external capability exposure" },
+	{ "knowledge", KnowledgeBench::main, "benchmark workspace knowledge exposure" },
+	{ "skill-gate", skill_gate_bench_main, "labelled benchmark of the skill gate" },
+	{ "embedders", bench_embedders_main, "embedder bake-off on the retrieval question set" },
+	{ "abstention-assemble", assemble_main, "assemble the trainer records" },
+	{ "abstention-build", build_main, "turn the authored items into trainer records" },
+	{ "abstention-build-pairs", build_pairs_main, "assemble the DPO records" },
+	{ "abstention-freeze", freeze_main, "write and hash the held-out manifest" },
+	{ "abstention-harvest", harvest_main, "sample the model on every scenario and classify it" },
+	{ "abstention-harvest-complement", harvest_complement_main, "run and label the complement pool" },
+	{ "abstention-harvest-pressure", harvest_pressure_main, "run and label the pressure pool" },
+	{ "abstention-probe-heldout", probe_heldout_main, "keep the held-out scenarios that actually fail" },
+	{ "abstention-replay-heldout", replay_heldout_main, "sample the base model on the reserved scenarios" },
+	{ "abstention-review", review_main, "the sign-off table of a harvest" },
+	{ "abstention-topup", topup_main, "sample a subset of scenarios into a harvest" },
+	{ "abstention-validate", validate_main, "audit the preference set before training" },
+	{ NULL },
+};
+
+static const struct sp_command setup_commands[] = {
+	{ "machine-config", machine_config_main, "write client/local.conf from what the machine has" },
+	{ "backend-select", backend_select_main, "pick the chat backend at start-up" },
+	{ "bake-state", bake_state_main, "write a user's state into an image" },
+	{ "consolidate", Consolidate::main, "merge users' workspace knowledge into the common store" },
+	{ "sandbox-probe", SandboxProbe::main, "whether the harness's sandbox runs here" },
+	{ NULL },
+};
+
+static const struct sp_command standard_commands[] = {
+	{ "check", StandardCheck::main, "which standards the image carries, at container start" },
+	{ "review", StandardReview::main, "human review of a standard's extraction" },
+	{ "structure-review", StandardStructureReview::main, "human review of derived table geometry" },
+	{ NULL },
+};
+
+static const struct sp_command supervisor_commands[] = {
+	{ "local", local_supervisor_main, "the local supervisor over a bridged session" },
+	{ "worker", SupervisorWorker::main, "start a supervisor plan's worker session and wait for it" },
+	{ "archive", SupervisorArchive::main, "make room in the supervisor's state for a new plan" },
+	{ NULL },
+};
+
+static const struct sp_command training_commands[] = {
+	{ "export", training_export_main, "export SFT data" },
+	{ "preference-export", preference_export_main, "export preference data" },
+	{ "readiness", training_main_main, "how ready the training store is", true },
+	{ "freeze", training_main_main, "freeze the training store into bundles", true },
+	{ "inspect-bundle", training_main_main, "describe a bundle", true },
+	{ "validate-bundle", training_main_main, "check a bundle", true },
+	{ NULL },
+};
+
+static const struct sp_command bridge_commands[] = {
+	{ "serve", chatgpt_bridge_main, "a SPEAR session driven over MCP (ChatGPT bridge)" },
+	{ "stats", bridge_stats_main, "statistics on a session the bridge drives" },
+	{ "watch", bridge_watch_main, "follow a session the bridge drives" },
+	{ NULL },
+};
+
+static const struct sp_command claude_commands[] = {
+	{ "context", claude_context_main, "what SPEAR adds to every request, for Claude Code" },
+	{ "export", claude_export_main, "the rules and skills of this install, for Claude Code" },
+	{ NULL },
+};
+
+/**
+ * @brief Runs the corpus command its first argument names.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector, "spear-chat corpus" first.
+ * @return The command's exit status.
+ */
+
+static int corpus(int argc, char **argv)
+{
+	return sp_app_run_commands(argc, argv, corpus_commands);
+}
+
+/**
+ * @brief Runs the eval command its first argument names.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector, "spear-chat eval" first.
+ * @return The command's exit status.
+ */
+
+static int eval(int argc, char **argv)
+{
+	return sp_app_run_commands(argc, argv, eval_commands);
+}
+
+/**
+ * @brief Runs the setup command its first argument names.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector, "spear-chat setup" first.
+ * @return The command's exit status.
+ */
+
+static int setup(int argc, char **argv)
+{
+	return sp_app_run_commands(argc, argv, setup_commands);
+}
+
+/**
+ * @brief Runs the standard command its first argument names.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector, "spear-chat standard" first.
+ * @return The command's exit status.
+ */
+
+static int standard(int argc, char **argv)
+{
+	return sp_app_run_commands(argc, argv, standard_commands);
+}
+
+/**
+ * @brief Runs the supervisor command its first argument names.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector, "spear-chat supervisor" first.
+ * @return The command's exit status.
+ */
+
+static int supervisor(int argc, char **argv)
+{
+	return sp_app_run_commands(argc, argv, supervisor_commands);
+}
+
+/**
+ * @brief Runs the training command its first argument names.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector, "spear-chat training" first.
+ * @return The command's exit status.
+ */
+
+static int training(int argc, char **argv)
+{
+	return sp_app_run_commands(argc, argv, training_commands);
+}
+
+/**
+ * @brief Runs the bridge command its first argument names.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector, "spear-chat bridge" first.
+ * @return The command's exit status.
+ */
+
+static int bridge(int argc, char **argv)
+{
+	return sp_app_run_commands(argc, argv, bridge_commands);
+}
+
+/**
+ * @brief Runs the claude command its first argument names.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector, "spear-chat claude" first.
+ * @return The command's exit status.
+ */
+
+static int claude(int argc, char **argv)
+{
+	return sp_app_run_commands(argc, argv, claude_commands);
+}
+
+static const struct sp_command commands[] = {
+	{ "corpus", corpus, "corpora and their index: registry, indexing, status, MCP server" },
+	{ "eval", eval, "evaluations and benchmarks" },
+	{ "setup", setup, "machine and image set-up" },
+	{ "standard", standard, "standards: container check and human reviews" },
+	{ "supervisor", supervisor, "the local supervisor and its worker" },
+	{ "training", training, "training data, bundles and their readiness" },
+	{ "bridge", bridge, "the MCP bridge that lets another assistant drive a session" },
+	{ "claude", claude, "SPEAR context and content for Claude Code" },
+	{ "acceptance-child", acceptance_child_main, "run C test files in the acceptance sandbox" },
+	{ NULL },
+};
+
+/**
+ * @brief Lists the commands besides the chat, after the chat's own help.
+ */
+
+static void print_commands(void)
+{
+	putchar('\n');
+	sp_app_list_commands(stdout, sp_app_prog(), commands);
+}
+
+/**
+ * @brief Starts spear-chat: the chat, or the command a first word names.
+ *
+ * The chat's own arguments are all options, so a first argument that is
+ * not one names a command.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector.
+ * @return The exit status.
+ */
+
+SP_PROGRAM int main(int argc, char **argv)
+{
+	if (argc > 1 && argv[1][0] != '-')
+		return sp_app_run_commands(argc, argv, commands);
+
+	sp_init();
+	sp_app_init(argc, argv);
+
+	return chat_main(argc, argv);
 }

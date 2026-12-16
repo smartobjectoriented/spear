@@ -46,7 +46,7 @@ merely get worse.
 
 `scripts/bootstrap-runtime.sh` does all of it on an inference host
 (`--skip-model --skip-llama` for the embedding part alone): it builds
-`spear-embed-server` and `spear-embed-probe` from the checkout, fetches the
+`spear-embed-server` and `spear-chat` from the checkout, fetches the
 manifest's default embedding models (`embedding.default_models`) into
 `<runtime>/models/embed`, and writes
 the launcher `<runtime>/embed/run-worker.sh`. The launcher pins the card

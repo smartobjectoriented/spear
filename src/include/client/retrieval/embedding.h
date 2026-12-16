@@ -469,4 +469,22 @@ VectorCollection *embedding_staged_collection(VectorStore *client,
 
 VectorCollection *embedding_commit_staged(VectorStore *client, const char *name);
 
+/**
+ * @brief Entry point of spear-chat setup embed-check.
+ *
+ *     spear-chat setup embed-check MODEL LAUNCHER
+ *
+ * Proves a worker end to end, as the runtime bootstrap does: LAUNCHER gets
+ * one short text in MODEL's document semantics over the real protocol, and
+ * the answer is printed as "dim <D> count <N>". A failure is one line too:
+ * "worker exit <status>: <diagnosis>", or the error. The launcher is given
+ * 900 seconds, which covers loading the model on a cold cache.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector.
+ * @return 0 when vectors came back, 1 otherwise, 2 on a usage error.
+ */
+
+int embedding_check_main(int argc, char **argv);
+
 #endif

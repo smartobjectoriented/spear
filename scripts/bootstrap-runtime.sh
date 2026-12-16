@@ -270,7 +270,7 @@ fi
 # ── embedding runtime ────────────────────────────────────────────────
 embed_state() {
     [ -x "$EMBED_BIN/$EMBED_WORKER" ] || { echo absent; return; }
-    [ -x "$EMBED_BIN/spear-embed-probe" ] || { echo broken; return; }
+    [ -x "$EMBED_BIN/spear-chat" ] || { echo broken; return; }
 
     # The worker speaks the protocol of the checkout it was built from: the
     # header's version must be the manifest's.
@@ -316,9 +316,9 @@ else
             cmake -S "$REPO" -B "$EMBED_BUILD" -DCMAKE_BUILD_TYPE=Release \
                 -DSPEAR_BUILD_TESTS=OFF -DSPEAR_WERROR=OFF \
                 -DSPEAR_BIN_DIR="$EMBED_BUILD/bin" >/dev/null
-            cmake --build "$EMBED_BUILD" -j"$(nproc)" --target "$EMBED_WORKER" spear-embed-probe >/dev/null
+            cmake --build "$EMBED_BUILD" -j"$(nproc)" --target "$EMBED_WORKER" spear-chat >/dev/null
             install -D -m 0755 "$EMBED_BUILD/bin/$EMBED_WORKER" "$EMBED_BIN/$EMBED_WORKER"
-            install -D -m 0755 "$EMBED_BUILD/bin/spear-embed-probe" "$EMBED_BIN/spear-embed-probe"
+            install -D -m 0755 "$EMBED_BUILD/bin/spear-chat" "$EMBED_BIN/spear-chat"
             "$REPO/server/scripts/fetch-embed-models.sh" --manifest "$MANIFEST" "$EMBED_MODELS" >/dev/null
             [ "$(embed_state)" = ready ] || { echo "  embedding runtime still does not satisfy the manifest" >&2; exit 1; }
             ok "built $EMBED_BIN, models in $EMBED_MODELS"
@@ -381,7 +381,7 @@ LAUNCHER
     #
     # The state check proves the files; only this proves the worker.
     if [ "$PROBE" = 1 ] && [ "$MODE" = verify ] && [ -x "$LAUNCH" ]; then
-        probe_out=$("$EMBED_BIN/spear-embed-probe" "$EMBED_MODEL" "$LAUNCH" 2>&1 | tail -1)
+        probe_out=$("$EMBED_BIN/spear-chat" setup embed-check "$EMBED_MODEL" "$LAUNCH" 2>&1 | tail -1)
         case "$probe_out" in
             "dim $EMBED_DIM count 1")
                 ok "worker probe: $EMBED_MODEL -> $EMBED_DIM dimensions" ;;

@@ -129,7 +129,7 @@ serve``.  ``spear-chat --help`` lists the groups after the chat's options,
      - ``context``, ``export``.
    * - ``setup``
      - ``machine-config``, ``backend-select``, ``bake-state``,
-       ``consolidate``, ``sandbox-probe``.
+       ``consolidate``, ``sandbox-probe``, ``embed-check``.
    * - ``acceptance-child``
      - A single command: runs a task's acceptance tests, in the sandbox
        ``spear-chat`` is copied into for them.
@@ -145,9 +145,6 @@ The other programs of ``bin/``:
    * - ``spear-network-watch``
      - Checks a tunnel's connectivity and recovers it; copied alone into an
        image's bootstrap kit and onto the docker host.
-   * - ``spear-embed-probe``
-     - Encodes one text through an embedding worker, end to end; built alone
-       on an inference host.
    * - ``spear-embed-server``
      - The embedding server.
    * - ``spear-tools``

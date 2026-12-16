@@ -16,7 +16,6 @@ frame "spear-chat" as chat {
   component "acceptance-child" as c_acc
 }
 component "spear-network-watch" as netw
-component "spear-embed-probe" as probe
 component "spear-embed-server" as emb
 component "spear-tools" as tls
 
@@ -53,6 +52,7 @@ c_chat ..> p_cli : and 14 other packages
 c_corpus ..> p_cli
 c_corpus ..> p_retrieval
 c_setup ..> p_cli
+c_setup ..> p_retrieval
 c_claude ..> p_cli
 c_std ..> p_standard
 c_sup ..> p_supervisor
@@ -61,7 +61,6 @@ c_trn ..> p_training
 c_evl ..> p_eval
 c_evl ..> p_benchmarks
 c_acc ..> p_benchmarks
-probe ..> p_retrieval
 emb ..> p_embed
 tls ..> p_tdocker
 tls ..> p_tdesign

@@ -52,8 +52,8 @@ fi
 [ -n "$IMAGE" ] || die "no image: run spear-init, or pass --image"
 docker image inspect "$IMAGE" >/dev/null 2>&1 || die "$IMAGE is not here: spear --pull"
 
-WORKSPACES="$(. "$PRIVATE/local.conf" >/dev/null 2>&1; printf '%s' "${SPEAR_BAKE:-}")"
-[ -n "$WORKSPACES" ] || die "spear-private/local.conf names no corpus (SPEAR_BAKE)"
+WORKSPACES="$(. "$PRIVATE/local.conf" >/dev/null 2>&1; printf '%s' "${SPEAR_PROJECT_CORPORA:-${SPEAR_BAKE:-}}")"
+[ -n "$WORKSPACES" ] || die "spear-private/local.conf names no corpus (SPEAR_PROJECT_CORPORA)"
 
 docker run --rm --user "$(id -u):$(id -g)" \
     -v "$STATE:/state:ro" -v "$PRIVATE:/private" \

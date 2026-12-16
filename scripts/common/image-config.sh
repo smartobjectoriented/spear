@@ -8,14 +8,14 @@
 # marker, which spear-configure carries over when it regenerates the rest. The project ones go in the project's own
 # spear-private/local.conf, found from the current directory.
 
-IMAGE_CONFIG_KEYS="base-corpora bake knowledge entity project-name registry entity-registry image"
+IMAGE_CONFIG_KEYS="base-corpora project-corpora knowledge entity project-name registry entity-registry image"
 
 image_config_usage() {
     cat <<'EOF'
 spear-image config                        every image setting, its value and its file
 spear-image config KEY                    one value
 spear-image config KEY VALUE              set it
-spear-image config KEY --add a,b          add corpora to a list (base-corpora, bake, knowledge)
+spear-image config KEY --add a,b          add corpora to a list (base-corpora, project-corpora, knowledge)
 spear-image config KEY --rm a,b           remove corpora from a list
 spear-image config KEY --unset            remove the setting
 
@@ -26,7 +26,7 @@ Keys:
   registry         SPEAR_REGISTRY_IMAGE  repository get/publish/update use     machine
   entity-registry  SPEAR_<ENTITY>_REGISTRY  host a private image may go to     machine
   image            SPEAR_IMAGE           the image the spear launcher runs     machine
-  bake             SPEAR_BAKE            the project's corpora                 project
+  project-corpora  SPEAR_PROJECT_CORPORA the project's corpora                 project
   project-name     SPEAR_PROJECT_NAME    tag suffix and licensee of a project  project
 
 A corpus must be registered (spear-chat corpus list). Project keys need the current
@@ -39,7 +39,7 @@ EOF
 image_config_var() {
     case "$1" in
         base-corpora) echo SPEAR_BASE_CORPORA ;;
-        bake) echo SPEAR_BAKE ;;
+        project-corpora) echo SPEAR_PROJECT_CORPORA ;;
         knowledge) echo SPEAR_KNOWLEDGE ;;
         entity) echo SPEAR_ENTITY ;;
         project-name) echo SPEAR_PROJECT_NAME ;;
@@ -57,7 +57,7 @@ image_config_var() {
 
 image_config_file() {
     case "$1" in
-        bake|project-name)
+        project-corpora|project-name)
             [ -n "${SPEAR_PROJECT_CONFIG:-}" ] \
                 || die "'$1' is a project setting: run this inside a project (spear-init creates one)"
             echo "$SPEAR_PROJECT_CONFIG" ;;
@@ -70,7 +70,9 @@ image_config_file() {
 # The value FILE gives VAR, read in a subshell so nothing else leaks.
 
 image_config_read() {
-    ( . "$1" >/dev/null 2>&1; printf '%s' "${!2:-}" )
+    ( . "$1" >/dev/null 2>&1
+      [ "$2" != SPEAR_PROJECT_CORPORA ] || : "${SPEAR_PROJECT_CORPORA:=${SPEAR_BAKE:-}}"
+      printf '%s' "${!2:-}" )
 }
 
 # Rewrites FILE with VAR set to VALUE, or removed when VALUE is unset (no
@@ -118,7 +120,7 @@ image_config_check_corpora() {
 
 image_config_check() {
     case "$1" in
-        base-corpora|bake) image_config_check_corpora "$2" ;;
+        base-corpora|project-corpora) image_config_check_corpora "$2" ;;
         knowledge) [ "$2" = all ] || image_config_check_corpora "$2" ;;
         entity|project-name)
             [[ "$2" =~ ^[a-z0-9][a-z0-9._-]{0,59}$ ]] \
@@ -144,7 +146,7 @@ image_config_show() {
     for key in $IMAGE_CONFIG_KEYS; do
         case "$key" in
             entity-registry) [ "${SPEAR_ENTITY:-local}" != local ] || continue ;;
-            bake|project-name) [ -n "${SPEAR_PROJECT_CONFIG:-}" ] || continue ;;
+            project-corpora|project-name) [ -n "${SPEAR_PROJECT_CONFIG:-}" ] || continue ;;
         esac
         var="$(image_config_var "$key")"
         file="$(image_config_file "$key")"
@@ -177,8 +179,20 @@ image_config() {
 
     local key="$1" var file value
     shift
+    if [ "$key" = bake ]; then
+        echo "spear-image: 'bake' is now 'project-corpora'" >&2
+        key=project-corpora
+    fi
     var="$(image_config_var "$key")"
     file="$(image_config_file "$key")"
+
+    # A project file written before the rename keeps its list: the old line
+    # is renamed where it stands.
+
+    if [ "$key" = project-corpora ] && grep -qE '^(export )?SPEAR_BAKE=' "$file"; then
+        sed -i -E 's/^(export )?SPEAR_BAKE=/\1SPEAR_PROJECT_CORPORA=/' "$file"
+        echo "renamed SPEAR_BAKE to SPEAR_PROJECT_CORPORA in $file" >&2
+    fi
 
     case "${1:-}" in
         "") image_config_read "$file" "$var"; echo; return ;;
@@ -187,7 +201,7 @@ image_config() {
             echo "$key unset in $file"
             return ;;
         --add|--rm)
-            case "$key" in base-corpora|bake|knowledge) ;; *) die "$1 is for a list: base-corpora, bake or knowledge" ;; esac
+            case "$key" in base-corpora|project-corpora|knowledge) ;; *) die "$1 is for a list: base-corpora, project-corpora or knowledge" ;; esac
             [ -n "${2:-}" ] || die "$1 needs corpus names: a,b"
             [ "$1" = --rm ] || image_config_check "$key" "$2"
             value="$(image_config_edit_list "${1#--}" "$(image_config_read "$file" "$var")" "$2")" ;;

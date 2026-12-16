@@ -73,9 +73,10 @@ export SPEAR_BENCH_DIR=/path/to/spear-private/benches
 # Optional unique project image suffix (prefer setting this per project).
 #export SPEAR_PROJECT_NAME=my-project
 
-# Corpora to bake writable into the image rather than mount at run time (was
-# --bake). Empty => the trees stay mounted and live.
-#export SPEAR_BAKE=
+# The project's corpora, baked writable into the project image rather than
+# mounted at run time (--project-corpora). Empty => the trees stay mounted
+# and live.
+#export SPEAR_PROJECT_CORPORA=
 
 # A store holding a standard this image is entitled to bake (was --standards),
 # and whether it carries that licensed document (was --licensed). A licensed

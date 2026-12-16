@@ -7,7 +7,7 @@ participant "spear-private/scripts/spear\n(project launcher)" as Proj
 participant "docker" as Docker
 participant "entrypoint.sh" as Entry
 participant "project-content.sh" as Content
-participant "spear-setup consolidate" as Cons
+participant "spear-chat setup consolidate" as Cons
 participant "spear-chat\n(/opt/spear/bin)" as Chat
 
 Operator -> Gen : spear (inside a project tree)
@@ -26,7 +26,7 @@ opt SPEAR_PROJECT_PRIVATE is set
   Content -> Content : _spear_merge rules.d / skills / benches\n(image copy, then project copy)
   opt spear-private/knowledge.sqlite3 (not a symlink)
     Content -> Content : mktemp common dir; symlink the image's\n/opt/spear/common entries; copy knowledge.sqlite3
-    Content -> Cons : spear-setup consolidate --into <tmp>/knowledge.sqlite3\nspear-private/knowledge.sqlite3 --apply
+    Content -> Cons : spear-chat setup consolidate --into <tmp>/knowledge.sqlite3\nspear-private/knowledge.sqlite3 --apply
     Cons --> Content : status
     alt merged
       Content -> Content : export SPEAR_COMMON_STATE_DIR=<tmp>
@@ -35,7 +35,7 @@ opt SPEAR_PROJECT_PRIVATE is set
     end
   end
 end
-Entry -> Entry : spear-setup sandbox-probe;\nspear-corpus check; spear-standard check
+Entry -> Entry : spear-chat setup sandbox-probe;\nspear-chat corpus check; spear-chat standard check
 Entry -> Entry : . embed-endpoint.sh (SPEAR_EMBED_URL)
 Entry -> Chat : exec $BIN/spear-chat
 @enduml

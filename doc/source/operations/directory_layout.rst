@@ -35,10 +35,12 @@ Top level
        (build and documentation tools) and ``src/include/``, which holds
        every header under the same tree (``src/include/client/cli/…``).
        Each program is one directory named after it, beside the blocks of
-       its component: ``src/client/spear-chat/main.cpp`` holds its
-       ``main()``.
+       its component: ``main()`` ends the program's principal file, such
+       as ``src/client/spear-chat/chat.cpp``.
    * - ``bin/``
-     - The programs, ``spear-<name>``, as the build leaves them.  Not tracked.
+     - The programs as the build leaves them: ``spear-chat``,
+       ``spear-network-watch`` and ``spear-embed-probe`` (client),
+       ``spear-embed-server`` (server) and ``spear-tools``.  Not tracked.
    * - ``client/``
      - The application directory: the launchers, the configuration
        (``local.conf``, ``projects.json``) and the data files the programs
@@ -85,17 +87,22 @@ directory under ``src/client/``, and its headers sit in the same place under
 (``#include <client/retrieval/embedding.h>``). The following table is the
 implemented layout, not a proposed package structure.
 
-Each program has its own directory, named after the executable:
-``main.cpp`` holds its ``main()``, and beside it are the ``.cpp`` files that
-only this program runs, their headers under
-``src/include/<component>/<program>/``.  The chat is
-``src/client/spear-chat/chat.cpp`` (``chat_main()``), started by
-``src/client/spear-chat/main.cpp``; the entry classes of ``spear-corpus``
-(``CorpusCommand``, ``EmbedWorker``…) sit in ``src/client/spear-corpus/``.
-``spear_program(<component>)`` in ``cmake/SpearBlock.cmake`` builds the
-executable from ``main.cpp`` and puts the other files of the directory in
-the component's library, like those of a block.  Code that more than one
-program runs stays in a block directory.
+The client is one program, ``spear-chat``, in ``src/client/spear-chat/``.
+Run without a command word, it starts the chat; a first word names a command
+group (``spear-chat corpus add``, ``spear-chat setup consolidate``) whose
+entries live in the blocks: ``cli/`` for ``corpus``, ``setup`` and
+``claude``, ``standard/``, ``supervisor/``, ``bridge/``, ``training/``, and
+``eval/`` and ``benchmarks/`` for ``eval`` and ``acceptance-child``.  Two
+helpers are programs of their own because they are copied alone onto
+machines without SPEAR: ``spear-network-watch``
+(``src/client/spear-network-watch/``) and ``spear-embed-probe``
+(``src/client/spear-embed-probe/``).  There is no ``main.cpp``: ``main()``
+ends the program's principal file, after the tables of its commands in
+``src/client/spear-chat/chat.cpp``.  ``spear_program(<component>)`` in
+``cmake/SpearBlock.cmake`` builds the executable from the directory's files
+and also puts them in the component's library, like those of a block, where
+the tests reach them; ``main()`` is declared ``SP_PROGRAM`` (weak) so that a
+test's own ``main()`` takes precedence.
 
 Each block is C++ classes, at least one per block: ``ToolRouter`` and
 ``Host`` in ``harness/``, ``AgentRuntime`` in ``agent/integration/``,
@@ -173,8 +180,9 @@ classes are written.
    * - ``tests/``, ``eval/``, ``benchmarks/``
      - Validation and evaluation, outside the live architecture.
    * - ``spear-*/``
-     - One directory per program (``spear-chat/``, ``spear-corpus/``,
-       ``spear-setup/``…): its ``main.cpp`` and the files only it runs.
+     - One directory per program (``spear-chat/``, ``spear-embed-probe/``,
+       ``spear-network-watch/``): its principal file, ``main()`` at its
+       end.
    * - ``doc/``
      - Standalone notes beside the code.
 
@@ -209,7 +217,8 @@ names one existing directory holding source files.
      - Notes
    * - Interactive CLI
      - ``src/client/cli/``
-     - what the chat runs; its ``main()`` is in ``src/client/spear-chat/``
+     - what the chat runs, and the ``corpus``, ``setup`` and ``claude``
+       commands; ``main()`` is in ``src/client/spear-chat/``
    * - Session Bridge
      - ``src/client/bridge/``
      - ChatGPT bridge client
@@ -330,14 +339,14 @@ names one existing directory holding source files.
        completion/                   verdict.cpp, agent_finalization.cpp
        state/                        session_store.cpp, tracing.cpp, workspace_knowledge.cpp
        training/                     training_controller.cpp, training_data.cpp
-       spear-chat/                   main.cpp, chat.cpp
-       spear-corpus/                 main.cpp, corpus_command.cpp, embed_worker.cpp
-       spear-*/                      one directory per other program
+       spear-chat/                   chat.cpp: the chat and its command groups
+       spear-network-watch/          network_watch.cpp
+       spear-embed-probe/            embed_probe.cpp
      src/server/                     SPEAR Server (headers: src/include/server/)
        embed/                        worker.cpp
-       spear-embed-server/           main.cpp
+       spear-embed-server/           embed_server.cpp
      src/common/                     sp_*.c: the common library (headers: src/include/common/)
-     src/tools/                      image and documentation tools (spear-tools/main.cpp)
+     src/tools/                      image and documentation tools (spear-tools/tools.cpp)
      server/inference/               serve.sh, install-llamacpp.sh
 
 The directory ``src/client/state/`` contains C source files; it
@@ -378,7 +387,7 @@ The server component
    * - ``server/embed/``
      - Notes on the embedding worker, whose code is
        ``src/server/embed/worker.cpp``, built with
-       ``src/server/spear-embed-server/main.cpp`` as ``spear-embed-server``:
+       ``src/server/spear-embed-server/embed_server.cpp`` as ``spear-embed-server``:
        it answers the client's remote embedding requests from this host's
        ``/v1/embeddings`` endpoint.
    * - ``server/runtime/``
@@ -627,14 +636,15 @@ image ``/opt/spear/bin`` likewise follows ``/usr/local/bin``.
    * - ``spear-chat``
      - ``client/spear-chat.sh``
      - the assistant
-   * - ``spear-corpus``
-     - ``bin/spear-corpus``
-     - the corpus registry (``/corpus`` in the chat)
+   * - ``spear-chat <group>``
+     - ``bin/spear-chat``
+     - a command group (``spear-chat --help``); ``spear-chat corpus`` is the
+       corpus registry (``/corpus`` in the chat)
    * - ``spear-index``
-     - ``bin/spear-corpus index-dir``
+     - ``bin/spear-chat corpus index-dir``
      - index any tree
    * - ``spear-reindex``
-     - ``bin/spear-corpus index``
+     - ``bin/spear-chat corpus index``
      - rebuild a build-system corpus with the curated walk
    * - ``spear-server``
      - ``server/inference/serve.sh``
@@ -648,15 +658,15 @@ image ``/opt/spear/bin`` likewise follows ``/usr/local/bin``.
      - a published image on a machine that has docker and nothing else
        (:ref:`container_run_reds`)
 
-``spear-chat --help`` lists every flag — permissions, model, corpus — and is
-answered before any server is started or any corpus resolved, so it costs
-nothing.  The launchers start the programs by absolute path
-(``scripts/common/spear-bin.sh``): ``SPEAR_BIN_DIR`` when it is set, else
-this checkout's ``bin/``, else the programs ``make install`` put on
+``spear-chat --help`` lists every flag — permissions, model, corpus — then
+the command groups, and is answered before any server is started or any
+corpus resolved, so it costs nothing.  The launchers start the programs by
+absolute path (``scripts/common/spear-bin.sh``): ``SPEAR_BIN_DIR`` when it is
+set, else this checkout's ``bin/``, else the programs ``make install`` put on
 ``PATH``.  The programs read their data files (prompts, tool schemas, rules)
 from the tree they were built from; ``SPEAR_ROOT`` names another one.
 
-``spear-corpus list``, ``add``, ``rm`` and ``scan`` run
+``spear-chat corpus list``, ``add``, ``rm`` and ``scan`` run
 ``corpus_registry_handle_corpus_command()`` (``cli/corpus_registry.cpp``),
 which is also what ``/corpus`` calls inside the chat: one registry and one
 implementation.  ``env.sh`` reads ``client/local.conf`` as ``spear-chat.sh``

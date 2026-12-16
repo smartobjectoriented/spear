@@ -24,9 +24,10 @@ values, JSON, files, processes, HTTP, regular expressions — is the common
 library, ``src/common/`` (``<common/sp.h>`` and the ``sp_*.h`` it is split
 into).
 
-Each program is one file of its own at the top of its component,
-``src/client/spear-<name>.cpp``, holding its ``main()``; the build makes it
-the executable ``bin/spear-<name>``.
+Each program is one directory of its component named after its executable,
+``src/client/spear-chat/`` for ``bin/spear-chat``; ``main()`` ends its
+principal file, declared ``SP_PROGRAM``.  A command a program runs is an
+entry function of a block, named in the program's table of commands.
 
 Style
 *****

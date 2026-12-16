@@ -6,7 +6,7 @@ Classes: retrieval, context and state
 
 The classes of the blocks that feed the model and remember what it learned:
 Retrieval / RAG, Context Selection, Exploration, Learning and Persistent
-State (see :ref:`architecture`), then the entry classes of the programs
+State (see :ref:`architecture`), then the entry classes of the commands
 that serve them. Each section draws the classes and structs declared in
 ``src/include/client/<package>/*.h``. Classes
 of other packages appear as grey boxes in their own package frame, by name
@@ -48,8 +48,8 @@ take their filters as the option structs. ``EmbeddingModel``
 (``embedding.h``) is the table of known models with the prefixes they need;
 the ``embedding_*`` functions embed locally or on a remote GPU and return a
 ``VectorStoreVectors`` block. ``IndexCorpusFile`` and ``index_dir_file`` are
-the files collected by the two indexers, ``spear-corpus index`` and
-``spear-corpus index-dir`` (see :ref:`retrieval`).
+the files collected by the two indexers, ``spear-chat corpus index`` and
+``spear-chat corpus index-dir`` (see :ref:`retrieval`).
 
 .. raw:: html
 
@@ -399,7 +399,7 @@ of ``kind`` and ``provenance`` are elided.
 
 .. _uml_classes_data_programs:
 
-Program entry classes
+Command entry classes
 ---------------------
 
 .. raw:: html
@@ -419,17 +419,18 @@ Program entry classes
 
 .. rst-class:: center
 
-*Program entry classes: one subcommand each*
+*Command entry classes: one command each*
 
-Each class here is the entry point of one subcommand of ``spear-corpus``,
-``spear-setup``, ``spear-standard``, ``spear-supervisor`` or
-``spear-embed-probe``, declared in the program's directory
-(``src/include/client/spear-corpus/``...), with a single static ``main``
-(``CorpusCommand`` adds ``reindex``); they hold no state, so the diagram
-shows only what they reach in other packages. ``Consolidate`` merges users' knowledge into the team's
-common store; ``IndexStatus``, ``CorpusCheck``, ``EmbedProbe`` and
-``EmbedWorker`` inspect or serve the vector store and embeddings;
-``StandardCheck`` and ``SandboxProbe`` check a standard and the sandbox.
-``CorpusCommand``, ``CorpusWhere``, ``MountTrees``, ``SupervisorArchive``
-and ``SupervisorWorker`` use only free functions of ``cli``, ``supervisor``
-and ``bridge``, hence have no outgoing edge. See :ref:`deployment`.
+Each class here is the entry point of one command of ``spear-chat``, drawn in
+the frame of its group with, in parentheses, the package that declares it
+(``src/include/client/cli/``...), or of the separate program
+``spear-embed-probe``.  Each has a single static ``main`` (``CorpusCommand``
+adds ``reindex``) that the group's table in
+``src/client/spear-chat/chat.cpp`` names; they hold no state, so the diagram
+shows only what they reach in other packages.  ``Consolidate`` merges users'
+knowledge into the team's common store; ``IndexStatus``, ``CorpusCheck``,
+``EmbedProbe`` and ``EmbedWorker`` inspect or serve the vector store and
+embeddings; ``StandardCheck`` and ``SandboxProbe`` check a standard and the
+sandbox.  ``CorpusCommand``, ``CorpusWhere``, ``MountTrees``,
+``SupervisorArchive`` and ``SupervisorWorker`` use only free functions of
+``cli``, ``supervisor`` and ``bridge``, hence have no outgoing edge. See :ref:`deployment`.

@@ -4,7 +4,8 @@
 /*
  * Effective-connectivity checks and bounded-backoff recovery for tunnels:
  * `check` prints "ok" or the failure reason, `watch` keeps watching and
- * recovering until the parent dies.
+ * recovering until the parent dies. The spear-network-watch program; its
+ * main() ends the file.
  */
 
 #include <client/spear-network-watch/network_watch.h>
@@ -443,4 +444,20 @@ int network_watch_main(int argc, char **argv)
 	}
 
 	return watch();
+}
+
+/**
+ * @brief Starts spear-network-watch.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector.
+ * @return The exit status.
+ */
+
+SP_PROGRAM int main(int argc, char **argv)
+{
+	sp_init();
+	sp_app_init(argc, argv);
+
+	return network_watch_main(argc, argv);
 }

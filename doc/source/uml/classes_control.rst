@@ -52,7 +52,7 @@ two terminals cannot write the same history, and for each turn builds a
 ``TaskRequest`` and calls ``TaskController::run()``. It is not a class.
 Settings, backend selection, machine configuration and fine-tuning commands
 are modules of free functions; backend selection and machine configuration
-are those of ``spear-setup`` (``src/client/spear-setup/``), drawn in its
+are the ``spear-chat setup`` commands (``src/client/cli/``), drawn in their
 frame. The structs shown are what they pass around:
 ``chat_settings_env_option`` and ``chat_settings_env_switch`` describe the
 command-line flags that map to environment variables,
@@ -119,7 +119,7 @@ CLI: corpora and knowledge
 one ``VectorCollection`` to the path prefix it indexes. ``CorpusIndex``
 (``corpus_mcp.h``) is the index that the corpus MCP server queries.
 ``corpus_registry_component``, ``knowledge_commands_library_skill`` and
-``claude_export_session_file`` (of ``spear-claude``) are plain records
+``claude_export_session_file`` (of ``spear-chat claude``) are plain records
 returned by the corpus registry, the skill library and the export of a
 session. They are not linked
 to the other classes in the diagram.

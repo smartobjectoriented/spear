@@ -687,7 +687,7 @@ static int build(Vec *files)
 }
 
 /**
- * @brief Entry point of `spear-corpus index-dir`.
+ * @brief Entry point of `spear-chat corpus index-dir`.
  *
  * Builds the index in a working collection and swaps it in at the end, so a
  * failure leaves the previous index intact.

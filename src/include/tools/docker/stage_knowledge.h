@@ -12,7 +12,7 @@
  * workspaces never travel, since they are named after a path on this host.
  *
  * The records come from the team's common store, $SPEAR_COMMON_STATE_DIR,
- * where spear-setup consolidate merges what users have learned; without one, from
+ * where spear-chat setup consolidate merges what users have learned; without one, from
  * the builder's own store. With no workspace named, OUT is left empty and the
  * image has no common knowledge.
  */

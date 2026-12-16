@@ -76,7 +76,7 @@ Command line
    * - ``spear-chat --record FILE`` / ``--replay FILE``
      - write down every model turn, or answer from a recording while the
        tools, files and gates still run for real
-   * - ``spear-corpus list|add|rm|scan``
+   * - ``spear-chat corpus list|add|rm|scan``
      - manage the corpus registry (``/corpus`` in the chat)
    * - ``spear-server``
      - ``llama-server`` alone
@@ -91,7 +91,7 @@ Command line
    attached. To work on another tree, ``cd`` into it — no flag relocates the
    workspace. See :doc:`/using/projects`.
 
-``spear-corpus scan <workspace>`` splits a multi-component tree into
+``spear-chat corpus scan <workspace>`` splits a multi-component tree into
 per-component corpora by file count; the chat offers the same split
 automatically when you open such a workspace.  The command-line tool and the
 in-chat ``/corpus`` are one implementation — same registry, same walk.

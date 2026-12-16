@@ -281,8 +281,14 @@ sp_val *review_main_with(const char *path)
 
 int review_main(int argc, char **argv)
 {
+	if (sp_app_help(argc, argv,
+			"HARVEST_JSON\n"
+			"\n"
+			"Prints the sign-off table of a harvest."))
+		return 0;
+
 	if (argc < 2) {
-		sp_eprint("usage: spear-eval abstention-review HARVEST_JSON");
+		sp_eprint("usage: spear-chat eval abstention-review HARVEST_JSON");
 
 		return 1;
 	}

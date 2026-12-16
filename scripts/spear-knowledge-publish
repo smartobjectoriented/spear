@@ -11,7 +11,7 @@
 # change. Then commit that file: a colleague's container merges it over the
 # image's knowledge at its next start, after a git pull, without a new image.
 #
-# The merge is the image's own (spear-setup consolidate): only docker is
+# The merge is the image's own (spear-chat setup consolidate): only docker is
 # needed, not a SPEAR checkout.
 set -euo pipefail
 
@@ -58,8 +58,8 @@ WORKSPACES="$(. "$PRIVATE/local.conf" >/dev/null 2>&1; printf '%s' "${SPEAR_BAKE
 docker run --rm --user "$(id -u):$(id -g)" \
     -v "$STATE:/state:ro" -v "$PRIVATE:/private" \
     -e SPEAR_APP_DIR=/opt/spear/client \
-    --entrypoint /opt/spear/bin/spear-setup "$IMAGE" \
-    consolidate --into /private/knowledge.sqlite3 --workspaces "$WORKSPACES" \
+    --entrypoint /opt/spear/bin/spear-chat "$IMAGE" \
+    setup consolidate --into /private/knowledge.sqlite3 --workspaces "$WORKSPACES" \
     "${APPLY[@]}" /state/knowledge.sqlite3
 
 if [ "${#APPLY[@]}" -gt 0 ]; then

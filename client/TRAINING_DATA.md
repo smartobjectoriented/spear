@@ -5,8 +5,8 @@ one-target SFT samples (FT1), and mines exact-context paired plus grounded
 unpaired preference observations (FT2). It does **not** automatically train
 itself. FT3 adds governed readiness decisions and immutable bundle freezing.
 
-Run `spear-training readiness --source audit/training-data` to inspect the
-real store. Run `spear-training freeze --source audit/training-data
+Run `spear-chat training readiness --source audit/training-data` to inspect the
+real store. Run `spear-chat training freeze --source audit/training-data
 --output audit/training-data` only when a snapshot is wanted. The bundle keeps
 semantic OpenAI messages, source checksums, policies, governance, a held-out
 evaluation plan, Axolotl configuration, and a human runbook.

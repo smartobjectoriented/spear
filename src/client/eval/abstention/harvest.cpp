@@ -1056,6 +1056,13 @@ int harvest_main_with(const char *out_path, int64_t repeats_for_failures)
 
 int harvest_main(int argc, char **argv)
 {
+	if (sp_app_help(argc, argv,
+			"[OUT_JSON]\n"
+			"\n"
+			"Samples the model on every scenario and classifies the answers into\n"
+			"OUT_JSON, harvest.json by default."))
+		return 0;
+
 	if (harvest_main_with(argc > 1 ? argv[1] : "harvest.json", 3) < 0) {
 		fflush(stdout);
 		fprintf(stderr, "%s\n", sp_err_format());

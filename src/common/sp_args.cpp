@@ -10,6 +10,7 @@
  */
 
 #include <common/sp_args.h>
+#include <common/sp_app.h>
 
 #include <errno.h>
 #include <stdlib.h>
@@ -1721,7 +1722,15 @@ Args *Args::create(const struct sp_args_parser_opt *opts)
 	if (!opts)
 		opts = &none;
 
-	p->prog = opts->prog ? opts->prog : sp_strdup(program_invocation_short_name);
+	/* By default, the name the program or its subcommand runs under. */
+
+	if (opts->prog)
+		p->prog = opts->prog;
+	else if (Strv::at(sp_app_argv(), 0))
+		p->prog = sp_strdup(sp_app_prog());
+	else
+		p->prog = sp_strdup(program_invocation_short_name);
+
 	p->usage = opts->usage;
 	p->description = opts->description;
 	p->epilog = opts->epilog;

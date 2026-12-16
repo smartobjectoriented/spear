@@ -37,7 +37,7 @@ SP_EXC_DECLARE(TreeTruncated);
 
 /** @brief Name of the executable whose entry point is index_dir_main(). */
 
-#define INDEX_DIR_PROGRAM "spear-corpus index-dir"
+#define INDEX_DIR_PROGRAM "spear-chat corpus index-dir"
 
 /** @brief Size above which a file is not indexed. */
 
@@ -234,7 +234,7 @@ bool index_dir_wanted(const char *name);
 Vec *index_dir_collect(void);
 
 /**
- * @brief Entry point of `spear-corpus index-dir`.
+ * @brief Entry point of `spear-chat corpus index-dir`.
  *
  * Builds the index in a working collection and swaps it in at the end, so a
  * failure leaves the previous index intact.

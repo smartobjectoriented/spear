@@ -13,9 +13,9 @@
 #include <client/harness/tool_primitives.h>
 #include <common/sp_fs.h>
 
-/* Executable of the child runner, and the name it is staged under. */
+/* spear-chat runs the tests as its acceptance-child command, staged as run_tests. */
 
-#define CHILD_PROGRAM "spear-acceptance-child"
+#define CHILD_PROGRAM "spear-chat"
 #define CHILD_NAME "run_tests"
 
 /*
@@ -175,7 +175,7 @@ static bool run_in(const char *directory, const char *root, const sp_val *tests,
 	if (!profile)
 		return false;
 
-	argv = Strv::of(ACCEPTANCE_ORACLE_DIR "/" CHILD_NAME, NULL);
+	argv = Strv::of(ACCEPTANCE_ORACLE_DIR "/" CHILD_NAME, "acceptance-child", NULL);
 	argv->extend(names);
 	workspace = Workspace::from_path(copy, false, NULL);
 
@@ -248,10 +248,10 @@ static bool run_in(const char *directory, const char *root, const sp_val *tests,
  *
  * The workspace is duplicated into a temporary directory, without its
  * version-control data and build products (.build/, object files); the
- * spear-acceptance-child executable, found beside the running one, is
- * copied under ACCEPTANCE_ORACLE_DIR with the tests and run there with read
- * access to the filesystem and write access to the duplicate only. The
- * temporary directory is removed before returning.
+ * spear-chat executable, found beside the running one, is copied under
+ * ACCEPTANCE_ORACLE_DIR with the tests and run there as acceptance-child,
+ * with read access to the filesystem and write access to the duplicate only.
+ * The temporary directory is removed before returning.
  *
  * One report per test file is expected. A sandbox that cannot be established,
  * or that refuses or never starts the command, yields a single report of

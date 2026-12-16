@@ -514,6 +514,12 @@ static int run(void)
 
 int build_main(int argc, char **argv)
 {
+	if (sp_app_help(argc, argv,
+			"\n"
+			"Samples every authored pair and writes synthetic_samples.json after\n"
+			"each one."))
+		return 0;
+
 	if (run() < 0) {
 		sp_eprint("%s", sp_err_format());
 

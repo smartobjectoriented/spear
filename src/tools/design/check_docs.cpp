@@ -272,6 +272,12 @@ int CheckDocs::main(int argc, char **argv)
 	xmlDocPtr doc;
 	size_t i, j, k;
 
+	if (sp_app_help(argc, argv,
+			"\n"
+			"Offline documentation preflight: references, toctrees, figures, the\n"
+			"source architecture and the diagrams."))
+		return 0;
+
 	label_re = Re::compile("^\\.\\. _([^:]+):\\s*$", SP_RE_M);
 	ref_re = Re::compile(":(ref|doc):`([^`]+)`", 0);
 	image_re = Re::compile("^\\s*\\.\\. (?:image|figure)::\\s+(\\S+)", SP_RE_M);

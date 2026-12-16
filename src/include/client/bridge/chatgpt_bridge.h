@@ -999,7 +999,7 @@ char *chatgpt_bridge_load_token(const char *path);
 Set *chatgpt_bridge_event_groups(const Strv *given, const char *path);
 
 /**
- * @brief The command line of spear-bridge, parsed.
+ * @brief The command line of spear-chat bridge, parsed.
  */
 
 struct chatgpt_bridge_options {
@@ -1054,7 +1054,7 @@ ThinkingPolicy *chatgpt_bridge_operator_thinking(const char *profile,
 							 const sp_val *env);
 
 /**
- * @brief Runs spear-bridge until it is interrupted or terminated.
+ * @brief Runs spear-chat bridge until it is interrupted or terminated.
  *
  * @param argc  Number of arguments, the program name included.
  * @param argv  [--host H] [--port N] [--root DIR]... [--spear-arg ARG]...

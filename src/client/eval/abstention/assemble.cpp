@@ -231,6 +231,12 @@ static int run(void)
 
 int assemble_main(int argc, char **argv)
 {
+	if (sp_app_help(argc, argv,
+			"\n"
+			"Writes preference_train.jsonl from synthetic_samples.json and prints\n"
+			"the counts."))
+		return 0;
+
 	if (run() < 0) {
 		sp_eprint("%s", sp_err_format());
 

@@ -160,7 +160,7 @@ char *claude_context_knowledge(const char *prompt, const char *workspace_id, con
 
 static void report_failure(void)
 {
-	sp_eprint("spear-claude context: %s: %s", sp_err_type()->name, sp_err_msg());
+	sp_eprint("spear-chat claude context: %s: %s", sp_err_type()->name, sp_err_msg());
 	sp_err_clear();
 }
 
@@ -585,7 +585,7 @@ int claude_context_knowledge_command(const Strv *argv, FILE *out)
 }
 
 /**
- * @brief Entry point of the spear-claude context program.
+ * @brief Entry point of spear-chat claude context.
  *
  * A first argument "knowledge" runs the knowledge command with the rest;
  * anything else runs the hook on the standard streams.
@@ -612,6 +612,15 @@ int claude_context_main(int argc, char **argv)
 
 		return code;
 	}
+
+	if (sp_app_help(argc, argv,
+			"[--socket PATH] | knowledge ARG...\n"
+			"\n"
+			"Without knowledge, answers the UserPromptSubmit hook: the event on the\n"
+			"standard input, what SPEAR adds to the request on the standard output.\n"
+			"knowledge runs spear-knowledge on the workspace of the current\n"
+			"directory."))
+		return 0;
 
 	return claude_context_hook(args, stdin, stdout);
 }

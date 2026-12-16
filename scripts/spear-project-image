@@ -57,7 +57,7 @@ BAKE="$(. spear-private/local.conf >/dev/null 2>&1; printf '%s' "${SPEAR_BAKE:-}
 
 if [ "$REINDEX" = 1 ]; then
     echo "== reindexing ${BAKE//,/ }"
-    "$SOURCE/bin/spear-corpus" reindex ${BAKE//,/ }
+    "$SOURCE/bin/spear-chat" corpus reindex ${BAKE//,/ }
 fi
 
 echo "== building the project image of $ROOT"

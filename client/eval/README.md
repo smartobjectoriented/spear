@@ -3,8 +3,8 @@
 Measures what **actually** lands in the prompt, without ever calling the LLM:
 a few seconds per run, so it is usable on every change.
 
-    spear-eval run --collection adhoc_xxxxxxxx --questions q.json
-    spear-eval run --json /tmp/run.json # per-question detail
+    spear-chat eval run --collection adhoc_xxxxxxxx --questions q.json
+    spear-chat eval run --json /tmp/run.json # per-question detail
 
 `SPEAR_EVAL_COLLECTION` and `SPEAR_EVAL_QUESTIONS` supply the defaults. No
 question set ships with this repository: a set describes one tree, and the one
@@ -65,9 +65,9 @@ not a flaw of the model, it is an incompatibility with our chunking.
 
 Reproduce:
 
-    spear-eval embedders BAAI/bge-m3            # build + score
-    spear-eval embedders BAAI/bge-m3 --rescore  # score only
-    spear-eval embedders --report
+    spear-chat eval embedders BAAI/bge-m3            # build + score
+    spear-chat eval embedders BAAI/bge-m3 --rescore  # score only
+    spear-chat eval embedders --report
 
 ## Production
 

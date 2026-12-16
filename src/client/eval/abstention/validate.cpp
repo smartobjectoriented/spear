@@ -854,6 +854,13 @@ int validate_main(int argc, char **argv)
 {
 	int rc;
 
+	if (sp_app_help(argc, argv,
+			"PAIRS [HELDOUT]\n"
+			"\n"
+			"Audits the preference set before training; the status is 1 when a\n"
+			"problem was found."))
+		return 0;
+
 	if (argc < 2) {
 		fprintf(stderr, "TypeError: main() missing 1 required positional argument: "
 				"'path'\n");

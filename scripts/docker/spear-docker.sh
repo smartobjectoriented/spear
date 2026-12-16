@@ -206,8 +206,8 @@ fi
 # workspace is what the tools need present. Toolchains are mounted read-only,
 # separately -- not here.
 
-MOUNT_TREES="$(spear_program spear-corpus)" || exit 1
-mapfile -t TREES < <(SPEAR_APP_DIR="$APP" "$MOUNT_TREES" mount "$PWD")
+MOUNT_TREES="$(spear_program spear-chat)" || exit 1
+mapfile -t TREES < <(SPEAR_APP_DIR="$APP" "$MOUNT_TREES" corpus mount "$PWD")
 MOUNTS=()
 for tree in "${TREES[@]}" "${EXTRA[@]}"; do
     [ -d "$tree" ] && MOUNTS+=(-v "$tree:$tree")

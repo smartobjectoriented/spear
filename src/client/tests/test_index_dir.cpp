@@ -114,7 +114,7 @@ static void test_settings(void)
 		      "         2  b\n"
 		      "         1  a\n"
 		      "         1  top");
-	SP_EXPECT_INT(index_dir_main(2, SP_ARRAY(char *, { (char*)"spear-corpus index-dir", (char*)"-h", NULL })), 0);
+	SP_EXPECT_INT(index_dir_main(2, SP_ARRAY(char *, { (char*)"spear-chat corpus index-dir", (char*)"-h", NULL })), 0);
 }
 
 /**
@@ -162,7 +162,7 @@ static void test_run(void)
 	SP_EXPECT_INT(spv_len(spv_get(sp_err_payload(), "files")), 2);
 	SP_EXPECT_STR(sp_err_msg(), "file cap reached");
 	sp_err_clear();
-	SP_EXPECT_INT(index_dir_main(4, SP_ARRAY(char *, { (char*)"spear-corpus index-dir", root, (char*)"--max-files", (char*)"2",
+	SP_EXPECT_INT(index_dir_main(4, SP_ARRAY(char *, { (char*)"spear-chat corpus index-dir", root, (char*)"--max-files", (char*)"2",
 						   NULL })), 2);
 	SP_EXPECT_INT(index_dir_configure(Strv::of(root, "--max-files", "2", "--allow-partial",
 						     NULL)), 0);
@@ -172,7 +172,7 @@ static void test_run(void)
 	SP_EXPECT(Httpd::start(server) == 0);
 	sp_env_set("SPEAR_EMBED_URL", sp_fmt("http://127.0.0.1:%d", server->get_port()));
 	sp_env_set("SPEAR_EMBED_REMOTE", "");
-	SP_EXPECT_INT(index_dir_main(4, SP_ARRAY(char *, { (char*)"spear-corpus index-dir", root, (char*)"--collection",
+	SP_EXPECT_INT(index_dir_main(4, SP_ARRAY(char *, { (char*)"spear-chat corpus index-dir", root, (char*)"--collection",
 						   (char*)"dir_test", NULL })), 0);
 	store = VectorStore::open(db);
 	coll = VectorStore::get_collection(store, "dir_test");

@@ -97,7 +97,7 @@ registry and index it:
 
 .. code-block:: console
 
-   $ spear-corpus add acme-firmware ~/src/acme-firmware
+   $ spear-chat corpus add acme-firmware ~/src/acme-firmware
    $ spear-chat --corpus acme-firmware
    > /reindex
 

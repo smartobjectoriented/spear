@@ -27,11 +27,11 @@ Manage it from the shell or from inside a session:
 
 .. code-block:: console
 
-   $ spear-corpus                       # list
-   $ spear-corpus add <name> [path] [--kind K] [--indexer I] [--autoindex] \
-                      [--public] [--prompt-file F]
-   $ spear-corpus rm <name>
-   $ spear-corpus scan [path] [--min N]      # split a workspace by file count
+   $ spear-chat corpus list
+   $ spear-chat corpus add <name> [path] [--kind K] [--indexer I] [--autoindex] \
+                           [--public] [--prompt-file F]
+   $ spear-chat corpus rm <name>
+   $ spear-chat corpus scan [path] [--min N]   # split a workspace by file count
 
 ``/corpus`` inside ``spear-chat`` is the same code.
 

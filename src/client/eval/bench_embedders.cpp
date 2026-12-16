@@ -765,6 +765,13 @@ int bench_embedders_main(int argc, char **argv)
 	int status;
 	size_t i;
 
+	if (sp_app_help(argc, argv,
+			"[--list | --report | MODEL [--rescore]]\n"
+			"\n"
+			"Embedder bake-off: lists the candidates, prints the summary tables, or\n"
+			"builds, scores and records one model."))
+		return 0;
+
 	/* A model loaded from the hub by a helper must not use the xet transfer. */
 
 	sp_env_setdefault("HF_HUB_DISABLE_XET", "1");

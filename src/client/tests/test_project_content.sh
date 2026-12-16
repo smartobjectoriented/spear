@@ -45,6 +45,15 @@ touch "$common/other-entry"
 cat > "$src/bin/spear-chat" <<'STUB'
 #!/bin/bash
 set -e
+# setup consolidate --into DEST SRC --apply: no real sqlite, it appends SRC's
+# bytes to DEST, which is all the merge check needs.
+if [ "$1" = setup ]; then
+    [ "$2" = consolidate ] || exit 0
+    [ "$3" = --into ] || exit 1
+    [ "$6" = --apply ] || exit 1
+    cat "$5" >> "$4"
+    exit 0
+fi
 # The launcher consumed SPEAR_PROJECT_PRIVATE; the old entrypoint must never
 # see it, or it would overlay a second time.
 [ -z "${SPEAR_PROJECT_PRIVATE:-}" ] \
@@ -75,19 +84,6 @@ fi
 printf '%s\n' "$APP"
 STUB
 chmod +x "$src/bin/spear-chat"
-
-# Fake spear-setup: no real sqlite. consolidate --into DEST SRC --apply
-# appends SRC's bytes to DEST, which is all the merge check needs.
-cat > "$src/bin/spear-setup" <<'STUB'
-#!/bin/bash
-set -e
-[ "$1" = consolidate ] || exit 0
-[ "$2" = --into ] || exit 1
-dest="$3"; src="$4"
-[ "$5" = --apply ] || exit 1
-cat "$src" >> "$dest"
-STUB
-chmod +x "$src/bin/spear-setup"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 launch() {

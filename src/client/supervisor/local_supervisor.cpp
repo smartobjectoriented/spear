@@ -3575,7 +3575,7 @@ static int print_persisted(Journal *journal)
 		return -1;
 
 	if (!persisted) {
-		sp_eprint("spear-supervisor: no state yet; run --step or --run");
+		sp_eprint("spear-chat supervisor: no state yet; run --step or --run");
 
 		return 1;
 	}
@@ -3752,7 +3752,7 @@ static int run_action(Args *parser, const sp_val *args, Journal *journal,
 		if (!sp_err_is(&SupervisorLockError))
 			return -1;
 
-		sp_eprint("spear-supervisor: %s", sp_err_msg());
+		sp_eprint("spear-chat supervisor: %s", sp_err_msg());
 		sp_err_clear();
 
 		return 3;
@@ -3783,7 +3783,7 @@ static int run_action(Args *parser, const sp_val *args, Journal *journal,
 			if (!sp_err_is(&SupervisorError))
 				return -1;
 
-			sp_eprint("spear-supervisor: %s", sp_err_msg());
+			sp_eprint("spear-chat supervisor: %s", sp_err_msg());
 			sp_err_clear();
 
 			return 1;
@@ -3858,7 +3858,7 @@ static Args *build_parser(void)
 	}
 
 	parser = Args::create(SP_TEMP(struct sp_args_parser_opt, {
-		.prog = "spear-supervisor",
+		.prog = sp_app_prog(),
 		.description = "Drive an operator-authored plan over a bridge-driven SPEAR "
 			       "session, one authorized item at a time." }));
 	parser->add("plan", SP_TEMP(struct sp_args_opt, {
@@ -3936,17 +3936,17 @@ static int report_error(void)
 	if (sp_err_is(&ReviewConfigError)) {
 		/* Refused before any call, by name. */
 
-		sp_eprint("spear-supervisor: %s", sp_err_msg());
+		sp_eprint("spear-chat supervisor: %s", sp_err_msg());
 		code = 2;
 	} else if (sp_err_is(&SupervisorError)) {
-		sp_eprint("spear-supervisor: %s", sp_err_msg());
+		sp_eprint("spear-chat supervisor: %s", sp_err_msg());
 	} else if (sp_err_is(&BridgeUnreachable)) {
-		sp_eprint("spear-supervisor: %s", sp_err_msg());
+		sp_eprint("spear-chat supervisor: %s", sp_err_msg());
 		code = 4;
 	} else if (sp_err_is(&WatchError)) {
-		sp_eprint("spear-supervisor: %s", sp_err_msg());
+		sp_eprint("spear-chat supervisor: %s", sp_err_msg());
 	} else if (sp_err_is(&KeyboardInterrupt)) {
-		sp_eprint("spear-supervisor: interrupted (the run is durable; resume with --run)");
+		sp_eprint("spear-chat supervisor: interrupted (the run is durable; resume with --run)");
 		code = 130;
 	} else {
 		sp_eprint("%s", sp_err_format());
@@ -3958,7 +3958,7 @@ static int report_error(void)
 }
 
 /**
- * @brief Entry point of the spear-supervisor program.
+ * @brief Entry point of spear-chat supervisor local.
  *
  * A SIGTERM during --run is recorded as an explicit operator stop; an
  * interrupt leaves the durable run resumable.
@@ -4012,7 +4012,7 @@ int local_supervisor_main(int argc, char **argv)
 		if (!sp_err_is(&PlanError))
 			return report_error();
 
-		sp_eprint("spear-supervisor: %s", sp_err_msg());
+		sp_eprint("spear-chat supervisor: %s", sp_err_msg());
 		sp_err_clear();
 
 		return 2;
@@ -4022,7 +4022,7 @@ int local_supervisor_main(int argc, char **argv)
 		if (!sp_err_is(&SupervisorLockError))
 			return report_error();
 
-		sp_eprint("spear-supervisor: %s", sp_err_msg());
+		sp_eprint("spear-chat supervisor: %s", sp_err_msg());
 		sp_err_clear();
 
 		return 3;

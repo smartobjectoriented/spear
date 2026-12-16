@@ -4,10 +4,10 @@ skinparam linetype polyline
 
 actor "ChatGPT" as chatgpt
 
-component "spear-supervisor" as sup
-component "spear-bridge" as brg
-component "spear-chat" as rag
-component "spear-corpus" as corpus
+component "spear-chat\nsupervisor local" as sup
+component "spear-chat\nbridge serve" as brg
+component "spear-chat\n(the chat)" as rag
+component "spear-chat corpus\nmcp, reindex" as corpus
 component "spear-embed-server" as emb
 component "spear-embed-probe" as probe
 component "llama-server\n(chat model)" as llama_chat

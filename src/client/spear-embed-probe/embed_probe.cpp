@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Encodes one short text through an embedding worker launcher, end to end.
+ * Encodes one short text through an embedding worker launcher, end to end:
+ * the spear-embed-probe program, whose main() ends the file.
  */
 
 #include <client/spear-embed-probe/embed_probe.h>
@@ -103,3 +104,18 @@ fail:
 	return 1;
 }
 
+/**
+ * @brief Starts spear-embed-probe.
+ *
+ * @param argc  Argument count.
+ * @param argv  Argument vector.
+ * @return The exit status.
+ */
+
+SP_PROGRAM int main(int argc, char **argv)
+{
+	sp_init();
+	sp_app_init(argc, argv);
+
+	return EmbedProbe::main(argc, argv);
+}

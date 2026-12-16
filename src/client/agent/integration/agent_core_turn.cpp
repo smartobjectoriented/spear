@@ -1997,7 +1997,7 @@ static char *core_system(struct core_turn *t, const Strv *names,
 		if (!source)
 			return NULL;
 
-		if (sp_fs_is_file(sp_path_join(source, "src", "client", "spear-chat", "main.cpp", NULL)))
+		if (sp_fs_is_file(sp_path_join(source, "src", "client", "spear-chat", "chat.cpp", NULL)))
 			system = sp_fmt("%s\n\nSPEAR source checkout: %s. Inspect its src/ code, "
 					"not the running snapshot.",
 					system, source);

@@ -166,7 +166,7 @@ Glossary
 
    Corpus
       A source tree registered for retrieval, declared in ``projects.json``
-      and managed with ``spear-corpus add/list/rm``. A corpus is a *scope*,
+      and managed with ``spear-chat corpus add/list/rm``. A corpus is a *scope*,
       not a copy: the tree stays where it is, and only its index lives in
       SPEAR's state directory.
 

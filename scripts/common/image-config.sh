@@ -29,7 +29,7 @@ Keys:
   bake             SPEAR_BAKE            the project's corpora                 project
   project-name     SPEAR_PROJECT_NAME    tag suffix and licensee of a project  project
 
-A corpus must be registered (spear-corpus list). Project keys need the current
+A corpus must be registered (spear-chat corpus list). Project keys need the current
 directory inside a project, the one holding spear-private/local.conf.
 EOF
 }
@@ -96,7 +96,7 @@ image_config_write() {
     mv "$tmp" "$file"
 }
 
-# The names spear-corpus knows: the machine registry and the project's own.
+# The names spear-chat corpus knows: the machine registry and the project's own.
 
 image_config_corpora() {
     local app="${SPEAR_APP:-$CLIENT}"
@@ -112,7 +112,7 @@ image_config_check_corpora() {
     known="$(image_config_corpora)"
     for name in ${1//,/ }; do
         printf '%s\n' "$known" | grep -qxF -- "$name" \
-            || die "'$name' is not a registered corpus (spear-corpus list)"
+            || die "'$name' is not a registered corpus (spear-chat corpus list)"
     done
 }
 

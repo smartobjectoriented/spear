@@ -243,6 +243,14 @@ int run_eval_main(int argc, char **argv)
 	const char *out_json;
 	int status;
 
+	if (sp_app_help(argc, argv,
+			"--collection NAME --questions FILE [--json FILE]\n"
+			"\n"
+			"Retrieval-only evaluation: recall per question class, latency and\n"
+			"misses. SPEAR_EVAL_COLLECTION and SPEAR_EVAL_QUESTIONS stand for the\n"
+			"first two options."))
+		return 0;
+
 	coll_name = option(args, "--collection", coll_name);
 
 	if (!sp_err())

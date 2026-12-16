@@ -85,6 +85,6 @@ fi
 
 step "verification"
 cd "$APP_DIR"
-"$ROOT/bin/spear-corpus" status 2>/dev/null || echo "  (no index yet — copy them over or rebuild)"
+"$ROOT/bin/spear-chat" corpus status 2>/dev/null || echo "  (no index yet — copy them over or rebuild)"
 echo
 echo "Install complete. Run: $APP_DIR/spear-chat.sh"

@@ -127,8 +127,14 @@ int replay_heldout_main_with(const char *out_path)
 
 int replay_heldout_main(int argc, char **argv)
 {
+	if (sp_app_help(argc, argv,
+			"OUT_JSON\n"
+			"\n"
+			"Samples the base model on the reserved scenarios, into OUT_JSON."))
+		return 0;
+
 	if (argc < 2) {
-		sp_eprint("usage: spear-eval abstention-replay-heldout OUT_JSON");
+		sp_eprint("usage: spear-chat eval abstention-replay-heldout OUT_JSON");
 
 		return 1;
 	}

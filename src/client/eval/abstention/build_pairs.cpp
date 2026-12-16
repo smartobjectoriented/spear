@@ -1415,6 +1415,12 @@ int build_pairs_main(int argc, char **argv)
 {
 	const char *out_dir = argc > 1 ? argv[1] : sp_path_join(build_pairs_state(), "ft0.2", NULL);
 
+	if (sp_app_help(argc, argv,
+			"[OUT_DIR]\n"
+			"\n"
+			"Assembles the DPO records into OUT_DIR, <state>/ft0.2 by default."))
+		return 0;
+
 	if (!build_pairs_main_with(out_dir, NULL)) {
 		fflush(stdout);
 		fprintf(stderr, "%s\n", sp_err_format());

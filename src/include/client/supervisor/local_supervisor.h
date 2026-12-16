@@ -4,7 +4,7 @@
 /*
  * A local supervisor over a SPEAR session the bridge drives.
  *
- *     spear-supervisor plan.json [--state-dir DIR] [--url URL]
+ *     spear-chat supervisor local plan.json [--state-dir DIR] [--url URL]
  *                      [--interval S] [--step] [--run] [--status]
  *                      [--journal] [--review accept|refuse] [--stop]
  *
@@ -828,7 +828,7 @@ public:
 char *local_supervisor_render_status(const sp_val *status);
 
 /**
- * @brief Entry point of the spear-supervisor program.
+ * @brief Entry point of spear-chat supervisor local.
  *
  * A SIGTERM during --run is recorded as an explicit operator stop; an
  * interrupt leaves the durable run resumable.

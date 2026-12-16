@@ -126,7 +126,7 @@ nobody edits ``local.conf`` by hand:
 local-additions marker, which ``spear-configure`` keeps when it regenerates
 the file.  ``bake`` and ``project-name`` belong to the project and go in its
 ``spear-private/local.conf``.  A corpus must be registered
-(``spear-corpus list``); ``--add``, ``--rm`` and ``--unset`` edit a value in
+(``spear-chat corpus list``); ``--add``, ``--rm`` and ``--unset`` edit a value in
 place.  ``spear-image config --help`` lists the keys.
 
 Project-specific configuration
@@ -191,7 +191,7 @@ Workspace knowledge travels the same way, through
 
 Only the active records of the project's corpora (``SPEAR_BAKE``) are
 merged, from the state directory the launcher mounts; proposals stay with
-their author.  The merge is the image's ``spear-setup consolidate``, so
+their author.  The merge is the image's ``spear-chat setup consolidate``, so
 Docker is enough.  A container started on a tree holding that file merges it
 over the image's common knowledge, in a session-local common state, without
 a new image.
@@ -587,7 +587,7 @@ all, which is the whole reason the tool exists.
 
 .. code-block:: console
 
-   $ spear-corpus add acme-firmware ~/src/acme-firmware
+   $ spear-chat corpus add acme-firmware ~/src/acme-firmware
    $ spear-index ~/src/acme-firmware
    $ scripts/docker/build.sh --profile private --bake so3,acme-firmware
 
@@ -672,8 +672,8 @@ A deployment's own content, and how it gets in
 A deployment keeps what is specific to it **outside the checkout**: its rules,
 its skills, its benches, the trees it works on and the normative documents it
 answers from. ``client/machine.env`` is the one untracked file that says where
-those live, and it is read by the launcher, by ``spear-corpus`` and — since it
-decides what an image carries — by ``scripts/docker/build.sh``.
+those live, and it is read by the launcher, by ``spear-chat corpus`` and —
+since it decides what an image carries — by ``scripts/docker/build.sh``.
 
 Everything therefore reaches an image by one of three routes, and none of them
 is a second repository:
@@ -718,7 +718,7 @@ Start to finish, on the machine that has the content:
 
 .. code-block:: console
 
-   $ spear-corpus add acme-firmware ~/src/acme-firmware   # register…
+   $ spear-chat corpus add acme-firmware ~/src/acme-firmware   # register…
    $ spear-index ~/src/acme-firmware                      # …and index
    $ scripts/docker/build.sh --profile private --bake so3,acme-firmware
 

@@ -2,7 +2,7 @@
 !include style.iuml
 left to right direction
 
-package "spear-corpus" {
+package "spear-chat corpus (cli)" {
   class CorpusCommand {
     +{static} main(int, char**) : int
     +{static} reindex(int, char**) : int
@@ -24,7 +24,7 @@ package "spear-corpus" {
   }
 }
 
-package "spear-setup" {
+package "spear-chat setup (cli)" {
   class Consolidate {
     +{static} main(int, char**) : int
   }
@@ -33,13 +33,13 @@ package "spear-setup" {
   }
 }
 
-package "spear-standard" {
+package "spear-chat standard (standard)" {
   class StandardCheck {
     +{static} main(int, char**) : int
   }
 }
 
-package "spear-supervisor" {
+package "spear-chat supervisor (supervisor)" {
   class SupervisorArchive {
     +{static} main(int, char**) : int
   }

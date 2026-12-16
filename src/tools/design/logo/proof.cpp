@@ -77,6 +77,12 @@ int IdentityProof::main(int argc, char **argv)
 	struct sp_proc_opts opts = { .capture_output = true, .check = true };
 	Strv *argv_chrome;
 
+	if (sp_app_help(argc, argv,
+			"\n"
+			"Renders the identity proof page with google-chrome into\n"
+			"doc/design/logo/proof.png."))
+		return 0;
+
 	if (sp_fs_write_text(p, sp_replace(IdentityProof::html(), "{i}", sp_path_as_uri(img))))
 		goto fail;
 

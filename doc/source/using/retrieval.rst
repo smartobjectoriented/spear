@@ -17,10 +17,10 @@ trees that live elsewhere.
 
 Two ingestion entry points:
 
-``spear-corpus index`` (``retrieval/index_corpus.cpp``)
+``spear-chat corpus index`` (``retrieval/index_corpus.cpp``)
    Full corpus build across the configured project set.
 
-``spear-corpus index-dir`` (``retrieval/index_dir.cpp``)
+``spear-chat corpus index-dir`` (``retrieval/index_dir.cpp``)
    Incremental ingestion of a single directory, for when one tree has moved on
    and a full rebuild would be wasteful.
 
@@ -39,13 +39,14 @@ another one, and re-walking them would spend the file cap on trees indexed
 elsewhere.
 
 The registry itself is one implementation with two front doors: ``/corpus``
-(``list``/``add``/``rm``/``scan``) inside a session and the ``spear-corpus``
-CLI, both calling ``corpus_registry_handle_corpus_command()``.
+(``list``/``add``/``rm``/``scan``) inside a session and
+``spear-chat corpus`` at the shell, both calling
+``corpus_registry_handle_corpus_command()``.
 
 A truncated index is a refusal, not a warning
 ---------------------------------------------
 
-``spear-corpus index-dir`` walks until it hits ``--max-files`` (60000 by default,
+``spear-chat corpus index-dir`` walks until it hits ``--max-files`` (60000 by default,
 ``SPEAR_INDEX_MAX_FILES``).
 Reaching that cap is an **error**: exit 2, nothing embedded, nothing committed,
 and the previous index left intact — the staged collection is only swapped in
@@ -83,7 +84,7 @@ it on purpose:
 
 * **Its own format.**  A ChromaDB index is not read.  A tree indexed before
   the port must be indexed again (``/reindex`` in a session, or
-  ``spear-corpus reindex [NAME]...`` for registered corpora, all of them when
+  ``spear-chat corpus reindex [NAME]...`` for registered corpora, all of them when
   none is named).  A directory still named ``chromadb/`` is used only
   when it already holds a native store (``vector-store.sqlite3``); otherwise
   the store is ``vector-store/``, and ``spear-chat`` indexes the corpus on the

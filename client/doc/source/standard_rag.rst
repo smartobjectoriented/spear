@@ -271,7 +271,7 @@ An automated extraction review is evidence, not approval. The operator walks the
 private review file row by row and records a human verdict beside the automated
 one::
 
-  spear-standard review --standard EXAMPLE-STD-1.0 --revision 2024
+  spear-chat standard review --standard EXAMPLE-STD-1.0 --revision 2024
 
 Keys are ``p`` PASS, ``w`` ACCEPTABLE_WARNING, ``f`` FAIL, ``n``
 NEEDS_FOLLOWUP, ``s`` skip, ``u`` clear a verdict, ``b`` back, ``q`` save and

@@ -31,6 +31,13 @@ fi
 . "$SCRIPT_DIR/../scripts/common/spear-bin.sh"
 CHAT="$(spear_program spear-chat)" || exit 1
 
+# A first word that is not an option names a command (corpus, setup…): it
+# needs no backend, so it goes straight to the program.
+case "${1:-}" in
+    ""|-*) ;;
+    *) exec "$CHAT" "$@" ;;
+esac
+
 # ── move under the user manager when needed ──
 # The sandbox's resource control needs delegated cgroup controllers, and
 # systemd delegates them only to user@<uid>.service. An SSH session lands in
@@ -104,8 +111,8 @@ fi
 
 # ── which backend? an explicit flag wins; otherwise ask on a TTY, or reuse the
 #    last choice. The picker writes its own persistence and prints ONE token.
-BACKEND_SELECT="$(spear_program spear-setup)" || exit 1
-CHOICE=$("$BACKEND_SELECT" backend-select "${ARGS[@]}" ${MODE:+--$MODE})
+BACKEND_SELECT="$CHAT"
+CHOICE=$("$BACKEND_SELECT" setup backend-select "${ARGS[@]}" ${MODE:+--$MODE})
 BACKEND="${CHOICE%%:*}"
 CHOSEN_MODEL="${CHOICE#*:}"; [ "$CHOSEN_MODEL" = "$CHOICE" ] && CHOSEN_MODEL=""
 case "$BACKEND" in
@@ -136,8 +143,8 @@ DB_PATH="$SCRIPT_DIR/vector-store"
 [ ! -e "$DB_PATH" ] && [ -f "$SCRIPT_DIR/chromadb/vector-store.sqlite3" ] && DB_PATH="$SCRIPT_DIR/chromadb"
 if [ ! -d "$DB_PATH" ]; then
     echo "First launch — indexing the corpus..."
-    INDEX_CORPUS="$(spear_program spear-corpus)" || exit 1
-    "$INDEX_CORPUS" index; echo ""
+    INDEX_CORPUS="$CHAT"
+    "$INDEX_CORPUS" corpus index; echo ""
 fi
 
 if [ "$MODE" = anthropic ]; then

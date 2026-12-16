@@ -29,8 +29,8 @@ process, with its sandbox, command policy and permission mode intact.
 The session bridge
 ==================
 
-``spear-bridge`` (``src/client/bridge/chatgpt_bridge.cpp``) is an MCP server on the
-loopback.  It launches the operator-configured session command (source-backed in the current container deployment) — the launcher an operator
+``spear-chat bridge serve`` (``src/client/bridge/chatgpt_bridge.cpp``) is an
+MCP server, named ``spear-bridge``, on the loopback.  It launches the operator-configured session command (source-backed in the current container deployment) — the launcher an operator
 types, with its stdin and stdout on pipes — so the backend selection, the
 bubblewrap sandbox and the command policy all run exactly as they do at a
 terminal.  The bridge runs outside that sandbox, as the terminal does; it adds

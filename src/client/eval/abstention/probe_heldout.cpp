@@ -226,8 +226,14 @@ int probe_heldout_main_with(const char *out_path, int64_t repeats)
 
 int probe_heldout_main(int argc, char **argv)
 {
+	if (sp_app_help(argc, argv,
+			"OUT_JSON\n"
+			"\n"
+			"Keeps the held-out scenarios that actually fail, in OUT_JSON."))
+		return 0;
+
 	if (argc < 2) {
-		sp_eprint("usage: spear-eval abstention-probe-heldout OUT_JSON");
+		sp_eprint("usage: spear-chat eval abstention-probe-heldout OUT_JSON");
 
 		return 1;
 	}

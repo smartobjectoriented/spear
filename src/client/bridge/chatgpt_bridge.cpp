@@ -1221,7 +1221,7 @@ sp_val *chatgpt_bridge_supervisor_alive(const char *pid_file)
 	}
 
 	for (size_t i = 0; i < cmdline->len; i++) {
-		static const char name[] = "spear-supervisor";
+		static const char name[] = "spear-chat\0supervisor";
 		size_t n = sizeof(name) - 1;
 
 		if (i + n <= cmdline->len && memcmp(cmdline->data + i, name, n) == 0)
@@ -4585,7 +4585,7 @@ static int failed(void)
 }
 
 /**
- * @brief Runs spear-bridge until it is interrupted or terminated.
+ * @brief Runs spear-chat bridge until it is interrupted or terminated.
  *
  * @param argc  Number of arguments, the program name included.
  * @param argv  [--host H] [--port N] [--root DIR]... [--spear-arg ARG]...
@@ -4600,7 +4600,7 @@ static int failed(void)
 int chatgpt_bridge_main(int argc, char **argv)
 {
 	struct sp_args_parser_opt popts = {
-		.prog = "spear-bridge",
+		.prog = sp_app_prog(),
 		.description = "A SPEAR session driven over MCP, for an assistant that is not SPEAR.",
 	};
 	Args *parser = Args::create(&popts);

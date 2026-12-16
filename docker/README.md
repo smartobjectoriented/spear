@@ -214,7 +214,7 @@ at all. Registering the customer's pilot tree is therefore a prerequisite of
 putting it in an image, not an alternative to it:
 
 ```sh
-spear-corpus add acme-firmware "$SPEAR_PILOT_TREE"
+spear-chat corpus add acme-firmware "$SPEAR_PILOT_TREE"
 spear-index "$SPEAR_PILOT_TREE"
 scripts/docker/build.sh --profile private --bake so3,acme-firmware
 ```
@@ -267,7 +267,7 @@ becomes `/corpora` and must hold the four names above (whichever you have).
 
 ## ChatGPT: `spear-connect`
 
-ChatGPT reaches SPEAR through the MCP bridge (`src/client/bridge/chatgpt_bridge.cpp`, `spear-bridge serve`)
+ChatGPT reaches SPEAR through the MCP bridge (`src/client/bridge/chatgpt_bridge.cpp`, `spear-chat bridge serve`)
 and OpenAI's Secure MCP Tunnel. The image carries the tunnel's `tunnel-client`,
 pinned by version and checksum in `Dockerfile.harness`. The launcher binds the
 SPEAR checkout it belongs to, read-write, at `/opt/llm/spear`, so the bridge
@@ -342,7 +342,7 @@ version that writes `inputs.jsonl`; under an older bridge, until its next
 `spear-connect restart`, the watcher shows each turn's request from the
 audit instead, and an answer given mid-turn does not appear.
 
-`watch` runs the checkout's own `spear-bridge watch` (`src/client/bridge/bridge_watch.cpp`),
+`watch` runs the checkout's own `spear-chat bridge watch` (`src/client/bridge/bridge_watch.cpp`),
 so the checkout's `docker/spear-connect` has it before any image rebuild:
 
 ```sh
@@ -357,7 +357,7 @@ session, one shot, and exits — `watch` as a summary. From the container,
 before the command is wired into the image's `spear-connect`:
 
 ```sh
-docker exec -it <container> /opt/llm/spear/bin/spear-bridge stats [SESSION_ID] \
+docker exec -it <container> /opt/llm/spear/bin/spear-chat bridge stats [SESSION_ID] \
     --state-dir "$SPEAR_STATE_DIR" --url http://127.0.0.1:8765/mcp
 ```
 
@@ -365,7 +365,7 @@ docker exec -it <container> /opt/llm/spear/bin/spear-bridge stats [SESSION_ID] \
 defaults are the image's.) Without an id it shows the newest session still
 running, or the newest one at all when none is running; an id names its
 session, and an unknown id is an error, not a selection. It is the
-checkout's `spear-bridge stats` (`src/client/bridge/bridge_stats.cpp`), and reads
+checkout's `spear-chat bridge stats` (`src/client/bridge/bridge_stats.cpp`), and reads
 only the bridge's read-only tools (`list_sessions`, `tool_results`) with the
 bridge's token from `state/bridge/token` (never printed).
 

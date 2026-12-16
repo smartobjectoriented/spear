@@ -2,15 +2,15 @@
 !include style.iuml
 autonumber
 actor Operator
-participant "spear-corpus reindex\n(CorpusCommand::reindex)" as Cmd
+participant "spear-chat corpus reindex\n(CorpusCommand::reindex)" as Cmd
 participant "index_dir_main()\n(same process, build)" as Idx
 participant "embedding\n(client)" as Emb
 participant "ssh" as SSH
-participant "spear-corpus embed-worker\n(EmbedWorker::main)" as Worker
+participant "spear-chat corpus embed-worker\n(EmbedWorker::main)" as Worker
 participant "embedding endpoint\n(inference host)" as EP
 participant "VectorStore /\nVectorCollection" as Store
 
-Operator -> Cmd : spear-corpus reindex [names]
+Operator -> Cmd : spear-chat corpus reindex [names]
 loop each registered corpus name
   Cmd -> Cmd : session_workspace_set_project(spec)
   Cmd -> Idx : corpus_search_reindex():\nindex_dir_main(<corpus root>, options, --collection)

@@ -39,12 +39,15 @@ static const char *read_head(const char *path, int64_t limit)
  * @brief The pid recorded in a pid file, while it still runs a program.
  *
  * @param pid_file  File holding the pid.
- * @param needle    Text the process's command line must contain.
+ * @param command   The spear-chat command the process must run.
  * @return The pid; 0 when it is not recorded or runs something else.
  */
 
-static int64_t alive(const char *pid_file, const char *needle)
+static int64_t alive(const char *pid_file, const char *command)
 {
+	char *needle = sp_fmt("spear-chat %s", command);
+	size_t len = strlen(needle);
+
 	const char *recorded = read_head(pid_file, 200);
 	struct sp_bytes *cmdline;
 	int64_t pid;
@@ -60,9 +63,11 @@ static int64_t alive(const char *pid_file, const char *needle)
 		return 0;
 	}
 
-	/* The arguments are NUL-separated; the needle holds no separator. */
+	/* The arguments are NUL-separated: "spear-chat", then the command. */
 
-	return pid > 0 && memmem(cmdline->data, cmdline->len, needle, strlen(needle)) ? pid : 0;
+	needle[strlen("spear-chat")] = '\0';
+
+	return pid > 0 && memmem(cmdline->data, cmdline->len, needle, len) ? pid : 0;
 }
 
 /**
@@ -92,7 +97,7 @@ static int bridge(const char *state, Strv *lines)
 	const char *session = sp_env_get("SPEAR_BRIDGE_SESSION", "");
 	const char *group = sp_env_get("SPEAR_BRIDGE_GROUP", "");
 	const char *run = sp_path_pure(sp_env_get("SPEAR_CONNECT_RUN", "/tmp/spear-connect"));
-	int64_t pid = alive(sp_path_div(run, "bridge.pid", NULL), "spear-bridge");
+	int64_t pid = alive(sp_path_div(run, "bridge.pid", NULL), "bridge");
 	const char *sessions = sp_path_div(state, "bridge", "sessions", NULL);
 	size_t count = 0;
 
@@ -138,7 +143,7 @@ static int supervisor(const char *state, Strv *lines)
 	const char *home = sp_path_div(state, "supervisor", NULL);
 	const char *run = sp_path_pure(sp_env_get("SPEAR_SUPERVISOR_RUN",
 						  "/tmp/spear-supervisor"));
-	int64_t pid = alive(sp_path_div(run, "supervisor.pid", NULL), "spear-supervisor");
+	int64_t pid = alive(sp_path_div(run, "supervisor.pid", NULL), "supervisor");
 	char *text;
 	sp_val *record, *items, *item;
 	int64_t done = 0;

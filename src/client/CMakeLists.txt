@@ -23,17 +23,8 @@ add_subdirectory(eval)
 add_subdirectory(benchmarks)
 
 add_subdirectory(spear-chat)
-add_subdirectory(spear-acceptance-child)
-add_subdirectory(spear-bridge)
-add_subdirectory(spear-claude)
-add_subdirectory(spear-corpus)
 add_subdirectory(spear-embed-probe)
-add_subdirectory(spear-eval)
 add_subdirectory(spear-network-watch)
-add_subdirectory(spear-setup)
-add_subdirectory(spear-standard)
-add_subdirectory(spear-supervisor)
-add_subdirectory(spear-training)
 
 spear_component(client)
 

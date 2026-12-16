@@ -13,7 +13,7 @@
  *   the harness runs, not in a bare child process of the scorer.
  *
  * The tests are plain `void test*(void)` C functions and need no test
- * framework: the child program staged beside them (spear-acceptance-child)
+ * framework: the child program staged beside them (spear-chat acceptance-child)
  * compiles them with the workspace sources and runs them, and is the whole of
  * what they need.
  */
@@ -39,10 +39,10 @@ class ToolRuntimeCommandRunner;
  *
  * The workspace is duplicated into a temporary directory, without its
  * version-control data and build products (.build/, object files); the
- * spear-acceptance-child executable, found beside the running one, is
- * copied under ACCEPTANCE_ORACLE_DIR with the tests and run there with read
- * access to the filesystem and write access to the duplicate only. The
- * temporary directory is removed before returning.
+ * spear-chat executable, found beside the running one, is copied under
+ * ACCEPTANCE_ORACLE_DIR with the tests and run there as acceptance-child,
+ * with read access to the filesystem and write access to the duplicate only.
+ * The temporary directory is removed before returning.
  *
  * One report per test file is expected. A sandbox that cannot be established,
  * or that refuses or never starts the command, yields a single report of

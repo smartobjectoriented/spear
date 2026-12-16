@@ -26,8 +26,8 @@ public:
 	 *
 	 *     spear-chat corpus status [STORE]
 	 *
-	 * STORE defaults to the vector-store directory of the application. The store is only
-	 * read; benchmark collections (bench_*) are left out.
+	 * STORE defaults to the vector-store directory of the state directory.
+	 * The store is only read; benchmark collections (bench_*) are left out.
 	 *
 	 * @param argc  Argument count.
 	 * @param argv  Argument vector.

@@ -20,7 +20,8 @@ to it, and a registered provider applies only where its entry says.
 Registering a provider
 **********************
 
-Providers are listed in ``capabilities.json`` beside ``projects.json``, or in
+Providers are listed in ``capabilities.json`` beside ``projects.json``, in the
+configuration directory, or in
 the file ``SPEAR_CAPABILITIES_FILE`` names. Like the project registry it is the
 deployment's own file: commands and server names are not public material.
 

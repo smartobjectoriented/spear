@@ -11,7 +11,9 @@ Retrieval is what closes that gap.
 Corpus
 ======
 
-The vector store lives in ``client/vector-store/``.  It is entirely
+The vector store lives in ``vector-store/`` under the state directory
+(``~/.local/state/spear/vector-store`` by default, :ref:`persistent-state`).
+It is entirely
 rebuildable: nothing in it is authoritative, it is a derived index of source
 trees that live elsewhere.
 
@@ -192,7 +194,8 @@ Embedding on another machine
 ============================
 
 Embeddings are computed by an OpenAI-compatible ``/v1/embeddings`` endpoint,
-named by ``SPEAR_EMBED_URL`` or ``client/active-embed-url.conf``.  Without
+named by ``SPEAR_EMBED_URL`` or ``active-embed-url.conf`` in the configuration
+directory.  Without
 one, ``spear-chat`` starts ``llama-server`` in router mode on loopback
 (``server/scripts/serve-embed.sh``, port 8011) when the GGUF models are
 installed, and later sessions reuse it.  That server lists the three models of
@@ -200,9 +203,11 @@ the registry under their names — ``BAAI/bge-m3``,
 ``intfloat/multilingual-e5-large`` and ``all-MiniLM-L6-v2`` — and loads each
 on first use; ``client/deploy/install.sh`` fetches the active one and the
 default (``server/scripts/fetch-embed-models.sh``).  The active embedder is
-``SPEAR_EMBED_MODEL``, else ``client/active-embedder.conf``, else
-``store-default``, which leaves the embedding to the store's own model,
-``all-MiniLM-L6-v2`` (the former name ``chroma-default`` is still accepted).
+``SPEAR_EMBED_MODEL``, else ``active-embedder.conf`` in the configuration
+directory, else ``BAAI/bge-m3``.  A file that is empty or names a model
+outside the registry means ``store-default``, which leaves the embedding to
+the store's own model, ``all-MiniLM-L6-v2`` (the name ``chroma-default`` is
+also accepted).
 A client refuses an endpoint that does not list the model a collection was
 indexed with.
 

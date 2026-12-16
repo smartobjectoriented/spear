@@ -13,6 +13,7 @@
 #include <client/eval/abstention/build.h>
 #include <client/eval/abstention/pairs.h>
 #include <client/eval/abstention/validate.h>
+#include <client/state/state_paths.h>
 #include <common/sp_fs.h>
 
 /**
@@ -152,8 +153,9 @@ sp_val *assemble_assemble(const sp_val *samples)
 
 static int run(void)
 {
-	char *samples_path = sp_app_file("eval/abstention/synthetic_samples.json");
-	char *out = sp_app_file("eval/abstention/preference_train.jsonl");
+	char *samples_path = sp_path_join(state_paths_state_dir(), "ft0", "synthetic_samples.json",
+					  NULL);
+	char *out = sp_path_join(state_paths_state_dir(), "ft0", "preference_train.jsonl", NULL);
 	Buf *buf = Buf::create();
 	Map *counts = Map::create();
 	Strv *keys;
@@ -188,7 +190,8 @@ static int run(void)
 		buf->addc('\n');
 	}
 
-	if (sp_fs_write_text(out, buf->str()) < 0)
+	if (sp_fs_makedirs(sp_path_dirname(out), 0777, true) < 0 ||
+	    sp_fs_write_text(out, buf->str()) < 0)
 		return -1;
 
 	/* The key joins class and origin with a byte that sorts below both. */
@@ -233,8 +236,8 @@ int assemble_main(int argc, char **argv)
 {
 	if (sp_app_help(argc, argv,
 			"\n"
-			"Writes preference_train.jsonl from synthetic_samples.json and prints\n"
-			"the counts."))
+			"Writes preference_train.jsonl from synthetic_samples.json, both in\n"
+			"ft0/ under the state directory, and prints the counts."))
 		return 0;
 
 	if (run() < 0) {

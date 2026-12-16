@@ -1,7 +1,7 @@
-# The build context must carry the data files the programs read and the
-# index, and nothing else. The programs are compiled in a build stage from
-# the repository context, so the C sources and their tests stay out of this
-# one, and a checkout's own build trees with them.
+# The build context must carry the data files the programs read, and nothing
+# else. The programs are compiled in a build stage from the repository
+# context, so the C sources and their tests stay out of this one, and a
+# checkout's own build trees with them.
 **/*.c
 **/*.h
 **/CMakeLists.txt
@@ -12,8 +12,8 @@ build*/
 .gitignore
 .input_history
 
-# Session state: per-machine, sometimes large, never wanted in an image handed
-# to someone else.
+# Machine files a checkout kept here before they moved to the configuration
+# and state directories: never wanted in an image handed to someone else.
 history*.json
 history-archive.jsonl
 trajectories.jsonl
@@ -24,5 +24,7 @@ active-*.conf
 projects.json
 pod.conf
 reds.conf
-
-# vector-store/ is deliberately NOT ignored: the prebuilt index is the point.
+local.conf
+machine.env
+vector-store/
+chromadb/

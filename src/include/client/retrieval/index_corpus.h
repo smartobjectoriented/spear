@@ -148,7 +148,7 @@ const char *index_corpus_project_root(void);
 /**
  * @brief Gives the directory of the vector store.
  *
- * @return SPEAR_DB_PATH, else the store directory of the application
+ * @return SPEAR_DB_PATH, else the store directory of the state
  *         directory (VectorStore::dir_in()).
  */
 

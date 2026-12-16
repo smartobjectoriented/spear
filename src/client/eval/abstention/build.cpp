@@ -18,6 +18,7 @@
 #include <client/eval/abstention/pairs.h>
 #include <client/eval/abstention/serve.h>
 #include <client/harness/tool_registry.h>
+#include <client/state/state_paths.h>
 #include <common/sp_fs.h>
 #include <common/sp_http.h>
 #include <common/sp_time.h>
@@ -462,10 +463,13 @@ static int run(void)
 {
 	sp_val *tools = build_tool_view();
 	const sp_val *pairs = pairs_pairs();
-	char *path = sp_app_file("eval/abstention/synthetic_samples.json");
+	char *path = sp_path_join(state_paths_state_dir(), "ft0", "synthetic_samples.json", NULL);
 	sp_val *out = spv_list();
 	double started = sp_time_now();
 	sp_val *item;
+
+	if (sp_fs_makedirs(sp_path_dirname(path), 0777, true) < 0)
+		return -1;
 
 	SPV_LIST_FOREACH(pairs, item) {
 		sp_val *prompt = build_prompt_messages(item);
@@ -516,8 +520,8 @@ int build_main(int argc, char **argv)
 {
 	if (sp_app_help(argc, argv,
 			"\n"
-			"Samples every authored pair and writes synthetic_samples.json after\n"
-			"each one."))
+			"Samples every authored pair and writes synthetic_samples.json, in\n"
+			"ft0/ under the state directory, after each one."))
 		return 0;
 
 	if (run() < 0) {

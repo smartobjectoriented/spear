@@ -207,7 +207,8 @@ Glossary
    State directory
       Where a session accumulates — history, audit trail, checkpoints,
       learned rules, workspace knowledge, the normative store:
-      ``SPEAR_STATE_DIR``, or ``client/`` when it is not set
+      ``SPEAR_STATE_DIR``, else ``$XDG_STATE_HOME/spear``, else
+      ``~/.local/state/spear``
       (:doc:`/operations/directory_layout`).
 
    Host command

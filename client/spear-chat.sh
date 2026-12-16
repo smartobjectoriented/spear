@@ -9,26 +9,24 @@
 #
 # Local and remote use DIFFERENT local ports (8080 vs 8081) so they never
 # clash — you can even keep a local model and the pod tunnel up at once.
-# Remote reads pod.conf (host/port/key/model); update it when the pod's SSH
-# port changes. Any other flags (--bypass-permissions, -y, …) pass through.
+# Remote reads pod.conf (host/port/key/model) in the configuration directory
+# (~/.config/spear); update it when the pod's SSH port changes. Any other flags (--bypass-permissions, -y, …) pass through.
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
-# Settings specific to THIS machine (untracked): local.conf, or the legacy
-# machine.env if no local.conf has been written yet. Used to point at an
-# inference endpoint that is already up: on a shared host the --local :8080 may
-# well be taken by something else entirely.
-if [ -r "$SCRIPT_DIR/local.conf" ]; then
-	. "$SCRIPT_DIR/local.conf"
-elif [ -r "$SCRIPT_DIR/machine.env" ]; then
-	. "$SCRIPT_DIR/machine.env"
-fi
-
-# The harness's programs by absolute path, resolved once and after local.conf,
-# which may name them (SPEAR_BIN_DIR): this checkout's build otherwise, so the
-# programs and the data files they read come from the same tree.
+# The harness's programs, this checkout's build unless local.conf names
+# others (SPEAR_BIN_DIR), and the per-user configuration and state
+# directories (spear_config_dir, spear_state_dir).
 . "$SCRIPT_DIR/../scripts/common/spear-bin.sh"
+CONFIG_DIR="$(spear_config_dir)"
+
+# Settings specific to THIS machine: local.conf in the configuration
+# directory. Used to point at an inference endpoint that is already up: on a
+# shared host the --local :8080 may well be taken by something else entirely.
+# shellcheck disable=SC1091
+[ -r "$CONFIG_DIR/local.conf" ] && . "$CONFIG_DIR/local.conf"
+STATE_DIR="$(spear_state_dir)"
 CHAT="$(spear_program spear-chat)" || exit 1
 
 # A first word that is not an option names a command (corpus, setup…): it
@@ -85,10 +83,10 @@ done
 # is used as it is; otherwise, when this machine has llama-server and the GGUF
 # models (client/deploy/install.sh), one is started on loopback and reused by
 # the next sessions. Without either, the session says so at its first search.
-if [ -z "${SPEAR_EMBED_URL:-}" ] && [ ! -s "$SCRIPT_DIR/active-embed-url.conf" ]; then
+if [ -z "${SPEAR_EMBED_URL:-}" ] && [ ! -s "$CONFIG_DIR/active-embed-url.conf" ]; then
     : "${SPEAR_EMBED_MODELS_DIR:=${XDG_CACHE_HOME:-$HOME/.cache}/spear/models}"
     if [ -d "$SPEAR_EMBED_MODELS_DIR" ]; then
-        EMB="$(cat "$SCRIPT_DIR/active-embedder.conf" 2>/dev/null || true)"
+        EMB="$(cat "$CONFIG_DIR/active-embedder.conf" 2>/dev/null || echo BAAI/bge-m3)"
         case "$EMB" in store-default|chroma-default|"") EMB=all-MiniLM-L6-v2 ;; esac
         if URL="$(SPEAR_EMBED_MODELS_DIR="$SPEAR_EMBED_MODELS_DIR" SPEAR_EMBED_PRELOAD="$EMB" \
                   "$SCRIPT_DIR/../server/scripts/serve-embed.sh" --detach)"; then
@@ -139,8 +137,9 @@ case "$BACKEND" in
 esac
 
 # The vector store's directory; a tree indexed before the rename keeps "chromadb".
-DB_PATH="$SCRIPT_DIR/vector-store"
-[ ! -e "$DB_PATH" ] && [ -f "$SCRIPT_DIR/chromadb/vector-store.sqlite3" ] && DB_PATH="$SCRIPT_DIR/chromadb"
+DB_PATH="${SPEAR_DB_PATH:-$STATE_DIR/vector-store}"
+[ -z "${SPEAR_DB_PATH:-}" ] && [ ! -e "$DB_PATH" ] && [ -f "$STATE_DIR/chromadb/vector-store.sqlite3" ] &&
+    DB_PATH="$STATE_DIR/chromadb"
 if [ ! -d "$DB_PATH" ]; then
     echo "First launch — indexing the corpus..."
     INDEX_CORPUS="$CHAT"
@@ -158,9 +157,9 @@ elif [ "$MODE" = reds ]; then
     # restarts, so there is nothing to re-enter, and we never install, upload
     # or start anything there — start the inference server yourself.
     # shellcheck disable=SC1090
-    [ -f "$SCRIPT_DIR/reds.conf" ] && source "$SCRIPT_DIR/reds.conf"
+    [ -f "$CONFIG_DIR/reds.conf" ] && source "$CONFIG_DIR/reds.conf"
     REDS_PORT="${REDS_PORT:-8010}"
-    [ -n "${REDS_HOST:-}" ] || { echo "--reds: set REDS_HOST in client/reds.conf (see reds.conf.example)" >&2; exit 1; }
+    [ -n "${REDS_HOST:-}" ] || { echo "--reds: set REDS_HOST in $CONFIG_DIR/reds.conf (see client/reds.conf.example)" >&2; exit 1; }
     # Extra ssh options from reds.conf, so the target is self-contained rather
     # than depending on the operator's personal ~/.ssh/config. Needed on hosts
     # with a low MaxAuthTries: without IdentitiesOnly, ssh offers every key in
@@ -199,7 +198,7 @@ elif [ "$MODE" = remote ]; then
     # unreachable we PROMPT for host/port (so a restarted pod's new port never
     # forces a manual pod.conf edit) and offer to save them.
     # shellcheck disable=SC1090
-    [ -f "$SCRIPT_DIR/pod.conf" ] && source "$SCRIPT_DIR/pod.conf"
+    [ -f "$CONFIG_DIR/pod.conf" ] && source "$CONFIG_DIR/pod.conf"
     # No default key name here: which identity reaches a pod is a
     # property of whoever runs it, and pod.conf above is where it is
     # said. Unset, ssh uses the caller's own ~/.ssh/config.
@@ -233,7 +232,7 @@ elif [ "$MODE" = remote ]; then
             read -r -p "  reachable ✓ — save to pod.conf? [Y/n]: " _s
             case "$_s" in n|N) ;; *)
                 sed -i "s|^POD_HOST=.*|POD_HOST=$POD_HOST|; s|^POD_PORT=.*|POD_PORT=$POD_PORT|" \
-                    "$SCRIPT_DIR/pod.conf" 2>/dev/null && echo "  saved." ;;
+                    "$CONFIG_DIR/pod.conf" 2>/dev/null && echo "  saved." ;;
             esac
         else
             echo "  still unreachable — check the access and the pod state."; exit 1
@@ -320,19 +319,19 @@ else
         if [ -z "${SPEAR_SERVER_MODEL:-}" ]; then
             if [ -n "${SPEAR_MODEL:-}" ]; then
                 SPEAR_SERVER_MODEL="$SPEAR_MODEL"
-            elif [ -r "$SCRIPT_DIR/active-model.conf" ]; then
-                SPEAR_SERVER_MODEL="$(cat "$SCRIPT_DIR/active-model.conf")"
+            elif [ -r "$CONFIG_DIR/active-model.conf" ]; then
+                SPEAR_SERVER_MODEL="$(cat "$CONFIG_DIR/active-model.conf")"
             fi
         fi
         if [ -z "${SPEAR_SERVER_LORA:-}" ]; then
             if [ -n "${SPEAR_LORA+x}" ]; then
                 SPEAR_SERVER_LORA="$SPEAR_LORA"
-            elif [ -r "$SCRIPT_DIR/active-lora.conf" ]; then
-                SPEAR_SERVER_LORA="$(cat "$SCRIPT_DIR/active-lora.conf")"
+            elif [ -r "$CONFIG_DIR/active-lora.conf" ]; then
+                SPEAR_SERVER_LORA="$(cat "$CONFIG_DIR/active-lora.conf")"
             fi
         fi
-        if [ -z "${SPEAR_SERVER_GPU_UUID:-}" ] && [ -r "$SCRIPT_DIR/active-gpu.conf" ]; then
-            SPEAR_SERVER_GPU_UUID="$(tr -d "[:space:]" < "$SCRIPT_DIR/active-gpu.conf")"
+        if [ -z "${SPEAR_SERVER_GPU_UUID:-}" ] && [ -r "$CONFIG_DIR/active-gpu.conf" ]; then
+            SPEAR_SERVER_GPU_UUID="$(tr -d "[:space:]" < "$CONFIG_DIR/active-gpu.conf")"
         fi
         # 32k is what a laptop holds; the health check below waits on :8080.
         : "${SPEAR_SERVER_CTX:=${SPEAR_CTX:-32768}}"
@@ -348,13 +347,14 @@ else
         [ -n "${SPEAR_SERVER_THREADS:-}" ] && export SPEAR_SERVER_THREADS
         [ -n "${SPEAR_SERVER_NGL:-}" ] && export SPEAR_SERVER_NGL
 
+        mkdir -p "$STATE_DIR"
         sudo -n systemctl reset-failed spear-llm 2>/dev/null || true
         if ! sudo -n systemd-run --unit=spear-llm --collect \
                 "$SERVE" --parallel 1 \
-                > "$SCRIPT_DIR/llama-server.log" 2>&1; then
+                > "$STATE_DIR/llama-server.log" 2>&1; then
             echo "(systemd unavailable — starting detached)"
             setsid "$SERVE" --parallel 1 \
-                > "$SCRIPT_DIR/llama-server.log" 2>&1 < /dev/null &
+                > "$STATE_DIR/llama-server.log" 2>&1 < /dev/null &
         fi
         echo -n "Waiting for the server (first start only)"
         for i in $(seq 1 300); do

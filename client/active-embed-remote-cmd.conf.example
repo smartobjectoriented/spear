@@ -1,10 +1,11 @@
 # The embedding worker command, as run ON the remote host.
 #
-# Copy this file to active-embed-remote-cmd.conf and fill in the path for your
-# deployment. That file is untracked on purpose: it is the remote account's
-# directory layout, which belongs to the host and not to the project. The code
-# ships no default -- one would be somebody's private filesystem presented as a
-# convenience, and correct on exactly one machine.
+# Copy this file to active-embed-remote-cmd.conf in the configuration directory
+# ($SPEAR_CONFIG_DIR, else ~/.config/spear) and fill in the path for your
+# deployment. It stays out of the repository on purpose: it is the remote
+# account's directory layout, which belongs to the host and not to the
+# project. The code ships no default -- one would be somebody's private
+# filesystem presented as a convenience, and correct on exactly one machine.
 #
 # Read together with active-embed-remote.conf, which names the ssh destination:
 #

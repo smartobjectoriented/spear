@@ -110,9 +110,9 @@ make -C doc html          # doc/build/html/index.html (pip install -r doc/requir
 
 | Directory | What it holds |
 |---|---|
-| `client/` | the client: chat, the coding core and its control plane, the normative runtime, retrieval, and the execution harness |
+| `src/` | the code: the client (chat, the coding core and its control plane, the normative runtime, retrieval, the execution harness), the server programs and the common library |
+| `client/` | the client's tracked content: the launcher, rules, skills, tool schemas, evaluation data and the configuration templates; the machine's configuration lives in `~/.config/spear`, its state in `~/.local/state/spear` |
 | `server/` | the generic inference server component (llama.cpp launcher, model fetch, embedding worker) |
-| `support/` | the C support library every program links |
 | `doc/` | the Sphinx documentation published at the link above |
 | `docker/`, `scripts/` | the container image and the release, configuration and image scripts |
 

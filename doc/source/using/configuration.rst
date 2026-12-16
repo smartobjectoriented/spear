@@ -17,6 +17,11 @@ they live in.
 Files
 *****
 
+``<config>`` is the configuration directory (``SPEAR_CONFIG_DIR``, else
+``$XDG_CONFIG_HOME/spear``, else ``~/.config/spear``) and ``<state>`` the
+state directory below (:ref:`directory_layout`).  ``client/`` holds only
+tracked content; nothing is written there.
+
 .. list-table::
    :header-rows: 1
    :widths: 34 20 46
@@ -24,31 +29,32 @@ Files
    * - File
      - Tracked
      - Holds
-   * - ``client/projects.json``
+   * - ``<config>/projects.json``
      - no
      - the corpus registry for this machine
    * - ``client/projects.example.json``
      - yes
      - the template for the above
-   * - ``client/machine.env``
+   * - ``<config>/local.conf``
      - no
-     - machine-specific environment: the one file that names what this
-       deployment keeps outside the checkout. Read by the launcher, by
-       ``spear-chat corpus`` and by ``scripts/docker/build.sh``. Written by
-       ``scripts/spear-configure``
-   * - ``client/machine.env.example``
+     - the machine configuration: the one file that names what this
+       deployment keeps outside the checkout. Read by the launchers, by
+       ``env.sh`` and by the image scripts (``scripts/docker/build.sh``,
+       ``spear-image``). Written by ``scripts/spear-configure``, which keeps
+       what follows its local-additions marker
+   * - ``client/local.conf.example``
      - yes
      - its shape, for reading; ``spear-configure`` writes the real one
-   * - ``client/active-backend.conf``
-     - no
-     - the backend chosen last
-   * - ``client/active-model.conf``
+   * - ``<config>/active-model.conf``
      - no
      - the served model
-   * - ``client/capabilities.json``
+   * - ``<config>/capabilities.json``
      - no
      - the external capability providers (:ref:`capabilities`);
        ``SPEAR_CAPABILITIES_FILE`` names another file
+   * - ``<state>/active-backend.conf``
+     - no
+     - the backend chosen last
    * - ``client/rules.d/``
      - yes (a README)
      - the rules, each applied where its header scopes it
@@ -226,9 +232,8 @@ Session state and audit
    * - Flag / variable
      - Meaning
    * - ``--state-dir`` · ``SPEAR_STATE_DIR``
-     - where the session accumulates; ``machine.env`` sets it
-       (``~/.local/state/spear`` in the example). Unset, the chat keeps its
-       state in the ``client/`` directory itself
+     - where the session accumulates; unset or empty,
+       ``$XDG_STATE_HOME/spear``, else ``~/.local/state/spear``
    * - ``SPEAR_COMMON_STATE_DIR``
      - common state, read under the user's own and never written; unset by
        default, set by the image (:ref:`common-state`)
@@ -254,7 +259,8 @@ The state directory
 
 .. code-block:: text
 
-   $SPEAR_STATE_DIR/
+   <state>/
+     vector-store/                     the retrieval index (SPEAR_DB_PATH moves it)
      audit/
        sessions/<id>/events.jsonl      the turn-by-turn event stream
        sessions/<id>/snapshot.json     the conversation it ran on

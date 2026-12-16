@@ -157,7 +157,7 @@ Where to look next
 
 .. code-block:: console
 
-   $ ls "${SPEAR_STATE_DIR:-$HOME/spear/client}/audit/sessions"
+   $ ls "${SPEAR_STATE_DIR:-$HOME/.local/state/spear}/audit/sessions"
 
 The state directory and its defaults are in :ref:`persistent-state`.
 

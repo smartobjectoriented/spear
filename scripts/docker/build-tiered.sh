@@ -10,7 +10,7 @@
 #   build-tiered.sh project [--from spear:<ver>-base] [--tree DIR]
 #                           [--bake a,b] [--standards DIR] [--licensed] [--tag TAG]
 #
-# Every option has an equivalent in client/local.conf (SPEAR_COMMONS,
+# Every option has an equivalent in local.conf (~/.config/spear; SPEAR_COMMONS,
 # SPEAR_ENTITY, SPEAR_BAKE, SPEAR_PROJECT_TREES, ...), read before the flags; a
 # flag overrides the configured value. So on a machine whose local.conf names
 # its commons and entity, `build-tiered.sh base` alone is enough.
@@ -63,17 +63,15 @@ esac
 
 # The machine's configuration, exactly as build.sh and the launchers read it:
 # the content locations a base bakes, and the tier choices that used to be
-# flags (SPEAR_COMMONS, SPEAR_BAKE, SPEAR_ENTITY, ...). local.conf, or the
-# legacy machine.env. Without it a base ships no rules and no skills.
+# flags (SPEAR_COMMONS, SPEAR_BAKE, SPEAR_ENTITY, ...): local.conf of the
+# configuration directory. Without it a base ships no rules and no skills.
 
-if [ -r "$APP/local.conf" ]; then
-    echo "   settings  $APP/local.conf"
-    # shellcheck disable=SC1091
-    . "$APP/local.conf"
-elif [ -r "$APP/machine.env" ]; then
-    echo "   settings  $APP/machine.env"
-    # shellcheck disable=SC1091
-    . "$APP/machine.env"
+. "$REPO/scripts/common/spear-bin.sh"
+CONF="$(spear_config_dir)/local.conf"
+if [ -r "$CONF" ]; then
+    echo "   settings  $CONF"
+    # shellcheck disable=SC1090
+    . "$CONF"
 fi
 
 . "$REPO/scripts/common/image-project-config.sh"
@@ -133,7 +131,7 @@ all_public() {
         . as $reg
         | [$names | split(",")[] | select(. != "")
            | ($reg[.] | type == "object" and .public == true)]
-        | all' "$APP/projects.json" >/dev/null 2>&1
+        | all' "$(spear_config_dir)/projects.json" >/dev/null 2>&1
 }
 
 write_manifest() {
@@ -246,7 +244,7 @@ base)
 
     "$BIN/spear-tools" gen-registry --profile private || echo "   (some corpora skipped)" >&2
 
-    IDX="${SPEAR_INDEX_DIR:-$APP/vector-store}"
+    IDX="${SPEAR_INDEX_DIR:-${SPEAR_DB_PATH:-$(spear_state_dir)/vector-store}}"
     if [ -d "$IDX" ]; then
         "$BIN/spear-tools" stage-index --bake "$COMMONS" --index "$IDX" "$STAGE/index"
     else
@@ -320,7 +318,7 @@ project)
     "$BIN/spear-tools" gen-registry --profile private || echo "   (some corpora skipped)" >&2
 
     # Keep the base's immutable index layer; export only the project delta.
-    IDX="${SPEAR_INDEX_DIR:-$APP/vector-store}"
+    IDX="${SPEAR_INDEX_DIR:-${SPEAR_DB_PATH:-$(spear_state_dir)/vector-store}}"
     if [ -d "$IDX" ] && [ -n "$BAKE" ]; then
         "$BIN/spear-tools" stage-index --bake "$BAKE" --index "$IDX" "$STAGE/index"
     else

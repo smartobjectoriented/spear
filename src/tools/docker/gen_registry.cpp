@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Derives docker/projects.docker.json from client/projects.json: container
+ * Derives docker/projects.docker.json from the host registry: container
  * paths, explicit collections, and the corpora a public image may name.
  */
 
@@ -67,25 +67,25 @@ sp_val *gen_registry_collection_of(const sp_val *spec, const char *resolved)
 /**
  * @brief What this machine has registered, or nothing.
  *
- * projects.json is per-machine and gitignored, so a clean clone does not
- * have one -- and the example beside it is a template full of `/path/to/...`
+ * projects.json is per-machine configuration, so a clean machine does not
+ * have one -- and the example in client/ is a template full of `/path/to/...`
  * placeholders, which would bake fictional corpora into the image. An empty
  * registry is the honest answer: the image carries the harness and whatever
  * index the host had, and the operator registers their own trees.
  *
- * @return The parsed client/projects.json, or an empty dict when there is
- *         none; NULL with a pending error when it cannot be read or parsed.
+ * @return The parsed projects.json of the configuration directory, or an
+ *         empty dict when there is none; NULL with a pending error when
+ *         it cannot be read or parsed.
  * @exception OSError, JSONDecodeError for an unreadable registry.
  */
 
 sp_val *gen_registry_host_registry(void)
 {
-	char *live = sp_path_join(sp_app_root(), "client", "projects.json", NULL);
+	char *live = sp_app_config_file("projects.json");
 	char *text;
 
 	if (!sp_fs_is_file(live)) {
-		fprintf(stderr, "   registry: no client/projects.json \xe2\x80\x94 image ships no "
-				"corpora\n");
+		fprintf(stderr, "   registry: no %s \xe2\x80\x94 image ships no corpora\n", live);
 
 		return spv_dict();
 	}

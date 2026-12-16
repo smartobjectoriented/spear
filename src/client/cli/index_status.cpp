@@ -30,7 +30,7 @@ static int by_name(const void *a, const void *b, void *ctx)
  *     spear-chat corpus status [STORE]
  *
  * STORE defaults to the store the chat uses: SPEAR_DB_PATH, else the
- * vector-store directory of the application. The store is only read;
+ * vector-store directory of the state directory. The store is only read;
  * benchmark collections (bench_*) are left out.
  *
  * @param argc  Argument count.

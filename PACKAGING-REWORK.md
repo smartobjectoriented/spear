@@ -230,8 +230,8 @@ Added / changed:
 Verified: `bash -n` on all scripts, `--help`, the argument-validation paths, and
 the manifest / redistributable-check logic in isolation. **Not yet run** is a
 real `docker build` (it needs the configured build host — the one with
-`client/machine.env`, `client/projects.json` and the index — e.g.
-`/opt/llm/spear`). To validate end to end there:
+`~/.config/spear/local.conf`, `~/.config/spear/projects.json` and the index in
+`~/.local/state/spear/vector-store` — e.g. `/opt/llm/spear`). To validate end to end there:
 
 ```sh
 spear-image build harness

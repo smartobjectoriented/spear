@@ -71,14 +71,15 @@ sp_val *gen_registry_collection_of(const sp_val *spec, const char *resolved);
 /**
  * @brief What this machine has registered, or nothing.
  *
- * projects.json is per-machine and gitignored, so a clean clone does not
- * have one -- and the example beside it is a template full of `/path/to/...`
+ * projects.json is per-machine configuration, so a clean machine does not
+ * have one -- and the example in client/ is a template full of `/path/to/...`
  * placeholders, which would bake fictional corpora into the image. An empty
  * registry is the honest answer: the image carries the harness and whatever
  * index the host had, and the operator registers their own trees.
  *
- * @return The parsed client/projects.json, or an empty dict when there is
- *         none; NULL with a pending error when it cannot be read or parsed.
+ * @return The parsed projects.json of the configuration directory, or an
+ *         empty dict when there is none; NULL with a pending error when
+ *         it cannot be read or parsed.
  * @exception OSError, JSONDecodeError for an unreadable registry.
  */
 

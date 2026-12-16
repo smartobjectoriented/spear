@@ -18,6 +18,7 @@
 #include <client/benchmarks/scoring.h>
 #include <client/benchmarks/tasks.h>
 #include <client/retrieval/vector_store.h>
+#include <client/state/state_paths.h>
 #include <common/sp_args.h>
 #include <common/sp_fs.h>
 #include <common/sp_hash.h>
@@ -609,7 +610,7 @@ static int run(Args *parser, const sp_val *args)
 		if (!now)
 			return -1;
 
-		output = sp_path_join(sp_app_dir(), "audit", "benchmarks", now, NULL);
+		output = sp_path_join(state_paths_state_dir(), "audit", "benchmarks", now, NULL);
 	}
 
 	if (sp_fs_mkdir(output, 0777, true, true) < 0)

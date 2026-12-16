@@ -16,27 +16,6 @@
 /client/share/
 
 # ─────────────────────────────────────────────────────────────────────────
-# Cache reconstructible : index vectoriel (spear-chat corpus index).
-# ─────────────────────────────────────────────────────────────────────────
-/client/vector-store/
-/client/chromadb/
-
-# ─────────────────────────────────────────────────────────────────────────
-# Données d'exécution : transcriptions de conversation et journal d'audit.
-# Elles grossissent à chaque session et figeraient le contenu des échanges
-# dans l'historique git. Le code qui les produit est versionné, lui.
-# ─────────────────────────────────────────────────────────────────────────
-/client/history*.json
-/client/history*.jsonl
-/client/audit/
-/client/standards/
-# Canonical training episodes/drafts are local evidence and may contain
-# redacted task content.  Keep this explicit even though audit/ is ignored.
-/client/audit/training-data/
-/client/llama-server.log
-/client/.input_history
-
-# ─────────────────────────────────────────────────────────────────────────
 # Clone upstream de llama.cpp : porte son propre dépôt git (ggml-org/llama.cpp)
 # et son répertoire de build.
 # ─────────────────────────────────────────────────────────────────────────
@@ -48,40 +27,6 @@
 # Sorties générées.
 # ─────────────────────────────────────────────────────────────────────────
 /doc/build/
-
-# État runtime : dernier backend choisi, réécrit à chaque lancement.
-/client/active-backend.conf
-
-# GPU epingle sur machine partagee — voir retrieval/embedding.c
-/client/active-gpu.conf
-# reglages propres a la machine, ecrits par scripts/spear-configure
-/client/local.conf
-/client/local.conf.bak
-/client/machine.env
-/client/machine.env.bak
-
-# Backend endpoints: a host, a user and a key path, per machine and per
-# rental. The tracked *.example files carry the schema and nothing else.
-/client/reds.conf
-/client/reds.local.conf
-/client/pod.conf
-
-# Per-machine configuration: these hold ABSOLUTE paths, so tracking them means
-# every sync overwrites the target machine's settings with the author's. That
-# is exactly what happened on the GPU host — a git reset --hard silently repointed
-# all 15 corpora at /home/operator paths that do not exist there, and at a
-# model file on the wrong host. See projects.example.json for the schema.
-/client/projects.json
-/client/capabilities.json
-/client/active-model.conf
-
-# GPU offload target for indexing — per machine, holds an ssh destination
-/client/active-embed-remote.conf
-
-# …and the command that runs the worker THERE. Per machine for the same
-# reason: it is the remote account's directory layout, which the tracked code
-# deliberately knows nothing about. See reds.conf.example for the shape.
-/client/active-embed-remote-cmd.conf
 
 # A real server deployment config placed in the checkout instead of
 # ~/spear-runtime/config/. It names one machine -- host, card, model paths --

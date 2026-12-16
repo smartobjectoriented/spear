@@ -131,6 +131,9 @@ COPY --from=benches . $APP/benches/
 COPY eval/ $APP/eval/
 COPY deploy/ $APP/deploy/
 COPY --from=repo docker/projects.docker.json $APP/projects.json
+# The embedder is named: without the file, the harness would choose bge-m3.
+
+RUN printf 'store-default\n' > "$APP/active-embedder.conf"
 
 # The cross-cutting parts of the spear repo, baked so the image is useful to
 # someone who has not cloned it: the shared notes corpus, and `corpora/`, which
@@ -197,6 +200,11 @@ ENV SPEAR_CORPUS_ROOT=/corpora
 # layout, not the build stage's.
 ENV SPEAR_ROOT=/opt/spear
 ENV SPEAR_APP_DIR=$APP
+# The image's registry, active-*.conf and index are in $APP, beside its
+# content, not in the configuration and state directories.
+
+ENV SPEAR_CONFIG_DIR=$APP
+ENV SPEAR_DB_PATH=$APP/vector-store
 ENV SPEAR_BIN_DIR=/opt/spear/bin
 # After the system directories: the spear-chat of /usr/local/bin starts a
 # session through the entrypoint, the program of the same name does not.

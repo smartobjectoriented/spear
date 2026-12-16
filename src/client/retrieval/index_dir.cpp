@@ -8,6 +8,7 @@
 
 #include <client/retrieval/index_dir.h>
 
+#include <client/state/state_paths.h>
 #include <common/sp_fs.h>
 #include <common/sp_hash.h>
 #include <client/retrieval/embedding.h>
@@ -238,7 +239,7 @@ int index_dir_configure(const Strv *argv)
 	/* SPEAR_DB_PATH keeps a test or a container from writing into the live store. */
 
 	env = sp_env_get("SPEAR_DB_PATH", NULL);
-	db_path = !sp_empty(env) ? env : VectorStore::dir_in(sp_app_dir());
+	db_path = !sp_empty(env) ? env : VectorStore::dir_in(state_paths_state_dir());
 	allow_partial = r->allow_partial;
 	max_files = r->max_files;
 	if (!max_files && parse_int(sp_env_get("SPEAR_INDEX_MAX_FILES", "60000"), &max_files) < 0)
@@ -326,7 +327,7 @@ const char *index_dir_collection_name(void)
 /**
  * @brief Gives the directory of the vector store.
  *
- * @return SPEAR_DB_PATH, else the store directory of the application
+ * @return SPEAR_DB_PATH, else the store directory of the state
  *         directory (VectorStore::dir_in()).
  */
 

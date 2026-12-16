@@ -1,11 +1,13 @@
-# client/local.conf -- this machine's single SPEAR configuration.
+# local.conf -- this machine's single SPEAR configuration.
 #
 # One file for every operator choice: where a deployment's content lives, what
 # the image tiers bake, and which entity and registry an image belongs to. It
-# is the source of truth read by spear-chat, spear-image
-# (build and push) and the docker build scripts. It is not tracked.
+# is the source of truth read by spear-chat, spear-image (build and push), the
+# docker launchers and the docker build scripts.
 #
-# Copy it to local.conf and uncomment what applies: a line left commented is a
+# It lives in the configuration directory: $SPEAR_CONFIG_DIR, else
+# $XDG_CONFIG_HOME/spear, else ~/.config/spear. Copy this file there as
+# local.conf and uncomment what applies: a line left commented is a
 # choice not made, and the harness falls back to its default. `spear-configure`
 # writes the top block for you from what the machine has, and keeps everything
 # below the local marker untouched -- so the two ways of filling this file do
@@ -14,7 +16,7 @@
 # ====================  Deployment: where content lives  ====================
 
 # Where sessions accumulate: history, memories, audit, the standard store.
-export SPEAR_STATE_DIR="$HOME/.local/state/spear"
+export SPEAR_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/spear"
 
 # The deployment's own content, from a private tree beside the checkout.
 export SPEAR_RULES_DIR=/path/to/spear-private/rules.d

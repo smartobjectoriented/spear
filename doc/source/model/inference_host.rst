@@ -281,8 +281,8 @@ Each colleague needs an SSH key accepted by the host account
 ``IdentitiesOnly`` matters on hosts with a low ``MaxAuthTries``: without it
 ssh offers every key it has and is disconnected before the right one.
 
-**The model.**  In the client checkout, ``client/reds.conf`` (from
-``reds.conf.example``):
+**The model.**  On the client, ``reds.conf`` in the configuration directory
+(``~/.config/spear/reds.conf``, from ``client/reds.conf.example``):
 
 .. code-block:: sh
 

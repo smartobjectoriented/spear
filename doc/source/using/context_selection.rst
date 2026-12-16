@@ -203,7 +203,7 @@ What the assistant learns, and when it takes effect
      - ``tool-guide.md``
    * - retrieval corpus
      - after ``/reindex``
-     - ``vector-store/``
+     - ``vector-store/`` in the state directory
    * - history search (cross-session recall)
      - continuous
      - the history archive collection

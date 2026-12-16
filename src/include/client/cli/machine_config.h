@@ -1,14 +1,15 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Writes client/local.conf from what this machine already has.
+ * Writes local.conf in the configuration directory from what this machine
+ * already has.
  *
  * local.conf is this machine's single configuration: where the session
  * accumulates, where a deployment's private content lives, which host embeds
  * a standard and with which pinned model. This writes the derived top block;
  * every derived value can be found instead of typed:
  *
- *   state          SPEAR_STATE_DIR, else the workstation default
+ *   state          SPEAR_STATE_DIR, else the per-user default
  *   private tree   a sibling spear-private/ holding rules.d, skills, benches
  *   embedding      the active embedding model, the configured remote host,
  *                  and the revision both ends' Hub caches resolve `main` to
@@ -25,9 +26,12 @@
 
 /**
  * @brief State directory written when nothing names one.
+ *
+ * Shell, expanded when the file is sourced, so that it stays the directory
+ * the programs fall back to themselves.
  */
 
-#define MACHINE_CONFIG_DEFAULT_STATE "$HOME/.local/state/spear"
+#define MACHINE_CONFIG_DEFAULT_STATE "${XDG_STATE_HOME:-$HOME/.local/state}/spear"
 
 /**
  * @brief Line under which a file's content is the operator's own.
@@ -108,20 +112,12 @@ const char *machine_config_app_dir(void);
 const char *machine_config_repo(void);
 
 /**
- * @brief The file written by default: local.conf in the client directory.
+ * @brief The file written by default: local.conf in the configuration directory.
  *
  * @return Its path.
  */
 
 const char *machine_config_target(void);
-
-/**
- * @brief The file a former version wrote: machine.env in the client directory.
- *
- * @return Its path.
- */
-
-const char *machine_config_legacy_target(void);
 
 /**
  * @brief The commented menu seeded below the marker: local.conf.example.
@@ -196,8 +192,12 @@ char *machine_config_render(const char *state, const char *private_, const sp_va
 /**
  * @brief Extracts what an existing file holds below the local marker.
  *
+ * A file nothing generated, such as the one the docker launcher's setup
+ * writes, is the operator's own from its first line.
+ *
  * @param text  The file's text.
- * @return That part without its surrounding newlines; "" without a marker.
+ * @return That part without its surrounding newlines; without a marker, the
+ *         whole text when it does not start with the generated header, else "".
  */
 
 char *machine_config_split_local(const char *text);

@@ -41,7 +41,7 @@ done
 [ "$ROOT" != / ] || die "run it inside a project (a tree with spear-private/local.conf)"
 
 SOURCE="${SPEAR_SOURCE:-}"
-CONF="${XDG_CONFIG_HOME:-$HOME/.config}/spear/local.conf"
+CONF="${SPEAR_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/spear}/local.conf"
 if [ -z "$SOURCE" ] && [ -r "$CONF" ]; then
     SOURCE="$(. "$CONF" >/dev/null 2>&1; printf '%s' "${SPEAR_SOURCE:-}")"
 fi

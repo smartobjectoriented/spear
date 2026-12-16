@@ -1,6 +1,7 @@
 # Rented GPU pod serving a model over an SSH tunnel, used by `--remote`.
 #
-# Copy this file to pod.conf and fill it in. pod.conf is untracked: a pod's
+# Copy this file to pod.conf in the configuration directory ($SPEAR_CONFIG_DIR,
+# else ~/.config/spear) and fill it in. It is this machine's own: a pod's
 # address is per-rental, and most providers reassign the SSH port on every
 # restart.
 

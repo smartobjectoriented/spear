@@ -107,11 +107,13 @@ ENV SPEAR_EMBED_LLAMA_BIN=/opt/spear/llama/llama-server
 ENV SPEAR_EMBED_MODELS_DIR=/opt/spear/models
 
 # Empty content, corpus and state directories, and an empty registry, so the
-# harness finds a directory rather than nothing. A base image fills them.
+# harness finds a directory rather than nothing. A base image fills them. The
+# embedder is named: without the file, the harness would choose bge-m3.
 
 RUN mkdir -p "$APP/rules.d" "$APP/skills" "$APP/benches" "$APP/vector-store" \
         /corpora /opt/spear/common/standards /opt/spear/state \
     && printf '{}\n' > "$APP/projects.json" \
+    && printf 'store-default\n' > "$APP/active-embedder.conf" \
     && chmod -R 0777 /corpora /opt/spear/common /opt/spear/state "$APP/vector-store"
 
 # Where the programs are and the tree whose data files they read: the image's
@@ -119,6 +121,9 @@ RUN mkdir -p "$APP/rules.d" "$APP/skills" "$APP/benches" "$APP/vector-store" \
 
 ENV SPEAR_ROOT=/opt/spear
 ENV SPEAR_APP_DIR=$APP
+# The image's registry and active-*.conf are in $APP, beside its content.
+
+ENV SPEAR_CONFIG_DIR=$APP
 ENV SPEAR_BIN_DIR=/opt/spear/bin
 ENV SPEAR_COMMON_STATE_DIR=/opt/spear/common
 ENV SPEAR_STANDARDS_ROOT=/opt/spear/common/standards

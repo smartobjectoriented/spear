@@ -19,8 +19,9 @@ another tree, ``cd`` into it. No flag relocates the workspace
 The registry
 ************
 
-``client/projects.json`` holds the corpora registered on this machine. It is
-untracked, because the paths in it are machine-specific;
+``projects.json`` in the configuration directory (``~/.config/spear``,
+:ref:`directory_layout`) holds the corpora registered on this machine. It is
+outside the checkout, because the paths in it are machine-specific;
 ``client/projects.example.json`` is the tracked template.
 
 Manage it from the shell or from inside a session:

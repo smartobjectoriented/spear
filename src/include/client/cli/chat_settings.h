@@ -123,8 +123,9 @@ Strv *chat_settings_apply_env_options(const Strv *argv);
 /**
  * @brief Gives the directory the application ships in.
  *
- * Code, rules, skills, the index and the configuration files are anchored
- * here, so that moving the tree costs nothing.
+ * Rules, skills, prompts and schemas are read here, so that moving the tree
+ * costs nothing. Nothing is written here: machine settings live in
+ * sp_app_config_dir(), what a session accumulates in the state directory.
  *
  * @return The application directory, without a trailing slash.
  */
@@ -150,9 +151,8 @@ const char *chat_settings_llama_server_url(void);
 /**
  * @brief Gives the directory of the retrieval index the session writes.
  *
- * @return SPEAR_DB_PATH when set; a temporary one in a test run; the state
- *         directory's own when an image ships its index
- *         (SPEAR_SHIPPED_DB_PATH); else the application directory's.
+ * @return SPEAR_DB_PATH when set, else vector-store under the state
+ *         directory (a temporary one in a test run).
  */
 
 const char *chat_settings_db_path(void);
@@ -190,7 +190,7 @@ const char *chat_settings_rules_dir(void);
  * returns.
  *
  * @return SPEAR_STATE_DIR when set and not empty; a temporary one in a test
- *         run; else the application directory.
+ *         run; else the per-user default of sp_app_state_dir().
  */
 
 const char *chat_settings_state_dir(void);

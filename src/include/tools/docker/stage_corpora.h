@@ -107,7 +107,8 @@ extern const char *const stage_corpora_from_repo[];
 /**
  * @brief Reads the host registry and the image registry.
  *
- * @param host   Receives client/projects.json.
+ * @param host   Receives the host registry, projects.json of the
+ *               configuration directory.
  * @param image  Receives docker/projects.docker.json.
  * @return 0, or -1 with a pending error.
  * @exception OSError, JSONDecodeError when either cannot be read.

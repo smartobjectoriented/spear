@@ -41,11 +41,9 @@ esac
 
 export PATH
 
-# This machine's settings, as the launchers of client/ read them, so that a
-# program of bin/ started by hand sees the same state directory and trees.
+# This machine's settings, as the launchers read them, so that a program of
+# bin/ started by hand sees the same state directory and trees.
 
-if [ -r "$PWD/client/local.conf" ]; then
-	. "$PWD/client/local.conf"
-elif [ -r "$PWD/client/machine.env" ]; then
-	. "$PWD/client/machine.env"
+if [ -r "${SPEAR_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/spear}/local.conf" ]; then
+	. "${SPEAR_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/spear}/local.conf"
 fi

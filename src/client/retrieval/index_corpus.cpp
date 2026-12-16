@@ -8,6 +8,7 @@
 
 #include <client/retrieval/index_corpus.h>
 
+#include <client/state/state_paths.h>
 #include <common/sp_fs.h>
 #include <common/sp_hash.h>
 #include <client/retrieval/embedding.h>
@@ -172,7 +173,7 @@ void index_corpus_configure(const Strv *argv)
 	project_root = sp_path_abspath(root ? root : sp_or(sp_fs_getcwd(), "."));
 	sp_err_clear();
 	env = sp_env_get("SPEAR_DB_PATH", NULL);
-	db_path = !sp_empty(env) ? env : VectorStore::dir_in(sp_app_dir());
+	db_path = !sp_empty(env) ? env : VectorStore::dir_in(state_paths_state_dir());
 	collection_name = collection
 				  ? collection
 				  : sp_cat("adhoc_",
@@ -208,7 +209,7 @@ const char *index_corpus_project_root(void)
 /**
  * @brief Gives the directory of the vector store.
  *
- * @return SPEAR_DB_PATH, else the store directory of the application
+ * @return SPEAR_DB_PATH, else the store directory of the state
  *         directory (VectorStore::dir_in()).
  */
 

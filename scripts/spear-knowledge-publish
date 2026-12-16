@@ -39,7 +39,7 @@ PRIVATE="$ROOT/spear-private"
 
 # The launcher's configuration names the state directory and the image.
 
-CONF="${XDG_CONFIG_HOME:-$HOME/.config}/spear/local.conf"
+CONF="${SPEAR_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/spear}/local.conf"
 if [ -z "$STATE" ]; then
     STATE="$( [ -r "$CONF" ] && . "$CONF" >/dev/null 2>&1; printf '%s' "${SPEAR_STATE_DIR:-}")"
     STATE="${STATE:-$HOME/.spear/state}"

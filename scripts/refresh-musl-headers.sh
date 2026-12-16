@@ -20,7 +20,7 @@
 set -euo pipefail
 
 SRC="${1:-$HOME/sye/sye_sol/build/tmp/toolchains/arm-linux-musleabihf/arm-linux-musleabihf/include}"
-REGISTRY="$(dirname "$(readlink -f "$0")")/../client/projects.json"
+REGISTRY="${SPEAR_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/spear}/projects.json"
 DST="${2:-${SPEAR_MUSL_HEADERS_DIR:-$(jq -r '.["musl-headers"].path // empty' "$REGISTRY" 2>/dev/null)}}"
 
 # `--where` prints the destination and exits.

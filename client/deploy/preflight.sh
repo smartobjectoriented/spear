@@ -89,7 +89,7 @@ done
 
 echo "== source trees (decides: rebuild the indexes, or copy the index) =="
 # Whatever THIS machine has registered, not a list of somebody's checkouts.
-REG="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/projects.json"
+REG="${SPEAR_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/spear}/projects.json"
 if [ -r "$REG" ]; then
     jq -r '.[] | objects | select(has("path")) | .path' "$REG" \
     | while read -r D; do [ -d "$D" ] && ok "$D" || warn "$D missing"; done

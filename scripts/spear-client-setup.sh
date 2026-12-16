@@ -62,7 +62,7 @@ docker pull "$IMAGE"
 
 # The launcher travels in the image.
 
-CONF="${XDG_CONFIG_HOME:-$HOME/.config}/spear/local.conf"
+CONF="${SPEAR_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/spear}/local.conf"
 had_conf=
 [ -e "$CONF" ] && had_conf=1
 

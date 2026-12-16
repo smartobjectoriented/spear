@@ -3,9 +3,9 @@
 # spear-image config: read and change the image settings with a command, not
 # an editor. Sourced by scripts/spear-image, after the machine's local.conf.
 #
-# Each setting lives in one file. The machine-wide ones go in client/local.conf,
-# below the local-additions marker, which spear-configure carries over when it
-# regenerates the rest. The project ones go in the project's own
+# Each setting lives in one file. The machine-wide ones go in $MACHINE_CONF,
+# local.conf of the configuration directory, below the local-additions
+# marker, which spear-configure carries over when it regenerates the rest. The project ones go in the project's own
 # spear-private/local.conf, found from the current directory.
 
 IMAGE_CONFIG_KEYS="commons bake knowledge entity project-name registry entity-registry image"
@@ -62,8 +62,8 @@ image_config_file() {
                 || die "'$1' is a project setting: run this inside a project (spear-init creates one)"
             echo "$SPEAR_PROJECT_CONFIG" ;;
         *)
-            [ -f "$CLIENT/local.conf" ] || die "no $CLIENT/local.conf: run spear-configure first"
-            readlink -f "$CLIENT/local.conf" ;;
+            [ -f "$MACHINE_CONF" ] || die "no $MACHINE_CONF: run spear-configure first"
+            readlink -f "$MACHINE_CONF" ;;
     esac
 }
 
@@ -75,7 +75,8 @@ image_config_read() {
 
 # Rewrites FILE with VAR set to VALUE, or removed when VALUE is unset (no
 # third argument). An existing line is changed where it stands; a new one goes
-# at the end, which in client/local.conf is below the local-additions marker.
+# at the end, which in the machine's local.conf is below the local-additions
+# marker.
 
 image_config_write() {
     local file="$1" var="$2" tmp line
@@ -99,9 +100,8 @@ image_config_write() {
 # The names spear-chat corpus knows: the machine registry and the project's own.
 
 image_config_corpora() {
-    local app="${SPEAR_APP:-$CLIENT}"
     {
-        jq -r 'keys[]' "$app/projects.json" 2>/dev/null
+        jq -r 'keys[]' "$CONFIG_DIR/projects.json" 2>/dev/null
         [ -n "${SPEAR_PROJECT_ROOT:-}" ] \
             && jq -r 'keys[]' "$SPEAR_PROJECT_ROOT/spear-private/projects.json" 2>/dev/null
     } | sort -u
@@ -151,7 +151,7 @@ image_config_show() {
         printf '%-16s %-24s %s\n' "$key" "$var" "$(image_config_read "$file" "$var")"
     done
     echo
-    echo "machine  $(readlink -f "$CLIENT/local.conf")"
+    echo "machine  $(readlink -f "$MACHINE_CONF")"
     [ -z "${SPEAR_PROJECT_CONFIG:-}" ] || echo "project  $SPEAR_PROJECT_CONFIG"
 }
 

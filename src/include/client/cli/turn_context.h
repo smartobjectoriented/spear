@@ -123,7 +123,7 @@ struct turn_context_select_turn_context_result {
  * and server names are not public material.
  *
  * @return SPEAR_CAPABILITIES_FILE when set and not empty, else
- *         capabilities.json under the application directory.
+ *         capabilities.json under the configuration directory.
  */
 
 const char *turn_context_capabilities_file(void);

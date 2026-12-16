@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Writes client/local.conf from what this machine already has: the state
- * directory, the private tree and the pinned embedding host. What stands
- * below the local marker is carried over unchanged.
+ * Writes local.conf in the configuration directory from what this machine
+ * already has: the state directory, the private tree and the pinned
+ * embedding host. What stands below the local marker is carried over
+ * unchanged.
  */
 
 #include <client/cli/machine_config.h>
@@ -51,25 +52,14 @@ const char *machine_config_repo(void)
 }
 
 /**
- * @brief The file written by default: local.conf in the client directory.
+ * @brief The file written by default: local.conf in the configuration directory.
  *
  * @return Its path.
  */
 
 const char *machine_config_target(void)
 {
-	return sp_path_join(machine_config_app_dir(), "local.conf", NULL);
-}
-
-/**
- * @brief The file a former version wrote: machine.env in the client directory.
- *
- * @return Its path.
- */
-
-const char *machine_config_legacy_target(void)
-{
-	return sp_path_join(machine_config_app_dir(), "machine.env", NULL);
+	return sp_app_config_file("local.conf");
 }
 
 /**
@@ -273,8 +263,8 @@ char *machine_config_render(const char *state, const char *private_, const sp_va
 	}
 
 	lines->push(sp_fmt("%s on %s.", MACHINE_CONFIG_GENERATED, now));
-	lines->push("# This machine's local configuration, read by spear-chat and");
-	lines->push("# scripts/docker/build.sh. Not tracked. Regenerate it rather than "
+	lines->push("# This machine's local configuration, read by spear-chat, the");
+	lines->push("# docker launchers and build scripts. Regenerate it rather than "
 			    "edit it;");
 	lines->push("# put hand-made settings below the local-additions marker at the "
 			    "end.");
@@ -344,8 +334,12 @@ char *machine_config_render(const char *state, const char *private_, const sp_va
 /**
  * @brief Extracts what an existing file holds below the local marker.
  *
+ * A file nothing generated, such as the one the docker launcher's setup
+ * writes, is the operator's own from its first line.
+ *
  * @param text  The file's text.
- * @return That part without its surrounding newlines; "" without a marker.
+ * @return That part without its surrounding newlines; without a marker, the
+ *         whole text when it does not start with the generated header, else "".
  */
 
 char *machine_config_split_local(const char *text)
@@ -353,7 +347,8 @@ char *machine_config_split_local(const char *text)
 	ssize_t at = sp_find(text, MACHINE_CONFIG_LOCAL_MARKER);
 
 	if (at < 0)
-		return sp_strdup("");
+		return sp_startswith(text, MACHINE_CONFIG_GENERATED) ? sp_strdup("") :
+								      sp_strip_chars(text, "\n");
 
 	return sp_strip_chars(text + at + strlen(MACHINE_CONFIG_LOCAL_MARKER), "\n");
 }
@@ -388,7 +383,9 @@ static Args *parser(void)
 {
 	struct sp_args_parser_opt popts = {
 		.prog = "spear-configure",
-		.description = "Write client/local.conf from what this machine has.",
+		.description = "Write local.conf in the configuration directory "
+			       "($SPEAR_CONFIG_DIR, else ~/.config/spear) from what this "
+			       "machine has.",
 	};
 	Args *ap = Args::create(&popts);
 
@@ -397,7 +394,7 @@ static Args *parser(void)
 		.help = "say whether local.conf still matches; write nothing" }));
 	ap->add("--yes", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE,
-		.help = "replace a differing machine.env without asking" }));
+		.help = "replace a differing local.conf without asking" }));
 	ap->add("--private", SP_TEMP(struct sp_args_opt, {
 		.help = "the private tree (default: a sibling spear-private/)", .metavar = "DIR" }));
 	ap->add("--no-private", SP_TEMP(struct sp_args_opt, {
@@ -496,21 +493,12 @@ static int run(const sp_val *args, machine_config_remote_revision_fn remote_revi
 		state = MACHINE_CONFIG_DEFAULT_STATE;
 
 	/*
-	 * Below the marker: an existing file's own additions, else those of a
-	 * legacy machine.env, else the commented menu of local.conf.example.
+	 * Below the marker: an existing file's own additions, else the
+	 * commented menu of local.conf.example.
 	 */
 
 	if (existing) {
 		local = machine_config_split_local(existing);
-	} else if (sp_streq(name, "local.conf") && sp_fs_exists(machine_config_legacy_target())) {
-		const char *legacy = sp_fs_read_text(machine_config_legacy_target());
-
-		if (!legacy)
-			return -1;
-
-		local = machine_config_split_local(legacy);
-		sp_print("   adopting  %s -> %s (its settings carried over; it is no longer read)",
-			 sp_path_basename(machine_config_legacy_target()), name);
 	} else if (sp_streq(name, "local.conf") && sp_fs_exists(machine_config_example())) {
 		const char *example = sp_fs_read_text(machine_config_example());
 
@@ -566,14 +554,13 @@ static int run(const sp_val *args, machine_config_remote_revision_fn remote_revi
 			const char *answer;
 
 			if (!sp_term_isatty(fileno(in))) {
-				sp_eprint("spear-configure: machine.env differs; rerun with --yes "
-					  "to replace it");
+				sp_eprint("spear-configure: %s differs; rerun with --yes "
+					  "to replace it", name);
 
 				return 1;
 			}
 
-			fputs("Replace it? The current file is kept as machine.env.bak [y/N] ",
-			      stdout);
+			printf("Replace it? The current file is kept as %s.bak [y/N] ", name);
 			fflush(stdout);
 
 			answer = sp_file_readline(in);
@@ -591,7 +578,8 @@ static int run(const sp_val *args, machine_config_remote_revision_fn remote_revi
 			return -1;
 	}
 
-	if (sp_fs_write_text(target, text) < 0)
+	if (sp_fs_makedirs(sp_path_dirname(target), 0777, true) < 0 ||
+	    sp_fs_write_text(target, text) < 0)
 		return -1;
 
 	sp_print("Wrote %s.", target);

@@ -64,7 +64,8 @@ Base and project: get, update and publish
 
 The tiered images — ``harness`` → ``base`` → ``project`` — have operator commands over ``build``, so that neither you nor a colleague has to
 remember where an image lives or which flags built it.  Everything they need is
-in ``client/local.conf``.
+in ``local.conf`` in the configuration directory (``~/.config/spear``,
+:ref:`directory_layout`).
 
 .. code-block:: console
 
@@ -122,7 +123,7 @@ nobody edits ``local.conf`` by hand:
    cd opencn-ng && spear-image config bake opencn-ng,opencn-ng-linux,opencn-usr
 
 ``commons``, ``knowledge``, ``entity``, ``registry``, ``entity-registry`` and
-``image`` are machine settings, written in ``client/local.conf`` below the
+``image`` are machine settings, written in ``~/.config/spear/local.conf`` below the
 local-additions marker, which ``spear-configure`` keeps when it regenerates
 the file.  ``bake`` and ``project-name`` belong to the project and go in its
 ``spear-private/local.conf``.  A corpus must be registered
@@ -132,7 +133,7 @@ place.  ``spear-image config --help`` lists the keys.
 Project-specific configuration
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The machine's ``client/local.conf`` keeps the shared settings, including
+The machine's ``~/.config/spear/local.conf`` keeps the shared settings, including
 ``SPEAR_COMMONS``, the registry and archive directory. From a trusted
 project root, the maintainer runs:
 
@@ -338,8 +339,10 @@ beside ``spear-chat``.  Its own options are ``--reds``, ``--endpoint URL``,
 ``--state DIR`` and ``--mount DIR``; everything else is passed to the harness
 unchanged.  It runs the ``private`` image of this machine,
 ``spear:<version>-private`` (``SPEAR_IMAGE`` names another), and needs the
-native installation beside it, from which it reads the registry.  Three
-things the runner does that the native launcher does not have to:
+native installation beside it.  It reads the registry from the configuration
+directory and binds ``projects.json`` over
+``/opt/spear/client/projects.json``.  Three things the runner does that the
+native launcher does not have to:
 
 **The SSH tunnel stays on the host.** ``--reds`` opens it exactly as
 ``spear-chat.sh`` does, reading the same ``reds.conf``, then hands the
@@ -440,11 +443,11 @@ The optional inputs
 ===================
 
 Five of the things the image would like to carry are **not in the repository
-and cannot be**: the retrieval index is built on the host and gitignored, and
-the rules, the skills, the benches and the shared notes corpus are a
-deployment's own content.  Each is a named context of its own, resolved by
-``build.sh`` in three steps: the environment variable, else the in-tree
-directory, else an **empty directory** — so a clean clone builds an image that
+and cannot be**: the retrieval index is built on the host, in its state
+directory, and the rules, the skills, the benches and the shared notes corpus
+are a deployment's own content.  Each is a named context of its own, resolved
+by ``build.sh`` in three steps: the environment variable, else the default
+below, else an **empty directory** — so a clean clone builds an image that
 simply carries less.
 
 .. list-table::
@@ -453,10 +456,10 @@ simply carries less.
 
    * - Context
      - Override
-     - In-tree default
+     - Default
    * - ``index``
      - ``SPEAR_INDEX_DIR``
-     - ``client/vector-store``
+     - ``SPEAR_DB_PATH``, else ``<state>/vector-store``
    * - ``rules``
      - ``SPEAR_RULES_DIR``
      - ``client/rules.d``
@@ -627,7 +630,7 @@ Consolidating
 -------------
 
 The team keeps its common store on the building host, in the directory
-``SPEAR_COMMON_STATE_DIR`` names (``machine.env`` is the place to set it), and
+``SPEAR_COMMON_STATE_DIR`` names (``local.conf`` is the place to set it), and
 ``--knowledge`` ships from it; without one, the builder's own store is
 shipped. ``spear-consolidate`` merges users' stores into it, so that what each
 of them learns reaches everyone at the next build:
@@ -671,9 +674,10 @@ A deployment's own content, and how it gets in
 
 A deployment keeps what is specific to it **outside the checkout**: its rules,
 its skills, its benches, the trees it works on and the normative documents it
-answers from. ``client/machine.env`` is the one untracked file that says where
-those live, and it is read by the launcher, by ``spear-chat corpus`` and —
-since it decides what an image carries — by ``scripts/docker/build.sh``.
+answers from. ``local.conf``, in the configuration directory
+(``~/.config/spear``), is the one file that says where those live, and it is
+read by the launcher, by ``env.sh`` and — since it decides what an image
+carries — by ``scripts/docker/build.sh``.
 
 Everything therefore reaches an image by one of three routes, and none of them
 is a second repository:
@@ -685,7 +689,7 @@ is a second repository:
    * - What
      - How it gets in
    * - rules, skills, benches
-     - ``machine.env`` sets their variables (:ref:`resource-directories`);
+     - ``local.conf`` sets their variables (:ref:`resource-directories`);
        ``build.sh`` resolves them as named contexts
        (:ref:`optional-build-inputs`)
    * - the normative store
@@ -697,11 +701,11 @@ is a second repository:
 
 .. important::
 
-   ``build.sh`` reads ``machine.env`` for exactly this reason. Without it the
+   ``build.sh`` reads ``local.conf`` for exactly this reason. Without it the
    three variables are unset, the table falls back to the in-tree directories
    — a ``README`` in each — and the build reports them as *found*, because
    they are directories and they exist. The image then ships a harness with no
-   rules and no skills and announces neither: the failure ``machine.env``
+   rules and no skills and announces neither: the failure ``local.conf``
    exists to prevent on a workstation, reproduced in the artefact handed to
    someone else, where it is harder to notice and impossible to fix from
    inside.
@@ -726,7 +730,7 @@ What the build reports is what the image carries:
 
 .. code-block:: text
 
-   settings  …/client/machine.env
+   settings  ~/.config/spear/local.conf
    rules     …/rules.d
    skills    …/skills
    benches   …/benches
@@ -782,11 +786,11 @@ rather than guessed at.
 Relative corpus paths
 =====================
 
-``projects.docker.json`` is **build output**: ``spear-tools gen-registry`` derives it
-from this machine's ``projects.json`` on every build, and it is gitignored.  A
-committed copy would be a published map of one developer's disk — corpus names,
-federations and the collection hash of each — and stale the moment a corpus was
-added.  A clone with no ``projects.json`` gets an empty registry and an image
+``projects.docker.json`` is **build output**: ``spear-tools gen-registry``
+derives it from this machine's ``projects.json`` (in the configuration
+directory) on every build, and it is gitignored.  A committed copy would be a
+published map of one developer's disk — corpus names, federations and the
+collection hash of each — and stale the moment a corpus was added.  A clone with no ``projects.json`` gets an empty registry and an image
 that registers nothing, which is the honest answer: the operator registers
 their own trees.  The one registry the repository carries by hand is
 ``client/projects.example.json``, and it is a template.
@@ -846,12 +850,12 @@ Refreshing the index
 ====================
 
 The baked index is a snapshot.  Re-index on the workstation, then rebuild:
-``vector-store/`` is copied late in the ``Dockerfile``, so only that layer and
+the index (``vector-store/`` in the state directory) is copied late in the ``Dockerfile``, so only that layer and
 the ones after it are rebuilt.
 
 .. code-block:: sh
 
-   spear-index /path/to/tree     # updates vector-store/ on the workstation
+   spear-index /path/to/tree     # updates ~/.local/state/spear/vector-store
    scripts/docker/build.sh --profile private
 
 Design rationale: retrieval stays in the client

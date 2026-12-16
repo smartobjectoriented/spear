@@ -102,8 +102,8 @@ container reaches it through an SSH tunnel you open on your machine.
 
    What does not change from one run to the next goes in a configuration
    file rather than on every command line: ``~/.config/spear/local.conf``
-   (``client/local.conf`` when the launcher runs from the repository), one
-   shell assignment per line.  ``REDS_HOST`` and ``SPEAR_REDS_KEY`` there
+   (``$SPEAR_CONFIG_DIR/local.conf`` when that is set), one shell
+   assignment per line.  ``REDS_HOST`` and ``SPEAR_REDS_KEY`` there
    save the two options above, ``SPEAR_IMAGE`` saves ``--image``.
 
    A project hands over that file as ``spear-private/workstation.conf``,

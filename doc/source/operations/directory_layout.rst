@@ -5,13 +5,14 @@ Directory layout
 ================
 
 The code lives in the checkout — ``~/spear`` in the examples; the tree can sit
-anywhere.  Two directories outside it matter as well: the state directory,
-which may sit outside the checkout (`Persistent state`_), and, on an inference
-host, the runtime root that ``scripts/bootstrap-runtime.sh`` populates
-(``~/spear-runtime`` in the examples, :doc:`/model/runtime_bootstrap`).  The
-checkout itself mixes three quite different kinds of content — application
-code, multi-gigabyte model weights, and persistent state — so it is worth
-knowing which is which before running a ``find`` over it.
+anywhere.  Three directories outside it matter as well: the configuration
+directory (`Configuration`_) and the state directory (`Persistent state`_),
+both per user, and, on an inference host, the runtime root that
+``scripts/bootstrap-runtime.sh`` populates (``~/spear-runtime`` in the
+examples, :doc:`/model/runtime_bootstrap`).  The checkout itself holds
+application code, its content and, when a model is served locally,
+multi-gigabyte model weights, so it is worth knowing which is which before
+running a ``find`` over it.
 
 .. figure:: /img/SPEAR-Layout.svg
    :width: 100%
@@ -42,10 +43,13 @@ Top level
        ``spear-network-watch`` (client),
        ``spear-embed-server`` (server) and ``spear-tools``.  Not tracked.
    * - ``client/``
-     - The application directory: the launchers, the configuration
-       (``local.conf``, ``projects.json``) and the data files the programs
-       read at run time (``rules.d/``, ``skills/``, ``agent/tool_schemas.json``,
-       ``eval/``), and the index (``vector-store/``).  No code.
+     - Tracked content only: the launcher ``spear-chat.sh``, the data files
+       the programs read at run time (``rules.d/``, ``skills/``,
+       ``agent/tool_schemas.json``, ``runtime/``, ``eval/``,
+       ``benchmarks/``, ``tool-guide.md``), ``deploy/``, ``doc/`` and the
+       ``*.example`` templates of the configuration files.  No code, and
+       nothing is written there: the machine's configuration and its state
+       live in the per-user directories below.
    * - ``server/``
      - The SPEAR Server's configuration, scripts and runtime manifest (see
        `The server component`_).
@@ -401,67 +405,79 @@ The server component
 Configuration
 =============
 
-These files sit in ``client/``.  The ones marked *ignored* are git-ignored:
-each machine writes its own, usually from the ``.example`` file beside it.
+What the operator or a setup command chooses for this machine lives in the
+*configuration directory*: ``SPEAR_CONFIG_DIR`` when it is set and not empty,
+else ``$XDG_CONFIG_HOME/spear``, else ``~/.config/spear``.  None of it is in
+git; ``client/`` holds the ``.example`` file each one is usually written from.
+An image sets ``SPEAR_CONFIG_DIR=/opt/spear/client``, so its registry and its
+``active-*.conf`` sit beside its content (:doc:`/start/container`).
 
 .. list-table::
    :header-rows: 1
-   :widths: 28 12 60
+   :widths: 30 70
 
    * - File
-     - In git
      - Meaning
+   * - ``local.conf``
+     - THE machine configuration: the ``SPEAR_*`` settings a deployment
+       needs and nothing a clone should inherit.  ``spear-chat.sh``, ``env.sh``
+       and the image and docker scripts source it if it is there, and run on
+       the defaults if it is not.  ``spear-configure`` (``spear-chat setup
+       machine-config``) regenerates its generated top block and keeps
+       everything below the local-additions marker; a file without the
+       generated header (one written by ``spear --install`` or
+       ``spear-client-setup.sh``) is kept whole below the marker.
+   * - ``projects.json``
+     - The corpus registry: named workspaces the chat can open, mapping a
+       short name to an absolute path and a project kind.
+   * - ``capabilities.json``
+     - External capability providers registered per workspace (MCP servers
+       over stdio).  ``SPEAR_CAPABILITIES_FILE`` overrides the path.
    * - ``active-model.conf``
-     - ignored
      - Absolute path of the GGUF that ``spear-chat --local`` serves when it
        starts the local server; ``SPEAR_MODEL`` in the environment overrides
        it.  An inference host chooses its model in its own ``server.conf``
        instead (:doc:`/model/model_serving`).
    * - ``active-lora.conf``
-     - tracked
-     - LoRA adapter path, or the literal ``none``.  ``SPEAR_LORA`` overrides.
+     - LoRA adapter path, or the literal ``none``; absent, no adapter.
+       ``SPEAR_LORA`` overrides.
+   * - ``active-gpu.conf``
+     - UUID of the GPU the local server and the embedding work are pinned
+       on.
    * - ``active-embedder.conf``
-     - tracked
-     - The embedding model that indexing and retrieval use.
-       ``SPEAR_EMBED_MODEL`` overrides.
-   * - ``active-embed-remote-cmd.conf``
-     - ignored
-     - The command that runs the embedding worker on a remote host.
-       ``SPEAR_EMBED_REMOTE_CMD`` overrides.
+     - The embedding model that indexing and retrieval use; absent,
+       ``BAAI/bge-m3``.  Present but empty, or naming an unknown model, it
+       means ``store-default``.  ``SPEAR_EMBED_MODEL`` overrides.
+   * - ``active-embed-url.conf`` · ``active-embed-remote.conf`` ·
+       ``active-embed-remote-cmd.conf``
+     - Where embedding runs: an endpoint URL, or the host and the command
+       that run the embedding worker remotely (:doc:`/using/retrieval`).
+       ``SPEAR_EMBED_URL``, ``SPEAR_EMBED_REMOTE`` and
+       ``SPEAR_EMBED_REMOTE_CMD`` override.
    * - ``pod.conf``
-     - ignored
      - Connection details for the remote vLLM pod used by
        ``spear-chat --remote``.  The SSH port changes on every pod restart.
-   * - ``reds.conf``
-     - ignored
+   * - ``reds.conf`` · ``reds.local.conf``
      - Host, port and model of a shared GPU server used by
        ``spear-chat --reds``.  Stable host: the launcher only tunnels to it.
-   * - ``machine.env``
-     - ignored
-     - Settings specific to THIS machine: the ``SPEAR_*`` path overrides a
-       deployment needs and nothing a clone should inherit.  Every
-       ``spear-*`` launcher sources it if it is there, and runs on the
-       defaults if it is not.  ``spear-configure`` writes it.
-   * - ``projects.json``
-     - ignored
-     - Named workspaces the chat can open, mapping a short name to an
-       absolute path and a project kind.
-   * - ``capabilities.json``
-     - ignored
-     - External capability providers registered per workspace (MCP servers
-       over stdio).  ``SPEAR_CAPABILITIES_FILE`` overrides the path.
+
+The tracked content the programs read sits in ``client/``:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Path
+     - Meaning
    * - ``tool-guide.md``
-     - tracked
      - The tool usage guide handed to the model.
    * - ``rules.d/``
-     - tracked
      - Prompt fragments.  Each one applies where the header it opens with
        scopes it, and a rule without a header applies nowhere
        (:doc:`/using/projects`).  ``rules.d/corpora/<name>.md`` holds a
        corpus's orientation map (:ref:`orientation_maps`).  The directory
        ships with only its ``README``.
    * - ``skills/``
-     - tracked
      - Task recipes, each optionally opening with a ``SKILL.md`` frontmatter
        block read by ``context/skill_library.cpp`` (:ref:`skill_library`).  The
        directory ships with only its ``README``.
@@ -516,100 +532,92 @@ Persistent state
 ================
 
 What a session accumulates goes to the *state directory*:
-``SPEAR_STATE_DIR`` (``--state-dir``), or ``client/`` when it is not set.
-``spear-configure`` writes ``SPEAR_STATE_DIR`` into ``machine.env``, by default
-``~/.local/state/spear``; the container sets it to its mounted state volume
-(:doc:`/start/container`).
-
-Not everything follows that rule.  The vector index and the local server's log
-stay in ``client/`` whatever the state directory is.  The knowledge store,
-and the standard store as the standard review commands open it, fall back to
-``~/.local/state/spear`` rather than ``client/`` when ``SPEAR_STATE_DIR`` is
-unset.  Setting ``SPEAR_STATE_DIR`` therefore puts everything but the first
-two rows below in one place.
+``SPEAR_STATE_DIR`` (``--state-dir``) when it is set and not empty, else
+``$XDG_STATE_HOME/spear``, else ``~/.local/state/spear``.  An image sets it
+to ``/opt/spear/state``, and the container to its mounted state volume
+(:doc:`/start/container`).  Pointing ``SPEAR_STATE_DIR`` at another directory
+moves everything below at once; the variables named in a row move that row
+alone.
 
 .. list-table::
    :header-rows: 1
-   :widths: 30 26 44
+   :widths: 30 70
 
    * - Path
-     - Where, when nothing is set
      - Content
    * - ``vector-store/``
-     - ``client/``
      - The vector store (``retrieval/vector_store.cpp``, its own on-disk
-       format).  ``SPEAR_DB_PATH`` (``--db-path``) moves it;
-       ``SPEAR_STATE_DIR`` does not.  Rebuildable from the sources it
-       indexes.  A tree indexed before the rename keeps ``chromadb/``, which
-       is still used when it holds a native store; an index written by the
-       former ChromaDB implementation is not read and must be rebuilt
-       (:doc:`/using/retrieval`).
+       format).  ``SPEAR_DB_PATH`` (``--db-path``) moves it; in an image,
+       ``SPEAR_SHIPPED_DB_PATH`` and ``SPEAR_PROJECT_DB_PATH`` name the
+       shipped indexes, read after the session's own.  Rebuildable from the
+       sources it indexes.  A tree indexed before the rename keeps
+       ``chromadb/``, which is still used when it holds a native store; an
+       index written by the former ChromaDB implementation is not read and
+       must be rebuilt (:doc:`/using/retrieval`).
    * - ``llama-server.log``
-     - ``client/``, always
      - Log of the local ``llama-server`` that ``spear-chat --local`` starts.
    * - ``knowledge.sqlite3``
-     - ``~/.local/state/spear``
      - Workspace knowledge (``/remember``, ``/knowledge``).
-       ``SPEAR_KNOWLEDGE_DB`` names the file; otherwise it is under
-       ``SPEAR_STATE_DIR``.  A read-only team copy may sit under
-       ``SPEAR_COMMON_STATE_DIR`` (:ref:`knowledge`).
+       ``SPEAR_KNOWLEDGE_DB`` names the file.  A read-only team copy may
+       sit under ``SPEAR_COMMON_STATE_DIR`` (:ref:`knowledge`).
    * - ``standards/``
-     - ``client/`` for the chat; ``~/.local/state/spear`` for the standard
-       review commands
-     - The normative-standard store.  ``SPEAR_STANDARDS_ROOT`` moves it
-       alone; otherwise it is under ``SPEAR_STATE_DIR``.
+     - The normative-standard store.  ``SPEAR_STANDARDS_ROOT`` moves it.
    * - ``audit/tool-actions.jsonl``
-     - state directory
      - Append-only audit trail of mutating tool attempts.  Metadata only:
        assignments that look like secrets are redacted before the record is
        written.
    * - ``audit/runtime-trace.jsonl``
-     - state directory
      - The runtime trace, written only with ``--trace``; ``--trace-file``
        (``SPEAR_TRACE_FILE``) moves it.
    * - ``audit/sessions/`` · ``audit/tool-results/`` · ``audit/checkpoints/``
-     - state directory
      - Resumable task snapshots, referenced large results, and pre-mutation
        rollback bytes.  Active sessions may reference the latter two.
    * - ``audit/training-data/``
-     - state directory
      - Canonical training episodes, the source a bundle freezes from
        (:doc:`/model/training`).  ``SPEAR_TRAINING_CAPTURE=0`` turns capture
        off.
+   * - ``audit/benchmarks/<time>/``
+     - The runs of the benchmark runner (``client/benchmarks/README.md``).
    * - ``rules-learned.md``
-     - state directory
      - Rules taught at runtime with ``/recall``.  They apply in every
        workspace, on every turn but a normative one.
    * - ``history-adhoc-<tag>.json`` · ``history-archive.jsonl``
-     - state directory
      - Conversation transcripts, one per corpus, and their archive.
    * - ``memories-adhoc-<tag>.md`` · ``….md.metadata.json``
-     - state directory
      - Legacy remembered notes and their metadata.  Not shown to a turn;
        their content reaches one only once migrated into workspace knowledge.
        ``SPEAR_MEMORIES_FILE`` names the file.  ``client/memories-so3.md`` is
        a tracked file of this kind.
    * - ``trajectories.jsonl`` · ``experience.jsonl``
-     - state directory
      - Rated agent trajectories and the samples ``/good`` records, kept for
        fine-tuning.  ``SPEAR_TRAJECTORY_FILE`` and ``SPEAR_EXPERIENCE_FILE``
        move them.
    * - ``projects/<name>/``
-     - state directory
      - The cached result of probing a project's build and test commands.
    * - ``training-execution.json``
-     - state directory
      - The training host the operator control plane launches on; an example
        ships as ``client/training-execution.json.example``.
+   * - ``ft0/``
+     - The samples of the abstention evaluation
+       (``client/eval/abstention/README.md``).
    * - ``active-backend.conf``
-     - state directory
      - The backend chosen last, preselected by the startup picker.
    * - ``.input_history``
-     - state directory
      - The prompt's line-editing history.
 
 ``<tag>`` is derived from the corpus root, so history follows the tree rather
 than the directory a session was launched from.
+
+On a checkout, ``scripts/common/spear-bin.sh``, which the launchers source,
+moves once the untracked machine files an older checkout left in ``client/``:
+``local.conf`` and ``machine.env`` are merged into ``<config>/local.conf``,
+the other configuration files go to the configuration directory,
+``client/vector-store`` to ``<state>/vector-store``, and the session state
+to the state directory — or, when ``SPEAR_STATE_DIR`` was already set, to a
+backup.  Nothing is deleted: a file that cannot take its new place goes to
+``<state>/migrated-from-client/<timestamp>/``.  A second run finds nothing to
+move.  The same script provides ``spear_config_dir`` and ``spear_state_dir``,
+the shell side of the two resolutions above.
 
 .. _entry-points:
 
@@ -667,6 +675,6 @@ from the tree they were built from; ``SPEAR_ROOT`` names another one.
 ``spear-chat corpus list``, ``add``, ``rm`` and ``scan`` run
 ``corpus_registry_handle_corpus_command()`` (``cli/corpus_registry.cpp``),
 which is also what ``/corpus`` calls inside the chat: one registry and one
-implementation.  ``env.sh`` reads ``client/local.conf`` as ``spear-chat.sh``
+implementation.  ``env.sh`` reads ``<config>/local.conf`` as ``spear-chat.sh``
 does, so the programs of ``bin/`` it puts on ``PATH`` find the same state
 directory and the same registry.

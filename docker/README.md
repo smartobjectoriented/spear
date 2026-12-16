@@ -11,6 +11,7 @@ and have the same state you do.
 |---|---|---|
 | harness (`/opt/spear/bin`) | image | built in the image from the checkout, reproducible |
 | **embedder**: `llama-server` and the GGUF model `BAAI/bge-m3` (1.2 GB) | image | downloading them on first run is a surprise on a machine that may have no HF access |
+| **browser**: SPEAR Chrome's embedded Playwright, the extension and its pairing host (`/run/spear-browser`) | every image | built from the reviewed source tree, nothing downloaded at launch; `spear` extracts the extension for the user's Chrome (`spear-chrome/README.md`) |
 | **vector index** (8.5 GB) | image, *if the building host has one* (private only) | re-indexing takes hours *and* needs every corpus tree present — the one thing a newcomer does not have |
 | rules, skills, benches, notes | image, *if present* (public: tracked files only) | a deployment's own content; `build.sh` says which it found |
 | **normative store** | image, *filtered by profile* | a harness that can bind a standard and no standard to bind answers every normative question from the source tree — the one failure this platform exists to prevent |
@@ -43,7 +44,7 @@ corpus, and one launched from anywhere else opens on a directory with no index
 and answers without retrieval (`--with <name>` attaches a registered corpus).
 
 `get` is idempotent — an image already present is left alone. `update` rebuilds
-**only**; re-indexing a corpus stays a separate, deliberate step (`spear-index`
+**only**; re-indexing a corpus stays a separate, deliberate step (`spear-chat corpus reindex`
 on the host, then `update`), because it takes hours and is not what a rebuild
 is for.
 
@@ -216,7 +217,7 @@ putting it in an image, not an alternative to it:
 
 ```sh
 spear-chat corpus add acme-firmware "$SPEAR_PILOT_TREE"
-spear-index "$SPEAR_PILOT_TREE"
+spear-chat corpus reindex acme-firmware
 scripts/docker/build.sh --profile private --bake so3,acme-firmware
 ```
 
@@ -245,26 +246,30 @@ contract, not about a registry. It should cost a deliberate word.
 ## Run
 
 ```sh
-scripts/docker/build.sh                                      # never `docker build`
-scripts/docker/spear-docker.sh                               # reference layout
-scripts/docker/spear-docker.sh --corpora ~/work --endpoint http://127.0.0.1:8082
+scripts/docker/build.sh --profile private                    # never `docker build`
+scripts/docker/spear-docker.sh                               # this machine's registered trees
+scripts/docker/spear-docker.sh --endpoint http://127.0.0.1:8082/v1 --mount ~/soo/so3/build/tmp/toolchains
 ```
 
-A fully baked image needs nothing mounted:
+A fully baked image needs nothing mounted; the endpoint is `SPEAR_API_BASE`:
 
 ```sh
 docker run --rm -it \
   --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
   --security-opt systempaths=unconfined \
-  spear:<version>-public --endpoint http://host.docker.internal:8082
+  --memory 16g --pids-limit 4096 -e SPEAR_RESOURCE_CONTROL=delegated \
+  --network host -e SPEAR_API_BASE=http://127.0.0.1:8082/v1 \
+  spear:<version>-public
 ```
 
 `build.sh` is not a convenience wrapper: the image is assembled from several
 named build contexts, and a bare `docker build` fails on the first of them.
 
-The reference layout binds your corpus roots and
-`/opt/llm/spear` under `/corpora`. With `--corpora DIR`, that one directory
-becomes `/corpora` and must hold the four names above (whichever you have).
+`spear-docker.sh` derives its binds from the registry: every registered
+corpus, the repository and the current directory, each at its own absolute
+path (CMake caches and toolchain paths are absolute), plus `--mount DIR` for
+a tree a build needs that is not a corpus. Its other options are `--reds`,
+`--endpoint URL` and `--state DIR`; anything after `--` goes to the harness.
 
 ## ChatGPT: `spear-connect`
 
@@ -456,7 +461,7 @@ and rebuild the image — the index (`vector-store/` in the state directory, or
 ones after it are rebuilt.
 
 ```sh
-spear-index /path/to/tree        # updates ~/.local/state/spear/vector-store
+spear-chat corpus reindex NAME   # updates ~/.local/state/spear/vector-store
 scripts/docker/build.sh --profile private
 ```
 

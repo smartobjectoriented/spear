@@ -5,7 +5,8 @@ This block measures the configured local model through the normal
 regression tests: `--smoke` checks fixtures and reporting only and is **not** a
 quality result.
 
-Examples (from `spear/client`, with the programs built by `make`):
+Examples (from the state directory, `${SPEAR_STATE_DIR:-~/.local/state/spear}`,
+with the programs built by `make` and on `PATH` through `. ./env.sh`):
 
 ```bash
 # Infrastructure smoke run (writes only under audit/benchmarks/)

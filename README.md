@@ -61,21 +61,21 @@ With Docker and an OpenAI-compatible model endpoint:
 ```sh
 git clone https://github.com/smartobjectoriented/spear ~/spear
 cd ~/spear
-scripts/docker/build.sh          # spear:<version>-public: the harness, llama.cpp, the embedding models
+scripts/docker/build.sh          # spear:<version>-public: the harness, llama.cpp, the embedding model
 ```
 
 Then run the image against your endpoint and your checkouts as
-[Running the public image](https://smartobjectoriented.github.io/spear/start/container_run.html)
+[Running the images](https://smartobjectoriented.github.io/spear/start/container_run.html)
 shows: its `docker run` line carries the three `--security-opt` flags without
 which the sandbox cannot start in a container.
 
 To run SPEAR natively — to change the harness, index your projects or bind
-your own standards — build it from the checkout. It is written in C; `make`
+your own standards — build it from the checkout. It is written in C++11; `make`
 is a thin front end to CMake:
 
 ```sh
-client/deploy/install.sh         # system packages, the build, llama-server, embedding models
-make                             # or just the build: programs in bin/spear-*
+client/deploy/install.sh         # system packages, the build, llama-server, the embedding model
+make                             # or just the build: bin/spear-chat, spear-network-watch, spear-tools, spear-embed-server
 make test                        # every test program, through ctest
 ```
 
@@ -115,6 +115,7 @@ make -C doc html          # doc/build/html/index.html (pip install -r doc/requir
 | `server/` | the generic inference server component (llama.cpp launcher, model fetch, embedding worker) |
 | `doc/` | the Sphinx documentation published at the link above |
 | `docker/`, `scripts/` | the container image and the release, configuration and image scripts |
+| `spear-chrome/` | SPEAR Chrome, the extension through which SPEAR drives your Chrome (Browser Use) |
 
 ## Status
 

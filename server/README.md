@@ -9,7 +9,9 @@ inference/serve.sh              run llama.cpp from configuration
 inference/install-llamacpp.sh   build it, with CUDA, where serve.sh expects it
 inference/render-unit.sh        the systemd unit that supervises serve.sh
 scripts/fetch-model.sh          fetch a GGUF, shards and all
+scripts/fetch-embed-models.sh   fetch the embedding GGUF (BAAI/bge-m3 by default)
 scripts/serve-embed.sh          the embedding endpoint the worker relays to
+scripts/build-llama.sh          build the llama-server that serves the embeddings
 registry/run-registry.sh        the private registry workstations pull images from
 runtime/manifest.json           every pinned version, and the serving profile
 config/server.conf.example      what a deployment must say
@@ -23,7 +25,7 @@ an empty machine to a verified server.
 
 ## One repository, one commit
 
-`client/` and `server/` version together, on purpose. The two halves talk over
+The client and the server version together, on purpose. The two halves talk over
 a wire protocol, and a protocol change that is one commit on one side and
 another commit on the other is a protocol that can be half-deployed. Here,
 "client commit X is tested against server commit X" is a statement about a
@@ -39,7 +41,8 @@ of the remote host.
 The server owns what the machine does: starting the inference process,
 loading weights, choosing a GPU, encoding.
 
-`client/` must never import `server/`. A test enforces it. Tests may look at
+The client (`src/client/`) must never depend on the server (`src/server/`,
+`server/`): no client source includes a server header. Tests may look at
 both sides — that is what validating a contract means — but nothing in the
 client runtime may depend on the server tree being present.
 

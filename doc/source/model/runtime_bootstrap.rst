@@ -111,7 +111,7 @@ llama.cpp            HEAD equals the pinned commit, **and** the built binary
                      reports that build number — the only evidence the checkout
                      was not moved after the build
 model shards         each present at exactly the manifest's byte size
-embedding worker     ``spear-embed-server`` and ``spear-chat`` built, the
+embedding worker     ``spear-embed-server`` built, the
                      checkout's protocol version the manifest's, and every
                      default embedding model present at its byte size
 configuration        present — and then left alone entirely
@@ -157,9 +157,10 @@ The state check proves the files.  It does not prove the worker.
 
 runs the real launcher, sends one short text through the real wire protocol,
 and checks that the answer has the dimension the profile says it must —
-1024, for ``BAAI/bge-m3``.  Nothing is reimplemented: the request is sent by
-``spear-chat setup embed-check`` (``embedding_check_main()`` in
-``src/client/retrieval/embedding.cpp``), built from the same protocol code (``src/common/sp_embed_protocol.cpp``) both ends already use.
+1024, for ``BAAI/bge-m3``.  The protocol is plain JSON
+(``src/include/common/sp_embed_protocol.h``): the script writes the request
+a client sends with ``jq`` and reads the header line of the answer, which
+holds the dimension or the worker's own diagnosis.
 
 It is opt-in because it loads the model, which on a cold cache is a
 download.  On the deployment this profile was measured against it returns in

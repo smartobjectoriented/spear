@@ -270,7 +270,6 @@ fi
 # ── embedding runtime ────────────────────────────────────────────────
 embed_state() {
     [ -x "$EMBED_BIN/$EMBED_WORKER" ] || { echo absent; return; }
-    [ -x "$EMBED_BIN/spear-chat" ] || { echo broken; return; }
 
     # The worker speaks the protocol of the checkout it was built from: the
     # header's version must be the manifest's.
@@ -300,7 +299,7 @@ else
         dryrun:absent) plan "build $EMBED_WORKER from $REPO into $EMBED_BIN and fetch the embedding models" ;;
         dryrun:*)      plan "$state -> rebuild $EMBED_BIN and fetch into $EMBED_MODELS" ;;
         install:*)
-            # The worker and its probe come from this checkout, built apart
+            # The worker comes from this checkout, built apart
             # from any build of the developer's own.
 
             missing=()
@@ -316,9 +315,8 @@ else
             cmake -S "$REPO" -B "$EMBED_BUILD" -DCMAKE_BUILD_TYPE=Release \
                 -DSPEAR_BUILD_TESTS=OFF -DSPEAR_WERROR=OFF \
                 -DSPEAR_BIN_DIR="$EMBED_BUILD/bin" >/dev/null
-            cmake --build "$EMBED_BUILD" -j"$(nproc)" --target "$EMBED_WORKER" spear-chat >/dev/null
+            cmake --build "$EMBED_BUILD" -j"$(nproc)" --target "$EMBED_WORKER" >/dev/null
             install -D -m 0755 "$EMBED_BUILD/bin/$EMBED_WORKER" "$EMBED_BIN/$EMBED_WORKER"
-            install -D -m 0755 "$EMBED_BUILD/bin/spear-chat" "$EMBED_BIN/spear-chat"
             "$REPO/server/scripts/fetch-embed-models.sh" --manifest "$MANIFEST" "$EMBED_MODELS" >/dev/null
             [ "$(embed_state)" = ready ] || { echo "  embedding runtime still does not satisfy the manifest" >&2; exit 1; }
             ok "built $EMBED_BIN, models in $EMBED_MODELS"
@@ -380,14 +378,25 @@ LAUNCHER
     # because it loads the model -- which on a cold cache is a download.
     #
     # The state check proves the files; only this proves the worker.
+    #
+    # The request is the one a client sends (src/include/common/sp_embed_protocol.h);
+    # the first line of the answer is its header: the dimension, or the error.
     if [ "$PROBE" = 1 ] && [ "$MODE" = verify ] && [ -x "$LAUNCH" ]; then
-        probe_out=$("$EMBED_BIN/spear-chat" setup embed-check "$EMBED_MODEL" "$LAUNCH" 2>&1 | tail -1)
+        probe_err=$(mktemp); SCRATCH+=("$probe_err")
+        header=$(jq -nc --arg model "$EMBED_MODEL" --argjson version "$EMBED_PROTOCOL" \
+                     '{spear_embed_protocol: $version, model: $model, texts: ["a short probe"],
+                       prefix: "", max_seq_length: 1024, normalize: true, batch_size: 1,
+                       trust_remote_code: false}' |
+                 timeout 900 "$LAUNCH" 2>"$probe_err" | head -n 1) || true
+        probe_out=$(jq -r 'if .status == "ok" then "dim \(.dim) count \(.count)"
+                           else "\(.kind): \(.error)" end' <<<"$header" 2>/dev/null) || true
+        [ -n "$probe_out" ] || probe_out=$(tail -c 200 "$probe_err" | tr '\n' ' ')
         case "$probe_out" in
             "dim $EMBED_DIM count 1")
                 ok "worker probe: $EMBED_MODEL -> $EMBED_DIM dimensions" ;;
             "dim "*)
                 bad "worker probe returned '$probe_out', profile says dim $EMBED_DIM" ;;
-            *)  bad "worker probe failed: $probe_out" ;;
+            *)  bad "worker probe failed: ${probe_out:-no answer}" ;;
         esac
     elif [ "$PROBE" = 1 ] && [ "$MODE" != verify ]; then
         info "--probe applies to --verify only"

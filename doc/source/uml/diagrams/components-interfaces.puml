@@ -9,7 +9,7 @@ component "spear-chat\nbridge serve" as brg
 component "spear-chat\n(the chat)" as rag
 component "spear-chat corpus\nmcp, reindex" as corpus
 component "spear-embed-server" as emb
-component "spear-chat setup\nembed-check" as probe
+component "bootstrap-runtime.sh\n--verify --probe" as probe
 component "llama-server\n(chat model)" as llama_chat
 component "llama-server\n(embedding models)" as llama_emb
 

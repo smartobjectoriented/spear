@@ -129,7 +129,7 @@ serve``.  ``spear-chat --help`` lists the groups after the chat's options,
      - ``context``, ``export``.
    * - ``setup``
      - ``machine-config``, ``backend-select``, ``bake-state``,
-       ``consolidate``, ``sandbox-probe``, ``embed-check``.
+       ``consolidate``, ``sandbox-probe``.
    * - ``acceptance-child``
      - A single command: runs a task's acceptance tests, in the sandbox
        ``spear-chat`` is copied into for them.

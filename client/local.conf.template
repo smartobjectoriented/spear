@@ -86,7 +86,7 @@ export SPEAR_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/spear"
 # Network mode; host by default, which the tunnel to the inference host needs.
 #export SPEAR_DOCKER_NETWORK=host
 # Memory of the whole container, swap included (docker --memory); default
-# three quarters of the machine. SPEAR_CONTAINER_MEMORY is its former name.
+# three quarters of the machine.
 #export SPEAR_DOCKER_MEMORY=16g
 # Processes and threads (--pids-limit, default 4096) and CPUs (--cpus, none).
 #export SPEAR_DOCKER_PIDS=4096

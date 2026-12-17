@@ -857,7 +857,7 @@ NAME="spear-$(printf '%s' "${WORKDIR##*/}" | tr -c 'A-Za-z0-9_.-' '-')-$$"
 # (host by default: the model's tunnel listens on the host's loopback) and
 # SPEAR_DOCKER_ARGS, further docker run options split on blanks.
 
-MEMORY="${SPEAR_DOCKER_MEMORY:-${SPEAR_CONTAINER_MEMORY:-$(awk '/^MemTotal:/ { printf "%dm", $2 * 3 / 4 / 1024 }' /proc/meminfo)}}"
+MEMORY="${SPEAR_DOCKER_MEMORY:-$(awk '/^MemTotal:/ { printf "%dm", $2 * 3 / 4 / 1024 }' /proc/meminfo)}"
 LIMITS=(--memory "$MEMORY" --memory-swap "$MEMORY" --pids-limit "${SPEAR_DOCKER_PIDS:-4096}")
 [ -n "${SPEAR_DOCKER_CPUS:-}" ] && LIMITS+=(--cpus "$SPEAR_DOCKER_CPUS")
 # shellcheck disable=SC2206

@@ -281,7 +281,7 @@ fi
 # (host by default: the tunnel listens on the host's loopback) and
 # SPEAR_DOCKER_ARGS, further docker run options split on blanks.
 
-MEMORY="${SPEAR_DOCKER_MEMORY:-${SPEAR_CONTAINER_MEMORY:-8g}}"
+MEMORY="${SPEAR_DOCKER_MEMORY:-8g}"
 LIMITS=(--memory "$MEMORY" --memory-swap "$MEMORY" --pids-limit "${SPEAR_DOCKER_PIDS:-256}"
         --cpus "${SPEAR_DOCKER_CPUS:-8}")
 # shellcheck disable=SC2206

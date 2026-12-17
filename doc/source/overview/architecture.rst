@@ -15,7 +15,10 @@ Architecture
    The knowledge layers share the ``client/knowledge/`` layout.
    Project files take precedence over base files, which in turn take
    precedence over harness files with the same relative path.
-   The diagrams below detail the control flows.
+   The harness runs authorized commands directly via ``harness/execution/``.
+   SAFE, ASK and AUTO still govern tool authorization; Docker supplies the
+   isolation and privilege limits. A session started directly on the host
+   has no container isolation. The diagrams below detail the control flows.
 
 The **SPEAR Client** runs in the operator container. From the host terminal,
 run ``spear`` to enter the container, then ``spear-chat`` to start a local
@@ -77,8 +80,9 @@ reaches the reasoning and :term:`control plane`, which draws on two sources of
 evidence kept apart on purpose — the authoritative, normative one (standards,
 in warm) and the implementation one (repositories, corpora, local tools and
 build outputs, in blue).  The model backends only reason; everything that
-touches a tree goes through the execution environment and stays inside its
-workspace and read/write boundaries.  What comes out on the right is either
+touches a tree goes through the execution environment and its workspace
+and read/write authorization checks. Docker, not the command classifier,
+provides the physical isolation boundary.  What comes out on the right is either
 grounded — an answer, a plan, a change, a validation result — or an explicit
 refusal to answer when the evidence is insufficient.
 

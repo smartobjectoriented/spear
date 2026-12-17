@@ -196,13 +196,15 @@ and inference endpoint, not the SPEAR source checkout:
    . spear-private/env.sh
    spear --pull
 
-On a new workstation, ``spear-private/scripts/spear-client-setup.sh
-spear-private/workstation.conf`` trusts the registry, logs in and pulls the
-image first.  Subsequent ``spear`` starts use the local image alias.  A ``spear`` launcher
+On a new workstation, ``spear-private/scripts/spear-client-setup.sh`` trusts
+the registry (``spear-private/registry-ca.crt``), logs in with the
+colleague's own account and pulls the image first.  Subsequent ``spear`` starts use the local image alias.  A ``spear`` launcher
 installed from a SPEAR checkout, run inside the project, hands over to
 ``spear-private/scripts/spear`` and so runs the project's image
-(``SPEAR_NO_PROJECT_LAUNCHER=1`` keeps it general). Personal inference
-settings remain in ``~/.config/spear/local.conf``. The first corpus in
+(``SPEAR_NO_PROJECT_LAUNCHER=1`` keeps it general). The inference host
+the project uses (``REDS_HOST``, and a default ``SPEAR_REDS_KEY``) goes in
+``spear-private/local.conf``; the launcher reads ``~/.config/spear/local.conf``
+first, so a personal key set there wins. The first corpus in
 ``SPEAR_PROJECT_CORPORA`` identifies the project root; override it with
 ``SPEAR_PROJECT_TREE`` if needed. ``--image`` overrides the generated
 image selection.

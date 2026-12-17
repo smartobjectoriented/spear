@@ -106,23 +106,28 @@ container reaches it through an SSH tunnel you open on your machine.
    assignment per line.  ``REDS_HOST`` and ``SPEAR_REDS_KEY`` there
    save the two options above, ``SPEAR_IMAGE`` saves ``--image``.
 
-   A project hands over that file as ``spear-private/workstation.conf``,
-   with the scripts beside it, so that a clone of the project is all it
-   takes (with the registry's ``registry-ca.crt`` beside the file when the
-   certificate is a site's own).  Steps 2 and 3 are then one command, to run
-   again to update the image, and the project's launcher runs its image:
+   A project's own settings sit in its ``spear-private/local.conf``, read
+   by the project's launcher after the personal file: ``REDS_HOST`` there
+   names the project's inference host, ``SPEAR_REDS_KEY`` (set with
+   ``:=``) only a default key that a personal one overrides, and
+   ``SPEAR_IMAGE`` an image other than the one ``spear-private/image.env``
+   names.  The registry's ``registry-ca.crt`` sits beside them when the
+   certificate is a site's own, so that a clone of the project is all it
+   takes.  Steps 2 and 3 are then one command, to run again to update the
+   image, and the project's launcher runs its image:
 
    .. code-block:: console
 
       $ cd <project>
-      $ spear-private/scripts/spear-client-setup.sh spear-private/workstation.conf
+      $ spear-private/scripts/spear-client-setup.sh
       $ . spear-private/env.sh
       $ spear
 
-   It trusts the certificate, logs in (``SPEAR_REGISTRY_USER`` from the file,
-   the password from ``SPEAR_REGISTRY_PASSWORD`` or asked), pulls the image,
-   installs the launcher and copies the file to ``local.conf``, keeping a
-   different one as ``local.conf.bak``.
+   It trusts the certificate, logs in with your own account
+   (``SPEAR_REGISTRY_USER`` and ``SPEAR_REGISTRY_PASSWORD`` from the
+   environment, else asked), pulls the image and installs the launcher.
+   Nothing of the project is copied to ``~/.config/spear``: the launcher
+   reads ``spear-private/local.conf`` on every start.
 
    Without the launcher, the same run by hand:
 

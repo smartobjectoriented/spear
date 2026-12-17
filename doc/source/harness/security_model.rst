@@ -142,21 +142,56 @@ write are refused it (``harness/safeguards/target_policy.cpp``). A program
 whose writes no parser sees — a script, ``patch`` fed on stdin, a Makefile
 rule — is not stopped from changing it.
 
-Git commands themselves change their repository's state as git does: what
-they change in the worktree is judged like any other write.
+**Git commands.** Every git command runs, under the operator's consent and
+nothing else: no subcommand, option, refspec, branch, environment assignment
+(``GIT_EDITOR=… git rebase -i``, ``GIT_SSH_COMMAND=… git push``) or global
+option (``-c``, ``-C``, ``--git-dir``, ``--work-tree``) is refused.  The
+classification only decides what is asked:
 
-One publication form is recognised: the exact form
-``git push [--dry-run] origin HEAD:refs/heads/fix/<name>`` -- also
-``feature/`` and ``feat/`` -- of a plain branch name, optionally with
-GitLab's ``-o merge_request.create``, ``-o merge_request.target=main`` and
-``-o merge_request.merge_when_pipeline_succeeds``, and the same branch
-named directly, ``git push [-u] origin fix/<name>``: no force, no delete, no
-``--all``, no tags, no other flag, remote or refspec. It carries the separate
-``git:publish`` capability, and ``git fetch origin main``, the one fetch
-that verifies a merge, carries ``git:fetch-verify``; every other ``push``
-form and any other write to a remote (a ``curl`` POST included) carries
-``remote:write``. All three are confirmed in ASK, granted in AUTO, refused
-in SAFE, and taken away with the network by ``--no-network``.
+.. list-table::
+   :header-rows: 1
+   :widths: 50 50
+
+   * - Git command
+     - Capabilities
+   * - ``status``, ``log``, ``diff``, ``show``, ``blame``, ``grep``,
+       ``rev-parse``…, and the listing forms of ``branch``, ``tag``,
+       ``stash``, ``config``, ``remote``, ``worktree``, ``reflog``
+     - ``filesystem:read``
+   * - ``commit``, ``merge``, ``rebase``, ``reset``, ``cherry-pick``,
+       ``revert``, ``tag``, ``branch -d``, ``stash``, ``clean``,
+       ``checkout``, ``switch``, ``restore``, ``am``, ``apply``, ``config``,
+       ``gc``, ``filter-branch``, ``update-ref``…
+     - ``workspace:write``
+   * - ``ls-remote``, ``remote show``
+     - ``network``
+   * - ``fetch``, ``pull``, ``clone``, ``remote update``, ``submodule
+       update``
+     - ``network``, ``workspace:write``
+   * - ``push`` in every form (any branch, ``--force``, ``--delete``,
+       ``--tags``, ``--mirror``), ``send-email``
+     - ``network``, ``remote:write``
+   * - a subcommand not listed, an alias included
+     - ``workspace:write``, ``network``
+
+What a git command changes in the worktree is judged like any other write,
+and ``git clean`` removes only what the session created, as a deletion does.
+Every command runs with ``GIT_TERMINAL_PROMPT=0``, ``GIT_EDITOR=true``,
+``GIT_PAGER=cat`` and ``PAGER=cat`` unless the operator's environment or the
+command sets them (``tool_runtime_command_env()`` in
+``harness/execution/tool_runtime.cpp``): git never waits on a prompt, an
+editor or a pager.  An interactive rebase takes its todo list from
+``GIT_SEQUENCE_EDITOR`` (a ``sed`` script, for instance), else from
+``GIT_EDITOR``; ``add -p`` reads a stdin that is not a terminal and stops.
+When a GitLab token is configured, git asks a credential helper for the
+GitLab host, which reads the token only then: it is in no argv, configuration
+value or log.
+
+A push and any other write to a remote (a ``curl`` POST included) carry
+``remote:write``: confirmed in ``ASK``, granted in ``AUTO``, and taken away
+with the network by ``--no-network``.  In ``SAFE``, a git command that only
+needs the network or ``remote:write`` is asked of the operator once, as the
+GitLab tools' writes are; any other ``remote:write`` command is refused there.
 
 **Read-only and advisory turns.** A turn that only asks to be told something,
 or is told not to change anything, keeps its reading tools and runs its
@@ -199,8 +234,6 @@ Capabilities
        "gpu",
        "ssh",
        "remote:write",
-       "git:publish",
-       "git:fetch-verify",
        "gitlab:merge",
        "github:merge",
        "browser",
@@ -238,16 +271,8 @@ The default policy:
      - no
      - **confirmed**
      - **yes**
-   * - ``git:publish``
-     - no
-     - **confirmed**
-     - **yes**
    * - ``remote:write``
-     - no
-     - **confirmed**
-     - **yes**
-   * - ``git:fetch-verify``
-     - no
+     - no (git: **confirmed**)
      - **confirmed**
      - **yes**
    * - ``gitlab:merge``, ``github:merge``
@@ -262,8 +287,8 @@ The default policy:
 The GitLab API tools (``gitlab_api``, ``gitlab_graphql``) reach every
 endpoint the operator's token can, with no list of their own.  A read follows
 the web policy; a write (POST, PUT, PATCH, DELETE, or a GraphQL mutation) is
-granted in ``AUTO`` like ``remote:write`` and, unlike a ``remote:write``
-command, asked of the operator once per call in ``SAFE`` as in ``ASK``.  Every
+granted in ``AUTO`` like ``remote:write`` and, like a git push, asked of the
+operator once per call in ``SAFE`` as in ``ASK``.  Every
 call is audited without its token (``client/GITLAB.md``).
 
 ``gitlab:merge`` and ``github:merge`` gate the ``gitlab_mr_merge`` and
@@ -326,8 +351,7 @@ granted in ``AUTO``.
 
 ``--no-network`` is the way to an offline session, and it means the whole
 session: ``CapabilityPolicy::without_network()`` drops it from every mode,
-with ``remote:write``, ``git:publish``, ``git:fetch-verify``, the two merges
-and ``browser``, and the chat (``spear-chat/chat.cpp``) also withholds ``search_internet`` and ``fetch_url``.
+with ``remote:write``, the two merges and ``browser``, and the chat (``spear-chat/chat.cpp``) also withholds ``search_internet`` and ``fetch_url``.
 Those two reach the internet from the chat process, outside the capability
 policy entirely, so a flag that only emptied the execution modes would have
 read as offline without being it.

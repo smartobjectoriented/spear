@@ -129,6 +129,11 @@ head SHA unchanged and `merge_commit_sha` equal to the SHA the merge call
 returned. An accepted-but-unverifiable merge is reported as an error with
 "do not retry", never as a merge.
 
+Pushing the branch is plain git: every `git push` form runs, asked in
+`--ask` and `--safe` and granted in `--auto` as `remote:write`, with the
+credentials git has (the forwarded ssh-agent in the container,
+`doc/source/start/container_run.rst`).
+
 Mode policy: `--no-network` denies all three operations; safe allows
 status and checks under the existing read-only web policy but denies
 merge; ask merges only after an explicit confirmation; auto merges through

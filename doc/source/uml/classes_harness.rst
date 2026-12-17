@@ -377,9 +377,10 @@ are allowlists.  ``authorize()`` compares the requirement with the
 ``CapabilityPolicy`` of the mode and returns an ``AuthorizationResult``: the
 granted capabilities, or a terminal ``ToolResult`` when denied or
 cancelled.  ``ToolPolicy`` makes the same decision for a non-command
-mutation.  ``cleanup_plan()`` and ``git_writes()`` decompose a command into
-``command_policy_cleanup_step`` and ``command_policy_git_step`` so a removal
-or a git write can be checked path by path.
+mutation.  ``cleanup_plan()`` decomposes a command into
+``command_policy_cleanup_step`` so a removal can be checked path by path;
+``git_command()`` reads a git command's global options and subcommand, which
+decide what it is asked, never whether it runs.
 
 Enforced Safeguards: breakers and verifications
 -----------------------------------------------

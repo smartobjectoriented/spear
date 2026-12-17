@@ -183,7 +183,9 @@ Decision layer — *what may run at all*
        ``SPEAR_OBSERVE_COMMANDS``: programs that read the workspace and write
        only under ``$TMPDIR``, such as a build-system query or an emulator
        that runs a test program.  They then run in ``SAFE`` like ``grep``, so
-       the model can observe a result instead of deducing it.
+       the model can observe a result instead of deducing it.  Every git
+       command is classified, never refused: by what it touches, read,
+       worktree, network or remote (:doc:`/harness/security_model`).
    * - ``CommandPolicy::authorize()`` → ``AuthorizationResult``
      - The outcome: the granted capabilities, or a terminal ``denied`` /
        ``cancelled`` result; in ``ASK`` the confirmation is asked here.
@@ -201,7 +203,11 @@ Boundary layer — *where it runs*
 ``CommandRunner``
    Runs an authorized argv directly, as a child process leading a process
    group of its own, in the session workspace, with the session's
-   environment and its scratch as ``TMPDIR``.  It owns the wall timeout and
+   environment and its scratch as ``TMPDIR`` (``tool_runtime_command_env()``).
+   git gets ``GIT_TERMINAL_PROMPT=0``, ``GIT_EDITOR=true``, ``GIT_PAGER=cat``
+   and ``PAGER=cat`` where the environment does not set them, and, with a
+   GitLab token configured, a credential helper for the GitLab host that
+   reads the token only when git asks.  It owns the wall timeout and
    the per-stream output bound; a timeout or a cancelled turn kills the whole
    group, ``SIGTERM`` then ``SIGKILL``, with bounded waits only.
 

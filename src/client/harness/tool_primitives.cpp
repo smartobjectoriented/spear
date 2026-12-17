@@ -27,8 +27,6 @@ static const char *const capability_values[] = {
 	"gpu",
 	"ssh",
 	"remote:write",
-	"git:publish",
-	"git:fetch-verify",
 	"gitlab:merge",
 	"github:merge",
 	"browser",
@@ -65,8 +63,8 @@ const char *command_classification_str(enum command_classification classificatio
  * @brief The capability's value.
  *
  * In declaration order: "filesystem:read", "host:read", "workspace:write",
- * "shell:complex", "network", "gpu", "ssh", "remote:write", "git:publish",
- * "git:fetch-verify", "gitlab:merge", "container-runtime", "secrets".
+ * "shell:complex", "network", "gpu", "ssh", "remote:write", "gitlab:merge",
+ * "github:merge", "browser", "container-runtime", "secrets".
  *
  * @param capability  Capability to name.
  * @return A static string.
@@ -98,9 +96,9 @@ Set *CapabilityPolicy::for_mode(enum execution_mode mode) const
 /**
  * @brief The same policy with the network taken out of every mode.
  *
- * git:publish, remote:write, git:fetch-verify, gitlab:merge and github:merge
- * go with the network they work over: a session with no network must not
- * publish a branch, push a change, verify a remote's main or merge either.
+ * remote:write, gitlab:merge, github:merge and browser go with the network
+ * they work over: a session with no network must not push a change or merge
+ * either.
  *
  * @return A new policy; @p self is left as it was.
  */
@@ -110,8 +108,6 @@ CapabilityPolicy *CapabilityPolicy::without_network() const
 	const Set *dropped = Set::of(
 		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_NETWORK),
 		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_REMOTE_WRITE),
-		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GIT_PUBLISH),
-		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GIT_FETCH_VERIFY),
 		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GITLAB_MERGE),
 		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GITHUB_MERGE),
 		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_BROWSER), NULL);
@@ -128,9 +124,8 @@ CapabilityPolicy *CapabilityPolicy::without_network() const
  * @brief Gives the policy a session starts from.
  *
  * SAFE grants filesystem:read, host:read and shell:complex. ASK and AUTO add
- * workspace:write, network, remote:write, git:publish, git:fetch-verify,
- * gitlab:merge and github:merge; AUTO is ASK without the prompt, so it never
- * grants less.
+ * workspace:write, network, remote:write, gitlab:merge, github:merge and
+ * browser; AUTO is ASK without the prompt, so it never grants less.
  *
  * @return The shared default policy: do not modify it.
  */
@@ -145,14 +140,14 @@ const CapabilityPolicy *tool_primitives_default_capability_policy(void)
 		built->safe = Set::of("filesystem:read", "host:read", "shell:complex", NULL);
 		built->ask = Set::of("filesystem:read", "host:read", "workspace:write",
 				       "shell:complex", "network", "remote:write",
-				       "git:publish", "git:fetch-verify", "gitlab:merge",
+				       "gitlab:merge",
 				       "github:merge", "browser", NULL);
 
 		/* AUTO is ASK without the prompt, so it cannot grant less than ASK. */
 
 		built->auto_ = Set::of("filesystem:read", "host:read", "workspace:write",
 					 "shell:complex", "network", "remote:write",
-					 "git:publish", "git:fetch-verify", "gitlab:merge",
+					 "gitlab:merge",
 					 "github:merge", "browser", NULL);
 		policy = built;
 	}

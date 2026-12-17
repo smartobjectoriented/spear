@@ -30,7 +30,7 @@ package "harness/safeguards" {
     + available_capabilities(execution_mode) : Set*
     + authorize(const CommandAssessment*, execution_mode, approve, approve_ctx) : AuthorizationResult*
     + cleanup_plan(command) : Vec*
-    + git_writes(command) : Vec*
+    + git_command(argv, subcommand, directories) : bool
     + outside_read_target(value, refusal) : const char*
     + capability_hint(missing, execution_mode) : char*
   }
@@ -63,10 +63,6 @@ package "harness/safeguards" {
     recursive : bool
   }
 
-  struct command_policy_git_step {
-    kind : const char*
-    words : Strv*
-  }
 }
 
 CommandPolicy --> CapabilityPolicy : capability_policy
@@ -74,7 +70,6 @@ CommandPolicy o-- "0..1" Workspace : workspace
 CommandPolicy ..> CommandAssessment : classify
 CommandPolicy ..> AuthorizationResult : authorize
 CommandPolicy ..> command_policy_cleanup_step : cleanup_plan
-CommandPolicy ..> command_policy_git_step : git_writes
 CommandAssessment --> command_classification
 AuthorizationResult *-- "0..1" ToolResult : result
 ToolPolicy --> execution_mode

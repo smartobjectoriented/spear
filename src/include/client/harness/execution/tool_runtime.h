@@ -85,6 +85,20 @@ struct tool_runtime_command_runner_opts {
 bool tool_runtime_in_container(void);
 
 /**
+ * @brief The environment a command runs in.
+ *
+ * SPEAR's own, with TMPDIR set to the session's scratch, git's
+ * non-interactive defaults (GIT_TERMINAL_PROMPT=0, GIT_EDITOR=true,
+ * GIT_PAGER=cat, PAGER=cat) where unset, and, when a GitLab token is
+ * configured, a credential helper for the GitLab host that reads the token
+ * when git asks.
+ *
+ * @return The "KEY=VALUE" list a spawn takes.
+ */
+
+Strv *tool_runtime_command_env(void);
+
+/**
  * @brief Append-only, metadata-only audit records for mutating tool attempts.
  */
 

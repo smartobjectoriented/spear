@@ -86,6 +86,15 @@
 # repository and mounts its own registered trees. This one is for everyone else.
 set -e
 
+# What is said before the banner waits for it, so that the banner comes first.
+
+NOTICES=()
+notice() { NOTICES+=("spear: $*"); }
+flush_notices() {
+    [ ${#NOTICES[@]} = 0 ] || printf '%s\n' "${NOTICES[@]}" >&2
+    NOTICES=()
+}
+
 # The image this script was published with. From the repository the release
 # script answers; from a copy of this file alone, the constant does.
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -115,7 +124,7 @@ if [ -z "$PROJECT_PRIVATE" ] && [ -z "${SPEAR_NO_PROJECT_LAUNCHER:-}" ]; then
             [ "$(readlink -f "$_copy")" != "$(readlink -f "$0")" ]; then
         if [ -x "$(dirname "$(readlink -f "$0")")/../spear-init" ] && [ -r "$_dir/spear-private/local.conf" ] &&
                 ! cmp -s "$_copy" "$(readlink -f "$0")"; then
-            echo "spear: $_copy is out of date (spear-init --refresh updates it); using $(readlink -f "$0")" >&2
+            notice "$_copy is out of date (spear-init --refresh updates it); using $(readlink -f "$0")"
             PROJECT_PRIVATE="$_dir/spear-private"
         else
             exec "$_copy" "$@"
@@ -161,7 +170,7 @@ if [ -n "$PROJECT_PRIVATE" ]; then
 
     for _old in rules.d skills benches projects.json knowledge.sqlite3; do
         if [ -e "$PROJECT_PRIVATE/$_old" ] && [ -n "$(ls -A "$PROJECT_PRIVATE/$_old" 2>/dev/null || echo file)" ]; then
-            echo "spear: $PROJECT_PRIVATE keeps knowledge in the former layout ($_old): spear-init --refresh moves it to client/knowledge/" >&2
+            notice "$PROJECT_PRIVATE keeps knowledge in the former layout ($_old): spear-init --refresh moves it to client/knowledge/"
             break
         fi
     done
@@ -197,7 +206,7 @@ TOOLCHAINS=()
 ARGS=()
 
 usage() { sed -n '2,83p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
-die() { echo "spear: $*" >&2; exit 1; }
+die() { flush_notices; echo "spear: $*" >&2; exit 1; }
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -233,9 +242,9 @@ done
 if [ -d "$HOME/.spear/state" ] && [ "$STATE" != "$HOME/.spear/state" ]; then
     if [ ! -e "$STATE" ]; then
         mkdir -p "$(dirname "$STATE")" && mv "$HOME/.spear/state" "$STATE" &&
-            echo "spear: moved the state from ~/.spear/state to $STATE" >&2
+            notice "moved the state from ~/.spear/state to $STATE"
     else
-        echo "spear: ~/.spear/state is no longer used; the state is $STATE" >&2
+        notice "~/.spear/state is no longer used; the state is $STATE"
     fi
 fi
 
@@ -281,7 +290,7 @@ EOF
         *":$BIN:"*) ;;
         *) echo "$BIN is not on your PATH: add it in your shell's startup file" >&2 ;;
     esac
-
+    flush_notices
     exit 0
 fi
 
@@ -337,6 +346,29 @@ if [ "$PULL" = 0 ] && [ -n "$(image_registry "$IMAGE")" ] &&
         ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
     PULL=1
 fi
+
+# Two lines in spear-chat's colours, for an interactive start on a terminal:
+# the release in orange, the image that runs it below.
+
+banner() {
+    local light dark orange bold=$'\e[1m' off
+    if [ -n "${NO_COLOR:-}" ] || [ "${TERM:-dumb}" = dumb ]; then
+        light="" dark="" orange="" bold="" off=""
+    elif [ "${COLORTERM:-}" = truecolor ] || [ "${COLORTERM:-}" = 24bit ]; then
+        light=$'\e[38;2;112;196;78m' dark=$'\e[38;2;56;150;46m'
+        orange=$'\e[38;2;232;140;48m' off=$'\e[0m'
+    else
+        light=$'\e[38;5;113m' dark=$'\e[38;5;28m' orange=$'\e[38;5;208m' off=$'\e[0m'
+    fi
+    printf '%s\u258d%s %s%sSPEAR%s %s%s%s  %sSpecification-driven Platform for Embedded Agentic Reasoning%s\n' \
+        "$light" "$off" "$bold" "$light" "$off" "$orange" "$VERSION" "$off" "$dark" "$off"
+    printf '%s\u258d%s %sHEIG-VD/REDS \u00b7 %s%s\n\n' "$dark" "$off" "$dark" "$IMAGE" "$off"
+}
+
+# The image is settled: the banner, then what waited for it.
+
+[ -t 1 ] && [ ${#ARGS[@]} = 0 ] && [ "$LIST" = 0 ] && [ -z "$BUILD" ] && banner
+flush_notices
 
 # A registry signed by a private authority, such as a lab's own CA, is
 # trusted from the registry-ca.crt the project ships in spear-private, or the
@@ -1006,25 +1038,6 @@ if [ -n "$NATIVE_SOURCE" ]; then
     fi
 fi
 
-# Two lines in spear-chat's colours, for an interactive start on a terminal:
-# the release in orange, the image that runs it below.
-
-banner() {
-    local light dark orange bold=$'\e[1m' off
-    if [ -n "${NO_COLOR:-}" ] || [ "${TERM:-dumb}" = dumb ]; then
-        light="" dark="" orange="" bold="" off=""
-    elif [ "${COLORTERM:-}" = truecolor ] || [ "${COLORTERM:-}" = 24bit ]; then
-        light=$'\e[38;2;112;196;78m' dark=$'\e[38;2;56;150;46m'
-        orange=$'\e[38;2;232;140;48m' off=$'\e[0m'
-    else
-        light=$'\e[38;5;113m' dark=$'\e[38;5;28m' orange=$'\e[38;5;208m' off=$'\e[0m'
-    fi
-    printf '%s\u258d%s %s%sSPEAR%s %s%s%s  %sSpecification-driven Platform for Embedded Agentic Reasoning%s\n' \
-        "$light" "$off" "$bold" "$light" "$off" "$orange" "$VERSION" "$off" "$dark" "$off"
-    printf '%s\u258d%s %sHEIG-VD/REDS \u00b7 %s%s\n\n' "$dark" "$off" "$dark" "$IMAGE" "$off"
-}
-
-[ -t 1 ] && [ ${#ARGS[@]} = 0 ] && banner
 
 docker run --rm --name "$NAME" "${NATIVE_ARGS[@]}" "${TTY[@]}" \
     "${TERMINAL_ENV[@]}" \

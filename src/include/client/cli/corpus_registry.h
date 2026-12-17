@@ -92,23 +92,26 @@ const char *corpus_registry_corpora_root(void);
 const char *corpus_registry_resolve_corpus_path(const char *path);
 
 /**
- * @brief Where the user's own corpora are kept when the registry is not theirs to write.
+ * @brief The machine's registry, when a container reads it beside the image's.
  *
- * A container ships the registry in its image; what a session registers there
- * lands in the state directory instead.
+ * The launcher mounts the host's projects.json and names it in
+ * SPEAR_MACHINE_REGISTRY; the trees it declares are mounted at their own
+ * paths, so its paths hold inside as on the host.
  *
- * @return The file's path; NULL when it would be the registry itself.
+ * @return The file's path; NULL when none is named or it is the registry itself.
  */
 
-const char *corpus_registry_user_projects_file(void);
+const char *corpus_registry_machine_file(void);
 
 /**
  * @brief Reads the registry.
  *
  * Tolerates the legacy {name: path} form (read as a generic corpus) and keeps
- * every extra key of an entry. The shipped registry wins over the user's own
- * file on a name, and both over the corpus declarations of the knowledge
- * layers (rag/projects.json), which only add names. Reserved names and
+ * every extra key of an entry. The shipped registry wins over the machine's
+ * one (corpus_registry_machine_file()) on a name, and both over the corpus
+ * declarations of the knowledge layers (rag/projects.json), which only add
+ * names. A relative path of the machine's registry is rooted at
+ * SPEAR_MACHINE_CORPUS_ROOT, the host's corpora root. Reserved names and
  * unusable families are reported once on the standard error stream and
  * ignored. When SPEAR_SOURCE_REGISTRY names
  * the registry of a mounted source checkout's host, its declared standards
@@ -122,13 +125,15 @@ sp_val *corpus_registry_load_projects(void);
 /**
  * @brief Writes the registry.
  *
- * When the registry file cannot be written, the entries the shipped registry
- * does not hold go to the user's own file instead. An entry the knowledge
- * layers declare is written only once changed.
+ * With a machine's registry beside the image's, the names the image does not
+ * declare go there and the image's file is left alone; otherwise the registry
+ * file itself is written. Either is rewritten in place, never replaced, since
+ * it can be a bind-mounted file. An entry the knowledge layers declare is
+ * written only once changed.
  *
  * @param projects  The projects, {name: spec}.
  * @return 0, or -1 with a pending error.
- * @exception SystemExit when neither file can be written; its message says
+ * @exception SystemExit when the file cannot be written; its message says
  *            where a corpus has to be registered instead.
  */
 

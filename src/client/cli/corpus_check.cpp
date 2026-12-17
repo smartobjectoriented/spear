@@ -82,8 +82,8 @@ static int print_wrapped(const Strv *names)
  * @brief Reports the corpora of the registry whose tree is missing.
  *
  * A corpus of the image whose tree is absent is named: the image is wrong. One
- * of the session's own whose tree is absent was registered where that tree
- * was mounted, so it is only counted: this container does not mount it.
+ * of the machine's registry whose tree is absent is only counted: the host
+ * does not have that tree, or the launcher did not mount it.
  *
  * @param projects  The registry, {name: spec}.
  * @return 0, or -1 with a pending error.
@@ -123,7 +123,7 @@ static int report_trees(const sp_val *projects)
 	       (long long)miss, sp_empty(root) ? "/" : root);
 
 	if (unmounted->len) {
-		printf("  %zu of your own corpora are not mounted in this container:\n",
+		printf("  %zu corpora of this machine are not mounted in this container:\n",
 		       unmounted->len);
 		if (print_wrapped(unmounted) < 0)
 			return -1;

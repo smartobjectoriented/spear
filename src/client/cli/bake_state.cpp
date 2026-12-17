@@ -601,7 +601,10 @@ static int bake(const char *state, const char *home)
 	if (!shipped_registry)
 		return -1;
 
-	user_registry = read_registry(sp_fmt("%s/projects.json", state));
+	/* The machine's registry when the launcher binds it, else the state's own. */
+
+	user_registry = read_registry(sp_or(corpus_registry_machine_file(),
+					    sp_fmt("%s/projects.json", state)));
 
 	if (!user_registry)
 		return -1;

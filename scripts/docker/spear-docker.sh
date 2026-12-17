@@ -61,8 +61,10 @@ mkdir -p "$STATE"
 
 # The inference host (REDS_HOST, REDS_PORT, REDS_MODEL, SPEAR_REDS_KEY) comes
 # from local.conf; a reds.conf left from before is no longer read.
+#
+# A failing last line of the file must not stop this script.
 # shellcheck disable=SC1091
-[ -r "$CONFIG_DIR/local.conf" ] && . "$CONFIG_DIR/local.conf"
+[ ! -r "$CONFIG_DIR/local.conf" ] || . "$CONFIG_DIR/local.conf" || true
 for _old in reds.conf reds.local.conf; do
     [ ! -e "$CONFIG_DIR/$_old" ] ||
         echo "spear-docker: $CONFIG_DIR/$_old is no longer read: move its lines to $CONFIG_DIR/local.conf" >&2

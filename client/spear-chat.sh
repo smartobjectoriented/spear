@@ -26,8 +26,10 @@ CONFIG_DIR="$(spear_config_dir)"
 # Settings specific to THIS machine: local.conf in the configuration
 # directory. Used to point at an inference endpoint that is already up: on a
 # shared host the --local :8080 may well be taken by something else entirely.
+#
+# A failing last line of the file must not stop this script.
 # shellcheck disable=SC1091
-[ -r "$CONFIG_DIR/local.conf" ] && . "$CONFIG_DIR/local.conf"
+[ ! -r "$CONFIG_DIR/local.conf" ] || . "$CONFIG_DIR/local.conf" || true
 
 # The backend picker describes the pod and the inference host from these.
 

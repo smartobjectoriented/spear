@@ -47,8 +47,9 @@ LABEL=ch.heig-vd.reds.spear
 . "$HERE/common/spear-bin.sh"
 CONFIG_DIR="$(spear_config_dir)"
 MACHINE_CONF="$CONFIG_DIR/local.conf"
+# A failing last line of the file must not stop this script.
 # shellcheck disable=SC1090
-[ -r "$MACHINE_CONF" ] && . "$MACHINE_CONF"
+[ ! -r "$MACHINE_CONF" ] || . "$MACHINE_CONF" || true
 . "$HERE/common/image-project-config.sh"
 . "$HERE/common/image-config.sh"
 

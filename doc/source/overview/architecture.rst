@@ -4,25 +4,18 @@
 Architecture
 ============
 
-.. figure:: /img/SPEAR-Architecture-Illustration-01.png
+.. figure:: /img/SPEAR-Architecture-Overview.svg
    :width: 100%
-   :alt: Illustrated SPEAR Client and SPEAR Server architecture with all 32
-         implemented functional source directories and the user's Chrome
+   :alt: SPEAR 0.6.0 architecture showing the operator workstation, Chrome,
+         the containerized client, the GPU server and the knowledge layers
 
-   Illustrated overview of ARCHITECTURE-01. The 32 labeled functional
-   blocks correspond one-to-one to implemented source directories; the
-   ``agent/`` Coding Core block owns the nested ``agent/integration/``
-   adapter and the copied ``agent/hermes/`` code. External actors, data
-   sources, the user's Chrome with SPEAR Chrome, the spear-chat launch and
-   the General Implementation Path are routes and actors, not source
-   directories and not directory blocks.
-   The local operator runs spear-chat inside the container; ChatGPT and
-   the local supervisor use the Session Bridge. The technical diagrams
-   below specify the actual control flows. EXPLORATION-03C is not active.
-   The editable source of this illustration is
-   ``doc/design/illustration_spec.json`` rendered by
-   ``spear-tools render-illustration``; edit both, and this raster, in the
-   same change.
+   SPEAR 0.6.0. Each of the 32 functional blocks maps to a source
+   directory. Client paths are relative to ``src/client/``. The Coding
+   Core includes ``agent/integration/`` and ``agent/hermes/``.
+   The knowledge layers share the ``client/knowledge/`` layout.
+   Project files take precedence over base files, which in turn take
+   precedence over harness files with the same relative path.
+   The diagrams below detail the control flows.
 
 The **SPEAR Client** runs in the operator container. From the host terminal,
 run ``spear`` to enter the container, then ``spear-chat`` to start a local

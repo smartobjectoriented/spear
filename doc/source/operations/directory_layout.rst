@@ -436,7 +436,11 @@ An image sets ``SPEAR_CONFIG_DIR=/opt/spear/client``, so its registry and its
        machine-config``) regenerates its generated top block and keeps
        everything below the local-additions marker; a file without the
        generated header (one written by ``spear --install`` or
-       ``spear-client-setup.sh``) is kept whole below the marker.
+       ``spear-client-setup.sh``) is kept whole below the marker.  It also
+       names the remote pod of ``spear-chat --remote`` (``POD_HOST``,
+       ``POD_PORT``, ``POD_KEY``, ``POD_MODEL``; the launcher saves a new
+       host and port there) and the inference host of ``--reds``
+       (``REDS_HOST``, ``REDS_PORT``, ``REDS_MODEL``, ``SPEAR_REDS_KEY``).
    * - ``projects.json``
      - The corpus registry: named workspaces the chat can open, mapping a
        short name to an absolute path and a project kind.  The knowledge
@@ -465,12 +469,6 @@ An image sets ``SPEAR_CONFIG_DIR=/opt/spear/client``, so its registry and its
        that run the embedding worker remotely (:doc:`/using/retrieval`).
        ``SPEAR_EMBED_URL``, ``SPEAR_EMBED_REMOTE`` and
        ``SPEAR_EMBED_REMOTE_CMD`` override.
-   * - ``pod.conf``
-     - Connection details for the remote vLLM pod used by
-       ``spear-chat --remote``.  The SSH port changes on every pod restart.
-   * - ``reds.conf`` · ``reds.local.conf``
-     - Host, port and model of a shared GPU server used by
-       ``spear-chat --reds``.  Stable host: the launcher only tunnels to it.
 
 The tracked content the programs read sits in ``client/``:
 

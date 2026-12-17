@@ -32,10 +32,10 @@ while [ $# -gt 0 ]; do
 done
 
 ROOT="$(pwd -P)"
-while [ "$ROOT" != / ] && [ ! -f "$ROOT/spear-private/local.conf" ]; do
+while [ "$ROOT" != / ] && ! { [ -f "$ROOT/spear-private/local.conf" ] && [ -f "$ROOT/spear-private/image.env" ]; }; do
     ROOT="$(dirname "$ROOT")"
 done
-[ "$ROOT" != / ] || die "run it inside a project (a tree with spear-private/local.conf)"
+[ "$ROOT" != / ] || die "run it inside a project (a tree with spear-private/local.conf and image.env, from spear-init)"
 PRIVATE="$ROOT/spear-private"
 RAG="$PRIVATE/client/knowledge/rag"
 [ ! -e "$PRIVATE/knowledge.sqlite3" ] \

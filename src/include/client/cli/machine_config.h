@@ -11,7 +11,7 @@
  *
  *   state          SPEAR_STATE_DIR, else the per-user default
  *   private tree   a sibling spear-private/ holding client/knowledge or
- *                  engagement.env
+ *                  local.conf
  *   embedding      the active embedding model, the configured remote host,
  *                  and the revision both ends' Hub caches resolve `main` to
  *
@@ -121,7 +121,7 @@ const char *machine_config_local_revision(const char *model, const Map *env);
  * @brief Finds the private tree.
  *
  * As named, else a sibling spear-private/ of the repository, else none. A
- * tree counts when it holds client/knowledge or engagement.env.
+ * tree counts when it holds client/knowledge or local.conf.
  *
  * @param private_  The tree's path; NULL to look for the sibling; "" for no
  *                  private tree at all.

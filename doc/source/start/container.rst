@@ -182,8 +182,11 @@ workstation), ``spear-knowledge-publish`` (share knowledge) and
 configuration and content are preserved. ``--refresh`` updates the
 generated launch files, migrates the former flat script layout and moves
 the former top-level ``rules.d``, ``skills``, ``benches``, ``projects.json``
-and ``knowledge.sqlite3`` under ``client/knowledge/``; conflicting copies are
-refused. ``spear-init --base DIR`` makes a base spear-private anywhere. The environment entry point stays at
+and ``knowledge.sqlite3`` under ``client/knowledge/``, and merges a former
+``engagement.env`` into ``local.conf``; conflicting copies or assignments are
+refused. ``spear-init --base DIR`` makes a base spear-private anywhere, with a
+commented ``local.conf``; a project is the tree whose ``spear-private`` holds
+``image.env`` beside its ``local.conf``. The environment entry point stays at
 the project-private root; the registry reference and local tag follow the maintainer's
 configuration. No personal credentials are copied. Distribute those files
 with the project (only non-secret project settings).
@@ -196,13 +199,15 @@ and inference endpoint, not the SPEAR source checkout:
    . spear-private/env.sh
    spear --pull
 
-On a new workstation, ``spear-private/scripts/spear-client-setup.sh
-spear-private/workstation.conf`` trusts the registry, logs in and pulls the
-image first.  Subsequent ``spear`` starts use the local image alias.  A ``spear`` launcher
+On a new workstation, ``spear-private/scripts/spear-client-setup.sh`` trusts
+the registry (``spear-private/registry-ca.crt``), logs in with the
+colleague's own account and pulls the image first.  Subsequent ``spear`` starts use the local image alias.  A ``spear`` launcher
 installed from a SPEAR checkout, run inside the project, hands over to
 ``spear-private/scripts/spear`` and so runs the project's image
-(``SPEAR_NO_PROJECT_LAUNCHER=1`` keeps it general). Personal inference
-settings remain in ``~/.config/spear/local.conf``. The first corpus in
+(``SPEAR_NO_PROJECT_LAUNCHER=1`` keeps it general). The inference host
+the project uses (``REDS_HOST``, and a default ``SPEAR_REDS_KEY``) goes in
+``spear-private/local.conf``; the launcher reads ``~/.config/spear/local.conf``
+first, so a personal key set there wins. The first corpus in
 ``SPEAR_PROJECT_CORPORA`` identifies the project root; override it with
 ``SPEAR_PROJECT_TREE`` if needed. ``--image`` overrides the generated
 image selection.
@@ -378,7 +383,7 @@ directory and binds ``projects.json`` over
 native launcher does not have to:
 
 **The SSH tunnel stays on the host.** ``--reds`` opens it exactly as
-``spear-chat.sh`` does, reading the same ``reds.conf``, then hands the
+``spear-chat.sh`` does, reading the same ``REDS_*`` settings of ``local.conf``, then hands the
 container ``SPEAR_API_BASE=http://127.0.0.1:8082/v1``.  Putting the tunnel
 inside would mean shipping the keys and ``~/.ssh/config`` into an image meant
 to be handed around; ``--network host`` makes ``127.0.0.1`` the same thing on

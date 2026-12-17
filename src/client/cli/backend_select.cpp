@@ -16,8 +16,7 @@
 /**
  * @brief Gives the directory this machine's backend settings live in.
  *
- * @return The configuration directory, where active-model.conf, pod.conf
- *         and reds.conf are read.
+ * @return The configuration directory, where active-model.conf is read.
  */
 
 const char *backend_select_config_dir(void)
@@ -174,7 +173,9 @@ char *backend_select_save_choice(const char *backend, const char *model)
  * @brief Says what a backend is pointing at, read from configuration only.
  *
  * No probing: listing the choices must not open an SSH connection or wake a
- * pod, and a server that happens to be down stays selectable.
+ * pod, and a server that happens to be down stays selectable. The pod and
+ * the inference host are named by POD_HOST, REDS_HOST and REDS_PORT, which
+ * the launcher exports from local.conf.
  *
  * @param backend  The backend.
  * @param model    Model of an Anthropic choice; NULL or "" for the default.
@@ -198,30 +199,17 @@ char *backend_select_describe(const char *backend, const char *model)
 	}
 
 	if (sp_streq(backend, "remote")) {
-		const char *host = read_conf(sp_path_join(config_dir, "pod.conf", NULL), "POD_HOST");
+		const char *host = sp_env_get("POD_HOST", NULL);
 
-		if (!host)
-			return NULL;
-
-		return sp_fmt("remote vLLM on the pod via SSH — %s", sp_or(host, "pod.conf unset"));
+		return sp_fmt("remote vLLM on the pod via SSH — %s", sp_or(host, "POD_HOST unset"));
 	}
 
 	if (sp_streq(backend, "reds")) {
-		const char *conf = sp_path_join(config_dir, "reds.conf", NULL);
-		const char *host, *port;
-
-		host = read_conf(conf, "REDS_HOST");
-
-		if (!host)
-			return NULL;
-
-		port = read_conf(conf, "REDS_PORT");
-
-		if (!port)
-			return NULL;
+		const char *host = sp_env_get("REDS_HOST", NULL);
+		const char *port = sp_env_get("REDS_PORT", NULL);
 
 		return sp_fmt("REDS server (RTX PRO 6000) via SSH — %s:%s",
-			      sp_or(host, "reds.conf unset"), sp_or(port, "?"));
+			      sp_or(host, "REDS_HOST unset"), sp_or(port, "8010"));
 	}
 
 	return sp_fmt("Anthropic API — %s", sp_or(model, BACKEND_SELECT_DEFAULT_ANTHROPIC_MODEL));

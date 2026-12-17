@@ -2,12 +2,16 @@
 #
 # Project-specific image settings, layered over machine configuration.
 # A project's local.conf, like the machine's, is trusted shell code.
+#
+# spear_image_project_config [ROOT] reads the project at ROOT, else the
+# nearest one above the current directory: a spear-private holding local.conf
+# and image.env. A base spear-private has a local.conf and no image.env.
 
 spear_image_project_config() {
     local dir
-    dir="$(pwd -P)" || return 1
+    dir="${1:-$(pwd -P)}" || return 1
     while [ "$dir" != / ]; do
-        if [ -f "$dir/spear-private/local.conf" ]; then
+        if [ -f "$dir/spear-private/local.conf" ] && { [ -n "${1:-}" ] || [ -f "$dir/spear-private/image.env" ]; }; then
             [ -r "$dir/spear-private/local.conf" ] || {
                 echo "spear-image: inaccessible $dir/spear-private/local.conf" >&2
                 return 1
@@ -18,6 +22,7 @@ spear_image_project_config() {
             . "$SPEAR_PROJECT_CONFIG" || return 1
             break
         fi
+        [ -z "${1:-}" ] || break
         dir="$(dirname "$dir")"
     done
     if [ -n "${SPEAR_PROJECT_NAME:-}" ]; then

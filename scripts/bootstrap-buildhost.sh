@@ -44,8 +44,9 @@ REPO="$(cd "$HERE/.." && pwd)"
 APP="$REPO/client"
 . "$HERE/common/spear-bin.sh"
 CONFIG_DIR="$(spear_config_dir)"
+# A failing last line of the file must not stop this script.
 # shellcheck disable=SC1091
-[ -r "$CONFIG_DIR/local.conf" ] && . "$CONFIG_DIR/local.conf"
+[ ! -r "$CONFIG_DIR/local.conf" ] || . "$CONFIG_DIR/local.conf" || true
 STATE_DIR="$(spear_state_dir)"
 
 usage() { sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }

@@ -282,14 +282,17 @@ Each colleague needs an SSH key accepted by the host account
 ``IdentitiesOnly`` matters on hosts with a low ``MaxAuthTries``: without it
 ssh offers every key it has and is disconnected before the right one.
 
-**The model.**  On the client, ``reds.conf`` in the configuration directory
-(``~/.config/spear/reds.conf``, from ``client/reds.conf.example``):
+**The model.**  On the client, ``local.conf`` in the configuration directory
+(``~/.config/spear/local.conf``, from ``client/local.conf.template``):
 
 .. code-block:: sh
 
    REDS_HOST=spear-host
    REDS_PORT=8010
    REDS_MODEL=qwen4
+
+Without an ``~/.ssh/config`` entry, ``SPEAR_REDS_KEY`` names the key, and the
+launcher offers it alone (``IdentitiesOnly``).
 
 ``spear-chat --reds`` then opens the tunnel ``127.0.0.1:8082 → host:8010``
 itself and checks that something answers.  A container client uses the same
@@ -344,8 +347,8 @@ registry on this host, a ``registry:2`` container behind TLS and a password:
 It keeps the images in ``~/spear/registry/data`` and creates what is missing
 beside them: a self-signed certificate in ``certs/`` and an account in
 ``auth/htpasswd``, whose generated password it prints once.  Workstations get
-``certs/domain.crt`` as ``registry-ca.crt`` beside their ``workstation.conf``
-(``scripts/spear-client-setup.sh``).  A rerun keeps both and only restarts
+``certs/domain.crt`` as ``registry-ca.crt`` in the project's ``spear-private/``,
+which ``scripts/spear-client-setup.sh`` trusts.  A rerun keeps both and only restarts
 the container.
 
 11. Updating and rolling back

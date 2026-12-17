@@ -72,6 +72,33 @@ spear_state_dir() {
 	fi
 }
 
+# spear_conf_set FILE NAME VALUE sets one assignment of a shell configuration
+# file in place: every NAME= or export NAME= line takes the value, export
+# kept; without one, the assignment is appended. Other lines are untouched.
+
+spear_conf_set() {
+	local file="$1" name="$2" value tmp
+	value="$(printf '%q' "$3")"
+	[ -e "$file" ] || { mkdir -p "$(dirname "$file")" && : > "$file"; } || return 1
+	tmp="$(mktemp "$file.XXXXXX")" || return 1
+	if SPEAR_CONF_VALUE="$value" awk -v name="$name" '
+		BEGIN { value = ENVIRON["SPEAR_CONF_VALUE"] }
+		$0 ~ "^[ \t]*(export[ \t]+)?" name "=" {
+			match($0, "^[ \t]*(export[ \t]+)?")
+			print substr($0, 1, RLENGTH) name "=" value
+			done = 1
+			next
+		}
+		{ print }
+		END { if (!done) print name "=" value }' "$file" > "$tmp" &&
+		cat "$tmp" > "$file"; then
+		rm -f "$tmp"
+		return 0
+	fi
+	rm -f "$tmp"
+	return 1
+}
+
 # _spear_migrate_knowledge moves what a user dropped in the checkout's former
 # client/rules.d, client/skills and client/benches to the same place under
 # client/knowledge/, the harness's knowledge layer. A name already there is
@@ -110,9 +137,9 @@ _spear_migrate_client() {
 	local tree="$1" client="$1/client" config state had_state stamp backup="" name src adopted=""
 	local found=() pending=() tracked globbing
 	local conf_names=(local.conf machine.env local.conf.bak machine.env.bak projects.json
-		pod.conf reds.conf reds.local.conf capabilities.json active-model.conf
-		active-embedder.conf active-gpu.conf active-embed-remote.conf
-		active-embed-remote-cmd.conf active-embed-url.conf active-lora.conf)
+		capabilities.json active-model.conf active-embedder.conf active-gpu.conf
+		active-embed-remote.conf active-embed-remote-cmd.conf active-embed-url.conf
+		active-lora.conf)
 	local index_names=(vector-store chromadb)
 	local state_globs=('history*.json' 'history*.json.lock' 'history*.jsonl' 'memories-*.md' '*.migrated.json'
 		.input_history audit trajectories.jsonl standards rules-learned.md

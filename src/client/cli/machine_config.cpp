@@ -98,21 +98,21 @@ const char *machine_config_local_revision(const char *model, const Map *env)
  * @brief Tells whether a tree is a private tree.
  *
  * @param tree  The tree.
- * @return Whether client/knowledge is a directory in it or engagement.env a
+ * @return Whether client/knowledge is a directory in it or local.conf a
  *         file.
  */
 
 static bool holds_private_dir(const char *tree)
 {
 	return sp_fs_is_dir(sp_path_join(tree, "client", "knowledge", NULL)) ||
-	       sp_fs_is_file(sp_path_join(tree, "engagement.env", NULL));
+	       sp_fs_is_file(sp_path_join(tree, "local.conf", NULL));
 }
 
 /**
  * @brief Finds the private tree.
  *
  * As named, else a sibling spear-private/ of the repository, else none. A
- * tree counts when it holds client/knowledge or engagement.env.
+ * tree counts when it holds client/knowledge or local.conf.
  *
  * @param private_  The tree's path; NULL to look for the sibling; "" for no
  *                  private tree at all.
@@ -136,7 +136,7 @@ const char *machine_config_detect_private(const char *private_)
 		return sp_path_resolve(candidate, false);
 
 	if (private_)
-		sp_raise(&ConfigureError, "%s holds neither client/knowledge nor engagement.env",
+		sp_raise(&ConfigureError, "%s holds neither client/knowledge nor local.conf",
 			 candidate);
 
 	return NULL;
@@ -263,15 +263,15 @@ char *machine_config_render(const char *state, const char *private_, const sp_va
 	lines->push("");
 
 	if (private_) {
-		const char *engagement = sp_path_join(private_, "engagement.env", NULL);
+		const char *conf = sp_path_join(private_, "local.conf", NULL);
 
 		lines->push(sp_fmt("# The deployment's private tree, %s. Its knowledge reaches",
 				   private_));
 		lines->push(sp_fmt("# a base image with: spear-image build base --private %s",
 				   private_));
 
-		if (sp_fs_is_file(engagement))
-			lines->push(sp_fmt("[ -r %s ] && . %s", engagement, engagement));
+		if (sp_fs_is_file(conf))
+			lines->push(sp_fmt("[ ! -r %s ] || . %s", conf, conf));
 
 		lines->push("");
 	} else {

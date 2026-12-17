@@ -10,7 +10,8 @@
 # Either makes spear-private/client/knowledge/, the knowledge layer of the
 # project (at the project root) or of a base (DIR/spear-private, or DIR when
 # it is a spear-private itself). --refresh moves an old spear-private's
-# rules.d, skills, benches, projects.json and knowledge.sqlite3 into it.
+# rules.d, skills, benches, projects.json and knowledge.sqlite3 into it, and
+# merges its engagement.env into its local.conf.
 set -euo pipefail
 HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 REPO="$(dirname "$HERE")"
@@ -30,7 +31,7 @@ while [ $# -gt 0 ]; do
         --image) [ $# -ge 2 ] || die "--image needs an image reference"; IMAGE="$2"; shift 2 ;;
         --base) [ $# -ge 2 ] || die "--base needs a directory"; BASE="$2"; shift 2 ;;
         -h|--help)
-            sed -n '4,13p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '4,14p' "$0" | sed 's/^# \{0,1\}//'
             echo "Run at the project root. Existing local.conf and content are preserved."
             exit 0 ;;
         *) die "unknown option: $1" ;;
@@ -176,7 +177,74 @@ migrate_knowledge() {
     done
 }
 
-# A base spear-private: the knowledge layer alone, no launcher, no image.
+# engagement.env was a spear-private's settings before its local.conf took
+# them. --refresh appends its lines to local.conf, less those already there,
+# and removes it; an assignment local.conf makes differently is refused.
+
+assignment() {
+    [[ "$1" =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || return 1
+    printf '%s%s=%s\n' "${BASH_REMATCH[1]:+export }" "${BASH_REMATCH[2]}" \
+        "${BASH_REMATCH[3]%"${BASH_REMATCH[3]##*[![:space:]]}"}"
+}
+
+assignments_of() {
+    local line norm
+    while IFS= read -r line || [ -n "$line" ]; do
+        norm="$(assignment "$line")" || continue
+        [ "$(assigned_name "$norm")" != "$2" ] || printf '%s\n' "$norm"
+    done < "$1" | sort -u
+}
+
+assigned_name() {
+    local name="${1#export }"
+    printf '%s' "${name%%=*}"
+}
+
+merge_engagement() {
+    local env="$1/engagement.env" conf="$1/local.conf" line norm have config
+    local add=() conflicts=()
+    [ -e "$env" ] || [ -L "$env" ] || return 0
+    [ ! -L "$env" ] && [ -f "$env" ] || die "not a regular file: $env"
+    [ "$REFRESH" = 1 ] \
+        || die "$env is now $conf: run spear-init --refresh${BASE:+ --base $BASE} to merge it"
+    while IFS= read -r line || [ -n "$line" ]; do
+        if norm="$(assignment "$line")"; then
+            have="$(assignments_of "$conf" "$(assigned_name "$norm")")"
+            if [ -n "$have" ]; then
+                [ "$have" = "$norm" ] || conflicts+=("$(assigned_name "$norm")")
+                continue
+            fi
+        elif [[ "$line" =~ ^[[:space:]]*[^[:space:]#] ]] && grep -Fxq -- "$line" "$conf"; then
+            continue
+        fi
+        add+=("$line")
+    done < "$env"
+    [ ${#conflicts[@]} -eq 0 ] \
+        || die "$env and $conf set ${conflicts[*]} differently: resolve by hand, then rerun"
+
+    # Without its leading and trailing blank lines.
+
+    while [ ${#add[@]} -gt 0 ] && [ -z "${add[0]//[[:space:]]/}" ]; do add=("${add[@]:1}"); done
+    while [ ${#add[@]} -gt 0 ] && [ -z "${add[-1]//[[:space:]]/}" ]; do unset 'add[-1]'; done
+    if [ ${#add[@]} -gt 0 ]; then
+        { echo; echo "# From engagement.env, merged by spear-init --refresh."; printf '%s\n' "${add[@]}"; } >> "$conf"
+        echo "merged    $env -> $conf (${#add[@]} lines)"
+    else
+        echo "merged    $env: $conf already had all of it"
+    fi
+    rm -- "$env"
+    config="$(spear_config_dir)/local.conf"
+    if [ -r "$config" ] && grep -Fq -- "$env" "$config"; then
+        echo "spear-init: $config still reads $env: make it read $conf instead ([ ! -r $conf ] || . $conf)" >&2
+    fi
+}
+
+# The personal configuration directory, resolved as the harness resolves it.
+
+. "$HERE/common/spear-bin.sh"
+
+# A base spear-private: the knowledge layer and its local.conf, no launcher,
+# no image.
 
 if [ -n "$BASE" ]; then
     [ -z "$CORPORA$NAME$IMAGE" ] || die "--base takes only --refresh"
@@ -189,6 +257,16 @@ if [ -n "$BASE" ]; then
     mkdir -p "$PRIVATE"
     migrate_knowledge "$PRIVATE"
     knowledge_skeleton "$PRIVATE/client/knowledge" "this base"
+    [ ! -L "$PRIVATE/local.conf" ] || die "unexpected local.conf symlink"
+    if [ ! -e "$PRIVATE/local.conf" ]; then
+        {
+            echo '# Settings of this base spear-private: shell, one assignment per line,'
+            echo '# no credentials. A personal local.conf reads them with'
+            echo "#     [ ! -r $PRIVATE/local.conf ] || . $PRIVATE/local.conf"
+        } > "$PRIVATE/local.conf"
+        echo "created   $PRIVATE/local.conf"
+    fi
+    merge_engagement "$PRIVATE"
     echo "Build a base with it: spear-image build base --private $PRIVATE"
     exit 0
 fi
@@ -203,7 +281,7 @@ fi
 case "$IMAGE" in *://*|*[[:space:]]*|-*) die "invalid image reference" ;; esac
 parent="$(dirname "$ROOT")"
 while [ "$parent" != / ]; do
-    [ ! -f "$parent/spear-private/local.conf" ] || die "run at $parent (project root)"
+    [ ! -f "$parent/spear-private/image.env" ] || die "run at $parent (project root)"
     parent="$(dirname "$parent")"
 done
 PRIVATE="$ROOT/spear-private"
@@ -226,21 +304,26 @@ if [ ! -e "$PRIVATE/local.conf" ]; then
         esac
         [ -z "$NAME" ] || printf 'export SPEAR_PROJECT_NAME=%q\n' "$NAME"
         echo '# Optional: export SPEAR_IMAGE=<explicit image reference>'
+        echo '# The inference host the project uses; a personal local.conf may'
+        echo '# name another key.'
+        echo '#REDS_HOST=<account>@<host>'
+        echo '#: "${SPEAR_REDS_KEY:=$HOME/.ssh/id_ed25519}"'
     } > "$PRIVATE/local.conf"
 else
     [ -z "$CORPORA$NAME" ] || die "local.conf already exists; edit its settings explicitly"
     echo "kept      $PRIVATE/local.conf"
 fi
+merge_engagement "$PRIVATE"
 # Read the machine's registry, then project settings in the same order as
 # build-tiered. Never copy the machine configuration itself.
-. "$HERE/common/spear-bin.sh"
 _machine_conf="$(spear_config_dir)/local.conf"
+# A failing last line of the file must not stop this script.
 # shellcheck disable=SC1090
-[ -r "$_machine_conf" ] && . "$_machine_conf"
+[ ! -r "$_machine_conf" ] || . "$_machine_conf" || true
 unset _machine_conf
 REGISTRY="${SPEAR_REGISTRY_IMAGE:-}"
 . "$HERE/common/image-project-config.sh"
-spear_image_project_config
+spear_image_project_config "$ROOT"
 VERSION="$("$HERE/spearversion.sh")"
 TAG="$VERSION-$(spear_image_tier_suffix project)"
 # Only non-secret image names are generated.

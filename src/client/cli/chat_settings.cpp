@@ -8,7 +8,6 @@
 
 #include <common/sp_fs.h>
 
-#include <client/cli/knowledge_layers.h>
 #include <client/context/context_engine.h>
 #include <client/harness/sandbox/tool_runtime.h>
 #include <client/standard/standard_commands.h>
@@ -173,8 +172,6 @@ static void settle(void)
 
 	test_state = state_paths_test_state_root();
 	die_on_error();
-
-	knowledge_layers_notice_removed();
 
 	state_dir = env_nonempty("SPEAR_STATE_DIR");
 

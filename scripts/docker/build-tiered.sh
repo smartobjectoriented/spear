@@ -88,17 +88,11 @@ case "$TIER" in
     project) spear_image_project_config ;;
     code) [ "$#" -gt 0 ] || spear_image_select_project ;;
 esac
-spear_knowledge_notice
 
 # The choices come from the configuration above; a flag below overrides it.
 
-[ -z "${SPEAR_COMMONS:-}" ] || die "SPEAR_COMMONS is now SPEAR_BASE_CORPORA: rename it in local.conf"
 BASE_CORPORA="${SPEAR_BASE_CORPORA:-}"
 PROJECT_CORPORA="${SPEAR_PROJECT_CORPORA:-}"
-if [ -z "$PROJECT_CORPORA" ] && [ -n "${SPEAR_BAKE:-}" ]; then
-    echo "build-tiered: SPEAR_BAKE is now SPEAR_PROJECT_CORPORA: rename it in ${SPEAR_PROJECT_CONFIG:-local.conf}" >&2
-    PROJECT_CORPORA="$SPEAR_BAKE"
-fi
 KNOWLEDGE="${SPEAR_KNOWLEDGE:-}"
 ENTITY="${SPEAR_ENTITY:-local}"
 FROM_BASE="${SPEAR_FROM_BASE:-}"
@@ -112,8 +106,6 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --base-corpora)   BASE_CORPORA="$2"; shift 2 ;;
         --project-corpora) PROJECT_CORPORA="$2"; shift 2 ;;
-        --bake)      echo "build-tiered: --bake is now --project-corpora" >&2
-                     PROJECT_CORPORA="$2"; shift 2 ;;
         --knowledge) KNOWLEDGE="$2"; shift 2 ;;
         --entity)    ENTITY="$2"; shift 2 ;;
         --from)      FROM_BASE="$2"; shift 2 ;;

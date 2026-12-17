@@ -49,7 +49,6 @@ CONFIG_DIR="$(spear_config_dir)"
 MACHINE_CONF="$CONFIG_DIR/local.conf"
 # shellcheck disable=SC1090
 [ -r "$MACHINE_CONF" ] && . "$MACHINE_CONF"
-spear_knowledge_notice
 . "$HERE/common/image-project-config.sh"
 . "$HERE/common/image-config.sh"
 

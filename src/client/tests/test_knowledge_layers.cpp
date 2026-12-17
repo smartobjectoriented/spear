@@ -192,41 +192,6 @@ static void test_registry(void)
 }
 
 /**
- * @brief The removed variables are named when set, not otherwise, and change nothing.
- */
-
-static void test_removed(void)
-{
-	const char *d = sp_fs_mkdtemp(NULL, NULL, NULL);
-	Strv *roots;
-	Strv *files;
-
-	put(sp_path_join(d, "99-old.md", NULL), "an old relocated rule");
-	sp_env_set("SPEAR_RULES_DIR", d);
-	roots = knowledge_layers_roots();
-	SP_EXPECT_INT(roots->len, 1);
-	SP_EXPECT_STR(roots->items[0], knowledge_layers_harness());
-	files = knowledge_layers_files(roots, KNOWLEDGE_LAYERS_RULES, ".md");
-	SP_EXPECT(files && !files->contains(sp_path_join(d, "99-old.md", NULL)));
-	sp_fs_rmtree(d, true);
-
-	sp_env_unset("SPEAR_RULES_DIR");
-	sp_env_unset("SPEAR_SKILLS_DIR");
-	sp_env_unset("SPEAR_BENCH_DIR");
-	sp_env_unset("SPEAR_CONTENT_TREES");
-	sp_env_unset("SPEAR_PROJECT_TREES");
-	SP_EXPECT_INT(knowledge_layers_removed_set()->len, 0);
-	sp_env_set("SPEAR_SKILLS_DIR", "/x");
-	sp_env_set("SPEAR_PROJECT_TREES", "/y");
-	sp_env_set("SPEAR_BENCH_DIR", "");
-	SP_EXPECT_STR(sp_join(",", knowledge_layers_removed_set()),
-		      "SPEAR_SKILLS_DIR,SPEAR_PROJECT_TREES");
-	sp_env_unset("SPEAR_SKILLS_DIR");
-	sp_env_unset("SPEAR_PROJECT_TREES");
-	sp_env_unset("SPEAR_BENCH_DIR");
-}
-
-/**
  * @brief Runs the tests.
  *
  * @return 0 when every check passed.
@@ -240,7 +205,6 @@ int main(void)
 	SP_RUN(test_precedence);
 	SP_RUN(test_skills);
 	SP_RUN(test_registry);
-	SP_RUN(test_removed);
 
 	return sp_test_report();
 }

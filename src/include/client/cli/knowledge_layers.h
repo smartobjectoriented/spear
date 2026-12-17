@@ -147,20 +147,4 @@ sp_val *knowledge_layers_registry(const Strv *roots);
 
 Strv *knowledge_layers_add_declared(sp_val *registry, const Strv *roots);
 
-/**
- * @brief Names the removed variables this environment still sets.
- *
- * @return The names, in a fixed order; empty when none is set.
- */
-
-Strv *knowledge_layers_removed_set(void);
-
-/**
- * @brief Says once, on the standard error stream, that a removed variable is ignored.
- *
- * Nothing is printed when none is set.
- */
-
-void knowledge_layers_notice_removed(void);
-
 #endif

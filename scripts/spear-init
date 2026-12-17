@@ -24,7 +24,7 @@ IMAGE=""
 BASE=""
 while [ $# -gt 0 ]; do
     case "$1" in
-        --project-corpora|--bake) [ $# -ge 2 ] || die "$1 needs a corpus list"; CORPORA="$2"; shift 2 ;;
+        --project-corpora) [ $# -ge 2 ] || die "$1 needs a corpus list"; CORPORA="$2"; shift 2 ;;
         --name) [ $# -ge 2 ] || die "--name needs a project name"; NAME="$2"; shift 2 ;;
         --refresh) REFRESH=1; shift ;;
         --image) [ $# -ge 2 ] || die "--image needs an image reference"; IMAGE="$2"; shift 2 ;;

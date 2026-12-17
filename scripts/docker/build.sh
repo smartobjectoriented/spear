@@ -126,7 +126,6 @@ if [ -r "$CONF" ]; then
     # shellcheck disable=SC1090
     . "$CONF"
 fi
-spear_knowledge_notice
 
 EMPTY="$(mktemp -d)"
 trap 'rm -rf "$EMPTY"' EXIT

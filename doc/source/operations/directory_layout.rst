@@ -442,9 +442,13 @@ An image sets ``SPEAR_CONFIG_DIR=/opt/spear/client``, so its registry and its
        host and port there) and the inference host of ``--reds``
        (``REDS_HOST``, ``REDS_PORT``, ``REDS_MODEL``, ``SPEAR_REDS_KEY``).
    * - ``projects.json``
-     - The corpus registry: named workspaces the chat can open, mapping a
-       short name to an absolute path and a project kind.  The knowledge
-       layers' ``rag/projects.json`` add the corpora it does not name.
+     - The corpus registry of this machine: named workspaces the chat can
+       open, mapping a short name to an absolute path and a project kind.
+       The knowledge layers' ``rag/projects.json`` add the corpora it does
+       not name.  ``spear`` binds every tree it declares at its own path, and
+       the file itself, read-write, as the registry a session in the
+       container writes (:ref:`machine_corpora`).  Rewritten in place, never
+       replaced: a running container may bind it.
    * - ``capabilities.json``
      - External capability providers registered per workspace (MCP servers
        over stdio).  ``SPEAR_CAPABILITIES_FILE`` overrides the path.
@@ -576,12 +580,11 @@ alone.
        move them.
    * - ``projects/<name>/``
      - The cached result of probing a project's build and test commands.
-   * - ``projects.json``
-     - In a container only: the corpora a session registered, since the
-       image's registry is not the session's to write.  Its names add to the
-       image's; one whose tree this container does not mount is listed at
-       start as not mounted.  Outside a container the registry in the
-       configuration directory is written directly and this file is not read.
+   * - ``migrated-from-client/projects.json.<time>``
+     - The registry a container session once kept here.  ``spear`` moves
+       the entries whose tree this machine has into the configuration
+       directory's ``projects.json`` (saved first beside it as
+       ``projects.json.bak-<time>``) and keeps the file here.
    * - ``training-execution.json``
      - The training host the operator control plane launches on; an example
        ships as ``client/training-execution.json.example``.

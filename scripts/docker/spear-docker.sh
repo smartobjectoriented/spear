@@ -251,12 +251,17 @@ done
 echo "mounting ${#MOUNTS[@]} trees at their own paths · state $STATE · $API_BASE" >&2
 
 # The registry itself: the host's, so the paths inside it are the paths that
-# exist. The image ships one as a fallback for a machine that has none.
-# SPEAR_CORPUS_ROOT (set below) points at the mounted repository rather than
-# the image's own copy of the harness: the corpora registered relatively live
-# in the repository, and the image carries only the harness.
+# exist, and read-write, so that /corpus add declares a tree on this machine;
+# the harness rewrites it in place, as a bind of one file requires.
+# SPEAR_DOCKER_REGISTRY_MOUNTS=0 binds it read-only. The image ships one as a
+# fallback for a machine that has none. SPEAR_CORPUS_ROOT (set below) points
+# at the mounted repository rather than the image's own copy of the harness:
+# the corpora registered relatively live in the repository, and the image
+# carries only the harness.
+REGISTRY_MODE=""
+[ "${SPEAR_DOCKER_REGISTRY_MOUNTS:-1}" != 0 ] || REGISTRY_MODE=":ro"
 [ -f "$CONFIG_DIR/projects.json" ] && MOUNTS+=(
-    -v "$CONFIG_DIR/projects.json:/opt/spear/client/projects.json:ro")
+    -v "$CONFIG_DIR/projects.json:/opt/spear/client/projects.json$REGISTRY_MODE")
 
 # -t only when there IS a terminal: docker refuses to allocate one otherwise,
 # which would make the container unusable from a script or a CI job.

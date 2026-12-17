@@ -31,7 +31,8 @@ tracked content; nothing is written there.
      - Holds
    * - ``<config>/projects.json``
      - no
-     - the corpus registry for this machine
+     - the corpus registry for this machine; ``spear`` binds its trees and
+       the file itself into the container
    * - ``client/projects.example.json``
      - yes
      - the template for the above

@@ -292,6 +292,19 @@ corpus, the repository and the current directory, each at its own absolute
 path (CMake caches and toolchain paths are absolute), plus `--mount DIR` for
 a tree a build needs that is not a corpus. Its other options are `--reds`,
 `--endpoint URL` and `--state DIR`; anything after `--` goes to the harness.
+The registry is bound read-write, so `/corpus add` in the container declares
+the tree on this machine.
+
+`spear`, the launcher of a published image, does the same with the machine's
+registry (`projects.json` of the configuration directory): every tree it
+declares that this machine has is bound read-write at its own path, unless it
+would cover the image, the state, the configuration directory, a system
+directory or the whole home, and the file itself is bound read-write at
+`/opt/spear/machine-registry.json` (`SPEAR_MACHINE_REGISTRY`), where
+`/corpus add` writes. The image's registry wins on a name; the machine's adds
+names. `SPEAR_DOCKER_REGISTRY_MOUNTS=0` binds neither. A registry an earlier
+container session kept in the state directory is merged into the machine's
+at the next start and moved to `<state>/migrated-from-client/`.
 
 ## ChatGPT: `spear-connect`
 

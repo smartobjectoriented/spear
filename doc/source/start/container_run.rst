@@ -191,7 +191,8 @@ container reaches it through an SSH tunnel you open on your machine.
    keeps its index; ``--tree <corpus name>`` says so for a checkout that is
    elsewhere.  Any other directory is bound at its own path: it has no index
    of its own, gets the rules that apply everywhere, and can search every
-   corpus of the image.
+   corpus of the image.  The trees your machine's registry declares are
+   bound too, at their own paths (:ref:`machine_corpora`).
 
    Three commands are there:
 
@@ -277,9 +278,10 @@ container reaches it through an SSH tunnel you open on your machine.
    connect page, and you choose the tabs and click *Allow*
    (:ref:`usage`; :ref:`browser` has the details).
 
-7. **Hand your work on** as an image.  What a session registers, indexes and
-   records stays in your state directory (``~/.local/state/spear``): the corpora
-   added with ``/corpus add``, the index ``/reindex`` builds, the knowledge
+7. **Hand your work on** as an image.  The corpora added with ``/corpus
+   add`` are in your machine's registry (:ref:`machine_corpora`); what a
+   session indexes and records stays in your state directory
+   (``~/.local/state/spear``): the index ``/reindex`` builds, the knowledge
    you accepted, the skills that were saved and the rules taught with
    ``/recall``.  ``--build`` writes all of it into a new image, on top of
    everything the image you run already holds:
@@ -309,6 +311,50 @@ container reaches it through an SSH tunnel you open on your machine.
 The ``--ask`` at the end is the permission mode (:ref:`usage`): confirm each
 edit and command.  ``--safe`` is read-only, ``--auto`` runs without asking.
 Everything a session accumulates stays in ``~/.local/state/spear`` on your machine.
+
+.. _machine_corpora:
+
+The corpora of this machine
+===========================
+
+Adding a corpus is declaring a tree in the registry of your machine,
+``projects.json`` of the configuration directory (``SPEAR_CONFIG_DIR``, else
+``$XDG_CONFIG_HOME/spear``, else ``~/.config/spear``):
+
+.. code-block:: console
+
+   $ spear-chat corpus add my-driver ~/work/my-driver
+
+At every start ``spear`` binds each tree of that registry that exists on this
+machine into the container **at its own path**, read-write like the current
+directory, so the paths of the registry hold inside as they do outside.  A
+relative path is rooted where the harness roots it on this machine:
+``SPEAR_CORPUS_ROOT``, else the SPEAR checkout.  A tree inside another bind
+is left to it, and a tree this machine does not have is passed over; the
+session counts it at start among the corpora that are not mounted.  A tree
+is refused, with one line saying why, when it would cover the image
+(``/opt/spear``, ``/corpora``), the state (``/state`` or the state
+directory), the configuration directory, a system directory, or the whole
+home.
+
+The registry file itself is bound read-write at
+``/opt/spear/machine-registry.json`` (``SPEAR_MACHINE_REGISTRY``).  The
+container reads the image's registry first, which wins on a name, then this
+one, which adds names, then the knowledge layers'.  ``/corpus add`` in the
+container writes this file, so what it declares is declared on your
+machine: a directory bound at its own path, the current one included, can
+be added there.  A tree the container does not have, or one that exists only
+in it (under ``/corpora``, for instance), cannot: declare it on the host and
+start ``spear`` again.
+
+``SPEAR_DOCKER_REGISTRY_MOUNTS=0`` in ``local.conf`` binds neither the trees
+nor the registry.
+
+A registry a container session kept in the state directory
+(``<state>/projects.json``) is moved at the next start: the entries whose
+tree this machine has and whose name the machine's registry lacks are added
+to it, after a copy of it is saved beside it as ``projects.json.bak-<time>``,
+and the file goes to ``<state>/migrated-from-client/``.
 
 .. _container_run_layout:
 

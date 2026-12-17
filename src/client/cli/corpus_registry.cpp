@@ -18,7 +18,6 @@
 #include <common/sp_re.h>
 #include <common/sp_term.h>
 #include <client/state/state_paths.h>
-#include <client/harness/execution/tool_runtime.h>
 
 #define C_ACCENT TERMINAL_UI_C_ACCENT
 #define C_DIM TERMINAL_UI_C_DIM
@@ -320,28 +319,85 @@ static sp_val *read_registry(const char *path)
 }
 
 /**
- * @brief Where the user's own corpora are kept when the registry is not theirs to write.
+ * @brief The machine's registry, when a container reads it beside the image's.
  *
- * A container ships the registry in its image; what a session registers there
- * lands in the state directory instead. Outside a container the registry is
- * the user's own, so there is no second file.
+ * The launcher mounts the host's projects.json and names it in
+ * SPEAR_MACHINE_REGISTRY; the trees it declares are mounted at their own
+ * paths, so its paths hold inside as on the host.
  *
- * @return The file's path; NULL outside a container or when it would be the
- *         registry itself.
+ * @return The file's path; NULL when none is named or it is the registry itself.
  */
 
-const char *corpus_registry_user_projects_file(void)
+const char *corpus_registry_machine_file(void)
 {
-	const char *state = chat_settings_state_dir();
-	const char *registry_dir = sp_path_dirname(corpus_registry_projects_file());
+	const char *file = sp_env_get("SPEAR_MACHINE_REGISTRY", NULL);
+	const char *real, *registry;
 
-	if (!tool_runtime_in_container())
+	if (sp_empty(file))
 		return NULL;
 
-	if (sp_streq(sp_path_realpath(state), sp_path_realpath(registry_dir)))
+	real = sp_path_realpath(file);
+	registry = sp_path_realpath(corpus_registry_projects_file());
+	sp_err_clear();
+
+	if (real && registry && sp_streq(real, registry))
 		return NULL;
 
-	return sp_path_join(state, "projects.json", NULL);
+	return file;
+}
+
+/**
+ * @brief Rebases a relative path of the machine's registry on the host's corpora root.
+ *
+ * Inside a container the corpora root is the image's, which is not where the
+ * host resolves its own relative entries; the launcher names the host's in
+ * SPEAR_MACHINE_CORPUS_ROOT.
+ *
+ * @param val  The entry: a legacy path string or a dict.
+ * @return The entry, its path absolute when the host's root is known.
+ */
+
+static sp_val *machine_entry(const sp_val *val)
+{
+	const char *root = sp_env_get("SPEAR_MACHINE_CORPUS_ROOT", NULL);
+	const char *path;
+	sp_val *out;
+
+	if (spv_is_str(val))
+		out = generic_spec(spv_as_str(val));
+	else if (spv_is_dict(val))
+		out = spv_copy(val);
+	else
+		return spv_copy(val);
+
+	path = spv_get_str(out, "path");
+
+	if (path && !sp_path_isabs(path) && !sp_empty(root))
+		spv_set_str(out, "path", sp_path_normpath(sp_path_join(root, path, NULL)));
+
+	return out;
+}
+
+/**
+ * @brief Rewrites a registry file in place.
+ *
+ * Never a temporary file renamed over it: the file can be a single-file bind
+ * mount, in a container that cannot replace it, or on the host while a
+ * running container binds it and would keep the replaced copy. One write()
+ * after the truncation keeps the window short.
+ *
+ * @param path      The file.
+ * @param projects  The content, {name: spec}.
+ * @return 0, or -1 with a pending error.
+ * @exception OSError when the file cannot be written.
+ */
+
+static int write_registry(const char *path, const sp_val *projects)
+{
+	if (sp_fs_makedirs(sp_path_dirname(path), 0777, true) < 0)
+		return -1;
+
+	return sp_fs_write_text(path, sp_cat(sp_json_dumps_ex(projects, 0, 2), "\n", NULL));
 }
 
 /**
@@ -440,8 +496,8 @@ static sp_val *layer_registry(void)
  * @brief Reads the registry.
  *
  * Tolerates the legacy {name: path} form (read as a generic corpus) and keeps
- * every extra key of an entry. The shipped registry wins over the user's own
- * file on a name, and both over the corpus declarations of the knowledge
+ * every extra key of an entry. The shipped registry wins over the machine's
+ * one on a name, and both over the corpus declarations of the knowledge
  * layers (rag/projects.json), which only add names. Reserved names and
  * unusable families are reported once on the standard error stream and
  * ignored. When SPEAR_SOURCE_REGISTRY names
@@ -462,18 +518,20 @@ sp_val *corpus_registry_load_projects(void)
 	if (!raw)
 		return NULL;
 
-	own = corpus_registry_user_projects_file();
+	own = corpus_registry_machine_file();
 
-	/* The shipped registry wins on a name: the user's file only adds. */
+	/* The shipped registry wins on a name: the machine's only adds. */
 
 	if (own) {
-		sp_val *merged = read_registry(own);
+		sp_val *mine = read_registry(own);
 
-		if (!merged)
+		if (!mine)
 			return NULL;
 
-		spv_update(merged, raw);
-		raw = merged;
+		SPV_DICT_FOREACH(mine, name, val) {
+			if (!spv_has(raw, name))
+				spv_set(raw, name, machine_entry(val));
+		}
 	}
 
 	layered = layer_registry();
@@ -587,71 +645,96 @@ static sp_val *without_layer_entries(const sp_val *projects)
 }
 
 /**
+ * @brief Writes the corpora of the machine's registry beside a shipped one.
+ *
+ * The image's names are not the session's to write: an entry of the machine's
+ * registry they shadow is kept as it is, and every other name is the
+ * session's, in the machine's order first.
+ *
+ * @param file      The machine's registry.
+ * @param shipped   The image's registry, {name: entry}.
+ * @param projects  The projects, {name: spec}.
+ * @return 0, or -1 with a pending error.
+ * @exception OSError when the file cannot be written.
+ */
+
+static int save_machine(const char *file, const sp_val *shipped, const sp_val *projects)
+{
+	sp_val *mine = read_registry(file), *out = spv_dict(), *val;
+	const char *name;
+
+	if (!mine)
+		return -1;
+
+	SPV_DICT_FOREACH(mine, name, val) {
+		if (spv_has(shipped, name))
+			spv_set(out, name, val);
+		else if (spv_has(projects, name))
+			spv_set(out, name, spv_get(projects, name));
+	}
+
+	SPV_DICT_FOREACH(projects, name, val) {
+		if (!spv_has(shipped, name) && !spv_has(out, name))
+			spv_set(out, name, val);
+	}
+
+	return write_registry(file, out);
+}
+
+/**
  * @brief Writes the registry.
  *
- * When the registry file cannot be written, the entries the shipped registry
- * does not hold go to the user's own file instead. An entry the knowledge
- * layers declare is written only once changed.
+ * With a machine's registry beside the image's (corpus_registry_machine_file()),
+ * the names the image does not declare go there and the image's file is left
+ * alone. Otherwise the registry file itself is written. An entry the
+ * knowledge layers declare is written only once changed.
  *
  * @param projects  The projects, {name: spec}.
  * @return 0, or -1 with a pending error.
- * @exception SystemExit when neither file can be written; its message says
+ * @exception SystemExit when the file cannot be written; its message says
  *            where a corpus has to be registered instead.
  */
 
 int corpus_registry_save_projects(const sp_val *projects)
 {
 	const char *file = corpus_registry_projects_file();
-	const char *own, *why, *name, *message;
-	sp_val *shipped, *added, *spec;
+	const char *machine = corpus_registry_machine_file();
+	const char *why, *message;
+	sp_val *shipped;
+	int rc;
 
 	projects = without_layer_entries(projects);
 
-	if (sp_fs_makedirs(sp_path_dirname(file), 0777, true) == 0 &&
-	    sp_fs_write_text(file, sp_json_dumps_ex(projects, 0, 2)) == 0)
+	if (machine) {
+		shipped = read_registry(file);
+
+		if (!shipped)
+			return -1;
+
+		rc = save_machine(machine, shipped, projects);
+	} else {
+		rc = write_registry(file, projects);
+	}
+
+	if (rc == 0)
 		return 0;
 
 	if (!sp_err_is(&OSError))
 		return -1;
 
-	/*
-	 * The registry is shipped configuration: in a container it lives in
-	 * the image and is not the user's to change. What the session adds to
-	 * it goes to the user's own file; without one, say where it has to be
-	 * done.
-	 */
-
 	why = sp_strdup(sp_err_msg());
 	sp_err_clear();
 
-	own = corpus_registry_user_projects_file();
-	shipped = read_registry(file);
-
-	if (!shipped)
-		return -1;
-
-	if (own) {
-		added = spv_dict();
-
-		SPV_DICT_FOREACH(projects, name, spec) {
-			if (!spv_has(shipped, name))
-				spv_set(added, name, spec);
-		}
-
-		if (sp_fs_makedirs(sp_path_dirname(own), 0777, true) == 0 &&
-		    sp_fs_write_text(own, sp_json_dumps_ex(added, 0, 2)) == 0)
-			return 0;
-
-		if (!sp_err_is(&OSError))
-			return -1;
-
-		sp_err_clear();
-	}
+	/*
+	 * In a container the registry is the image's. A corpus is declared in
+	 * the machine's registry on the host, which the launcher mounts.
+	 */
 
 	message = sp_fmt("cannot write the corpus registry (%s): %s\n"
-			 "Registering a corpus is a host operation — do it there, then "
-			 "rebuild the image (scripts/docker/build.sh). A one-off tree can be "
-			 "reached with --corpora instead.", file, why);
+			 "Declare the corpus on the host (spear-chat corpus add NAME PATH) "
+			 "and start spear again: it mounts the trees of that registry. A "
+			 "one-off tree can be reached with --corpora instead.",
+			 machine ? machine : file, why);
 	sp_raise_with(&SystemExit, spv_str(message), "%s", message);
 
 	return -1;
@@ -1371,6 +1454,42 @@ static const char *typed_path(const char *path)
 }
 
 /**
+ * @brief Tells why a tree cannot go into the machine's registry from here.
+ *
+ * Inside a container only the trees the launcher binds at their own path
+ * (SPEAR_HOST_TREES, colon-separated) are where the host has them; the rest
+ * exists in this container only.
+ *
+ * @param path  The tree, canonical.
+ * @return NULL when it can be registered, else the reason to show.
+ */
+
+static const char *not_on_host(const char *path)
+{
+	const char *listed = sp_env_get("SPEAR_HOST_TREES", NULL);
+	Strv *trees;
+	size_t i;
+
+	if (!corpus_registry_machine_file() || listed == NULL)
+		return NULL;
+
+	trees = sp_split(listed, ":");
+
+	for (i = 0; i < trees->len; i++) {
+		const char *tree = trees->items[i];
+
+		if (!sp_empty(tree) &&
+		    (sp_streq(path, tree) || sp_startswith(path, sp_cat(sp_rstrip_chars(tree, "/"), "/", NULL))))
+			return NULL;
+	}
+
+	return sp_fmt("%s is not a tree of the host mounted at its own path: the machine's "
+		      "registry would name a place the host does not have. Declare the tree "
+		      "on the host (spear-chat corpus add NAME PATH) and start spear again.",
+		      path);
+}
+
+/**
  * @brief Runs `add`: registers a tree under a name.
  *
  * @param projects  The projects, {name: spec}, modified in place.
@@ -1421,8 +1540,19 @@ static char *command_add(sp_val *projects, const Strv *rest,
 		path = typed_path(cwd);
 	}
 
-	if (!sp_fs_is_dir(path))
+	if (!sp_fs_is_dir(path)) {
+		if (corpus_registry_machine_file())
+			return sp_fmt("not a directory in this container: %s. A tree of the host "
+				      "is mounted once it is declared there (spear-chat corpus add "
+				      "NAME PATH on the host) and spear is started again.", path);
+
 		return sp_fmt("not a directory: %s", path);
+	}
+
+	error = not_on_host(path);
+
+	if (error)
+		return sp_strdup(error);
 
 	known = spv_get(projects, name);
 
@@ -1699,8 +1829,21 @@ char *corpus_registry_handle_corpus_command(const Strv *args, const char *curren
 				      "history and memories are bound to it; relaunch "
 				      "elsewhere to remove it", name);
 
-		if (!spv_pop_key(projects, name))
+		if (!spv_has(projects, name))
 			return sp_fmt("no such corpus: %s", name);
+
+		if (corpus_registry_machine_file()) {
+			sp_val *shipped = read_registry(corpus_registry_projects_file());
+
+			if (!shipped)
+				return NULL;
+
+			if (spv_has(shipped, name))
+				return sp_fmt("'%s' is a corpus of the image: it is not removed "
+					      "from here", name);
+		}
+
+		spv_pop_key(projects, name);
 
 		if (save_registry(projects, &error) < 0)
 			return NULL;

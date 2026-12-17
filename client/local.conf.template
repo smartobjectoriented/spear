@@ -93,6 +93,9 @@ export SPEAR_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/spear"
 #export SPEAR_DOCKER_CPUS=8
 # The image's own files are mounted read-only, /tmp being a tmpfs; 0 lifts it.
 #export SPEAR_DOCKER_READ_ONLY=1
+# The trees of projects.json are bound at their own paths, and the file itself
+# read-write for /corpus add in the container; 0 binds neither.
+#export SPEAR_DOCKER_REGISTRY_MOUNTS=1
 # Further docker run options, split on blanks, e.g. a per-process limit:
 #export SPEAR_DOCKER_ARGS="--ulimit nofile=4096 --ulimit core=0"
 

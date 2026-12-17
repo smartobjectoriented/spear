@@ -34,7 +34,11 @@ Manage it from the shell or from inside a session:
    $ spear-chat corpus rm <name>
    $ spear-chat corpus scan [path] [--min N]   # split a workspace by file count
 
-``/corpus`` inside ``spear-chat`` is the same code.
+``/corpus`` inside ``spear-chat`` is the same code.  In a container started
+by ``spear`` it writes this same file, bound into the container, and every
+tree the file declares is bound at its own path (:ref:`machine_corpora`); the
+image's own corpora come from the image's registry, which wins on a name and
+which a session does not change.
 
 Entry format
 ************

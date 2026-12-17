@@ -19,6 +19,8 @@ note right : else SPEAR_PROJECT_REGISTRY_IMAGE;\n--pull pulls and re-tags the lo
 Proj -> Docker : docker run --entrypoint jq ... projects.json
 Proj -> Proj : mount_index() per SPEAR_SHIPPED_DB_PATH /\nSPEAR_PROJECT_DB_PATH (volume per spear.content)
 Proj -> Proj : PWD inside SPEAR_PROJECT_ROOT:\n-e SPEAR_PROJECT_PRIVATE=.../spear-private
+Proj -> Proj : migrate_state_registry: <state>/projects.json\ninto <config>/projects.json, once
+Proj -> Proj : registry_binds: each tree of <config>/projects.json\nat its own path; the file at\n/opt/spear/machine-registry.json (SPEAR_MACHINE_REGISTRY)
 Proj -> Docker : exec docker run --security-opt ... -v STATE:/state ... IMAGE
 Docker -> Entry : /opt/spear/entrypoint.sh
 opt SPEAR_PROJECT_PRIVATE is set

@@ -3,9 +3,9 @@
 /*
  * What a user's state adds to an image, written into the image itself.
  *
- * A session in a container registers trees, indexes them and records what it
- * learned, all in the user's state directory. Baked, that becomes part of a
- * new image:
+ * A session registers trees in the machine's registry, indexes them and
+ * records what it learned in the user's state directory. Baked, that becomes
+ * part of a new image:
  *
  *   the corpora the user registered   -> the image's registry
  *   their index                       -> the image's index

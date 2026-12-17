@@ -493,8 +493,13 @@ it:
      - the image's own files cannot be changed; ``/tmp`` and ``/var/tmp``
        are tmpfs mounts, executable so a build can run what it compiles
    * - mounts
-     - the project trees and the state volume read-write; the ssh key and
-       ``known_hosts`` read-only
+     - read-write: the current directory or project tree, the state
+       volume, the trees of the machine's registry at their own paths and
+       that registry file alone (never its directory, which holds keys).
+       Read-only: the toolchains, the files named with ``--import-file``.
+       A registry tree that would cover the image, the state, the
+       configuration directory, a system directory or the whole home is not
+       bound (:ref:`machine_corpora`)
 
 The defaults are tightened or loosened in the ``local.conf`` of
 ``spear-private`` (:doc:`/using/configuration`):
@@ -517,6 +522,9 @@ The defaults are tightened or loosened in the ``local.conf`` of
      - ``--cpus``; unset by default
    * - ``SPEAR_DOCKER_READ_ONLY``
      - ``0`` drops ``--read-only`` and its tmpfs mounts; default ``1``
+   * - ``SPEAR_DOCKER_REGISTRY_MOUNTS``
+     - ``0`` binds neither the trees of the machine's registry nor the
+       registry itself; default ``1``
    * - ``SPEAR_DOCKER_ARGS``
      - further ``docker run`` arguments, split on blanks: ``--ulimit
        nofile=4096``, a read-only bind…

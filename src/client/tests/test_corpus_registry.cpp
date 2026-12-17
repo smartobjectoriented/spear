@@ -3,10 +3,12 @@
 /*
  * Tests of the corpus registry's discovery: which corpus a directory is in,
  * which sit below it, what an exclusion covers, the session spec of a
- * directory, and the ad hoc spec of the root directory. The expected values
- * are the reference output for the same registry.
+ * directory, the ad hoc spec of the root directory, and the machine's
+ * registry read and written beside the image's. The expected values are the
+ * reference output for the same registry.
  */
 
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <client/cli/corpus_registry.h>
@@ -98,6 +100,93 @@ static void test_startup_at_root(void)
 }
 
 /**
+ * @brief Inode of a file, to tell a rewrite in place from a replacement.
+ *
+ * @param path  The file.
+ * @return Its inode number; 0 when it cannot be read.
+ */
+
+static ino_t inode_of(const char *path)
+{
+	struct stat st;
+
+	return stat(path, &st) == 0 ? st.st_ino : 0;
+}
+
+/**
+ * @brief The image's registry wins on a name, the machine's adds, and saving goes there in place.
+ */
+
+static void test_machine_registry(void)
+{
+	const char *dir = sp_fs_mkdtemp(NULL, NULL, NULL);
+	const char *image = sp_path_join(dir, "image.json", NULL);
+	const char *machine = sp_path_join(dir, "machine.json", NULL);
+	const char *tree = sp_path_join(dir, "tree", NULL);
+	const char *image_text = "{\"a\": {\"path\": \"/corpora/a\"}}";
+	sp_val *p, *saved;
+	ino_t ino;
+	char *answer;
+
+	sp_fs_makedirs(tree, 0777, true);
+	sp_fs_write_text(image, image_text);
+	sp_fs_write_text(machine, "{\"a\": {\"path\": \"/host/a\", \"standards\": [\"x\"]}, "
+				  "\"m\": {\"path\": \"/host/m\"}, \"r\": \"rel/r\"}");
+	corpus_registry_set_projects_file(image);
+	sp_env_set("SPEAR_MACHINE_REGISTRY", machine);
+	sp_env_set("SPEAR_MACHINE_CORPUS_ROOT", "/host");
+
+	p = corpus_registry_load_projects();
+	SP_EXPECT_STR(spv_get_str(spv_get(p, "a"), "path"), "/corpora/a");
+	SP_EXPECT_STR(spv_get_str(spv_get(p, "m"), "path"), "/host/m");
+	SP_EXPECT_STR(spv_get_str(spv_get(p, "r"), "path"), "/host/rel/r");
+
+	ino = inode_of(machine);
+	answer = corpus_registry_handle_corpus_command(Strv::of("add", "t", tree, NULL), NULL);
+	SP_EXPECT(sp_startswith(answer, "registered 't'"));
+	SP_EXPECT(inode_of(machine) == ino);
+	SP_EXPECT_STR(sp_fs_read_text(image), image_text);
+
+	saved = sp_json_loads(sp_fs_read_text(machine));
+	SP_EXPECT_STR(sp_join(",", spv_keys(saved)), "a,m,r,t");
+	SP_EXPECT_STR(spv_get_str(spv_get(saved, "a"), "path"), "/host/a");
+	SP_EXPECT_STR(spv_get_str(spv_get(saved, "t"), "path"), tree);
+
+	answer = corpus_registry_handle_corpus_command(Strv::of("rm", "a", NULL), NULL);
+	SP_EXPECT(sp_contains(answer, "corpus of the image"));
+
+	sp_env_set("SPEAR_HOST_TREES", "/host");
+	answer = corpus_registry_handle_corpus_command(Strv::of("add", "u", tree, NULL), NULL);
+	SP_EXPECT(sp_contains(answer, "not a tree of the host"));
+
+	sp_env_unset("SPEAR_HOST_TREES");
+	sp_env_unset("SPEAR_MACHINE_REGISTRY");
+	sp_env_unset("SPEAR_MACHINE_CORPUS_ROOT");
+	sp_fs_rmtree(dir, true);
+}
+
+/**
+ * @brief Without a machine's registry the registry itself is rewritten in place.
+ */
+
+static void test_registry_in_place(void)
+{
+	const char *dir = sp_fs_mkdtemp(NULL, NULL, NULL);
+	const char *file = sp_path_join(dir, "projects.json", NULL);
+	ino_t ino;
+
+	sp_fs_write_text(file, "{}");
+	corpus_registry_set_projects_file(file);
+	ino = inode_of(file);
+
+	SP_EXPECT(corpus_registry_save_projects(sp_json_loads("{\"z\": {\"path\": \"/z\"}}")) == 0);
+	SP_EXPECT(inode_of(file) == ino);
+	SP_EXPECT(sp_contains(sp_fs_read_text(file), "\"/z\""));
+
+	sp_fs_rmtree(dir, true);
+}
+
+/**
  * @brief Runs every test.
  *
  * @return 0 when every check passed, 1 otherwise.
@@ -109,6 +198,8 @@ int main(void)
 	SP_RUN(test_discovery);
 	SP_RUN(test_exclusions_and_specs);
 	SP_RUN(test_startup_at_root);
+	SP_RUN(test_machine_registry);
+	SP_RUN(test_registry_in_place);
 
 	return sp_test_report();
 }

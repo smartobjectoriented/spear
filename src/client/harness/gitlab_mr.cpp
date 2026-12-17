@@ -18,6 +18,8 @@
 #include <common/sp_time.h>
 #include <common/sp_url.h>
 
+#include <algorithm>
+
 #define SHA_RE "[0-9a-fA-F]{40}"
 #define PROJECT_RE "[A-Za-z0-9][A-Za-z0-9_.-]*(?:/[A-Za-z0-9][A-Za-z0-9_.-]*)+"
 #define TARGET_BRANCH "main"
@@ -116,6 +118,8 @@ TransportReply *TransportReply::create(int64_t status, const uint8_t *body, size
 	self->status = status;
 	self->body.data = copy;
 	self->body.len = len;
+	self->next_page = "";
+	self->truncated = false;
 
 	return self;
 }
@@ -191,9 +195,9 @@ UrllibTransport *UrllibTransport::create()
 /**
  * @brief Sends one request over HTTPS, with a bounded response.
  *
- * An HTTP error status is returned as a reply with an empty body, so the
- * client maps it to its sanitized text; the body is discarded, never
- * returned or logged.
+ * An HTTP error status is returned as a reply whose body is cut to
+ * GITLAB_MR_MAX_ERROR_BODY_BYTES: the merge request client maps the status
+ * alone to its sanitized text, the API tools quote GitLab's own message.
  *
  * @param method   HTTP method.
  * @param url      Absolute URL; must start with "https://".
@@ -202,13 +206,14 @@ UrllibTransport *UrllibTransport::create()
  * @param timeout  Timeout in seconds.
  * @return The reply; NULL with a pending error on failure.
  * @exception GitLabMRError when the URL is not HTTPS, the API redirects, the
- *            network fails or the response exceeds GITLAB_MR_MAX_RESPONSE_BYTES.
+ *            network fails or the response exceeds max_bytes without truncate.
  */
 
 TransportReply *UrllibTransport::request(const char *method, const char *url,
 						 const sp_val *headers, const struct sp_bytes *body,
 						 double timeout)
 {
+	TransportReply *reply;
 	HttpReq *request;
 	HttpResp *response;
 	const char *name;
@@ -231,7 +236,7 @@ TransportReply *UrllibTransport::request(const char *method, const char *url,
 
 	request->connect_timeout = timeout;
 	request->read_timeout = timeout;
-	request->max_bytes = GITLAB_MR_MAX_RESPONSE_BYTES + 1;
+	request->max_bytes = this->max_bytes + 1;
 	request->truncate = true;
 	response = sp_http_request(request);
 
@@ -252,19 +257,22 @@ TransportReply *UrllibTransport::request(const char *method, const char *url,
 		return static_cast<TransportReply*>(sp_raise(&GitLabMRError, "the GitLab API attempted an HTTP redirect; "
 						"redirects are not followed"));
 
-	/*
-	 * Surface an error status to the client, which maps it to a sanitized
-	 * error; the bounded body is discarded, never returned or logged.
-	 */
+	/* An error status keeps only the head of its body, for GitLab's message. */
 
 	if (response->status < 200 || response->status >= 300)
-		return TransportReply::create(response->status, NULL, 0);
+		return TransportReply::create(response->status, (const uint8_t *)response->body,
+					      std::min(response->body_len,
+						       (size_t)GITLAB_MR_MAX_ERROR_BODY_BYTES));
 
-	if (response->body_len > GITLAB_MR_MAX_RESPONSE_BYTES)
+	if (response->body_len > this->max_bytes && !this->truncate)
 		return static_cast<TransportReply*>(sp_raise(&GitLabMRError, "the GitLab API response exceeds the size limit"));
 
-	return TransportReply::create(response->status, (const uint8_t *)response->body,
-				   response->body_len);
+	reply = TransportReply::create(response->status, (const uint8_t *)response->body,
+				       std::min(response->body_len, this->max_bytes));
+	reply->truncated = response->body_len > this->max_bytes;
+	reply->next_page = sp_strip(sp_or(response->header("X-Next-Page"), ""));
+
+	return reply;
 }
 
 /**
@@ -650,6 +658,92 @@ static const char *env_value(const sp_val *env, const char *name)
 }
 
 /**
+ * @brief The configured token: SPEAR_GITLAB_TOKEN, else the content of SPEAR_GITLAB_TOKEN_FILE.
+ *
+ * @param env  The dict standing for the environment; NULL for the process's.
+ * @return The token, stripped; "" when none is configured; NULL with a pending error.
+ * @exception GitLabMRConfigError when the token file cannot be read, is empty or too large.
+ */
+
+static const char *env_token(const sp_val *env)
+{
+	const char *token = sp_strip(env_value(env, "SPEAR_GITLAB_TOKEN"));
+	const char *token_file = sp_strip(env_value(env, "SPEAR_GITLAB_TOKEN_FILE"));
+	struct sp_bytes *data;
+
+	if (!sp_empty(token) || sp_empty(token_file))
+		return token;
+
+	/* Bounded: the file holds one token. A named pipe or a /proc file must not hang the handler. */
+
+	data = sp_fs_read_bytes_limit(token_file, GITLAB_MR_MAX_TOKEN_FILE_BYTES + 1);
+
+	if (!data) {
+		if (!sp_err_is(&OSError))
+			return NULL;
+
+		sp_err_clear();
+
+		return static_cast<const char*>(sp_raise(&GitLabMRConfigError,
+				"the configured SPEAR_GITLAB_TOKEN_FILE could not be read"));
+	}
+
+	token = sp_strip(sp_utf8_replace((const char *)data->data, data->len));
+
+	if (sp_empty(token) || data->len > GITLAB_MR_MAX_TOKEN_FILE_BYTES)
+		return static_cast<const char*>(sp_raise(&GitLabMRConfigError,
+				"the configured SPEAR_GITLAB_TOKEN_FILE is empty or too "
+				"large to be a token"));
+
+	return token;
+}
+
+/**
+ * @brief Builds a client from operator configuration.
+ *
+ * @param env              The dict standing for the environment; NULL for the process's.
+ * @param require_project  SPEAR_GITLAB_PROJECT must be set.
+ * @return The client; NULL with a pending error.
+ * @exception GitLabMRConfigError when a value is missing or refused.
+ */
+
+static GitlabMrClient *client_from_env(const sp_val *env, bool require_project)
+{
+	const char *token = env_token(env);
+	const char *project = sp_strip(env_value(env, "SPEAR_GITLAB_PROJECT"));
+	const char *group = sp_strip(env_value(env, "SPEAR_GITLAB_GROUP"));
+	const char *base_url = env_value(env, "SPEAR_GITLAB_BASE_URL");
+	GitlabMrClient *self;
+
+	if (!token)
+		return NULL;
+
+	if (sp_empty(project) && require_project)
+		return static_cast<GitlabMrClient*>(sp_raise(&GitLabMRConfigError, "SPEAR_GITLAB_PROJECT is not configured"));
+
+	if (sp_empty(project)) {
+		/* An API-only client: validated as a client of a placeholder project. */
+
+		self = GitlabMrClient::create("x/x", token, base_url, NULL);
+
+		if (self)
+			self->project = NULL;
+	} else {
+		self = GitlabMrClient::create(project, token, base_url, NULL);
+	}
+
+	if (!self)
+		return NULL;
+
+	if (!sp_empty(group))
+		self->group = group;
+	else if (self->project)
+		self->group = sp_split(self->project, "/")->items[0];
+
+	return self;
+}
+
+/**
  * @brief Builds a client from operator configuration.
  *
  * Reads SPEAR_GITLAB_PROJECT, SPEAR_GITLAB_TOKEN, SPEAR_GITLAB_TOKEN_FILE
@@ -664,45 +758,24 @@ static const char *env_value(const sp_val *env, const char *name)
 
 GitlabMrClient *GitlabMrClient::from_env(const sp_val *env)
 {
-	const char *token = sp_strip(env_value(env, "SPEAR_GITLAB_TOKEN"));
-	const char *token_file = sp_strip(env_value(env, "SPEAR_GITLAB_TOKEN_FILE"));
-	const char *base_url;
+	return client_from_env(env, true);
+}
 
-	if (sp_empty(token) && !sp_empty(token_file)) {
-		/*
-		 * Bounded: the file holds one token. A named pipe or a /proc file
-		 * must not hang the handler.
-		 */
+/**
+ * @brief Builds a client for the general API tools from operator configuration.
+ *
+ * As from_env(), but SPEAR_GITLAB_PROJECT is optional: without it, paths
+ * name their project themselves. SPEAR_GITLAB_GROUP, else the project's
+ * top-level namespace, is what :group expands to.
+ *
+ * @param env  A dict standing for the environment; NULL reads the process environment.
+ * @return The client; NULL with a pending error on failure.
+ * @exception GitLabMRConfigError as from_env(), except for a missing project.
+ */
 
-		struct sp_bytes *data = sp_fs_read_bytes_limit(token_file,
-							       GITLAB_MR_MAX_TOKEN_FILE_BYTES + 1);
-
-		if (!data) {
-			if (!sp_err_is(&OSError))
-				return NULL;
-
-			sp_err_clear();
-
-			return static_cast<GitlabMrClient*>(sp_raise(&GitLabMRConfigError,
-					"the configured SPEAR_GITLAB_TOKEN_FILE could not be read"));
-		}
-
-		token = sp_strip(sp_utf8_replace((const char *)data->data, data->len));
-
-		if (sp_empty(token) || data->len > GITLAB_MR_MAX_TOKEN_FILE_BYTES)
-			return static_cast<GitlabMrClient*>(sp_raise(&GitLabMRConfigError,
-					"the configured SPEAR_GITLAB_TOKEN_FILE is empty or too "
-					"large to be a token"));
-	}
-
-	if (sp_empty(sp_strip(env_value(env, "SPEAR_GITLAB_PROJECT"))))
-		return static_cast<GitlabMrClient*>(sp_raise(&GitLabMRConfigError, "SPEAR_GITLAB_PROJECT is not configured"));
-
-	base_url = env_value(env, "SPEAR_GITLAB_BASE_URL");
-
-	return GitlabMrClient::create(env_value(env, "SPEAR_GITLAB_PROJECT"), token,
-				    sp_empty(base_url) ? GITLAB_MR_DEFAULT_BASE_URL : base_url,
-				    NULL);
+GitlabMrClient *GitlabMrClient::api_from_env(const sp_val *env)
+{
+	return client_from_env(env, false);
 }
 
 /**

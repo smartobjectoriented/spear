@@ -48,6 +48,10 @@ class UrllibTransport;
 
 #define GITLAB_MR_MAX_RESPONSE_BYTES (256 * 1024)
 
+/** Bytes of an error response kept, for the message GitLab gives. */
+
+#define GITLAB_MR_MAX_ERROR_BODY_BYTES 4096
+
 /** Largest token file read, in bytes: far above any real token. */
 
 #define GITLAB_MR_MAX_TOKEN_FILE_BYTES 4096
@@ -107,8 +111,10 @@ bool mode_parse(const char *value, enum mode *out);
 
 class TransportReply {
 public:
-	int64_t status;       /**< HTTP status code. */
-	struct sp_bytes body; /**< Raw body; empty when there is none. */
+	int64_t status;        /**< HTTP status code. */
+	struct sp_bytes body;  /**< Raw body; empty when there is none. */
+	const char *next_page; /**< The X-Next-Page header; "" when absent. */
+	bool truncated;        /**< The body was cut at the transport's max_bytes. */
 
 	/**
 	 * @brief Builds a reply.
@@ -140,6 +146,9 @@ public:
 
 class GitlabMrTransport : public Object {
 public:
+	size_t max_bytes = GITLAB_MR_MAX_RESPONSE_BYTES; /**< Largest body accepted. */
+	bool truncate = false; /**< Cut a larger body at max_bytes instead of failing. */
+
 	/**
 	 * @brief Sends one request through a transport.
 	 *
@@ -175,9 +184,9 @@ public:
 	/**
 	 * @brief Sends one request over HTTPS, with a bounded response.
 	 *
-	 * An HTTP error status is returned as a reply with an empty body, so the
-	 * client maps it to its sanitized text; the body is discarded, never
-	 * returned or logged.
+	 * An HTTP error status is returned as a reply whose body is cut to
+	 * GITLAB_MR_MAX_ERROR_BODY_BYTES: the merge request client maps the status
+	 * alone to its sanitized text, the API tools quote GitLab's own message.
 	 *
 	 * @param method   HTTP method.
 	 * @param url      Absolute URL; must start with "https://".
@@ -186,7 +195,7 @@ public:
 	 * @param timeout  Timeout in seconds.
 	 * @return The reply; NULL with a pending error on failure.
 	 * @exception GitLabMRError when the URL is not HTTPS, the API redirects, the
-	 *            network fails or the response exceeds GITLAB_MR_MAX_RESPONSE_BYTES.
+	 *            network fails or the response exceeds max_bytes without truncate.
 	 */
 
 	TransportReply *request(const char *method, const char *url, const sp_val *headers,
@@ -206,7 +215,8 @@ public:
 
 class GitlabMrClient {
 public:
-	const char *project;                  /**< Validated project path. */
+	const char *project;                  /**< Validated project path; NULL for an API-only client. */
+	const char *group;                    /**< Group the API's :group names; NULL when unknown. */
 	const char *token;                    /**< Access token; sent as a header only. */
 	const char *base;                     /**< Validated API base, without trailing slash. */
 	GitlabMrTransport *transport; /**< Where requests go. */
@@ -243,6 +253,20 @@ public:
 	 */
 
 	static GitlabMrClient *from_env(const sp_val *env);
+
+	/**
+	 * @brief Builds a client for the general API tools from operator configuration.
+	 *
+	 * As from_env(), but SPEAR_GITLAB_PROJECT is optional: without it, paths
+	 * name their project themselves. SPEAR_GITLAB_GROUP, else the project's
+	 * top-level namespace, is what :group expands to.
+	 *
+	 * @param env  A dict standing for the environment; NULL reads the process environment.
+	 * @return The client; NULL with a pending error on failure.
+	 * @exception GitLabMRConfigError as from_env(), except for a missing project.
+	 */
+
+	static GitlabMrClient *api_from_env(const sp_val *env);
 
 	/**
 	 * @brief A sanitized view of one merge request.

@@ -576,6 +576,12 @@ alone.
        move them.
    * - ``projects/<name>/``
      - The cached result of probing a project's build and test commands.
+   * - ``projects.json``
+     - In a container only: the corpora a session registered, since the
+       image's registry is not the session's to write.  Its names add to the
+       image's; one whose tree this container does not mount is listed at
+       start as not mounted.  Outside a container the registry in the
+       configuration directory is written directly and this file is not read.
    * - ``training-execution.json``
      - The training host the operator control plane launches on; an example
        ships as ``client/training-execution.json.example``.

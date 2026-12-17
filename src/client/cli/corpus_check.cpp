@@ -59,10 +59,16 @@ static Set *shipped_names(void)
 
 static int print_wrapped(const Strv *names)
 {
+	struct sp_text_wrap_opts opts = SP_TEXT_WRAP_DEFAULTS;
 	Strv *lines;
 	size_t i;
 
-	lines = sp_text_wrap_width(sp_join(", ", names), 72);
+	/* A corpus name is one word: never cut at its hyphens. */
+
+	opts.width = 72;
+	opts.break_on_hyphens = false;
+	opts.break_long_words = false;
+	lines = sp_text_wrap(sp_join(", ", names), &opts);
 	if (!lines)
 		return -1;
 
@@ -75,6 +81,10 @@ static int print_wrapped(const Strv *names)
 /**
  * @brief Reports the corpora of the registry whose tree is missing.
  *
+ * A corpus of the image whose tree is absent is named: the image is wrong. One
+ * of the session's own whose tree is absent was registered where that tree
+ * was mounted, so it is only counted: this container does not mount it.
+ *
  * @param projects  The registry, {name: spec}.
  * @return 0, or -1 with a pending error.
  * @exception KeyError when an entry has no "path".
@@ -83,6 +93,8 @@ static int print_wrapped(const Strv *names)
 static int report_trees(const sp_val *projects)
 {
 	Strv *names = spv_keys(projects);
+	Strv *unmounted = Strv::create();
+	Set *shipped = shipped_names();
 	int64_t found = 0, miss = 0;
 	const char *root, *path;
 	size_t i;
@@ -98,6 +110,8 @@ static int report_trees(const sp_val *projects)
 
 		if (sp_fs_is_dir(path)) {
 			found++;
+		} else if (!Set::has(shipped, names->items[i])) {
+			unmounted->push(names->items[i]);
 		} else {
 			miss++;
 			printf("  missing: %s %s\n", sp_ljust(names->items[i], 16, ' '), path);
@@ -107,6 +121,13 @@ static int report_trees(const sp_val *projects)
 	root = corpus_registry_corpora_root();
 	printf("corpora: %lld present, %lld missing (root %s)\n", (long long)found,
 	       (long long)miss, sp_empty(root) ? "/" : root);
+
+	if (unmounted->len) {
+		printf("  %zu of your own corpora are not mounted in this container:\n",
+		       unmounted->len);
+		if (print_wrapped(unmounted) < 0)
+			return -1;
+	}
 
 	return 0;
 }

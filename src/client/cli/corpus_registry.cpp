@@ -18,6 +18,7 @@
 #include <common/sp_re.h>
 #include <common/sp_term.h>
 #include <client/state/state_paths.h>
+#include <client/harness/execution/tool_runtime.h>
 
 #define C_ACCENT TERMINAL_UI_C_ACCENT
 #define C_DIM TERMINAL_UI_C_DIM
@@ -322,15 +323,20 @@ static sp_val *read_registry(const char *path)
  * @brief Where the user's own corpora are kept when the registry is not theirs to write.
  *
  * A container ships the registry in its image; what a session registers there
- * lands in the state directory instead.
+ * lands in the state directory instead. Outside a container the registry is
+ * the user's own, so there is no second file.
  *
- * @return The file's path; NULL when it would be the registry itself.
+ * @return The file's path; NULL outside a container or when it would be the
+ *         registry itself.
  */
 
 const char *corpus_registry_user_projects_file(void)
 {
 	const char *state = chat_settings_state_dir();
 	const char *registry_dir = sp_path_dirname(corpus_registry_projects_file());
+
+	if (!tool_runtime_in_container())
+		return NULL;
 
 	if (sp_streq(sp_path_realpath(state), sp_path_realpath(registry_dir)))
 		return NULL;

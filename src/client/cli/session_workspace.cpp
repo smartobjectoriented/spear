@@ -1465,7 +1465,7 @@ static const char *git_clean_targets(const char *cmd, const char *cwd, Strv **ta
 			continue;
 
 		if (!st.command_policy->git_command(argv, &sub, &directories)) {
-			if (argv->contains("clean"))
+			if (sp_streq(sub, "clean"))
 				return "git clean with these options cannot be read here, so it cannot run";
 
 			continue;
@@ -2090,6 +2090,27 @@ static ToolResult *attach_and_build_effects(const char *cmd, ToolResult *result,
 }
 
 /**
+ * @brief Tells whether a command runs git and nothing else, cd aside.
+ *
+ * @param cmd  The command.
+ * @return True when every stage is git or cd.
+ */
+
+static bool only_git(const char *cmd)
+{
+	Vec *argvs = st.command_policy->stage_argvs(cmd, 0);
+
+	for (size_t i = 0; i < argvs->len; i++) {
+		Strv *argv = static_cast<Strv*>(argvs->items[i]);
+
+		if (!sp_streq(argv->items[0], "git") && !sp_streq(argv->items[0], "cd"))
+			return false;
+	}
+
+	return argvs->len > 0;
+}
+
+/**
  * @brief Tells whether every capability of one set is in another.
  *
  * @param a  The set.
@@ -2181,6 +2202,31 @@ session_workspace_run_cmd_result(const char *cmd,
 
 	available = st.command_policy->available_capabilities(mode);
 	missing = assessment->required_capabilities->difference(available);
+
+	/*
+	 * Safe mode asks before git reaches or changes a remote, as the GitLab
+	 * tools do, when the session may use the network at all. A turn told
+	 * not to change anything is not asked.
+	 */
+
+	if (!authorization->allowed() && mode == EXECUTION_MODE_SAFE &&
+	    st.execution_mode == EXECUTION_MODE_SAFE && sp_empty(kind) &&
+	    sp_streq(authorization->result->status, "denied") &&
+	    assessment->classification != COMMAND_CLASSIFICATION_DANGEROUS &&
+	    subset(missing, Set::of(cap(TOOL_PRIMITIVES_CAPABILITY_NETWORK),
+				    cap(TOOL_PRIMITIVES_CAPABILITY_REMOTE_WRITE), NULL)) &&
+	    subset(missing, st.command_policy->available_capabilities(EXECUTION_MODE_ASK)) &&
+	    only_git(cmd)) {
+		bool approved = session_workspace_confirm_remote_write(sp_fmt("Run: %s ?", cmd));
+
+		if (sp_err())
+			return NULL;
+
+		authorization = approved
+			? AuthorizationResult::create(NULL, assessment->required_capabilities)
+			: AuthorizationResult::create(
+				  ToolResult::create("cancelled", "command was not approved"), NULL);
+	}
 
 	/*
 	 * A turn told not to change anything may still run what it looks with,

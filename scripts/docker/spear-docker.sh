@@ -81,6 +81,26 @@ if [ -n "${SPEAR_REDS_KEY:-}" ] && [ -f "$SPEAR_REDS_KEY" ]; then
         -v "$HOME/.ssh/known_hosts:/ssh/known_hosts:ro")
 fi
 
+# git: the host's ssh-agent by its socket, known hosts read-only, and the
+# host's git identity. SPEAR_DOCKER_SSH_AGENT=0 keeps the agent out.
+if [ "${SPEAR_DOCKER_SSH_AGENT:-1}" != 0 ] && [ -S "${SSH_AUTH_SOCK:-}" ]; then
+    SSH_MOUNTS+=(-v "$(readlink -f "$SSH_AUTH_SOCK"):/run/spear/ssh-agent.sock"
+                 -e SSH_AUTH_SOCK=/run/spear/ssh-agent.sock)
+fi
+GIT_SSH="ssh -o StrictHostKeyChecking=accept-new"
+if [ -r "$HOME/.ssh/known_hosts" ]; then
+    SSH_MOUNTS+=(-v "$(readlink -f "$HOME/.ssh/known_hosts"):/run/spear/known_hosts:ro")
+    GIT_SSH="$GIT_SSH -o GlobalKnownHostsFile=/run/spear/known_hosts"
+fi
+SSH_MOUNTS+=(-e "GIT_SSH_COMMAND=${GIT_SSH_COMMAND:-$GIT_SSH}")
+for field in name email; do
+    value="$(git config --global --get "user.$field" 2>/dev/null || true)"
+    for var in "GIT_AUTHOR_${field^^}" "GIT_COMMITTER_${field^^}"; do
+        [ -n "${!var:-}" ] || [ -z "$value" ] || export "$var=$value"
+        [ -z "${!var:-}" ] || SSH_MOUNTS+=(-e "$var")
+    done
+done
+
 # The SSH tunnel stays on the HOST: shipping keys into an image meant to be
 # handed around is the opposite of the point, and --network host makes
 # 127.0.0.1 the same thing on both sides.

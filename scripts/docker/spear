@@ -1114,6 +1114,28 @@ if [ -n "$GITLAB_TOKEN_FILE" ]; then
     esac
 fi
 
+# git in the container: the host's ssh-agent by its socket (never a key),
+# the host's known hosts read-only, and the host's git identity unless the
+# environment names one. SPEAR_DOCKER_SSH_AGENT=0 keeps the agent out.
+
+if [ "${SPEAR_DOCKER_SSH_AGENT:-1}" != 0 ] && [ -S "${SSH_AUTH_SOCK:-}" ]; then
+    BINDS+=(-v "$(readlink -f "$SSH_AUTH_SOCK"):/run/spear/ssh-agent.sock")
+    ENVS+=(-e SSH_AUTH_SOCK=/run/spear/ssh-agent.sock)
+fi
+GIT_SSH="ssh -o StrictHostKeyChecking=accept-new"
+if [ -r "$HOME/.ssh/known_hosts" ]; then
+    BINDS+=(-v "$(readlink -f "$HOME/.ssh/known_hosts"):/run/spear/known_hosts:ro")
+    GIT_SSH="$GIT_SSH -o GlobalKnownHostsFile=/run/spear/known_hosts"
+fi
+ENVS+=(-e "GIT_SSH_COMMAND=${GIT_SSH_COMMAND:-$GIT_SSH}")
+for field in name email; do
+    value="$(git config --global --get "user.$field" 2>/dev/null || true)"
+    for var in "GIT_AUTHOR_${field^^}" "GIT_COMMITTER_${field^^}"; do
+        [ -n "${!var:-}" ] || [ -z "$value" ] || export "$var=$value"
+        [ -z "${!var:-}" ] || ENVS+=(-e "$var")
+    done
+done
+
 mkdir -p "$STATE/home"
 TTY=(-i); [ -t 0 ] && TTY=(-i -t)
 

@@ -380,7 +380,7 @@ directory and binds ``projects.json`` over
 native launcher does not have to:
 
 **The SSH tunnel stays on the host.** ``--reds`` opens it exactly as
-``spear-chat.sh`` does, reading the same ``reds.conf``, then hands the
+``spear-chat.sh`` does, reading the same ``REDS_*`` settings of ``local.conf``, then hands the
 container ``SPEAR_API_BASE=http://127.0.0.1:8082/v1``.  Putting the tunnel
 inside would mean shipping the keys and ``~/.ssh/config`` into an image meant
 to be handed around; ``--network host`` makes ``127.0.0.1`` the same thing on

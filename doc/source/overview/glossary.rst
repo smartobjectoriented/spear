@@ -213,8 +213,8 @@ Glossary
 
    Configuration directory
       Where the operator's choices for the machine live — ``local.conf``,
-      the corpus registry, ``capabilities.json``, ``pod.conf``,
-      ``reds.conf``, the ``active-*.conf`` files: ``SPEAR_CONFIG_DIR``, else
+      the corpus registry, ``capabilities.json``, the ``active-*.conf``
+      files: ``SPEAR_CONFIG_DIR``, else
       ``$XDG_CONFIG_HOME/spear``, else ``~/.config/spear``. An image sets it
       to its own ``/opt/spear/client`` (:doc:`/operations/directory_layout`).
 

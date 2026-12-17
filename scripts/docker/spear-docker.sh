@@ -59,14 +59,22 @@ if [ -d "$HOME/.spear/state" ] && [ "$STATE" != "$HOME/.spear/state" ]; then
 fi
 mkdir -p "$STATE"
 
+# The inference host (REDS_HOST, REDS_PORT, REDS_MODEL, SPEAR_REDS_KEY) comes
+# from local.conf; a reds.conf left from before is no longer read.
+# shellcheck disable=SC1091
+[ -r "$CONFIG_DIR/local.conf" ] && . "$CONFIG_DIR/local.conf"
+for _old in reds.conf reds.local.conf; do
+    [ ! -e "$CONFIG_DIR/$_old" ] ||
+        echo "spear-docker: $CONFIG_DIR/$_old is no longer read: move its lines to $CONFIG_DIR/local.conf" >&2
+done
+unset _old
+
 # The SSH identity, read-only: the container needs it for the remote embedder
 # and for ssh by hand. One key, not ~/.ssh. The command policy refuses any path
 # matching a credential store, so it is there for ssh and denied to the model.
-# shellcheck disable=SC1090
-. "$CONFIG_DIR/reds.conf" 2>/dev/null || true
 SSH_MOUNTS=()
-if [ -n "${REDS_KEY:-}" ] && [ -f "$REDS_KEY" ]; then
-    SSH_MOUNTS+=(-v "$(readlink -f "$REDS_KEY"):/ssh/id_reds:ro"
+if [ -n "${SPEAR_REDS_KEY:-}" ] && [ -f "$SPEAR_REDS_KEY" ]; then
+    SSH_MOUNTS+=(-v "$(readlink -f "$SPEAR_REDS_KEY"):/ssh/id_reds:ro"
                  -e "SPEAR_REDS_KEY=/ssh/id_reds")
     [ -f "$HOME/.ssh/known_hosts" ] && SSH_MOUNTS+=(
         -v "$HOME/.ssh/known_hosts:/ssh/known_hosts:ro")
@@ -168,8 +176,11 @@ EOF
 
 if [ "$REDS" = 1 ]; then
     REDS_PORT="${REDS_PORT:-8010}"
-    [ -n "${REDS_HOST:-}" ] || { echo "--reds: set REDS_HOST in $CONFIG_DIR/reds.conf (see client/reds.conf.example)" >&2; exit 1; }
+    [ -n "${REDS_HOST:-}" ] || { echo "--reds: set REDS_HOST in $CONFIG_DIR/local.conf (see client/local.conf.template)" >&2; exit 1; }
     read -r -a REDS_SSH_ARGS <<< "${REDS_SSH_OPTS:-}"
+    if [ -n "${SPEAR_REDS_KEY:-}" ] && [ -r "$SPEAR_REDS_KEY" ]; then
+        REDS_SSH_ARGS+=(-o IdentitiesOnly=yes -i "$SPEAR_REDS_KEY")
+    fi
     LPORT=8082
     API_BASE="http://127.0.0.1:$LPORT/v1"
     MODEL_NAME="${REDS_MODEL:-qwen4}"

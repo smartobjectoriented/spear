@@ -67,8 +67,7 @@ struct backend_select_choose_result {
 /**
  * @brief Gives the directory this machine's backend settings live in.
  *
- * @return The configuration directory, where active-model.conf, pod.conf
- *         and reds.conf are read.
+ * @return The configuration directory, where active-model.conf is read.
  */
 
 const char *backend_select_config_dir(void);
@@ -119,7 +118,9 @@ char *backend_select_save_choice(const char *backend, const char *model);
  * @brief Says what a backend is pointing at, read from configuration only.
  *
  * No probing: listing the choices must not open an SSH connection or wake a
- * pod, and a server that happens to be down stays selectable.
+ * pod, and a server that happens to be down stays selectable. The pod and
+ * the inference host are named by POD_HOST, REDS_HOST and REDS_PORT, which
+ * the launcher exports from local.conf.
  *
  * @param backend  The backend.
  * @param model    Model of an Anthropic choice; NULL or "" for the default.

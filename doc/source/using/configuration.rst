@@ -42,15 +42,13 @@ tracked content; nothing is written there.
        ``env.sh`` and by the image scripts (``scripts/docker/build.sh``,
        ``spear-image``). Written by ``spear-chat setup machine-config``
        (``scripts/spear-configure``), which keeps what follows its
-       local-additions marker
+       local-additions marker.  It also names the pod of ``--remote``
+       (``POD_*``) and the inference host of ``--reds`` (``REDS_*``,
+       ``SPEAR_REDS_KEY``)
    * - ``client/local.conf.template``
      - yes
      - its shape, every setting commented, and a full example configuration
        at the end; copy it as ``<config>/local.conf`` to fill it by hand
-   * - ``<config>/pod.conf`` · ``<config>/reds.conf``
-     - no
-     - the remote pod of ``--remote`` and the GPU server of ``--reds``
-       (``client/pod.conf.example``, ``client/reds.conf.example``)
    * - ``<config>/active-*.conf``
      - no
      - the served model, its LoRA adapter, the GPU, the embedder and where

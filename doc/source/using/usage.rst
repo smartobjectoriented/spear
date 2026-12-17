@@ -63,7 +63,7 @@ Command line
        picker and preselects the last choice. ``--pod`` is an alias of
        ``--remote``
    * - ``spear-chat --remote --pod-host H --pod-port P``
-     - point at a remote pod without editing ``pod.conf``
+     - point at a remote pod without editing ``local.conf``
    * - ``spear-chat --provider anthropic --model <id>``
      - use the Anthropic API instead of an OpenAI-compatible endpoint; it
        answers normative and general questions, and does not drive the coding

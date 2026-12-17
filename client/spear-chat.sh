@@ -9,8 +9,10 @@
 #
 # Local and remote use DIFFERENT local ports (8080 vs 8081) so they never
 # clash — you can even keep a local model and the pod tunnel up at once.
-# Remote reads pod.conf (host/port/key/model) in the configuration directory
-# (~/.config/spear); update it when the pod's SSH port changes. Any other flags (--bypass-permissions, -y, …) pass through.
+# Remote reads POD_HOST, POD_PORT, POD_KEY and POD_MODEL from local.conf in
+# the configuration directory (~/.config/spear); --reds reads REDS_HOST,
+# REDS_PORT, REDS_MODEL and SPEAR_REDS_KEY there. Any other flags
+# (--bypass-permissions, -y, …) pass through.
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -26,6 +28,22 @@ CONFIG_DIR="$(spear_config_dir)"
 # shared host the --local :8080 may well be taken by something else entirely.
 # shellcheck disable=SC1091
 [ -r "$CONFIG_DIR/local.conf" ] && . "$CONFIG_DIR/local.conf"
+
+# The backend picker describes the pod and the inference host from these.
+
+export POD_HOST REDS_HOST REDS_PORT
+
+# conf_moved FILE... says that each of these former files still there is no
+# longer read: its lines belong in local.conf.
+
+conf_moved() {
+    local f
+    for f in "$@"; do
+        [ ! -e "$CONFIG_DIR/$f" ] ||
+            echo "spear-chat: $CONFIG_DIR/$f is no longer read: move its lines to $CONFIG_DIR/local.conf" >&2
+    done
+}
+
 STATE_DIR="$(spear_state_dir)"
 CHAT="$(spear_program spear-chat)" || exit 1
 
@@ -58,7 +76,7 @@ fi
 
 # ── parse the backend selector + optional pod overrides, keep the rest for
 #    spear-chat. --pod-host / --pod-port let you point at a pod on the fly
-#    (e.g. after a restart changed the port) without editing pod.conf.
+#    (e.g. after a restart changed the port) without editing local.conf.
 MODE=""
 ARGS=()
 CLI_HOST=""; CLI_PORT=""
@@ -156,15 +174,16 @@ elif [ "$MODE" = reds ]; then
     # Deliberately NOT the pod path: the GPU host keeps its SSH port across
     # restarts, so there is nothing to re-enter, and we never install, upload
     # or start anything there — start the inference server yourself.
-    # shellcheck disable=SC1090
-    [ -f "$CONFIG_DIR/reds.conf" ] && source "$CONFIG_DIR/reds.conf"
+    conf_moved reds.conf reds.local.conf
     REDS_PORT="${REDS_PORT:-8010}"
-    [ -n "${REDS_HOST:-}" ] || { echo "--reds: set REDS_HOST in $CONFIG_DIR/reds.conf (see client/reds.conf.example)" >&2; exit 1; }
-    # Extra ssh options from reds.conf, so the target is self-contained rather
-    # than depending on the operator's personal ~/.ssh/config. Needed on hosts
-    # with a low MaxAuthTries: without IdentitiesOnly, ssh offers every key in
-    # ~/.ssh and is disconnected before it reaches the right one.
+    [ -n "${REDS_HOST:-}" ] || { echo "--reds: set REDS_HOST in $CONFIG_DIR/local.conf (see client/local.conf.template)" >&2; exit 1; }
+    # The key named by SPEAR_REDS_KEY, offered alone: on hosts with a low
+    # MaxAuthTries, ssh offering every key in ~/.ssh is disconnected before
+    # it reaches the right one. REDS_SSH_OPTS adds any other option.
     read -r -a REDS_SSH_ARGS <<< "${REDS_SSH_OPTS:-}"
+    if [ -n "${SPEAR_REDS_KEY:-}" ] && [ -r "$SPEAR_REDS_KEY" ]; then
+        REDS_SSH_ARGS+=(-o IdentitiesOnly=yes -i "$SPEAR_REDS_KEY")
+    fi
     LPORT=8082                       # 8080 local, 8081 pod, 8082 reds
     export SPEAR_API_BASE="http://127.0.0.1:$LPORT/v1"
     export SPEAR_MODEL_NAME="${REDS_MODEL:-qwen4}"
@@ -182,7 +201,7 @@ elif [ "$MODE" = reds ]; then
     if ! curl -sf "http://127.0.0.1:$LPORT/v1/models" >/dev/null 2>&1; then
         echo "  tunnel open, but nothing is serving on $REDS_HOST:$REDS_PORT."
         echo "  Start the inference server there, then relaunch. (REDS_PORT in"
-        echo "  reds.conf: 8000 for vLLM, 8080 for llama-server.)"
+        echo "  local.conf: 8000 for vLLM, 8080 for llama-server.)"
         exit 1
     fi
     # Name the host we actually tunnelled to, and hand it to the banner —
@@ -194,14 +213,14 @@ elif [ "$MODE" = reds ]; then
     echo "→ REDS model '$SPEAR_MODEL_NAME' on $REDS_HOST"
 elif [ "$MODE" = remote ]; then
     # ── REMOTE: SSH tunnel laptop:8081 -> pod:8080 (vLLM) ──
-    # pod.conf holds defaults; --pod-host/--pod-port override; if the pod is
-    # unreachable we PROMPT for host/port (so a restarted pod's new port never
-    # forces a manual pod.conf edit) and offer to save them.
-    # shellcheck disable=SC1090
-    [ -f "$CONFIG_DIR/pod.conf" ] && source "$CONFIG_DIR/pod.conf"
-    # No default key name here: which identity reaches a pod is a
-    # property of whoever runs it, and pod.conf above is where it is
-    # said. Unset, ssh uses the caller's own ~/.ssh/config.
+    # local.conf holds defaults; --pod-host/--pod-port override; if the pod
+    # is unreachable we PROMPT for host/port (so a restarted pod's new port
+    # never forces a manual edit) and offer to save them.
+    #
+    # No default key name here: which identity reaches a pod is a property
+    # of whoever runs it, and POD_KEY in local.conf is where it is said.
+    # Unset, ssh uses the caller's own ~/.ssh/config.
+    conf_moved pod.conf
     POD_KEY=$(eval echo "${POD_KEY:-}")   # expand $HOME / ~ if set
     # `-i ""` is an error, not a no-op, so the flag appears only with a value.
     POD_ID=(); [ -n "$POD_KEY" ] && POD_ID=(-i "$POD_KEY")
@@ -229,10 +248,11 @@ elif [ "$MODE" = remote ]; then
         [ -n "$_p" ] && POD_PORT="$_p"
         SSH_OPTS=(-n -o StrictHostKeyChecking=no -o ConnectTimeout=12 "${POD_ID[@]}" -p "$POD_PORT")
         if ssh "${SSH_OPTS[@]}" -o BatchMode=yes "$POD_HOST" true 2>/dev/null; then
-            read -r -p "  reachable ✓ — save to pod.conf? [Y/n]: " _s
+            read -r -p "  reachable ✓ — save to $CONFIG_DIR/local.conf? [Y/n]: " _s
             case "$_s" in n|N) ;; *)
-                sed -i "s|^POD_HOST=.*|POD_HOST=$POD_HOST|; s|^POD_PORT=.*|POD_PORT=$POD_PORT|" \
-                    "$CONFIG_DIR/pod.conf" 2>/dev/null && echo "  saved." ;;
+                spear_conf_set "$CONFIG_DIR/local.conf" POD_HOST "$POD_HOST" &&
+                    spear_conf_set "$CONFIG_DIR/local.conf" POD_PORT "$POD_PORT" &&
+                    echo "  saved." ;;
             esac
         else
             echo "  still unreachable — check the access and the pod state."; exit 1
@@ -248,7 +268,7 @@ elif [ "$MODE" = remote ]; then
         ssh "${SSH_OPTS[@]}" -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 \
             -L "$LPORT:localhost:8080" -N -f "$POD_HOST" || {
                 echo "tunnel failed — the SSH port changes on every pod restart:"
-                echo "update POD_PORT in pod.conf, and check the pod is running."
+                echo "update POD_PORT in local.conf, and check the pod is running."
                 exit 1; }
     fi
 
@@ -261,7 +281,7 @@ elif [ "$MODE" = remote ]; then
         echo "vLLM not serving — preparing the pod (first launch)…"
         # The script that starts the inference server ON the pod. It is
         # deployment glue -- it names a model, a port and a vLLM invocation --
-        # so it is configured (pod.conf: POD_SERVE_SCRIPT) rather than assumed
+        # so it is configured (local.conf: POD_SERVE_SCRIPT) rather than assumed
         # to sit at one path in one person's ~/.local/bin, which is where it
         # used to be looked for after that file had been moved elsewhere.
         SERVE_LOCAL="${POD_SERVE_SCRIPT:-}"
@@ -271,7 +291,7 @@ elif [ "$MODE" = remote ]; then
         if ! ssh "${SSH_OPTS[@]}" "$POD_HOST" "test -x $DEST/$SERVE_NAME" 2>/dev/null; then
             if [ -z "$SERVE_LOCAL" ] || [ ! -r "$SERVE_LOCAL" ]; then
                 echo "  (no serve script on the pod, and POD_SERVE_SCRIPT names"
-                echo "   none here — set it in pod.conf, or start the server on"
+                echo "   none here — set it in local.conf, or start the server on"
                 echo "   the pod yourself)"
             else
                 echo "  · serve script missing on the pod — pushing it → $DEST"

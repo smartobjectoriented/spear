@@ -47,6 +47,34 @@ export SPEAR_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/spear"
 
 # --- local additions: kept as they are by spear-configure ---
 
+# ===================  Inference over SSH: --reds and --remote  ==============
+# The launchers only open a tunnel to the inference host: they never install,
+# upload or start anything there.
+#
+# --reds -- a ~/.ssh/config alias or user@host; the port its server listens
+# on there (SPEAR_SERVER_PORT, 8010 by default); the model id it advertises.
+#REDS_HOST=
+#REDS_PORT=8010
+#REDS_MODEL=
+#
+# The key to offer alone (IdentitiesOnly): hosts with a low MaxAuthTries
+# disconnect ssh before it reaches the right key among all of ~/.ssh. An
+# ~/.ssh/config entry needs neither; REDS_SSH_OPTS adds other ssh options.
+#export SPEAR_REDS_KEY=$HOME/.ssh/your_key
+#REDS_SSH_OPTS=
+#
+# --remote -- a rented GPU pod. Its address is per rental and most providers
+# reassign the SSH port on every restart: left blank, the launcher asks for
+# them and offers to save them here.
+#POD_HOST=
+#POD_PORT=
+#POD_KEY=$HOME/.ssh/your_pod_key
+#POD_MODEL=
+#
+# A script that starts the inference server ON the pod: if the pod is not
+# serving, --remote copies it across and runs it; unset, it says so.
+#POD_SERVE_SCRIPT=$HOME/.local/bin/serve-pod.sh
+
 # =====================  Image tiers: spear-image build  =====================
 # These replace the build-tiered.sh flags. A flag given on the command line
 # still overrides the value set here, so an occasional one-off needs no edit.

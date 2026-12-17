@@ -80,10 +80,11 @@ for host and port, uploads a serve script and starts vLLM over ``tmux``. The
 REDS server is a stable host, so none of that applies, and the launcher
 **installs, uploads and starts nothing there**: it opens the tunnel, checks
 that something answers, and otherwise says so and stops. Start the inference
-server on that machine yourself. ``reds.conf`` carries the host (an
+server on that machine yourself. ``local.conf`` carries the host (``REDS_HOST``, an
 ``~/.ssh/config`` alias is preferred — it already holds the user, key and auth
-quirks), the remote port (``SPEAR_SERVER_PORT`` on that host; the profile uses
-8010) and the model id to advertise.
+quirks, else ``SPEAR_REDS_KEY`` names the key), the remote port
+(``REDS_PORT``: ``SPEAR_SERVER_PORT`` on that host; the profile uses 8010) and
+the model id to advertise (``REDS_MODEL``).
 
 .. _backend_ports:
 
@@ -123,7 +124,7 @@ can be up at once.
      - host side: ``SPEAR_SERVER_PORT`` in ``<runtime>/config/server.conf``,
        written by ``scripts/bootstrap-runtime.sh`` from the
        ``server_defaults`` of ``server/runtime/manifest.json``; client side:
-       ``REDS_PORT`` in ``~/.config/spear/reds.conf`` (8010 when unset)
+       ``REDS_PORT`` in ``~/.config/spear/local.conf`` (8010 when unset)
 
 How the inference host is built and its tunnel opened by hand is
 :ref:`inference_host`.

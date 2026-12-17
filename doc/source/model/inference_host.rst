@@ -282,14 +282,17 @@ Each colleague needs an SSH key accepted by the host account
 ``IdentitiesOnly`` matters on hosts with a low ``MaxAuthTries``: without it
 ssh offers every key it has and is disconnected before the right one.
 
-**The model.**  On the client, ``reds.conf`` in the configuration directory
-(``~/.config/spear/reds.conf``, from ``client/reds.conf.example``):
+**The model.**  On the client, ``local.conf`` in the configuration directory
+(``~/.config/spear/local.conf``, from ``client/local.conf.template``):
 
 .. code-block:: sh
 
    REDS_HOST=spear-host
    REDS_PORT=8010
    REDS_MODEL=qwen4
+
+Without an ``~/.ssh/config`` entry, ``SPEAR_REDS_KEY`` names the key, and the
+launcher offers it alone (``IdentitiesOnly``).
 
 ``spear-chat --reds`` then opens the tunnel ``127.0.0.1:8082 → host:8010``
 itself and checks that something answers.  A container client uses the same

@@ -71,7 +71,6 @@ image_config_file() {
 
 image_config_read() {
     ( . "$1" >/dev/null 2>&1
-      [ "$2" != SPEAR_PROJECT_CORPORA ] || : "${SPEAR_PROJECT_CORPORA:=${SPEAR_BAKE:-}}"
       printf '%s' "${!2:-}" )
 }
 
@@ -182,20 +181,8 @@ image_config() {
 
     local key="$1" var file value
     shift
-    if [ "$key" = bake ]; then
-        echo "spear-image: 'bake' is now 'project-corpora'" >&2
-        key=project-corpora
-    fi
     var="$(image_config_var "$key")"
     file="$(image_config_file "$key")"
-
-    # A project file written before the rename keeps its list: the old line
-    # is renamed where it stands.
-
-    if [ "$key" = project-corpora ] && grep -qE '^(export )?SPEAR_BAKE=' "$file"; then
-        sed -i -E 's/^(export )?SPEAR_BAKE=/\1SPEAR_PROJECT_CORPORA=/' "$file"
-        echo "renamed SPEAR_BAKE to SPEAR_PROJECT_CORPORA in $file" >&2
-    fi
 
     case "${1:-}" in
         "") image_config_read "$file" "$var"; echo; return ;;

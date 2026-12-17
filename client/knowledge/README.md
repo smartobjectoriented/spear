@@ -52,6 +52,6 @@ track is still used on this machine, but a base image carrying it is
 labelled not redistributable.
 
 The former `SPEAR_RULES_DIR`, `SPEAR_SKILLS_DIR`, `SPEAR_BENCH_DIR`,
-`SPEAR_CONTENT_TREES` and `SPEAR_PROJECT_TREES` are ignored; `spear-init
+`SPEAR_CONTENT_TREES` and `SPEAR_PROJECT_TREES` are no longer read; `spear-init
 --refresh` moves a project's former layout here, and the manual's
 "Knowledge layers" page says the rest.

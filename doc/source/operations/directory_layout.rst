@@ -508,8 +508,7 @@ session reads its install's layer and the project layer above its
 directory, and an image carries the layers it was built from.
 
 ``SPEAR_RULES_DIR``, ``SPEAR_SKILLS_DIR``, ``SPEAR_BENCH_DIR``,
-``SPEAR_CONTENT_TREES`` and ``SPEAR_PROJECT_TREES`` are ignored with a
-one-line notice.
+``SPEAR_CONTENT_TREES`` and ``SPEAR_PROJECT_TREES`` are no longer read.
 
 .. _persistent-state:
 

@@ -52,7 +52,7 @@ fi
     "no SPEAR checkout: set SPEAR_SOURCE to one (git clone github.com/smartobjectoriented/spear, then build it). To only refresh the image here, run: spear --pull"
 
 cd "$ROOT"
-CORPORA="$(. spear-private/local.conf >/dev/null 2>&1; printf '%s' "${SPEAR_PROJECT_CORPORA:-${SPEAR_BAKE:-}}")"
+CORPORA="$(. spear-private/local.conf >/dev/null 2>&1; printf '%s' "${SPEAR_PROJECT_CORPORA:-}")"
 [ -n "$CORPORA" ] || die "spear-private/local.conf names no corpus: spear-image config project-corpora a,b,c"
 
 if [ "$REINDEX" = 1 ]; then

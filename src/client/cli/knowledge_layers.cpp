@@ -12,13 +12,6 @@
 #include <client/cli/session_workspace.h>
 #include <client/state/state_paths.h>
 
-/* The variables that relocated knowledge before the layers. */
-
-static const char *const removed[] = {
-	"SPEAR_RULES_DIR", "SPEAR_SKILLS_DIR", "SPEAR_BENCH_DIR",
-	"SPEAR_CONTENT_TREES", "SPEAR_PROJECT_TREES",
-};
-
 /**
  * @brief Gives the harness layer: the knowledge directory of this install.
  *
@@ -341,46 +334,4 @@ Strv *knowledge_layers_add_declared(sp_val *registry, const Strv *roots)
 	added->sort();
 
 	return added;
-}
-
-/**
- * @brief Names the removed variables this environment still sets.
- *
- * @return The names, in a fixed order; empty when none is set.
- */
-
-Strv *knowledge_layers_removed_set(void)
-{
-	Strv *set = Strv::create();
-	size_t i;
-
-	for (i = 0; i < SP_ARRAY_LEN(removed); i++) {
-		if (!sp_empty(sp_env_get(removed[i], NULL)))
-			set->push(removed[i]);
-	}
-
-	return set;
-}
-
-/**
- * @brief Says once, on the standard error stream, that a removed variable is ignored.
- *
- * Nothing is printed when none is set.
- */
-
-void knowledge_layers_notice_removed(void)
-{
-	static bool said;
-	Strv *set;
-
-	if (said)
-		return;
-
-	said = true;
-	set = knowledge_layers_removed_set();
-
-	if (set->len)
-		sp_eprint("spear: %s ignored: knowledge now lives in client/knowledge/ of the "
-			  "harness and of spear-private/ (see client/knowledge/README.md)",
-			  sp_join(", ", set));
 }

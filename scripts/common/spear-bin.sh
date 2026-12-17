@@ -72,22 +72,6 @@ spear_state_dir() {
 	fi
 }
 
-# spear_knowledge_notice says, in one line, that a variable which used to
-# relocate knowledge is set and ignored, and where that content goes now.
-# Called once the configuration is read; the variables are then unset, so
-# the programs started next do not say it again.
-
-spear_knowledge_notice() {
-	local var set=""
-	for var in SPEAR_RULES_DIR SPEAR_SKILLS_DIR SPEAR_BENCH_DIR SPEAR_CONTENT_TREES \
-			SPEAR_PROJECT_TREES; do
-		[ -z "${!var:-}" ] || set="${set:+$set, }$var"
-		unset "$var"
-	done
-	[ -z "$set" ] || echo "spear: $set ignored: knowledge now lives in client/knowledge/" \
-		"of the harness and of spear-private/ (see client/knowledge/README.md)" >&2
-}
-
 # _spear_migrate_knowledge moves what a user dropped in the checkout's former
 # client/rules.d, client/skills and client/benches to the same place under
 # client/knowledge/, the harness's knowledge layer. A name already there is

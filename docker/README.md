@@ -98,8 +98,8 @@ redistributable. A project image lays its project's knowledge over its
 base's. Generated indexes go to `knowledge/index/base` and
 `knowledge/index/project` of the image. `SPEAR_RULES_DIR`,
 `SPEAR_SKILLS_DIR`, `SPEAR_BENCH_DIR`, `SPEAR_CONTENT_TREES`,
-`SPEAR_PROJECT_TREES` and `--tree` are gone: set, they are ignored with a
-notice. See `doc/source/using/knowledge_layers.rst`.
+`SPEAR_PROJECT_TREES` and `--tree` are gone: the variables are no longer
+read. See `doc/source/using/knowledge_layers.rst`.
 Distribute these non-secret files with the project. A colleague can
 run `. spear-private/env.sh; spear --pull` without cloning SPEAR. From that project or
 any of its subdirectories, `spear-image build project` finds the nearest such

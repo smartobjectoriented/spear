@@ -124,9 +124,8 @@ Migrating from the former layout
 
 The variables ``SPEAR_RULES_DIR``, ``SPEAR_SKILLS_DIR``, ``SPEAR_BENCH_DIR``,
 ``SPEAR_CONTENT_TREES`` and ``SPEAR_PROJECT_TREES`` and the
-``build-tiered.sh project --tree`` option are gone. Set anyway, in
-``local.conf`` or the environment, they are ignored with a one-line notice;
-remove them.
+``build-tiered.sh project --tree`` option are gone. The variables are no
+longer read, in ``local.conf`` or the environment; remove them.
 
 - What they named — a deployment's ``spear-private/{rules.d,skills,benches}``
   beside the checkout — is a base spear-private: ``spear-init --base DIR

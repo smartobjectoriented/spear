@@ -151,7 +151,7 @@ if [ -n "$PROJECT_PRIVATE" ]; then
     unset SPEAR_IMAGE
     . "$SPEAR_PROJECT_CONFIG"
     PROJECT_IMAGE_OVERRIDE="${SPEAR_IMAGE:-}"
-    PROJECT_CORPORA="${SPEAR_PROJECT_CORPORA:-${SPEAR_BAKE:-}}"
+    PROJECT_CORPORA="${SPEAR_PROJECT_CORPORA:-}"
     PROJECT_TREE="${SPEAR_PROJECT_TREE:-${PROJECT_CORPORA%%,*}}"
     PROJECT_LOCAL_IMAGE="$SPEAR_PROJECT_LOCAL_IMAGE"
     PROJECT_REGISTRY_IMAGE="$SPEAR_PROJECT_REGISTRY_IMAGE"
@@ -166,15 +166,6 @@ if [ -n "$PROJECT_PRIVATE" ]; then
     done
     unset _old
 fi
-
-# Variables that relocated knowledge are gone; the container never sees them.
-
-_set=""
-for _var in SPEAR_RULES_DIR SPEAR_SKILLS_DIR SPEAR_BENCH_DIR SPEAR_CONTENT_TREES SPEAR_PROJECT_TREES; do
-    [ -z "${!_var:-}" ] || _set="${_set:+$_set, }$_var"
-done
-[ -z "$_set" ] || echo "spear: $_set ignored: knowledge now lives in client/knowledge/ of the harness and of spear-private/" >&2
-unset _set _var
 
 VERSION="$("$HERE/../spearversion.sh" 2>/dev/null || echo 0.6.0)"
 # With no image configured, the base image of this release: from the registry

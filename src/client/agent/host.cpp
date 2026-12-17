@@ -156,7 +156,7 @@ const char *Host::delete_file(const char *path, const char *reason)
 }
 
 /**
- * @brief Authorises a command and runs the script that wraps it, sandboxed.
+ * @brief Authorises a command and runs the script that wraps it.
  *
  * @param command       Command as the model wrote it.
  * @param script        Shell script that runs it in the carried-over session.

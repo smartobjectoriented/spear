@@ -77,6 +77,25 @@ export SPEAR_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/spear"
 # serving, --remote copies it across and runs it; unset, it says so.
 #POD_SERVE_SCRIPT=$HOME/.local/bin/serve-pod.sh
 
+# =================  Container: what a docker session may do  ================
+# SPEAR confines nothing itself: Docker confines the session and every
+# command the model runs in it. The launchers drop every capability, forbid
+# privilege gain (no-new-privileges) and run as your uid; these bound or widen
+# the rest. A session run outside a container has no isolation at all.
+#
+# Network mode; host by default, which the tunnel to the inference host needs.
+#export SPEAR_DOCKER_NETWORK=host
+# Memory of the whole container, swap included (docker --memory); default
+# three quarters of the machine.
+#export SPEAR_DOCKER_MEMORY=16g
+# Processes and threads (--pids-limit, default 4096) and CPUs (--cpus, none).
+#export SPEAR_DOCKER_PIDS=4096
+#export SPEAR_DOCKER_CPUS=8
+# The image's own files are mounted read-only, /tmp being a tmpfs; 0 lifts it.
+#export SPEAR_DOCKER_READ_ONLY=1
+# Further docker run options, split on blanks, e.g. a per-process limit:
+#export SPEAR_DOCKER_ARGS="--ulimit nofile=4096 --ulimit core=0"
+
 # =====================  Image tiers: spear-image build  =====================
 # These replace the build-tiered.sh flags. A flag given on the command line
 # still overrides the value set here, so an occasional one-off needs no edit.

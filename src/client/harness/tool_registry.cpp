@@ -912,8 +912,8 @@ Vec *ToolRegistry::native_tool_specs()
 		      "package. Send that command ALONE \xe2\x80\x94 no `||` or `&&` fallback "
 		      "chain, no second command appended. If it fails, read the failure and "
 		      "fix the code; do not reach for another way to run it. Python scripts, "
-		      "`python3 -c` and shell scripts run inside the sandbox like make; /tmp "
-		      "is this session's own, shared with the file tools.",
+		      "`python3 -c` and shell scripts run like make; /tmp is shared "
+		      "with the file tools.",
 		      required_object(properties, required),
 		      TOOL_CATEGORY_COMMAND, TOOL_MUTABILITY_CONDITIONAL,
 		      Strv::of("dynamic_command_policy", NULL),

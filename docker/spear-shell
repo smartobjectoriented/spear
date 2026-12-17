@@ -9,9 +9,9 @@ CORPUS="$(spear-where 2>/dev/null)"
 BOLD="" DIM="" OFF=""
 [ -t 1 ] && BOLD=$'\e[1m' DIM=$'\e[2m' OFF=$'\e[0m'
 
-# The key a sandboxed `git push` signs with, held by an agent: the sandbox
-# gets the agent's socket for that one command, never the key. One agent per
-# container, shared by every shell opened in it.
+# The key a `git push` signs with, held by an agent: SPEAR's commands inherit
+# the agent's socket, never the key. One agent per container, shared by every
+# shell opened in it.
 
 GIT_KEY="${SPEAR_GIT_SSH_KEY:-$HOME/.ssh/spear-git}"
 

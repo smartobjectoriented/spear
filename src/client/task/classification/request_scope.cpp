@@ -2901,7 +2901,6 @@ const char *RequestScope::outside_project_refusal(const char *command,
 	for (i = 0; i < scope_roots->len; i++)
 		roots->push(sp_path_normpath(scope_roots->items[i]));
 
-	roots->push("/workspace");
 	home = sp_path_home();
 	home_root = Strv::of(home, NULL);
 	stages = split_stages(command);

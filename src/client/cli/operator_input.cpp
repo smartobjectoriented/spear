@@ -365,11 +365,11 @@ bool operator_input_local_operator_terminal(void)
 }
 
 /**
- * @brief Runs a human's explicit shell command in the container, not the sandbox.
+ * @brief Runs a human's explicit shell command directly, outside agent policy.
  *
  * The command inherits the terminal and its output is not returned: it may
  * hold private data and is not an agent action. It starts in the launch
- * workspace, as a sandboxed one does.
+ * workspace, as an agent command does.
  *
  * @param command  The command.
  * @return NULL, always.
@@ -635,13 +635,13 @@ static char *handle_github_command(const char *arg)
 }
 
 /**
- * @brief Runs a command in the sandbox and prints its output.
+ * @brief Runs a command through agent policy and audit, and prints its output.
  *
  * @param cmd  The command.
  * @return The output; NULL with a pending error.
  */
 
-static char *sandboxed(const char *cmd)
+static char *authorized(const char *cmd)
 {
 	char *result = session_workspace_run_cmd(cmd, false);
 
@@ -652,7 +652,7 @@ static char *sandboxed(const char *cmd)
 }
 
 /**
- * @brief Dispatches an explicit operator command; the default route is the sandbox.
+ * @brief Dispatches an explicit operator command; the default route is agent policy.
  *
  * @param cmd_line     The line, its leading `!` included.
  * @param local_shell  The caller allows the local shell; honoured on a local
@@ -698,7 +698,7 @@ char *operator_input_handle_bang_command(const char *cmd_line, bool local_shell_
 
 		terminal_ui_tool_use("List", path, NULL);
 
-		return sandboxed(sp_fmt("ls -la %s", path));
+		return authorized(sp_fmt("ls -la %s", path));
 	}
 
 	if (sp_streq(cmd, "!web")) {
@@ -736,7 +736,7 @@ char *operator_input_handle_bang_command(const char *cmd_line, bool local_shell_
 				  parts2->len > 1 ? parts2->items[1] : "build/");
 		terminal_ui_tool_use("Grep", grep_cmd, NULL);
 
-		return sandboxed(grep_cmd);
+		return authorized(grep_cmd);
 	}
 
 	if (sp_streq(cmd, "!find")) {
@@ -751,7 +751,7 @@ char *operator_input_handle_bang_command(const char *cmd_line, bool local_shell_
 		find_cmd = sp_fmt("find build/ -name '%s' -not -path '*/tmp/*'", arg);
 		terminal_ui_tool_use("Find", find_cmd, NULL);
 
-		return sandboxed(find_cmd);
+		return authorized(find_cmd);
 	}
 
 	if (sp_streq(cmd, "!edit")) {
@@ -794,23 +794,22 @@ char *operator_input_handle_bang_command(const char *cmd_line, bool local_shell_
 		if (local)
 			return local_shell(sp_fmt("cp %s", arg));
 
-		/* Remote or piped input keeps the authorisation, sandbox and audit path. */
+		/* Remote or piped input keeps the authorisation and audit path. */
 
-		return sandboxed(sp_fmt("cp %s", arg));
+		return authorized(sp_fmt("cp %s", arg));
 	}
 
-	if (sp_streq(cmd, "!run") || sp_streq(cmd, "!sh") || sp_streq(cmd, "!exec") ||
-	    sp_streq(cmd, "!sandbox")) {
+	if (sp_streq(cmd, "!run") || sp_streq(cmd, "!sh") || sp_streq(cmd, "!exec")) {
 		if (!*arg) {
 			printf(C_ERR "Usage: %s <command>" C_RST "\n", cmd);
 
 			return NULL;
 		}
 
-		if (local && !sp_streq(cmd, "!sandbox"))
+		if (local)
 			return local_shell(arg);
 
-		return sandboxed(arg);
+		return authorized(arg);
 	}
 
 	/* Other !commands are shell syntax on a local terminal only, kept exactly as typed. */
@@ -819,7 +818,7 @@ char *operator_input_handle_bang_command(const char *cmd_line, bool local_shell_
 		return local_shell(cmd_line + 1);
 
 	printf(C_ERR "Unknown command: %s" C_RST "\n", cmd);
-	printf("Available: !read !ls !grep !find !edit !cp !run !sandbox !web !gitlab !github\n");
+	printf("Available: !read !ls !grep !find !edit !cp !run !web !gitlab !github\n");
 
 	return NULL;
 }

@@ -75,10 +75,9 @@ FROM ubuntu:24.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 # The first line is the shared libraries the harness's programs link.
-# bubblewrap is not optional: the harness runs every command in it and refuses
-# to run any if it is missing. pdftotext reads PDF documents, jq the scripts'
-# JSON. The build tools are there because a sandboxed command is often `make`
-# -- the model must be able to test what it wrote.
+# pdftotext reads PDF documents, jq the scripts' JSON. The build tools are
+# there because a command of the model is often `make` -- the model must be
+# able to test what it wrote.
 #
 # The second block is bitbake's host prerequisites, taken from ib.md's list,
 # python3 and its modules included: they serve the user's builds, not SPEAR.
@@ -86,7 +85,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 # refuses to start, and the message blames the host rather than the image.
 RUN apt-get update && apt-get install -y --no-install-recommends \
         libcurl4t64 libpcre2-8-0 libsqlite3-0 libxml2 libssl3t64 libgc1 libgomp1 \
-        bubblewrap slirp4netns poppler-utils jq ca-certificates curl git openssh-client \
+        poppler-utils jq ca-certificates curl git openssh-client \
         build-essential cmake ninja-build pkg-config \
         ripgrep less file \
         locales \

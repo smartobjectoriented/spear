@@ -278,9 +278,8 @@ A fully baked image needs nothing mounted; the endpoint is `SPEAR_API_BASE`:
 
 ```sh
 docker run --rm -it \
-  --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
-  --security-opt systempaths=unconfined \
-  --memory 16g --pids-limit 4096 -e SPEAR_RESOURCE_CONTROL=delegated \
+  --cap-drop ALL --security-opt no-new-privileges \
+  --memory 16g --memory-swap 16g --pids-limit 4096 \
   --network host -e SPEAR_API_BASE=http://127.0.0.1:8082/v1 \
   spear:<version>-public
 ```
@@ -339,8 +338,8 @@ spear-connect restart --safe   # back to the default
 ```
 
 The mode holds until the next restart that names another one. Neither mode
-removes the sandbox: commands still run in bubblewrap, confined to the
-working tree. ChatGPT itself cannot ask for a permission flag: the bridge
+leaves the container: commands still run with its rights and limits.
+ChatGPT itself cannot ask for a permission flag: the bridge
 refuses them in `start_session`.
 
 **Self-evolution.** Each session ChatGPT starts runs `spear-chat-source`: a
@@ -436,45 +435,47 @@ A tree you do not have is not an error: the entrypoint prints what resolved and
 what did not, at startup, rather than letting a missing corpus show up three
 questions later as an empty retrieval.
 
-## The two flags that are not optional
+## Privileges and limits are Docker's
 
 ```
---security-opt seccomp=unconfined --security-opt apparmor=unconfined
+--cap-drop ALL --security-opt no-new-privileges --user <uid>:<gid>
+--memory <M> --memory-swap <M> --pids-limit <N> [--cpus <C>] --network host
 ```
 
-The harness runs **every** command inside bubblewrap and refuses to run any
-without it. Docker's default seccomp profile blocks `clone(CLONE_NEWUSER)`, so
-bwrap cannot start, and the failure surfaces as "sandbox unavailable" — which
-reads like a broken harness rather than a missing run flag. `spear-docker.sh`
-passes both, and the entrypoint checks bwrap first and says exactly this if it
-cannot.
+The harness runs every authorized command directly in the container, as a
+child process in its own process group, with the container's rights: no Linux
+capability, no privilege gained through a setuid binary, the user's own uid,
+one memory bound for the whole container with no escape into swap, a bound on
+processes. The ssh key and `known_hosts` are mounted read-only. Nothing
+beneath the command confines it further: the container is the boundary.
 
-Neither flag grants the container new privileges on the host: both are about
-letting an *unprivileged* namespace be created inside it. The sandbox is still
-what confines the model's commands, and it is still doing its job.
+The launcher reads these knobs from `spear-private/local.conf`:
+`SPEAR_DOCKER_NETWORK` (default `host`, which the localhost tunnel to the
+inference host needs; `none` cuts commands off the network),
+`SPEAR_DOCKER_MEMORY` (default three quarters of the machine),
+`SPEAR_DOCKER_PIDS` (default 4096), `SPEAR_DOCKER_CPUS` (unset),
+`SPEAR_DOCKER_READ_ONLY` (default 1: a read-only root filesystem, with
+executable tmpfs mounts at `/tmp` and `/var/tmp`) and `SPEAR_DOCKER_ARGS`,
+further `docker run` arguments split on blanks (`--ulimit nofile=4096`, a
+read-only bind…).
 
-A command granted the network runs it through slirp4netns, which opens
-`/dev/net/tun`: the launchers pass `--device /dev/net/tun` when the host has
-it. Without the device, or without the helper in the image, every networked
-command fails before it starts.
+`spear-chat` run natively, outside a container, runs the same commands with
+the user's own rights and no isolation; its banner says so.
 
-## What a sandboxed command may do
+## What a command may do
 
-Interpreters, shell scripts and programs by path run like `make`, confined by
-the sandbox's mounts: they write the declared trees and the session's /tmp,
-nothing else. Every session has one private /tmp, the same for bash and for
-the file tools, removed when it ends. Privilege, deletion, credentials,
-operator prohibitions and protected targets are still judged by the policy.
-In `--auto`, a scope inferred from the request is reported, not enforced; an
-explicit grant ("you may modify the related modules") widens the scope in
-every mode.
+Interpreters, shell scripts and programs by path run like `make`, with the
+container's rights. Their `TMPDIR` is a private scratch directory of the
+session, removed when it ends; `/tmp` is the container's. Privilege,
+deletion, credentials, operator prohibitions and protected targets are still
+judged by the policy. In `--auto`, a scope inferred from the request is
+reported, not enforced; an explicit grant ("you may modify the related
+modules") widens the scope in every mode.
 
 The time budgets are generous by default and set from the environment:
 `SPEAR_TURN_LIVENESS` (900 s without a sign of life),
 `SPEAR_HARNESS_STEP_ALLOWANCE` (300 s), `SPEAR_MAX_TURN_SECONDS` (14400 s) and
 `SPEAR_STALL_THRESHOLD` (8 actions without progress).
-`SPEAR_SANDBOX_NETWORK=all` gives every command the sandbox's network, not
-only the clients the policy knows; `--no-network` still closes it.
 
 ## Refreshing the index
 

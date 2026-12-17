@@ -1110,7 +1110,7 @@ static Vec *check_bound(void *ctx, const ConstraintCheckBinding *binding)
 }
 
 /**
- * @brief Runs a bound project check through the turn's confined runner.
+ * @brief Runs a bound project check through the turn's command runner.
  *
  * @param ctx        struct check_scope *.
  * @param command    Command of the binding.

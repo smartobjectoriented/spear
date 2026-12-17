@@ -191,7 +191,7 @@ public:
 	 * @brief Creates a runner over a declaration.
 	 *
 	 * @param declaration       The contract to execute.
-	 * @param runner            Confined check executor; NULL means none is available,
+	 * @param runner            Check executor; NULL means none is available,
 	 *                          which blocks every check and never passes or fails one.
 	 * @param runner_ctx        State handed to runner.
 	 * @param generation        Source of the mutation generation.

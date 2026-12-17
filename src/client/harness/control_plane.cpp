@@ -17,7 +17,7 @@
 #include <client/agent/host.h>
 #include <client/agent/tools.h>
 #include <client/harness/host_commands.h>
-#include <client/harness/sandbox/session_scratch.h>
+#include <client/harness/execution/session_scratch.h>
 
 /**
  * @brief One rewrite of a native refusal wording.
@@ -87,8 +87,7 @@ static const struct policy_class_entry policy_classes[] = {
 	{ "interpreter", "interpreter|running a script file|python3 -m unittest|"
 			 "awk program|test runner|script written in this session" },
 	{ "outside_workspace", "outside the workspace|escapes the workspace|"
-			       "leaves the workspace|another tree|outside the project|"
-			       "sandbox's own mounts" },
+			       "leaves the workspace|another tree|outside the project" },
 	{ "scope", "member of the same family|requested target" },
 	{ "not_allowlisted", "not allowlisted|unapproved executable|mutating find "
 			     "action|in-place sed|find -\\w+ without" },
@@ -647,8 +646,7 @@ const char *SpearHost::command_cwd(const sp_val *arguments)
 /**
  * @brief Decides whether a call may run.
  *
- * A search_files call aimed at /tmp is pointed at the session's scratch, by
- * rewriting "path" in @p arguments. A terminal call that addresses a host
+ * A terminal call that addresses a host
  * command is allowed without asking: SPEAR answers it and never runs it.
  * Everything else is the authorize port's verdict, asked without
  * scope_reason.
@@ -669,27 +667,6 @@ const char *SpearHost::authorize(const char *name, sp_val *arguments)
 	sp_val *value;
 	const char *cwd = NULL;
 	const char *refusal;
-
-	/*
-	 * The core's search runs on the path as written, which for /tmp would
-	 * be the host's. The call is pointed at the session's scratch instead,
-	 * the /tmp every other tool sees.
-	 */
-
-	if (sp_streq(name, "search_files") && spv_is_dict(arguments)) {
-		const char *where = argument_text(arguments, "path");
-
-		if (sp_startswith(where, SESSION_SCRATCH_SANDBOX_TMP)) {
-			const char *unused;
-			const char *found = resolved(this, where, "read", &unused);
-
-			if (sp_err())
-				return NULL;
-
-			if (!sp_empty(found) && session_scratch_contains(found))
-				spv_set_str(arguments, "path", found);
-		}
-	}
 
 	if (!spv_is_dict(arguments))
 		return static_cast<const char*>(sp_raise(&AttributeError, "'%s' object has no attribute 'items'",

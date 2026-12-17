@@ -2,7 +2,7 @@
 
 A corpus names its bench in its registry entry, `"bench": "run-acceptance.sh"`;
 the harness runs the file of that name from the highest layer that has one
-(project, base, then this one), in the sandbox, as the judge of a turn that
+(project, base, then this one), through the command runner, as the judge of a turn that
 changed the tree. Anything else declared there runs as a shell command. An
 image carries the benches its corpora name.
 
@@ -107,13 +107,10 @@ Three properties of that deterministic run, all of them load-bearing:
   `projects.json` — or for the shapes the harness may *infer* only when
   asked: `SPEAR_INFER_TEST_COMMAND=1`, which the benchmark runner sets and a
   real tree does not.
-* **Confined, or not at all.**  It runs through the command runner and
-  the bubblewrap sandbox with a 900 s ceiling of its own
-  (`SPEAR_PROJECT_VERIFY_TIMEOUT`).  If the sandbox cannot be established the
-  result is `not_run`: nothing is claimed, the turn is left *unjudged* rather
-  than told its build is broken, and nothing falls back to the host.  Running
-  it on the host is the operator's choice in advance —
-  `SPEAR_PROJECT_VERIFY_ON_HOST=1` — never a fallback.
+* **Through the command runner.**  It runs like every other command, with a
+  900 s ceiling of its own (`SPEAR_PROJECT_VERIFY_TIMEOUT`).  A command that
+  cannot start gives `not_run`: nothing is claimed, and the turn is left
+  *unjudged* rather than told its build is broken.
 * **Once per `mutation_generation`.**  The gate is consulted up to six times in
   a turn and nothing can change between two consultations at the same
   generation, so the first answer stands until something is written — and it
@@ -136,18 +133,17 @@ are written into a throwaway copy of the finished workspace under
 `.spear-oracle/`, and the run never sees them.  They state the *requirement*,
 so most of them check more than the fixture's test does.
 
-They are C files.  `spear-chat` is copied beside them and, inside the
-sandbox, its `acceptance-child` command compiles each one with the
+They are C files.  `spear-chat` is copied beside them and, through the
+command runner, its `acceptance-child` command compiles each one with the
 workspace's top-level sources and runs every non-static `void test*(void)`
 function in a process of its own.  A file that does not compile is a failed
 test, and a file that defines no test is a failure, not a pass.
 
-The code they exercise was written by the model, so they run under the same
-**Bubblewrap confinement and the same resource contract** as every other
-command the harness runs (the command runner and the bubblewrap sandbox,
-default resource and cgroup limits, network closed).  A sandbox that cannot be
-established is reported as `not_run` and is never a pass: an oracle that could
-not be evaluated has decided nothing.
+The code they exercise was written by the model, so they run like every
+other command the harness runs: through the command runner, under its wall
+timeout, with the container's rights and limits.  A run that cannot start is
+reported as `not_run` and is never a pass: an oracle that could not be
+evaluated has decided nothing.
 
 #### Tasks that only report
 

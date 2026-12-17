@@ -9,10 +9,9 @@
  * trace) without anyone copying text between the two.
  *
  * The session is the real one. The bridge launches the launcher an operator
- * types, with its stdin and stdout on pipes: the backend selection, the
- * sandbox and the command policy all run exactly as they do at a terminal.
- * The bridge itself runs outside that sandbox, as the terminal does; it adds
- * no path around it. What it reads back is what SPEAR already records under
+ * types, with its stdin and stdout on pipes: the backend selection and the
+ * command policy run exactly as they do at a terminal. The bridge adds no
+ * path around them. What it reads back is what SPEAR already records under
  * its state directory.
  *
  * Transport: MCP over HTTP, the JSON response form of the streamable

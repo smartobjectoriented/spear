@@ -12,7 +12,8 @@
 #include <client/cli/session_workspace.h>
 #include <client/cli/standard_session.h>
 #include <client/cli/terminal_ui.h>
-#include <client/harness/sandbox/workspace.h>
+#include <client/harness/execution/tool_runtime.h>
+#include <client/harness/execution/workspace.h>
 #include <client/models/thinking.h>
 #include <client/retrieval/vector_store.h>
 #include <common/sp_fs.h>
@@ -32,27 +33,24 @@ const char startup_banner_help_text[] =
 	"\n"
 	"PERMISSIONS  (what the assistant may do to your files)\n"
 	"  --safe                 read-only, and the default when no mode is given.\n"
-	"                         Mutations are refused, not proposed, and the network\n"
-	"                         is unreachable.\n"
+	"                         Mutations and network use are refused, not proposed.\n"
 	"  --ask                  confirm each edit and each command before it runs,\n"
 	"                         network use included. Aliases: --confirm, --no-bypass.\n"
 	"  --auto                 run edits and commands without asking; network is\n"
 	"                         available. Aliases: -y, --yolo, --bypass-permissions.\n"
-	"  --no-network           no network in any mode, the web tools included.\n"
+	"  --no-network           refuse network use in any mode, the web tools included.\n"
 	"  --single-root         restrict writes to the launch directory. By default\n"
-	"                         the registered corpora are writable too, each mounted\n"
-	"                         at /workspaces/<name> — a path that works in the\n"
-	"                         terminal and the file tools alike. Relative paths always\n"
-	"                         resolve in the launch directory and never reach them.\n"
-	"  --allow-absolute-paths accept host absolute paths into the launch directory.\n"
-	"                         Off by default; /workspace/... always works.\n"
+	"                         the registered corpora are writable too, at their own\n"
+	"                         paths, in the terminal and the file tools alike.\n"
+	"                         Relative paths always resolve in the launch directory\n"
+	"                         and never reach them.\n"
 	"\n"
 	"LOCAL OPERATOR SHELL\n"
 	"  !run CMD, !cp SRC DST, !CMD\n"
 	"                         Direct container Bash on a local interactive TTY;\n"
 	"                         not subject to assistant permissions or undo.\n"
-	"  !sandbox CMD           Explicitly use the assistant's sandbox.\n"
-	"                         Remote and piped input always stays sandboxed.\n"
+	"                         Remote and piped input goes through the assistant's\n"
+	"                         permissions, audit and undo.\n"
 	"\n"
 	"MODEL\n"
 	"  --provider NAME        openai-compatible (default) or anthropic.\n"
@@ -672,6 +670,13 @@ int startup_banner_banner(const Vec *collection, const sp_val *history,
 	rows->insert(-1, startup_banner_knowledge_row(NULL));
 	rows->push(startup_banner_permissions_row(session_workspace_execution_mode()));
 
+	if (tool_runtime_in_container())
+		rows->push(sp_cat(C_DIM, "commands:", C_RST, " run directly in the container ",
+					  C_DIM, "(Docker controls privileges)", C_RST, NULL));
+	else
+		rows->push(sp_cat(C_DIM, "commands:", C_RST, " run directly (no container) ",
+					  C_DIM, "(your own rights, no isolation)", C_RST, NULL));
+
 	if (workspace && workspace->extra_roots && workspace->extra_roots->len) {
 		/* Widening the write boundary must never be silent. */
 
@@ -680,7 +685,7 @@ int startup_banner_banner(const Vec *collection, const sp_val *history,
 					  " declared corpora ", C_DIM,
 					  "(--single-root to restrict to the cwd)", C_RST, NULL));
 		rows->push(sp_cat(C_DIM, "readable:", C_RST,
-					  " anywhere else by absolute path, read-only ", C_DIM,
+					  " anywhere else by absolute path ", C_DIM,
 					  "(credential stores refused)", C_RST, NULL));
 	}
 
@@ -701,13 +706,14 @@ int startup_banner_banner(const Vec *collection, const sp_val *history,
 	sp_print("%s", "");
 
 	if (operator_input_local_operator_terminal())
-		sp_print("  %sLocal !run / !cp / shell commands: direct container Bash; "
-			 "outside agent policy and undo. !sandbox uses agent safeguards.%s",
+		sp_print("  %sLocal !run / !cp / shell commands: direct Bash; "
+			 "outside agent policy and undo.%s",
 			 C_WARN, C_RST);
 	else
-		sp_print("  %sRemote/non-interactive !commands: sandboxed.%s", C_DIM, C_RST);
+		sp_print("  %sRemote/non-interactive !commands: agent policy and audit.%s", C_DIM,
+			 C_RST);
 
-	sp_print("  %s!read !ls !grep !find !edit !cp !run !sandbox !web   %s\n  %s%s\n", C_DIM,
+	sp_print("  %s!read !ls !grep !find !edit !cp !run !web   %s\n  %s%s\n", C_DIM,
 		 sp_join(" ", operator_input_session_commands()),
 		 sp_join(" ", operator_input_operator_commands()), C_RST);
 

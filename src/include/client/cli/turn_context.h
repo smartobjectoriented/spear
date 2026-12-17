@@ -61,7 +61,7 @@ struct turn_context_build_task_context_items_opts {
 	const char *tool_guide_source;       /**< Where the tool guide comes from. */
 	const char *memories;                /**< Durable project knowledge. */
 	const char *skills;                  /**< Learned procedures relevant to the task. */
-	const char *working_directory;       /**< Note on the workspace and sandbox paths. */
+	const char *working_directory;       /**< Note on the workspace paths. */
 	WorkingState *working_state; /**< State of the task being run. */
 	const char *retrieval;               /**< Context retrieved for the objective. */
 	const char *retrieval_source;        /**< Where the retrieval comes from. */
@@ -86,7 +86,7 @@ struct turn_context_select_turn_context_opts {
 	const char *system_instructions; /**< Base instructions of the harness. */
 	const char *system_source;     /**< Where those instructions come from. */
 	const char *tool_guide;        /**< Current instructions on tool use. */
-	const char *working_directory; /**< Note on the workspace and sandbox paths. */
+	const char *working_directory; /**< Note on the workspace paths. */
 	const char *task_id;           /**< Task the turn runs as; NULL reads as "". */
 	const char *session_id;        /**< Session of the turn; NULL when not known. */
 	TraceEmitter *trace;   /**< Where decisions are traced; NULL traces nothing. */
@@ -220,7 +220,6 @@ char *turn_context_shipped_corpus_rule(const char *name);
  *
  * The rules file carried by the tree, looked for where the tools run and at
  * the corpus root; failing both, the shipped map named after the corpus.
- * Host paths into the corpus are rewritten to what the sandbox shows.
  *
  * @return The rules, starting with a blank line; "" when there are none;
  *         NULL with a pending error.

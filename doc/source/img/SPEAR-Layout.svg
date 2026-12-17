@@ -22,7 +22,7 @@
 <rect x="333.0" y="123" width="4" height="98" rx="2" fill="#4875A5"/>
 <text x="345.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">src/client/harness +</text>
 <text x="345.0" y="156" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">context</text>
-<text x="345.0" y="179" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Policy; sandbox; tools;</text>
+<text x="345.0" y="179" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Policy; execution; tools;</text>
 <text x="345.0" y="197" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">selection</text>
 <rect x="630.0" y="114" width="254" height="116" rx="9" fill="#FFF1DF" stroke="#B57B35" stroke-width="1.5"/>
 <rect x="631.0" y="123" width="4" height="98" rx="2" fill="#B57B35"/>

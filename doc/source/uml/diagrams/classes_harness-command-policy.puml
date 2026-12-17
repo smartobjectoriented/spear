@@ -8,16 +8,16 @@ package "harness" {
   enum command_classification
 }
 
-package "harness/sandbox" {
+package "harness/execution" {
   class Workspace
 }
 
 package "harness/safeguards" {
   class CommandPolicy {
     + capability_policy : const CapabilityPolicy*
-    + mount_roots : Strv*
+    + tree_roots : Strv*
     + workspace : Workspace*
-    + {static} create(const CapabilityPolicy*, mount_roots) : CommandPolicy*
+    + {static} create(const CapabilityPolicy*, tree_roots) : CommandPolicy*
     + {static} read_only_bins() : const Set*
     + {static} dangerous_bins() : const Set*
     + {static} network_bins() : const Set*

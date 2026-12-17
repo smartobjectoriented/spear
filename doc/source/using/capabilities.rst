@@ -120,10 +120,9 @@ How much it is shown depends on the size of the family:
   not, it is answered with the description. ``spear-capability list`` prints
   the index again.
 
-A provider runs outside the terminal's sandbox, and the sandbox cannot reach the
-machine's own loopback: a local service a provider reaches (a web application
-on ``127.0.0.1`` driven by a browser server) is not reachable from a terminal
-command. The capabilities section says so to the model.
+A provider runs on the host, outside the container and the terminal's
+reach: the model uses a capability through the gateway, not by calling the
+provider's local services itself.
 
 A call is checked before it reaches the provider: the capability must be one
 this turn admits, its arguments must be ones its schema declares, and a WRITE

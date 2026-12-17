@@ -27,7 +27,7 @@
  *       "provision": "Rule 8.4.1.1-3@371c5d2e09fd",
  *       "applicability": "NOT_APPLICABLE", "reason": "..."}]}
  *
- * A check runs through the caller's confined runner, on the final source, and
+ * A check runs through the caller's command runner, on the final source, and
  * counts only for the source epoch it ran on. A pass establishes SATISFIED
  * for the provisions bound to it and nothing else. A failure establishes
  * VIOLATED only under PASS_AND_FAIL_DECISIVE. A check that could not run, or

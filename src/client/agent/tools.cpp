@@ -4,7 +4,7 @@
  * read_file, search_files, patch, write_file and terminal with Hermes Agent's
  * behaviour: the same constants, result fields and messages, in the same
  * order of checks. File I/O is done in-process; the terminal's session state
- * travels through the output of a script run in a fresh sandbox.
+ * travels through the output of a script run as a fresh process.
  */
 
 #include <client/agent/tools.h>
@@ -2037,11 +2037,11 @@ const char *tools_usable_dir(const char *path)
 }
 
 /**
- * @brief The sandboxed script that runs a command in the carried-over session.
+ * @brief The script that runs a command in the carried-over session.
  *
  * The command runs in an inner shell under `timeout`, so a timeout keeps the
  * partial output. The script prints the state header between two
- * TOOLS_MARK lines before the output, so the sandbox's own output cap can
+ * TOOLS_MARK lines before the output, so the runner's own output cap can
  * never cut the state off.
  *
  * @param command  Command as the model wrote it.
@@ -2049,7 +2049,7 @@ const char *tools_usable_dir(const char *path)
  * @param exports  `declare -x` lines of the previous command; "" for none.
  * @param timeout  Seconds the command may run.
  * @param start    Where the shell starts, which a relative cwd is resolved
- *                 from; NULL to stay where the sandbox starts.
+ *                 from; NULL to stay where the runner starts.
  * @return The script.
  */
 
@@ -2202,7 +2202,7 @@ static char *realpath_quiet(const char *path)
  * workdir moves only "last": the override is for that command alone.
  *
  * @param command    Command as the model wrote it.
- * @param outcome    What the host's sandbox reported.
+ * @param outcome    What the host's runner reported.
  * @param session    The shell session dict of the tool state, updated.
  * @param root       Workspace root.
  * @param timeout    Seconds the command was given.
@@ -2242,7 +2242,7 @@ char *tools_terminal_from_outcome(const char *command, const CommandOutcome *out
 
 	if (!parsed) {
 		/*
-		 * The sandbox itself ended the run (its own limit, or a failure
+		 * The runner itself ended the run (its own limit, or a failure
 		 * to start): Hermes' outer backstop answers the same way.
 		 */
 

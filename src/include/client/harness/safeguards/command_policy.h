@@ -58,8 +58,7 @@ public:
 
 	/**
 	 * Existing host paths the command names that no declared root contains.
-	 * The sandbox exposes exactly these, read-only, at their own paths; the
-	 * list is what the audit trail records, so an outside read is never
+	 * The list is what the audit trail records, so an outside read is never
 	 * silent.
 	 */
 
@@ -110,20 +109,17 @@ public:
 /**
  * @brief Conservative command classifier used before execution.
  *
- * It does not claim to sandbox programs: it says what a command needs, and
- * the sandbox's mounts are the boundary.
+ * It does not confine programs: it says what a command needs, so the
+ * operator is asked when the mode says so. Isolation is the container's.
  */
 
 class CommandPolicy {
 public:
 	const CapabilityPolicy *capability_policy;
 
-	/**
-	 * Paths the sandbox exposes the workspace at, when they are not the
-	 * /workspace literals. Set by CommandPolicy::bind_workspace().
-	 */
+	/** The workspace's trees, sorted. Set by CommandPolicy::bind_workspace(). */
 
-	Strv *mount_roots;
+	Strv *tree_roots;
 	Workspace *workspace; /**< Kept so a refusal can name its roots; NULL unbound. */
 
 	/**
@@ -151,43 +147,41 @@ public:
 	 * @brief Creates a classifier bound to no workspace.
 	 *
 	 * @param capability_policy  Per-mode capability boundary; NULL for the default one.
-	 * @param mount_roots        Paths the sandbox exposes the workspace at; NULL for none.
-	 *                           The list is copied.
+	 * @param tree_roots         The workspace's trees; NULL for none. The list is copied.
 	 * @return The classifier.
 	 */
 
 	static CommandPolicy *create(const CapabilityPolicy *capability_policy,
-					     const Strv *mount_roots);
+					     const Strv *tree_roots);
 
 	/**
 	 * @brief Vets one absolute path that no declared root contains.
 	 *
-	 * A path that does not exist binds nothing and is not refused: the command
-	 * reports the missing file itself. The path is bound where the command spells
-	 * it, and both that spelling and what it resolves to are vetted, so a symlink
-	 * is no way round the checks.
+	 * A path that does not exist is not refused: the command reports the missing
+	 * file itself. Both the path as the command spells it and what it resolves
+	 * to are vetted, so a symlink is no way round the checks.
 	 *
 	 * @param value    Absolute path, possibly a pattern the shell expands.
 	 * @param refusal  Receives why the path may not be read, or "".
-	 * @return The path to bind read-only; NULL when nothing is bound.
+	 * @return The path read; NULL when it does not exist or is refused.
 	 */
 
 	const char *outside_read_target(const char *value, const char **refusal) const;
 
 	/**
-	 * @brief Tells whether a path lies under a workspace mount, primary or secondary.
+	 * @brief Tells whether a path lies under a workspace tree, primary or secondary.
 	 *
-	 * The /workspace literals, /dev, /proc and the session's own /tmp count as
-	 * inside. A path with a ".." component never does.
+	 * /dev, /proc, /tmp and the session's scratch count as inside. A path with
+	 * a ".." component never does.
 	 *
 	 * @param value  Path as the command names it.
-	 * @return True when the path is provably inside the sandbox's own trees.
+	 * @return True when the path is provably inside the workspace's own trees.
 	 */
 
-	bool inside_sandbox(const char *value) const;
+	bool inside_workspace(const char *value) const;
 
 	/**
-	 * @brief Teaches the classifier where a workspace's trees are mounted.
+	 * @brief Teaches the classifier where a workspace's trees are.
 	 *
 	 * Called on every project switch: the acceptable absolute paths change with
 	 * the workspace.
@@ -201,7 +195,7 @@ public:
 	 * @brief Names the trees a refused path could have been in.
 	 *
 	 * @return The workspace's own hint; before a workspace is bound, the first
-	 *         mount roots, or "" when there is none.
+	 *         tree roots, or "" when there is none.
 	 */
 
 	const char *boundary_hint() const;
@@ -354,8 +348,8 @@ public:
 	/**
 	 * @brief Attaches vetted outside paths to an assessment that may run.
 	 *
-	 * No classification is changed: the paths are exposed read-only, and the
-	 * mount stays the write boundary.
+	 * No classification is changed: the paths are recorded and the read
+	 * requires host:read.
 	 *
 	 * @param assessment  Assessment to extend; it is not modified.
 	 * @param host_reads  Paths to expose; NULL for none. The list is copied.

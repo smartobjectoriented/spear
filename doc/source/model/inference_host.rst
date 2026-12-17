@@ -381,8 +381,6 @@ If the harness itself also runs on this host
 ============================================
 
 Everything above is the server side.  A host that *also* runs ``spear-chat``
-needs what any client needs to sandbox commands — unprivileged user namespaces
-for ``bubblewrap`` (Ubuntu 24.04 restricts them through AppArmor and needs a
-``bwrap`` profile) and delegated cgroup controllers, which a plain SSH session
-does not have.  :ref:`operations` lists the symptoms, and
-:doc:`/harness/sandbox` and :doc:`/harness/resource_control` the mechanisms.
+natively runs the assistant's commands with the user's rights and no
+isolation; run it in the container to confine them and bound their memory
+and processes (:ref:`isolation`).

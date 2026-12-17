@@ -83,7 +83,7 @@ Request modes and evidence
 The confined execution path
 ***************************
 
-- :ref:`The confined execution path <harness>`: :ref:`Tool execution harness <tool_harness>`, :ref:`Security model <security_model>`, :ref:`Sandbox <sandbox>`, :ref:`Network backend <network>`, :ref:`Resource control <resource_control>`, :ref:`Final harness audit <final_harness_audit>`, :ref:`Runtime internals <harness_internals>`, :ref:`Exploration, progress and learning <exploration>`
+- :ref:`The execution path <harness>`: :ref:`Tool execution harness <tool_harness>`, :ref:`Security model <security_model>`, :ref:`Network <network>`, :ref:`Final harness audit <final_harness_audit>`, :ref:`Runtime internals <harness_internals>`, :ref:`Exploration, progress and learning <exploration>`
 
 .. rst-class:: left
 

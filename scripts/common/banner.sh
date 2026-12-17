@@ -8,9 +8,8 @@
 #     [spear v0.2.0] spear-chat --reds --auto
 #
 # Once per invocation, not once per script: scripts call each other
-# (spear-image runs scripts/docker/build.sh, spear-chat re-executes itself
-# under systemd-run), so the first one to print exports SPEAR_BANNER_SHOWN and
-# the nested ones stay quiet.
+# (spear-image runs scripts/docker/build.sh), so the first one to print
+# exports SPEAR_BANNER_SHOWN and the nested ones stay quiet.
 #
 # The version comes from scripts/spearversion.sh (the git release tag). The
 # callers live in three directories, so this file finds the helper from its

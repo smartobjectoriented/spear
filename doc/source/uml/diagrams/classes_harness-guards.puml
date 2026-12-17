@@ -68,12 +68,6 @@ package "harness/safeguards" {
     errors : const char*
   }
 
-  class ProtectedTrees {
-    + git : Strv*
-    + outputs : Strv*
-    + control : Strv*
-  }
-
   class PersistenceCheckVerification {
     + verified : bool
     + reason : const char*

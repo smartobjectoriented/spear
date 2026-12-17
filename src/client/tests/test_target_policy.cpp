@@ -87,14 +87,11 @@ static void test_names(void)
 }
 
 /**
- * @brief Checks each refusal of a target, and the session's record of them.
+ * @brief Checks each refusal of a target.
  */
 
 static void test_refusal(void)
 {
-	Set *refused;
-
-	target_policy_forget_refused();
 	SP_EXPECT_STR(refusal(".git/config"), GIT_REFUSAL);
 	SP_EXPECT_STR(refusal("linux.attach.sha256"), CONTROL_REFUSAL);
 	SP_EXPECT_STR(refusal("generated/out.c"), GENERATED_REFUSAL);
@@ -112,12 +109,6 @@ static void test_refusal(void)
 	SP_EXPECT_STR(target_policy_refusal(sp_path_join(top, "repo/.git/HEAD", NULL), "L", false,
 					    true),
 		      GIT_REFUSAL);
-	refused = target_policy_refused_paths();
-	SP_EXPECT_INT(Set::len(refused), 7);
-	SP_EXPECT(Set::has(refused, sp_path_join(top, "repo/src/gen.h", NULL)));
-	SP_EXPECT(!Set::has(refused, sp_path_join(top, "repo/src/main.c", NULL)));
-	target_policy_forget_refused();
-	SP_EXPECT_INT(Set::len(target_policy_refused_paths()), 0);
 }
 
 /**

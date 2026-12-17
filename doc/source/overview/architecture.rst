@@ -27,7 +27,7 @@ Task Controller.
 The CLI distinguishes the local human terminal from bridge and piped input.
 Local shell commands can execute directly in the container Bash; model
 terminal calls and remote shell commands still cross the Tool Execution
-Host's policy and sandbox. The host launcher can bind a selected import
+Host's policy and audit. The host launcher can bind a selected import
 file read-only, without exposing a host shell. See :doc:`/using/usage`
 and :doc:`/harness/security_model`.
 
@@ -99,7 +99,7 @@ Where each part runs
 A typical remote-inference deployment separates the operator machine and inference host. The optional ChatGPT bridge and local supervisor add control clients, not additional model runtimes.  The operator machine — a workstation, or the
 container that stands for one — runs ``spear-chat`` and everything that
 touches a tree or keeps state: the control plane, the coding core and the
-normative runtime, the sandbox for shell commands, builds and tests; native Web tools use the controller network, the
+normative runtime, the shell commands, builds and tests; native Web tools use the controller network, the
 project trees, the retrieval index and the state directory.  The inference
 host holds the GPU and runs only the ``server/`` component: ``llama-server``
 behind the ``spear-inference`` unit, serving the model on ``:8010``, the
@@ -113,7 +113,7 @@ back; a query is embedded on the operator machine and never leaves it.
 
 .. figure:: /img/SPEAR-Deployment.svg
    :width: 100%
-   :alt: The operator machine runs spear-chat, the sandbox, the project trees,
+   :alt: The operator machine runs spear-chat, its commands, the project trees,
          retrieval and state; the inference host runs llama-server, the
          embedding worker and fine-tuning; a tunnel carries chat completions
          and an SSH call carries document chunks to embed
@@ -174,7 +174,7 @@ fields for the shared names. Handler execution still uses the
 coding dispatch path so its ``ToolRecord`` remains the source for evidence,
 training and replay. A typed ``envelope_to_record`` adapter is prepared and
 tested, but is not yet active in the live path. The cutover must preserve
-command sandboxing, refusal wording, repeat behavior and model-visible output.
+command authorization, refusal wording, repeat behavior and model-visible output.
 It is a route in the diagrams, not a directory block.
 A standalone tool-calling loop with six filesystem/terminal tools and the native Web pair when admitted; every call crosses
 :term:`SpearHost`, the control plane. The turn ends with :term:`implementation
@@ -198,7 +198,7 @@ compliance only from :term:`normative evidence`, otherwise ``NOT_DEMONSTRATED``.
 :doc:`/reasoning/mixed`.
 
 The paths share the :term:`harness` underneath — workspace, command policy,
-sandbox, audit — and none of them lets a model's statement stand as evidence.
+command runner, audit — and none of them lets a model's statement stand as evidence.
 
 Each path is also given only its own context. A turn starts from its workspace
 — the registered project, or an unregistered tree on its own — and a
@@ -258,7 +258,7 @@ Provenance
 The coding core is SPEAR's own module, built by porting the coding loop and the
 coding tools of Hermes Agent (Nous Research, MIT license) function by function,
 and verifying the port against results captured from Hermes itself. What sits
-around it — SpearHost, the command policy and sandbox, the evidence plane, the
+around it — SpearHost, the command policy and runner, the evidence plane, the
 normative runtime and the MIXED orchestration — is SPEAR's. Every file copied
 or adapted, with its upstream revision, its license and its destination, is
 listed in ``THIRD_PARTY_NOTICES.md`` at the repository root.

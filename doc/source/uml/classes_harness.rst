@@ -1,11 +1,11 @@
 .. _uml_classes_harness:
 
-================================
-Classes: confined execution path
-================================
+=========================
+Classes: execution path
+=========================
 
 The classes of ``src/client/harness`` and its four sub-blocks: the Tool
-Execution Host (``harness/``), Workspace & Sandbox (``harness/sandbox/``),
+Execution Host (``harness/``), Workspace & Execution (``harness/execution/``),
 Native Web Tools (``harness/web/``), External MCP (``harness/mcp/``) and the
 Enforced Safeguards (``harness/safeguards/``).  Headers are under
 ``src/include/client/harness``.  The prose behind these types is in
@@ -19,9 +19,9 @@ that carry the design, with parameter lists abbreviated.  Option structs
 (``*_opts``) are drawn as ``struct``.
 
 Several headers declare free functions and no class: ``host_commands.h``,
-``provenance.h``, ``sandbox/session_scratch.h``, ``web/web_search.h``,
+``provenance.h``, ``execution/session_scratch.h``, ``web/web_search.h``,
 ``safeguards/control_overrides.h`` and ``safeguards/target_policy.h``; the
-functions of ``attach_control.h``, ``safeguards/write_protection.h``,
+functions of ``attach_control.h``,
 ``safeguards/mutation_boundary.h`` and ``safeguards/persistence_check.h`` are
 likewise not drawn.  They appear in the prose where they matter.
 
@@ -185,13 +185,13 @@ Tool Execution Host: shared primitives
 
 *Execution modes, capabilities and ToolResult (harness/tool_primitives.h)*
 
-These are the decision vocabulary shared by the sandbox and the safeguards.
+These are the decision vocabulary shared by the command runner and the
+safeguards.
 ``CapabilityPolicy`` holds one capability set per ``execution_mode``
 (``SAFE``, ``ASK``, ``AUTO``); ``for_mode()`` is the only way to ask what a
 mode grants, and ``without_network()`` derives the policy of a session whose
 network is closed.  ``command_classification`` is the verdict of the
-command policy, and ``network_backend`` selects closed or ``slirp4netns``
-networking in the sandbox (:ref:`network`).  ``ToolResult`` is the status
+command policy.  ``ToolResult`` is the status
 object the lower layers return in place of an exception.
 
 Tool Execution Host: GitLab merge and attach control
@@ -239,17 +239,17 @@ re-checks every precondition after the CI read, sends the expected SHA as
 the API's own precondition, verifies the merged pull request afterwards and
 never retries.  There is no CI-exception path: CI is never bypassed.
 
-.. _uml_classes_harness_sandbox:
+.. _uml_classes_harness_execution:
 
-Workspace & Sandbox: confinement
---------------------------------
+Workspace & Execution
+---------------------
 
 .. raw:: html
 
    <div class="uml-diagram" style="overflow-x: auto; text-align: center">
 
 .. raw:: html
-   :file: svg/classes_harness-sandbox.svg
+   :file: svg/classes_harness-execution.svg
 
 .. raw:: html
 
@@ -257,55 +257,21 @@ Workspace & Sandbox: confinement
 
 .. only:: latex
 
-   .. image:: /uml/svg/classes_harness-sandbox.svg
+   .. image:: /uml/svg/classes_harness-execution.svg
 
 .. rst-class:: center
 
-*Workspace and the bubblewrap sandbox (harness/sandbox/workspace.h, sandbox.h)*
+*Workspace, command runner and audit log (harness/execution/workspace.h, tool_runtime.h)*
 
 ``Workspace`` is the boundary layer: a set of canonical roots that every
-tool path must ``resolve()`` inside, symlinks included.  ``BubblewrapSandbox``
-is the execution layer: ``build_argv()`` turns a workspace, an
-``ExecutionProfile`` and a ``network_backend`` into a ``bwrap`` command line
-laid out by its ``SandboxSpec``, and ``run()`` executes it, optionally under
-a ``SystemdScopeRunner``.  ``sandbox_availability`` makes the sandbox fail
-closed: a run never falls back to the host when ``bwrap`` is absent or
-refused.  ``bubblewrap_sandbox_opts`` is shown without members; see
-:ref:`sandbox` and :ref:`network`.
-
-Workspace & Sandbox: resource control and audit
------------------------------------------------
-
-.. raw:: html
-
-   <div class="uml-diagram" style="overflow-x: auto; text-align: center">
-
-.. raw:: html
-   :file: svg/classes_harness-resources.svg
-
-.. raw:: html
-
-   </div>
-
-.. only:: latex
-
-   .. image:: /uml/svg/classes_harness-resources.svg
-
-.. rst-class:: center
-
-*Command runner, execution profile and resource limits (harness/sandbox/tool_runtime.h, resource_control.h)*
-
-``ToolRuntimeCommandRunner`` owns the resource contracts and the sandbox
-instance: the layers above it know nothing of ``prlimit`` or cgroups.
-``ExecutionProfile`` is the pure contract derived from the granted
-capabilities.  ``ResourceLimits`` become ``prlimit`` options;
-``CgroupLimits`` become ``systemd-run`` properties that ``SystemdScopeRunner``
-applies in a transient scope, after ``availability_for()`` has checked the
-``cgroup_availability`` of the host (:ref:`resource_control`).
-``AuditLogger`` records each mutation with the mode, the required and the
-granted capabilities.  ``tool_runtime_command_runner_opts`` and
-``systemd_scope_runner_opts`` are shown without members; the free functions
-of ``session_scratch.h`` manage the per-session scratch directory.
+tool path must ``resolve()`` inside, symlinks included.
+``ToolRuntimeCommandRunner`` runs an authorized argv directly, in the
+workspace, as the leader of a process group of its own; ``run()`` kills the
+whole group on timeout or cancellation.  It confines nothing: isolation and
+privileges are the container's (:ref:`isolation`).  ``AuditLogger`` records
+each mutation with the mode, the required and the granted capabilities.  The
+free functions of ``session_scratch.h`` manage the per-session scratch
+directory, the commands' ``TMPDIR``.
 
 .. _uml_classes_harness_web:
 
@@ -437,10 +403,7 @@ result, repeats past its limit; ``tripped`` records the culprit and
 ``MutationOutcome`` is what a write or a delete actually did, observed on
 disk: only a ``CHANGED`` or ``NOOP`` effect whose recovery was recorded is
 ``verified()``, so a ``PARTIAL`` or ``UNVERIFIED`` write is never a
-completion.  ``ProtectedTrees`` lists the git, output and control trees of a
-root that ``write_protection.h`` binds back read-only inside the sandbox, so
-the kernel refuses the write whatever program attempts it;
-``PersistenceCheckVerification`` says whether a patch series, applied to the
+completion.  ``PersistenceCheckVerification`` says whether a patch series, applied to the
 pinned pristine copy, reproduces the attached tree; ``Approval`` binds
 an operator approval to a ``ProvisionRecord`` of the normative package.
 ``safeguards/target_policy.h`` and ``control_overrides.h`` hold the

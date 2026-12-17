@@ -22,8 +22,9 @@
 #include <client/harness/runtime_status.h>
 #include <client/harness/safeguards/control_overrides.h>
 #include <client/harness/safeguards/target_policy.h>
-#include <client/harness/sandbox/session_scratch.h>
-#include <client/harness/sandbox/workspace.h>
+#include <client/harness/execution/session_scratch.h>
+#include <client/harness/execution/tool_runtime.h>
+#include <client/harness/execution/workspace.h>
 #include <client/harness/tool_primitives.h>
 #include <client/harness/tool_registry.h>
 #include <client/harness/tool_router.h>
@@ -483,9 +484,6 @@ static const char *port_write(void *ctx, const char *resolved, const char *conte
 	if (!label)
 		return NULL;
 
-	if (spv_truthy(spv_get(turn->cache, TOOL_HANDLERS_SANDBOX_DOWN)))
-		return "the sandbox is unavailable";
-
 	refused = session_workspace_safe_mode_refusal(action);
 
 	if (!sp_empty(refused)) {
@@ -650,7 +648,7 @@ static const char *port_delete(void *ctx, const char *resolved, const char *reas
 }
 
 /**
- * @brief The run port: one command, under the turn's restriction, sandboxed.
+ * @brief The run port: one command, under the turn's restriction.
  *
  * @param ctx           The turn's state.
  * @param command       Command as the model wrote it.
@@ -992,18 +990,13 @@ static sp_val *runtime_facts(void *ctx)
 	ToolExecutionContext *context = turn_context(turn);
 	Workspace *workspace = session_workspace_workspace();
 	const char *kind = "", *reason = "";
-	const char *mode, *network, *endpoint = "", *model;
+	const char *mode, *endpoint = "", *model;
 	const sp_val *client, *thinking;
 	char *code;
 	sp_val *facts;
 
 	if (!context || tool_handlers_turn_restriction(context, &kind, &reason) < 0)
 		return NULL;
-
-	network = sp_env_get("SPEAR_SANDBOX_NETWORK", "");
-
-	if (sp_empty(network))
-		network = "per command, as granted";
 
 	code = sp_path_realpath(sp_app_dir());
 
@@ -1039,10 +1032,10 @@ static sp_val *runtime_facts(void *ctx)
 				       NULL) :
 				"");
 	spv_set_str(facts, "cwd", turn->host->command_cwd(spv_dict()));
-	spv_set_str(facts, "sandbox",
-		    sp_fmt("bubblewrap; network %s; resource control "
-			   "%s",
-			   network, sp_env_get("SPEAR_RESOURCE_CONTROL", "systemd")));
+	spv_set_str(facts, "isolation",
+		    tool_runtime_in_container()
+			    ? "container: commands run directly, Docker controls privileges"
+			    : "none: commands run directly with the user's rights");
 	spv_set_str(facts, "state_dir", chat_settings_state_dir());
 
 	return facts;
@@ -1107,7 +1100,6 @@ SpearHost *tool_routing_coding_host(AgentContext *agent_context, sp_val *cache,
 	opts.run_ctx = turn;
 	opts.record = port_record;
 	opts.record_ctx = turn;
-	opts.collation_locale = SandboxSpec::create()->locale;
 	opts.web = port_web;
 	opts.web_ctx = turn;
 	opts.browser = port_browser;

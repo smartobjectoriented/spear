@@ -92,7 +92,7 @@ Image tiers
 
 ``scripts/docker/build-tiered.sh`` builds the chain harness, base,
 project. ``docker/Dockerfile.harness`` gives four targets: ``runtime`` (the
-system libraries, the sandbox tools, ``llama-server`` and the embedding
+system libraries, ``llama-server`` and the embedding
 models), ``tools`` (``tunnel-client``), ``code`` (the programs of
 ``/opt/spear/bin``, the client data files, the entrypoint, the in-container
 commands and ``/run/spear-browser``, Playwright's MCP server and the SPEAR

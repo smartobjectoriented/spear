@@ -66,8 +66,8 @@ request class, never by resemblance to the request (:ref:`context_selection`).
 It is **self-hostable**. In the remote-inference deployment, model prompts
 and the selected tool results they contain travel to the configured inference
 host. Indexing can send document chunks to the embedding worker over SSH.
-Native Web tools use the controller network; authorized terminal networking
-uses the sandbox's own network stack. The optional authenticated session bridge
+Native Web tools use the controller network; an authorized terminal command
+uses the container's network. The optional authenticated session bridge
 exposes session output and recorded results to its control client. See
 :ref:`deployment`, :doc:`/harness/network` and :doc:`/using/supervision`.
 
@@ -177,27 +177,27 @@ What SPEAR does
     Any OpenAI-compatible endpoint, local or remote, and the Anthropic API
     for the general and normative paths.
 
-**Confined execution**
-    Everything the model proposes is classified, authorized, confined and
-    audited before it runs, and a confinement that cannot be applied is an
-    error, never a silent downgrade (:term:`fail-closed`).
+**Controlled execution**
+    Everything the model proposes is classified, authorized and audited
+    before it runs; the container confines what runs (:ref:`isolation`).
 
-The confined execution path
-===========================
+The execution path
+==================
 
 A model that can only talk is safe and not very useful; a model that can run
 arbitrary commands is useful and not at all safe.  The :term:`harness` is how
 SPEAR gets the second without the first, and it rests on three assumptions:
 the model is untrusted input — it proposes tool calls, it does not authorize
 them; a command's argv is untrusted data, never interpolated into a shell
-string; and the workspace is the only writable host surface.
+string; and what runs is confined by the container it runs in, not by the
+model's good behaviour.
 
 A coding-core call first crosses the :term:`control plane`; a command then
 passes a decision layer (what may run at all), a boundary layer (where it runs)
-and an execution layer (how it is confined: Bubblewrap, per-process and
-whole-tree resource limits).  The layers
-are described in :doc:`/harness/tool_harness`, the authorization rules and the
-complete fail-closed list in :doc:`/harness/security_model`.
+and is then run directly, in its own process group, under a wall timeout;
+privileges and resource limits are Docker's.  The layers
+are described in :doc:`/harness/tool_harness`, the authorization rules and
+the container's options in :doc:`/harness/security_model`.
 
 Project
 =======

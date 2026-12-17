@@ -52,14 +52,6 @@ char *tool_handlers_web_search(const char *query, int64_t max_results);
 #define TOOL_HANDLERS_READ_PATHS "\001tool_handlers.READ_PATHS"
 
 /**
- * @brief Cache key set (to true) once the sandbox was found unavailable this turn.
- *
- * It does not come back within the turn, and every later mutation is refused.
- */
-
-#define TOOL_HANDLERS_SANDBOX_DOWN "\001tool_handlers.SANDBOX_DOWN"
-
-/**
  * @brief Cache key of the commands the policy refused this turn.
  *
  * Kept apart from the result cache because a refusal never ran. The value is
@@ -76,14 +68,6 @@ char *tool_handlers_web_search(const char *query, int64_t max_results);
  */
 
 #define TOOL_HANDLERS_REGIONS_READ "\001tool_handlers.REGIONS_READ"
-
-/** @brief What a mutation is answered with while the sandbox is down. */
-
-#define TOOL_HANDLERS_SANDBOX_DOWN_MSG \
-	"REFUSED: the sandbox is unavailable, so nothing you write can be read " \
-	"back, compiled or run. Editing from retrieved context alone produces " \
-	"changes nobody can check. Stop and report that the sandbox is down — " \
-	"that IS the answer to give the user."
 
 /**
  * @brief The commands that put a file's content in front of the model.

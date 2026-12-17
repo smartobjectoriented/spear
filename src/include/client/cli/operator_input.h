@@ -62,7 +62,7 @@ char *operator_input_auto_detect_and_run(const char *user_msg, const Vec *collec
 bool operator_input_local_operator_terminal(void);
 
 /**
- * @brief Dispatches an explicit operator command; the default route is the sandbox.
+ * @brief Dispatches an explicit operator command; the default route is agent policy.
  *
  * @param cmd_line     The line, its leading `!` included.
  * @param local_shell  The caller allows the local shell; honoured on a local

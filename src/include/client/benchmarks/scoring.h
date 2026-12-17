@@ -66,7 +66,7 @@ public:
  * containment, not exact equality. Test by-products (version-control data
  * and the fixture's .build/ directory) are not counted as changed files.
  *
- * A task declaring acceptance tests has them run last, in a sandboxed
+ * A task declaring acceptance tests has them run last, in a throwaway
  * duplicate of the finished workspace: "the expected string is in the file"
  * is not the same claim as "the code works". A task that says to run or test
  * what it changed is scored on that too, from the trace. A task that only

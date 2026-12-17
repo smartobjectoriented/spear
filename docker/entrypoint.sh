@@ -1,10 +1,10 @@
 #!/bin/bash
 # Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
 #
-# Fail loudly on the two things that make this container useless in silence.
+# Fail loudly on what makes this container useless in silence.
 set -e
 
-# Print before the resource overlay, the sandbox probe or the embedding
+# Print before the resource overlay, the corpus checks or the embedding
 # endpoint. A cold start can spend a long time in those steps before the
 # banner is visible.
 printf '%s\n' '  Starting SPEAR... Please wait (the first launch may take a while).' >&2
@@ -26,35 +26,7 @@ if [ -n "${SPEAR_PROJECT_PRIVATE:-}" ]; then
     . /opt/spear/project-content.sh
 fi
 
-# 1. bubblewrap. Docker's default seccomp profile blocks clone(CLONE_NEWUSER),
-#    so bwrap cannot start -- and the harness then refuses EVERY command with
-#    "sandbox unavailable", which reads like a harness bug rather than a
-#    missing run flag. Say it here, once, with the fix.
-#
-#    The probe is the harness's OWN sandbox, not a simpler bwrap invocation:
-#    `bwrap --unshare-user true` needs no /proc, so it says OK inside a
-#    container where mounting proc is forbidden, and every command in the
-#    session then dies on "sandbox unavailable".
-if ! "$BIN/spear-chat" setup sandbox-probe 2>/dev/null; then
-    cat >&2 <<'MSG'
-bubblewrap cannot start in this container.
-
-The harness runs every command inside bwrap and will refuse to run any
-without it. Re-run with:
-
-    --security-opt seccomp=unconfined \
-    --security-opt apparmor=unconfined \
-    --security-opt systempaths=unconfined
-
-The first two let an UNPRIVILEGED namespace be created inside the container;
-the third un-masks the /proc paths Docker hides, without which bwrap cannot
-mount a fresh proc inside that namespace. None of them gives the container new
-privileges on the host. scripts/docker/spear-docker.sh passes all three.
-MSG
-    exit 1
-fi
-
-# 2. The corpora. An empty mount point is the difference between "the model
+# 1. The corpora. An empty mount point is the difference between "the model
 #    answers from the index" and "the model cites files that do not exist".
 if [ -z "$(ls -A "${SPEAR_CORPUS_ROOT:-/corpora}" 2>/dev/null)" ]; then
     echo "Nothing mounted at ${SPEAR_CORPUS_ROOT:-/corpora}." >&2
@@ -83,7 +55,7 @@ printf '%s\n' '  Checking corpora and indexes...' >&2
 # fabricated one passes inspection and fails later.
 "$BIN/spear-chat" standard check
 
-# 3. The embedding endpoint every search goes through: the operator's
+# 2. The embedding endpoint every search goes through: the operator's
 #    SPEAR_EMBED_URL, or the image's llama-server started on loopback.
 . /opt/spear/embed-endpoint.sh
 

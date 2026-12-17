@@ -6,7 +6,7 @@ Web research
 
 A turn can find and read public web material without leaving the chat process.
 Two native tools do this — ``search_internet`` finds pages, ``fetch_url`` reads
-one — and they are deliberately split from the sandboxed terminal: reading a
+one — and they are deliberately split from the terminal: reading a
 specification is one fixed, read-only operation, not an arbitrary program the
 model composes.  The operator's ``!web <query>`` command uses the same search
 provider.
@@ -26,7 +26,7 @@ The pair
    read-only and does not accept ``save_as``; the legacy registered tool may
    support a separately authorized download.
 
-Both run in the chat process rather than in the sandboxed shell.  That is a
+Both run in the chat process rather than in the shell.  That is a
 deliberate split, not a hole: the capability policy governs the arbitrary
 programs the model composes, while these are fixed read-only operations whose
 boundary is written in the code (``src/client/harness/web/web_search.cpp``,
@@ -71,18 +71,17 @@ of information and a failure to get one are not the same fact:
 * **provider failure / incomplete search** — attempts failed or an empty response was combined with a provider failure;
 * **malformed-only** — results existed but every URL was unusable.
 
-Controller network versus terminal sandbox
+Controller network versus terminal command
 ==========================================
 
-The web pair and a sandboxed command reach the network by different routes,
-and the difference is intentional:
+The web pair and a terminal command are authorized differently, and the
+difference is intentional:
 
-* a **terminal command** runs inside the bubblewrap sandbox, which always
-  starts with no network; connectivity is granted by the session's mode and
-  attached afterwards through the slirp4netns helper
+* a **terminal command** classified as needing the network runs only if the
+  session's mode grants it, and then uses the container's network
   (:doc:`/harness/network`).  ``curl`` in a shell is therefore refused in
   ``SAFE`` and confirmed in ``ASK``.
-* the **web pair** runs in the chat process, outside the sandbox, under its
+* the **web pair** runs in the chat process, outside the shell, under its
   own boundary (above).  ``fetch_url`` reading a page needs no capability;
   the legacy download option, when exposed, goes through ordinary write authorization.
 

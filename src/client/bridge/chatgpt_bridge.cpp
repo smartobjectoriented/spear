@@ -1727,8 +1727,8 @@ static sp_val *bare_tools(void)
 	return spv_list_of(
 		14,
 		tool("start_session",
-		     "Start a SPEAR chat session (spear-chat, the real launcher, sandbox "
-		     "included) in a working directory. Waits up to wait_seconds for its "
+		     "Start a SPEAR chat session (spear-chat, the real launcher) in a "
+		     "working directory. Waits up to wait_seconds for its "
 		     "first prompt and returns a session id and the console; while state "
 		     "is 'running' it is still starting: poll wait.",
 		     object_schema(spv_dict_of(

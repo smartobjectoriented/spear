@@ -3,20 +3,25 @@
 /*
  * The command runner and the audit log of SPEAR tool execution.
  *
- * ToolRuntimeCommandRunner is the execution boundary that ties a
- * workspace, the sandbox and the resource limits together; struct
- * audit_logger records every mutating tool attempt. Policy, workspace,
- * sandbox and resource control live in their own modules.
+ * ToolRuntimeCommandRunner runs an authorized argv as a direct child of
+ * SPEAR, in the workspace; AuditLogger records every mutating tool attempt.
+ * Isolation and privileges are the container's: the runner confines nothing.
  */
 
-#include <client/harness/sandbox/tool_runtime.h>
+#include <client/harness/execution/tool_runtime.h>
 
+#include <signal.h>
 #include <time.h>
+#include <unistd.h>
 
+#include <client/harness/execution/session_scratch.h>
 #include <client/runtime/cancellation.h>
 #include <common/sp_fs.h>
+#include <common/sp_proc.h>
 #include <common/sp_re.h>
 #include <common/sp_shlex.h>
+
+extern char **environ;
 
 /**
  * @brief Creates a command runner.
@@ -35,120 +40,189 @@ ToolRuntimeCommandRunner *ToolRuntimeCommandRunner::create(const struct tool_run
 
 	self->timeout_seconds = opts->timeout_seconds ? opts->timeout_seconds : 45;
 	self->max_output_chars = opts->max_output_chars ? opts->max_output_chars : 10000;
-	self->sandbox = opts->sandbox;
-	self->resource_limits = opts->resource_limits ? opts->resource_limits
-						      : resource_control_default_resource_limits();
-
-	/* Resource contracts belong to the execution layer, never to the chat layer. */
-
-	self->cgroup_limits = opts->cgroup_limits ? opts->cgroup_limits
-						  : resource_control_default_cgroup_limits();
-	self->network_preflight = NULL;
-	self->network_preflight_sandbox = NULL;
-	self->network_preflight_workspace = NULL;
 
 	return self;
 }
 
 /**
- * @brief Tells whether the sandbox can run a command under this profile.
+ * @brief Seconds of a clock that never goes backwards, for deadlines.
  *
- * Without network the sandbox's own preflight is used, once. With network
- * the complete network path is exercised once per sandbox and workspace and
- * the result, success or failure, is retained.
- *
- * @param workspace  Workspace the command will run in.
- * @param profile    Execution contract; NULL for none.
- * @return An "ok" result when the command may run, a "failed" one otherwise;
- *         NULL with a pending error on failure.
- * @exception OSError when the workspace root no longer resolves.
+ * @return The time, with sub-second precision.
  */
 
-ToolResult *ToolRuntimeCommandRunner::ensure_sandbox(const Workspace *workspace,
-						     const ExecutionProfile *profile)
+static double monotonic_time(void)
 {
-	char *canonical_workspace;
+	struct timespec ts;
 
-	if (!this->sandbox)
-		return ToolResult::create("failed", "bubblewrap sandbox unavailable");
+	clock_gettime(CLOCK_MONOTONIC, &ts);
 
-	if (profile && profile->network) {
-		if (this->sandbox->network_containment_failed)
-			return ToolResult::create("failed", "slirp4netns network backend "
-							 "unavailable: containment failure");
-
-		canonical_workspace = sp_path_resolve(workspace->root, true);
-
-		if (!canonical_workspace)
-			return NULL;
-
-		if (this->network_preflight_sandbox != this->sandbox ||
-		    !this->network_preflight_workspace ||
-		    !sp_streq(this->network_preflight_workspace, canonical_workspace)) {
-			this->network_preflight = NULL;
-			this->network_preflight_sandbox = this->sandbox;
-			this->network_preflight_workspace = canonical_workspace;
-		}
-
-		if (!this->network_preflight)
-			this->network_preflight =
-				this->sandbox->preflight_network(workspace);
-
-		return this->network_preflight;
-	}
-
-	return this->sandbox->ensure_available(workspace);
+	return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
 }
 
 /**
- * @brief Executes a pre-classified argv through the configured sandbox.
+ * @brief Decodes captured bytes and keeps the first `max` code points.
  *
- * A profile with network selects the slirp4netns backend; the runner's
- * resource and cgroup limits apply in both cases.
- *
- * @param workspace     Workspace the command runs in.
- * @param argv          Command, already classified and authorized.
- * @param profile       Execution contract; NULL for the legacy read/write
- *                      bind without network.
- * @param availability  Result of a previous ensure_sandbox for the same
- *                      profile, to avoid a second check; NULL to check here.
- * @param cancellation  Token polled before and during the run; NULL for none.
- * @return The command's result, the failed availability, or a "cancelled"
- *         result; NULL with a pending error on failure.
- * @exception OSError when the workspace root no longer resolves.
+ * @param data  Bytes; NULL for none.
+ * @param len   Number of bytes.
+ * @param max   Bound in code points.
+ * @return The text.
  */
 
-ToolResult *ToolRuntimeCommandRunner::run_sandboxed(const Workspace *workspace, const Strv *argv,
-						    const ExecutionProfile *profile,
-						    ToolResult *availability,
-						    CancellationToken *cancellation)
+static char *decoded_head(const char *data, size_t len, int64_t max)
 {
-	struct bubblewrap_sandbox_run_opts opts = { 0 };
-	enum network_backend backend = NETWORK_BACKEND_CLOSED;
+	return sp_cpslice(tool_primitives_decode_command_output((const uint8_t *)data, len), 0,
+			  max);
+}
+
+/**
+ * @brief SPEAR's environment, with TMPDIR set to the session's scratch.
+ *
+ * @return The "KEY=VALUE" list a spawn takes.
+ */
+
+static Strv *command_env(void)
+{
+	const char *scratch = session_scratch_directory(true);
+	Strv *env = Strv::create();
+	char **entry;
+
+	for (entry = environ; entry && *entry; entry++) {
+		if (!scratch || !sp_startswith(*entry, "TMPDIR="))
+			env->push(*entry);
+	}
+
+	if (scratch)
+		env->push(sp_cat("TMPDIR=", scratch, NULL));
+
+	return env;
+}
+
+/**
+ * @brief Stops the command's whole process group: SIGTERM, then SIGKILL.
+ *
+ * The pipes are then only closed, never read to their end: a descendant that
+ * left the group may still hold them, and every wait here stays bounded.
+ *
+ * @param process  The group leader.
+ */
+
+static void stop_group(Popen *process)
+{
+	process->killpg(SIGTERM);
+	sp_err_clear();
+	process->wait(1);
+	sp_err_clear();
+	process->killpg(SIGKILL);
+	sp_err_clear();
+	process->wait(1);
+	sp_err_clear();
+	Popen::stdout_close(process);
+	Popen::stderr_close(process);
+}
+
+/**
+ * @brief Runs a pre-classified argv in the workspace's primary root.
+ *
+ * The descendants a command leaves behind in its group are killed once it
+ * exits, so a background job cannot hold the pipes open past the command.
+ *
+ * @param workspace     Workspace the command runs in; NULL for the current
+ *                      directory.
+ * @param argv          Command, already classified and authorized.
+ * @param cancellation  Token polled before and during the run; NULL for none.
+ * @return The result: "ok", "failed", "timeout" or "cancelled", with the
+ *         decoded and bounded output; NULL with a pending error on failure.
+ * @exception ValueError when `argv` is empty.
+ */
+
+ToolResult *ToolRuntimeCommandRunner::run(const Workspace *workspace, const Strv *argv,
+					  CancellationToken *cancellation)
+{
+	struct sp_proc_opts spawn = { 0 };
+	struct sp_proc_result *completed;
+	ToolResult *result;
+	Popen *process;
+	double deadline, remaining;
+	bool leader_done = false;
+
+	if (!argv || !argv->len)
+		return static_cast<ToolResult*>(sp_raise(&ValueError, "command argv is empty"));
 
 	if (cancellation && CancellationToken::is_cancelled(cancellation))
 		return ToolResult::create("cancelled", "command cancelled before execution");
 
-	if (!availability)
-		availability = this->ensure_sandbox(workspace, profile);
+	spawn.cwd = workspace ? workspace->root : NULL;
+	spawn.env = command_env();
+	spawn.stdin_mode = SP_PROC_DEVNULL;
+	spawn.stdout_mode = SP_PROC_PIPE;
+	spawn.stderr_mode = SP_PROC_PIPE;
+	spawn.start_new_session = true;
+	process = Popen::create(argv, &spawn);
 
-	if (!availability)
-		return NULL;
+	if (!process) {
+		if (!sp_err_is(&OSError))
+			return NULL;
 
-	if (!availability->ok())
-		return availability;
+		result = ToolResult::create("failed", sp_fmt("command could not start: %s",
+							       sp_err_msg()));
+		sp_err_clear();
 
-	if (!this->sandbox)
-		return static_cast<ToolResult*>(sp_raise(&AssertionError, "%s", ""));
+		return result;
+	}
 
-	if (profile && profile->network)
-		backend = NETWORK_BACKEND_SLIRP4NETNS;
+	deadline = monotonic_time() + (double)this->timeout_seconds;
 
-	opts.resource_limits = this->resource_limits;
-	opts.cgroup_limits = this->cgroup_limits;
-	opts.cancellation = cancellation;
+	for (;;) {
+		if (cancellation && CancellationToken::is_cancelled(cancellation)) {
+			stop_group(process);
 
-	return this->sandbox->run(workspace, argv, profile, backend, &opts);
+			return ToolResult::create("cancelled", "command cancelled");
+		}
+
+		remaining = deadline - monotonic_time();
+
+		if (remaining <= 0) {
+			stop_group(process);
+
+			return ToolResult::create("timeout", sp_fmt("command timed out after %llds",
+								  (long long)this->timeout_seconds));
+		}
+
+		completed = Popen::communicate(process, NULL, 0, remaining > 0.1 ? 0.1 : remaining);
+
+		if (!completed)
+			return NULL;
+
+		if (!completed->timed_out)
+			break;
+
+		if (!leader_done && Popen::poll(process)) {
+			leader_done = true;
+			process->killpg(SIGKILL);
+			sp_err_clear();
+		}
+	}
+
+	result = ToolResult::create(completed->returncode == 0 ? "ok" : "failed",
+				    completed->returncode == 0 ? "command completed"
+							       : "command failed");
+	result->stdout = decoded_head(completed->out, completed->out_len, this->max_output_chars);
+	result->stderr = decoded_head(completed->err, completed->err_len, this->max_output_chars);
+	result->exit_code = spv_int(completed->returncode);
+
+	return result;
+}
+
+/**
+ * @brief Tells whether SPEAR runs in a container, where commands are confined
+ *        by the container runtime.
+ *
+ * @return true when /.dockerenv or /run/.containerenv exists.
+ */
+
+bool tool_runtime_in_container(void)
+{
+	return sp_fs_exists("/.dockerenv") || sp_fs_exists("/run/.containerenv");
 }
 
 /**
@@ -280,7 +354,7 @@ int AuditLogger::record_mutation(const char *action, enum execution_mode mode,
 {
 	static const struct audit_logger_record_mutation_opts defaults = {};
 	sp_val *relative_paths = spv_list();
-	sp_val *record, *required, *granted, *profile = NULL;
+	sp_val *record, *required, *granted;
 	char *summary, *line;
 	size_t i;
 
@@ -306,9 +380,6 @@ int AuditLogger::record_mutation(const char *action, enum execution_mode mode,
 	if (!summary && sp_err())
 		return -1;
 
-	if (opts->execution_profile && spv_len(opts->execution_profile))
-		profile = spv_copy(opts->execution_profile);
-
 	required = sorted_capabilities(opts->required_capabilities);
 	granted = sorted_capabilities(opts->granted_capabilities);
 	record = spv_dict_of("ts", spv_str(utc_now_iso()),
@@ -320,10 +391,8 @@ int AuditLogger::record_mutation(const char *action, enum execution_mode mode,
 			     "approved", approved,
 			     "status", spv_str(result->status),
 			     "summary", spv_str(sp_cpslice(result->summary, 0, 500)),
-			     "sandboxed", opts->sandboxed,
 			     "required_capabilities", required,
 			     "granted_capabilities", granted,
-			     "execution_profile", profile,
 			     NULL);
 
 	if (sp_fs_mkdir(sp_path_parent(this->log_path), 0777, true, true) < 0)

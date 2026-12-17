@@ -20,7 +20,7 @@
  *   V4A multi-file patches and secret redaction of read output are not
  *   carried.
  * - The terminal keeps its session state in the turn's state instead of a
- *   snapshot file, because every SPEAR command runs in a fresh sandbox.
+ *   snapshot file, because every SPEAR command runs as a fresh process.
  *
  * Each tool returns the JSON string the model reads. What Hermes keeps per
  * task lives in a dict the caller owns, one per turn: see tools_new_state().
@@ -384,11 +384,11 @@ const char *tools_quote_cwd_for_cd(const char *cwd);
 const char *tools_usable_dir(const char *path);
 
 /**
- * @brief The sandboxed script that runs a command in the carried-over session.
+ * @brief The script that runs a command in the carried-over session.
  *
  * The command runs in an inner shell under `timeout`, so a timeout keeps the
  * partial output. The script prints the state header between two
- * TOOLS_MARK lines before the output, so the sandbox's own output cap can
+ * TOOLS_MARK lines before the output, so the runner's own output cap can
  * never cut the state off.
  *
  * @param command  Command as the model wrote it.
@@ -396,7 +396,7 @@ const char *tools_usable_dir(const char *path);
  * @param exports  `declare -x` lines of the previous command; "" for none.
  * @param timeout  Seconds the command may run.
  * @param start    Where the shell starts, which a relative cwd is resolved
- *                 from; NULL to stay where the sandbox starts.
+ *                 from; NULL to stay where the runner starts.
  * @return The script.
  */
 
@@ -421,7 +421,7 @@ struct tools_parse_session_result *tools_parse_session(const char *text);
  * workdir moves only "last": the override is for that command alone.
  *
  * @param command    Command as the model wrote it.
- * @param outcome    What the host's sandbox reported.
+ * @param outcome    What the host's runner reported.
  * @param session    The shell session dict of the tool state, updated.
  * @param root       Workspace root.
  * @param timeout    Seconds the command was given.

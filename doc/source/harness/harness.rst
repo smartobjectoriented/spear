@@ -1,17 +1,18 @@
 .. _harness:
 
-============================
-The confined execution path
-============================
+==================
+The execution path
+==================
 
 The reason this documentation exists. Everything else here serves a model
 that answers questions; this part is what happens when the model stops
 answering and starts *doing* — running a command, writing a file, opening a
 socket on the machine you are reading this on.
 
-One rule governs all of it: **fail-closed** — a confinement the
-:term:`harness` cannot apply is an error, never a silent downgrade
-(:ref:`the list <fail_closed>`).
+The :term:`harness` decides *whether* an action runs: modes, capabilities,
+the command classification and the operator's consent.  It does not confine
+what runs: isolation and privileges are Docker's, and a run outside a
+container has none (:ref:`isolation`).
 
 Read the pages in this order.  Each one assumes the one before it.
 
@@ -20,9 +21,7 @@ Read the pages in this order.  Each one assumes the one before it.
 
    tool_harness
    security_model
-   sandbox
    network
-   resource_control
    browser
    final_harness_audit
    internals
@@ -33,12 +32,9 @@ control plane and the decision, boundary and execution layers a call passes,
 and what the harness knows about a call before it runs. :doc:`/harness/security_model`
 holds the authorization rules that decide whether it runs at all.
 
-The three that follow are the execution layer's mechanisms, in increasing
-order of subtlety: :doc:`/harness/sandbox` for the filesystem and the process,
-:doc:`/harness/network` for what it may reach, :doc:`/harness/resource_control` for what it may
-consume. Subtlety is the ordering because the failure modes get quieter:
-a blocked path is obvious, a blocked connection less so, and a process that
-merely runs slower than it should is the hardest to notice at all.
+It also says what the container bounds: privileges, memory, processes and
+network (:ref:`isolation`). :doc:`/harness/network` tells apart the paths a
+command, a Web tool and a browser call take to the network.
 
 :doc:`/harness/browser` is SPEAR Chrome: how SPEAR drives the user's own
 Chrome, and where that path's boundary runs.

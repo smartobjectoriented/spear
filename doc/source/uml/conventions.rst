@@ -55,7 +55,7 @@ dashed arrow is a use, such as a parameter or a local.  Classes of another
 package appear in a grey frame with their name only.  Where a header holds
 free functions rather than a class, a box stereotyped ``«header»`` lists the
 ones that carry the design.  Packages are named by
-their directory under ``src/client`` (``agent``, ``harness/sandbox``…), or
+their directory under ``src/client`` (``agent``, ``harness/execution``…), or
 ``common`` for ``src/common``.
 
 A class, struct or enum in a diagram is a link: it opens its page in the

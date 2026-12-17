@@ -16,7 +16,7 @@ judges the change:
 | Concern | In SPEAR |
 |---|---|
 | agentic implementation | a standalone **coding core** — six tools, nothing else |
-| control and policy | **SpearHost** and a fail-closed sandbox around every call |
+| control and policy | **SpearHost**: every call classified, authorized and audited; Docker confines what runs |
 | execution evidence | what each call actually did, recorded structurally |
 | normative reasoning | provisions of a bound standard, retrieved, identified and cited |
 | compliance evidence | deterministic source predicates and project-bound conformance checks — never a model's opinion |
@@ -66,8 +66,9 @@ scripts/docker/build.sh          # spear:<version>-public: the harness, llama.cp
 
 Then run the image against your endpoint and your checkouts as
 [Running the images](https://smartobjectoriented.github.io/spear/start/container_run.html)
-shows: its `docker run` line carries the three `--security-opt` flags without
-which the sandbox cannot start in a container.
+shows: its `docker run` line drops every capability and bounds memory and
+processes — the assistant's commands run directly in that container, which is
+what confines them.
 
 To run SPEAR natively — to change the harness, index your projects or bind
 your own standards — build it from the checkout. It is written in C++11; `make`

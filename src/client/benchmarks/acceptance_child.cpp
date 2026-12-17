@@ -5,7 +5,7 @@
  * test function it defines.
  *
  * Copied into a throwaway duplicate of the workspace by benchmarks/acceptance
- * and run there under the sandbox. It prints one JSON report per file on
+ * and run there by the command runner. It prints one JSON report per file on
  * stdout and exits non-zero if anything failed, so the parent never has to
  * parse prose.
  */
@@ -361,7 +361,7 @@ int acceptance_child_main(int argc, char **argv)
 
 	/*
 	 * The compiler keeps its temporary files beside the build products: the
-	 * duplicate of the workspace is the one place the sandbox lets it write.
+	 * duplicate of the workspace is a throwaway place to write.
 	 * Its messages are wanted in plain ASCII, whatever the locale.
 	 */
 

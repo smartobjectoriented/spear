@@ -16,8 +16,8 @@
 #include <client/harness/safeguards/command_policy.h>
 #include <client/harness/safeguards/control_overrides.h>
 #include <client/harness/safeguards/target_policy.h>
-#include <client/harness/sandbox/session_scratch.h>
-#include <client/harness/sandbox/workspace.h>
+#include <client/harness/execution/session_scratch.h>
+#include <client/harness/execution/workspace.h>
 #include <client/harness/tool_primitives.h>
 #include <common/sp.h>
 #include <common/sp_fs.h>
@@ -29,8 +29,7 @@
 /*
  * Credentials that sit beside what a read may be granted: SPEAR's own, in
  * its state directory, and the usual stores of a home directory. A read that
- * names one is refused; a read of a directory holding one gets it masked in
- * the sandbox, since a bound directory shows everything under it.
+ * names one is refused.
  */
 
 static const char *const state_credentials[] = {
@@ -113,16 +112,6 @@ static const char *const git_merge_request_options[] = {
 };
 
 #define SHELL_SYNTAX "[|&;<>`$\\(\\)\\n]"
-
-/*
- * Mount points the sandbox builds for itself. An outside read may not be
- * granted at one of these, nor at any ancestor of one: the bind would be
- * applied over a mount the sandbox needs.
- */
-
-static const char *const fixed_sandbox_mount_points[] = {
-	"/proc", "/dev", "/usr", "/bin", "/lib", "/lib64", "/etc", NULL,
-};
 
 /*
  * Credential material stays refused even though reading is otherwise open:
@@ -356,7 +345,7 @@ Strv *CommandPolicy::credential_paths()
 	char *resolved;
 	int i, j;
 
-	/* A controller socket is a privileged channel, even with a read-only bind. */
+	/* A controller socket is a privileged channel, even read-only. */
 	found->push("/run/spear-browser");
 
 	for (i = 0; i < 4; i++) {
@@ -580,9 +569,8 @@ static void build_sets(void)
 		"pypy3", "perl", "ruby", "node", "nodejs", "php", "lua", "tclsh", "Rscript", NULL);
 
 	/*
-	 * What only runs code: the sandbox's mounts are its boundary, as they
-	 * are for `make`. chmod, chown, kill and pkill are confined the same
-	 * way: modes inside the mounts, the sandbox's own PID namespace.
+	 * What only runs code, as `make` does: classified by what it is asked
+	 * to do, not refused as a privileged program.
 	 */
 
 	sets.code_runners = Set::of(
@@ -879,8 +867,8 @@ static bool validated_git_write(const CommandPolicy *self, const Strv *argv)
 /**
  * @brief The deepest directory of a pattern that the shell will expand.
  *
- * The shell expands the pattern inside the sandbox, so what has to be
- * mounted is the directory holding the matches.
+ * The shell expands the pattern, so what is read is the directory holding
+ * the matches.
  *
  * @param value  Path, possibly a pattern.
  * @return The path itself when it holds no pattern; else its literal head, "/" at least.
@@ -910,26 +898,22 @@ static const char *glob_base(const char *value)
 /**
  * @brief Vets one absolute path that no declared root contains.
  *
- * A path that does not exist binds nothing and is not refused: the command
- * reports the missing file itself. The path is bound where the command spells
- * it, and both that spelling and what it resolves to are vetted, so a symlink
- * is no way round the checks.
+ * A path that does not exist is not refused: the command reports the missing
+ * file itself. Both the path as the command spells it and what it resolves
+ * to are vetted, so a symlink is no way round the checks.
  *
  * @param value    Absolute path, possibly a pattern the shell expands.
  * @param refusal  Receives why the path may not be read, or "".
- * @return The path to bind read-only; NULL when nothing is bound.
+ * @return The path read; NULL when it does not exist or is refused.
  */
 
 const char *CommandPolicy::outside_read_target(const char *value, const char **refusal) const
 {
 	const char *literal = sp_path_normpath(glob_base(value));
 	const char *resolved = sp_path_resolve(literal, false);
-	SandboxSpec *spec;
-	const char *mounts[10];
 	const char *spellings[2];
 	struct stat st;
-	size_t count = 0;
-	int i, j;
+	int i;
 
 	*refusal = "";
 
@@ -944,52 +928,11 @@ const char *CommandPolicy::outside_read_target(const char *value, const char **r
 	spellings[1] = resolved;
 
 	for (i = 0; i < 2; i++) {
-		bool scratch;
-
 		if (re_search(SECRET_PATHS, spellings[i]) ||
 		    CommandPolicy::holds_credentials(spellings[i])) {
 			*refusal = sp_fmt("%s holds credentials and is never read.", literal);
 
 			return NULL;
-		}
-
-		scratch = session_scratch_foreign(spellings[i]);
-
-		if (sp_err())
-			return NULL;
-
-		scratch = scratch || session_scratch_contains(spellings[i]);
-
-		if (sp_err())
-			return NULL;
-
-		if (scratch) {
-			*refusal = sp_fmt("%s is where sessions keep their /tmp: this session's own "
-					  "is /tmp, and no other is read.", literal);
-
-			return NULL;
-		}
-	}
-
-	spec = SandboxSpec::create();
-
-	for (i = 0; fixed_sandbox_mount_points[i]; i++)
-		mounts[count++] = fixed_sandbox_mount_points[i];
-
-	mounts[count++] = spec->home;
-	mounts[count++] = spec->tmpdir;
-	mounts[count++] = spec->workspace_mount;
-
-	for (i = 0; i < (int)count; i++) {
-		for (j = 0; j < 2; j++) {
-			char *prefix = sp_cat(sp_rstrip_chars(spellings[j], "/"), "/", NULL);
-
-			if (sp_streq(spellings[j], mounts[i]) || sp_startswith(mounts[i], prefix)) {
-				*refusal = sp_fmt("%s contains the sandbox's own mounts and cannot be "
-						  "exposed — name a subdirectory.", literal);
-
-				return NULL;
-			}
 		}
 	}
 
@@ -1013,12 +956,12 @@ const char *CommandPolicy::outside_read_target(const char *value, const char **r
 }
 
 /**
- * @brief Splits path operands into outside reads to bind, and a first refusal.
+ * @brief Splits path operands into outside reads, and a first refusal.
  *
  * @param self      Classifier.
  * @param operands  Words that may name paths.
  * @param refusal   Receives the first refusal, or "".
- * @return The paths to bind; empty when something is refused.
+ * @return The outside paths read; empty when something is refused.
  */
 
 static Strv *outside_reads(const CommandPolicy *self,
@@ -1032,7 +975,7 @@ static Strv *outside_reads(const CommandPolicy *self,
 	for (i = 0; i < operands->len; i++) {
 		const char *operand = operands->items[i], *target, *denied;
 
-		if (!sp_startswith(operand, "/") || self->inside_sandbox(operand))
+		if (!sp_startswith(operand, "/") || self->inside_workspace(operand))
 			continue;
 
 		target = self->outside_read_target(operand, &denied);
@@ -1048,11 +991,11 @@ static Strv *outside_reads(const CommandPolicy *self,
 
 		/*
 		 * `/root/../elsewhere` can land back inside a declared tree; that
-		 * is an ordinary workspace path and must not be re-bound read-only.
+		 * is an ordinary workspace path, not an outside read.
 		 */
 
 		if (target && !binds->contains(target) &&
-		    !self->inside_sandbox(target))
+		    !self->inside_workspace(target))
 			binds->push(target);
 	}
 
@@ -1060,47 +1003,34 @@ static Strv *outside_reads(const CommandPolicy *self,
 }
 
 /**
- * @brief Tells whether a path lies under a workspace mount, primary or secondary.
+ * @brief Tells whether a path lies under a workspace tree, primary or secondary.
  *
- * The /workspace literals, /dev, /proc and the session's own /tmp count as
- * inside. A path with a ".." component never does.
+ * /dev, /proc, /tmp and the session's scratch count as inside. A path with
+ * a ".." component never does.
  *
  * @param value  Path as the command names it.
- * @return True when the path is provably inside the sandbox's own trees.
+ * @return True when the path is provably inside the workspace's own trees.
  */
 
-bool CommandPolicy::inside_sandbox(const char *value) const
+bool CommandPolicy::inside_workspace(const char *value) const
 {
-	const char *tmpdir;
 	size_t i;
 
-	/* /workspace/../etc is not a workspace path. */
+	/* /tmp/../etc is not a temporary path. */
 
 	if (sp_split(value, "/")->contains(".."))
 		return false;
 
-	if (sp_streq(value, "/workspace") || sp_startswith(value, "/workspace/") ||
-	    sp_startswith(value, "/workspaces/"))
+	if (sp_startswith(value, "/dev/") || sp_startswith(value, "/proc/") ||
+	    sp_streq(value, "/tmp") || sp_startswith(value, "/tmp/") ||
+	    session_scratch_contains(value))
 		return true;
 
-	/*
-	 * /dev and /proc are the sandbox's own: a host /dev/null bound over its
-	 * device node cannot be opened in the user namespace.
-	 */
+	for (i = 0; i < this->tree_roots->len; i++) {
+		const char *root = this->tree_roots->items[i];
 
-	if (sp_startswith(value, "/dev/") || sp_startswith(value, "/proc/"))
-		return true;
-
-	tmpdir = sp_rstrip_chars(SandboxSpec::create()->tmpdir, "/");
-
-	if (sp_streq(value, tmpdir) || sp_startswith(value, sp_cat(tmpdir, "/", NULL)))
-		return true;
-
-	for (i = 0; i < this->mount_roots->len; i++) {
-		const char *mount = this->mount_roots->items[i];
-
-		if (sp_streq(value, mount) ||
-		    sp_startswith(value, sp_cat(sp_rstrip_chars(mount, "/"), "/", NULL)))
+		if (sp_streq(value, root) ||
+		    sp_startswith(value, sp_cat(sp_rstrip_chars(root, "/"), "/", NULL)))
 			return true;
 	}
 
@@ -1111,26 +1041,25 @@ bool CommandPolicy::inside_sandbox(const char *value) const
  * @brief Creates a classifier bound to no workspace.
  *
  * @param capability_policy  Per-mode capability boundary; NULL for the default one.
- * @param mount_roots        Paths the sandbox exposes the workspace at; NULL for none.
- *                           The list is copied.
+ * @param tree_roots         The workspace's trees; NULL for none. The list is copied.
  * @return The classifier.
  */
 
 CommandPolicy *CommandPolicy::create(const CapabilityPolicy *capability_policy,
-					     const Strv *mount_roots)
+					     const Strv *tree_roots)
 {
 	CommandPolicy *self = SP_NEW(CommandPolicy);
 
 	self->capability_policy = capability_policy ? capability_policy
 						    : tool_primitives_default_capability_policy();
-	self->mount_roots = mount_roots ? mount_roots->copy() : Strv::create();
+	self->tree_roots = tree_roots ? tree_roots->copy() : Strv::create();
 	self->workspace = NULL;
 
 	return self;
 }
 
 /**
- * @brief Teaches the classifier where a workspace's trees are mounted.
+ * @brief Teaches the classifier where a workspace's trees are.
  *
  * Called on every project switch: the acceptable absolute paths change with
  * the workspace.
@@ -1140,43 +1069,22 @@ CommandPolicy *CommandPolicy::create(const CapabilityPolicy *capability_policy,
 
 void CommandPolicy::bind_workspace(Workspace *workspace)
 {
-	Set *values = Set::create();
-	const char *mount, *key;
-	Map *mounts;
-	void *value;
-
 	if (!workspace) {
-		this->mount_roots = Strv::create();
+		this->tree_roots = Strv::create();
 		this->workspace = NULL;
 
 		return;
 	}
 
 	this->workspace = workspace;
-	mount = Workspace::effective_mount_root(workspace->root, NULL);
-
-	if (!mount)
-		return;
-
-	mounts = workspace->mount_map(mount,
-				     !sp_streq(mount, SandboxSpec::create()->workspace_mount));
-
-	if (!mounts)
-		return;
-
-	SP_MAP_FOREACH(mounts, key, value) {
-		(void)key;
-		Set::add(values, static_cast<const char*>(value));
-	}
-
-	this->mount_roots = values->sorted();
+	this->tree_roots = workspace->roots()->sorted();
 }
 
 /**
  * @brief Names the trees a refused path could have been in.
  *
  * @return The workspace's own hint; before a workspace is bound, the first
- *         mount roots, or "" when there is none.
+ *         tree roots, or "" when there is none.
  */
 
 const char *CommandPolicy::boundary_hint() const
@@ -1184,10 +1092,10 @@ const char *CommandPolicy::boundary_hint() const
 	if (this->workspace)
 		return this->workspace->boundary_hint(true);
 
-	if (!this->mount_roots->len)
+	if (!this->tree_roots->len)
 		return "";
 
-	return sp_fmt(" Writable trees: %s.", sp_join(", ", Strv::slice(this->mount_roots, 0, 3)));
+	return sp_fmt(" Writable trees: %s.", sp_join(", ", Strv::slice(this->tree_roots, 0, 3)));
 }
 
 /**
@@ -1568,7 +1476,7 @@ static bool is_module_test_run(const Strv *argv)
 }
 
 static bool runs_code(const char *binary);
-static bool sandbox_runs_code(const char *binary);
+static bool only_runs_code(const char *binary);
 
 /**
  * @brief Tells whether the allowlists say what a program does.
@@ -1599,17 +1507,17 @@ static bool is_known_binary(const char *binary)
 
 static bool runs_code(const char *binary)
 {
-	return Set::has(S(dangerous_bins), binary) && !sandbox_runs_code(binary);
+	return Set::has(S(dangerous_bins), binary) && !only_runs_code(binary);
 }
 
 /**
- * @brief Tells an interpreter or shell: it runs inside the sandbox like `make`.
+ * @brief Tells an interpreter or shell: it runs code like `make`.
  *
  * @param binary  Program name.
  * @return True for such a program.
  */
 
-static bool sandbox_runs_code(const char *binary)
+static bool only_runs_code(const char *binary)
 {
 	return Set::has(S(code_runners), binary) || re_full(VERSIONED_INTERPRETER, binary);
 }
@@ -1621,7 +1529,7 @@ static bool sandbox_runs_code(const char *binary)
  *
  * @param self  Classifier.
  * @param argv  Words of the command.
- * @return The paths; empty for a program inside the sandbox or named by name.
+ * @return The paths; empty for a program inside the workspace or named by name.
  */
 
 static Strv *program_reads(const CommandPolicy *self,
@@ -1631,7 +1539,7 @@ static Strv *program_reads(const CommandPolicy *self,
 	Strv *parents;
 	size_t i;
 
-	if (!sp_startswith(program, "/") || self->inside_sandbox(program))
+	if (!sp_startswith(program, "/") || self->inside_workspace(program))
 		return Strv::create();
 
 	parents = sp_path_parents(program);
@@ -1825,7 +1733,7 @@ static const char *stage_danger(const CommandPolicy *self, const Strv *argv,
 		}
 	}
 
-	if (Set::has(S(dangerous_bins), binary) && !sandbox_runs_code(binary))
+	if (Set::has(S(dangerous_bins), binary) && !only_runs_code(binary))
 		return sp_fmt("'%s' is not allowlisted, so the pipeline that contains it cannot run.",
 			      argv->items[0]);
 
@@ -2606,7 +2514,7 @@ static void add_paths(Strv *into, const Strv *paths)
  * @brief Best-effort stage analysis; this intentionally is not a shell parser.
  *
  * filesystem:read is unconditional: a pipeline exists to act on the
- * workspace, and without it the sandbox mounts an empty directory instead.
+ * workspace.
  *
  * @param self     Classifier.
  * @param command  Command, here-document bodies already dropped.
@@ -2722,7 +2630,7 @@ static struct shell_scan shell_capabilities(const CommandPolicy *self,
 			 */
 
 			escapes = !Set::has(S(redirect_sinks), target) &&
-				  !self->inside_sandbox(target) &&
+				  !self->inside_workspace(target) &&
 				  (sp_startswith(target, "/") || sp_startswith(target, "../") ||
 				   sp_contains(target, "/../") || sp_streq(target, ".."));
 
@@ -3775,8 +3683,8 @@ CommandAssessment *CommandPolicy::classify_script(const char *command) const
 /**
  * @brief Attaches vetted outside paths to an assessment that may run.
  *
- * No classification is changed: the paths are exposed read-only, and the
- * mount stays the write boundary.
+ * No classification is changed: the paths are recorded and the read
+ * requires host:read.
  *
  * @param assessment  Assessment to extend; it is not modified.
  * @param host_reads  Paths to expose; NULL for none. The list is copied.
@@ -3833,7 +3741,7 @@ static CommandAssessment *classify_argv(const CommandPolicy *self,
 		return assessment(command, argv, COMMAND_CLASSIFICATION_DANGEROUS,
 				  stage_danger(self, argv, 0), NULL, NULL);
 
-	if (sandbox_runs_code(binary) ||
+	if (only_runs_code(binary) ||
 	    (strchr(argv->items[0], '/') && !Set::has(S(dangerous_bins), binary))) {
 		/* What a launcher is handed (`bash -c 'rm -rf src'`) is judged as the command it is. */
 
@@ -3987,7 +3895,7 @@ AuthorizationResult *CommandPolicy::authorize(const CommandAssessment *assessmen
 
 	/*
 	 * Kept only for the class that exists to mutate: a read-only pipeline
-	 * needs no write capability, and SAFE mounts every root read-only.
+	 * needs no write capability.
 	 */
 
 	if (mode == EXECUTION_MODE_SAFE && kind == COMMAND_CLASSIFICATION_WORKSPACE_MUTATING)

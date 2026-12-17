@@ -667,7 +667,7 @@ Vec *ProjectCheckProvider::evidence(const NormativeConstraintSet *packet,
 		if (!this->runner) {
 			status = NORMATIVE_EVIDENCE_NOT_RUN;
 			code = NULL;
-			output = "no confined runner for project checks";
+			output = "no command runner for project checks";
 		} else if (this->runner(this->runner_ctx, binding->command, &status, &code,
 					&output) < 0) {
 			if (!sp_err_is(&Exception))

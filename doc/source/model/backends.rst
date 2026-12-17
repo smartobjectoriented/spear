@@ -398,8 +398,8 @@ browser is an outward-facing side effect, and this harness does not take those
 implicitly.  It requires a **terminal** — a piped or cron run fails closed with
 the manual instructions instead of blocking on a prompt nobody can answer.  And
 the login runs as an ordinary supervisor-side subprocess, deliberately **outside
-the tool sandbox**: it needs the network, a browser, and write access to
-``~/.config/anthropic``, none of which a tool call is ever granted.  It belongs
+the tool path**: it needs the network, a browser, and write access to
+``~/.config/anthropic``, which the tool policy does not grant together.  It belongs
 to the same class of setup actions as starting the model server.
 
 Every failure is closed: declining, a missing ``ant`` binary (the message

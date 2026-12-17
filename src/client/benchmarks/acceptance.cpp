@@ -2,14 +2,12 @@
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Runs a task's oracle tests against the workspace a run left behind, in a
- * sandboxed duplicate of it, through the child runner staged beside them.
+ * duplicate of it, through the child runner staged beside them.
  */
 
 #include <client/benchmarks/acceptance.h>
-#include <client/harness/sandbox/resource_control.h>
-#include <client/harness/sandbox/sandbox.h>
-#include <client/harness/sandbox/tool_runtime.h>
-#include <client/harness/sandbox/workspace.h>
+#include <client/harness/execution/tool_runtime.h>
+#include <client/harness/execution/workspace.h>
 #include <client/harness/tool_primitives.h>
 #include <common/sp_fs.h>
 
@@ -18,10 +16,7 @@
 #define CHILD_PROGRAM "spear-chat"
 #define CHILD_NAME "run_tests"
 
-/*
- * One sandbox per timeout for the whole scoring process: preflight happens
- * once instead of once per task.
- */
+/* One runner per timeout for the whole scoring process. */
 
 static Map *runners;
 
@@ -43,12 +38,8 @@ static ToolRuntimeCommandRunner *runner_for(int64_t timeout)
 	runner = static_cast<ToolRuntimeCommandRunner*>(runners->get(key));
 
 	if (!runner) {
-		BubblewrapSandbox *sandbox;
-
-		sandbox = BubblewrapSandbox::create(
-			SP_TEMP(struct bubblewrap_sandbox_opts, { .timeout_seconds = timeout }));
 		runner = ToolRuntimeCommandRunner::create(SP_TEMP(struct tool_runtime_command_runner_opts, {
-			.timeout_seconds = timeout, .sandbox = sandbox }));
+			.timeout_seconds = timeout }));
 		runners->set(key, runner);
 	}
 
@@ -143,10 +134,8 @@ static bool run_in(const char *directory, const char *root, const sp_val *tests,
 {
 	static const char *const ignored[] = { ".git", ".build", "*.o" };
 	Strv *ignore = Strv::create();
-	ExecutionProfile *profile;
 	Workspace *workspace = NULL;
 	ToolResult *result = NULL;
-	Set *capabilities;
 	Strv *names, *argv;
 	char *copy = sp_path_join(directory, "workspace", NULL);
 	sp_val *parsed, *item;
@@ -167,21 +156,12 @@ static bool run_in(const char *directory, const char *root, const sp_val *tests,
 	if (!runner)
 		runner = runner_for(timeout);
 
-	capabilities = Set::of(
-		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_FILESYSTEM_READ),
-		tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_WORKSPACE_WRITE), NULL);
-	profile = execution_profile_from_capabilities(capabilities, NULL, NULL);
-
-	if (!profile)
-		return false;
-
 	argv = Strv::of(ACCEPTANCE_ORACLE_DIR "/" CHILD_NAME, "acceptance-child", NULL);
 	argv->extend(names);
-	workspace = Workspace::from_path(copy, false, NULL);
+	workspace = Workspace::from_path(copy, NULL);
 
 	if (workspace)
-		result = runner->run_sandboxed(workspace, argv, profile,
-								   NULL, NULL);
+		result = runner->run(workspace, argv, NULL);
 
 	if (!result) {
 		if (!sp_err_is(&OSError) && !sp_err_is(&ValueError))
@@ -198,7 +178,7 @@ static bool run_in(const char *directory, const char *root, const sp_val *tests,
 	if (sp_streq(result->status, "cancelled") ||
 	    (sp_empty(result->stdout) && !sp_streq(result->status, "ok") && !result->exit_code)) {
 		/*
-		 * The sandbox itself refused or never started the command: no test
+		 * The runner itself refused or never started the command: no test
 		 * ran, so nothing was decided.
 		 */
 
@@ -244,17 +224,16 @@ static bool run_in(const char *directory, const char *root, const sp_val *tests,
 }
 
 /**
- * @brief Runs a task's oracle tests in a sandboxed duplicate of a workspace.
+ * @brief Runs a task's oracle tests in a duplicate of a workspace.
  *
  * The workspace is duplicated into a temporary directory, without its
  * version-control data and build products (.build/, object files); the
  * spear-chat executable, found beside the running one, is copied under
- * ACCEPTANCE_ORACLE_DIR with the tests and run there as acceptance-child,
- * with read access to the filesystem and write access to the duplicate only.
+ * ACCEPTANCE_ORACLE_DIR with the tests and run there as acceptance-child.
  * The temporary directory is removed before returning.
  *
- * One report per test file is expected. A sandbox that cannot be established,
- * or that refuses or never starts the command, yields a single report of
+ * One report per test file is expected. A runner that refuses or never
+ * starts the command yields a single report of
  * status "not_run"; output that is not the expected JSON, or that does not
  * hold one report per file, yields "unreadable" (or the reports received).
  * Neither is a pass: an oracle that could not be evaluated has decided
@@ -266,8 +245,7 @@ static bool run_in(const char *directory, const char *root, const sp_val *tests,
  * @param timeout  Seconds allowed for the whole run; callers default to 60.
  *                 Unused when a runner is given.
  * @param runner   Runner to execute through; NULL for the shared one of this
- *                 timeout, created on first use so that the sandbox preflight
- *                 happens once per scoring process.
+ *                 timeout, created on first use.
  * @param reports  Receives the list of per-file reports (dicts with "path",
  *                 "status" and either "tests" and "failures" or "error").
  *                 May be NULL.

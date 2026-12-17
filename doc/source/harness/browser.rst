@@ -236,9 +236,10 @@ Security boundary
   when present) and removes it after the last launcher exits.
 * The relay accepts one WebSocket connection, from SPEAR Chrome's origin, on
   its secret path.
-* Sandboxed commands cannot reach the controller: ``/run/spear-browser`` is
-  never bound into a sandbox, and the sandbox's network has no host loopback
-  (:doc:`/harness/network`).
+* Commands run as the same user in the same container as the controller,
+  and nothing separates them from ``/run/spear-browser`` or the loopback
+  relay (:doc:`/harness/network`): the boundary is the one connection the
+  relay accepts and the pairing approved in Chrome.
 * Page content is untrusted data: the model is told so, and
   ``browser_list``'s output is marked as such.
 * The boundary does not defend against a privileged host process or the

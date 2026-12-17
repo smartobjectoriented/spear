@@ -35,11 +35,8 @@
 #include <client/harness/safeguards/mutation_boundary.h>
 #include <client/harness/safeguards/persistence_check.h>
 #include <client/harness/safeguards/target_policy.h>
-#include <client/harness/safeguards/write_protection.h>
-#include <client/harness/sandbox/resource_control.h>
-#include <client/harness/sandbox/sandbox.h>
-#include <client/harness/sandbox/tool_runtime.h>
-#include <client/harness/sandbox/workspace.h>
+#include <client/harness/execution/tool_runtime.h>
+#include <client/harness/execution/workspace.h>
 #include <client/harness/tool_router.h>
 #include <client/state/tracing.h>
 #include <client/task/work_phase.h>
@@ -154,7 +151,6 @@ static int init_body(void)
 	st.command_policy = CommandPolicy::create(st.capability_policy, NULL);
 	runner.timeout_seconds = 45;
 	runner.max_output_chars = 10000;
-	runner.sandbox = BubblewrapSandbox::create(NULL);
 	st.command_runner = ToolRuntimeCommandRunner::create(&runner);
 
 	return 0;
@@ -215,25 +211,6 @@ static void ensure_init(void)
 }
 
 /**
- * @brief Where the sandbox shows the current workspace to a shell command.
- *
- * Asked of the sandbox rather than assumed, so what the prompt tells the
- * model and what a command sees cannot disagree.
- *
- * @return The mount path.
- */
-
-const char *session_workspace_sandbox_mount(void)
-{
-	ensure_init();
-
-	if (!st.workspace)
-		return SandboxSpec::create()->workspace_mount;
-
-	return Workspace::effective_mount_root(st.workspace->root, NULL);
-}
-
-/**
  * @brief The boundary every filesystem tool path must stay within.
  *
  * @return The workspace; NULL before a project is bound.
@@ -255,41 +232,20 @@ Workspace *session_workspace_workspace(void)
 
 char *session_workspace_extra_roots_note(void)
 {
-	const char *mount, *neutral = SandboxSpec::create()->workspace_mount;
 	Strv *items = Strv::create();
-	Map *mounts;
 
 	ensure_init();
 
 	if (!st.workspace || !st.workspace->extra_roots || !st.workspace->extra_roots->len)
 		return sp_strdup("");
 
-	mount = session_workspace_sandbox_mount();
-	mounts = st.workspace->mount_map(mount, !sp_streq(mount, neutral));
+	for (size_t i = 0; i < st.workspace->extra_roots->len; i++)
+		items->push(sp_fmt("`%s`", st.workspace->extra_roots->items[i]));
 
-	if (!sp_streq(mount, neutral)) {
-		for (size_t i = 0; i < st.workspace->extra_roots->len; i++)
-			items->push(sp_fmt("`%s`", (const char *)mounts->get(st.workspace->extra_roots->items[i])));
-
-		return sp_fmt(" Other declared trees are writable too, at their own paths: "
-			      "%s. Those paths work in bash AND in "
-			      "edit_file/write_file. Relative paths never reach them.",
-			      sp_join(", ", items));
-	}
-
-	for (size_t i = 0; i < st.workspace->extra_roots->len; i++) {
-		const char *inside = static_cast<const char*>(mounts->get(st.workspace->extra_roots->items[i]));
-		Strv *parts = sp_rsplit_n(inside, "/", 1);
-
-		items->push(parts->items[parts->len - 1]);
-	}
-
-	items->sort();
-
-	return sp_fmt(" Other declared trees are writable too, each mounted at "
-		      "`%ss/<name>`: %s. That path works in bash AND "
-		      "in edit_file/write_file — use it, never the host path. Relative "
-		      "paths never reach them.", mount, sp_join(", ", items));
+	return sp_fmt(" Other declared trees are writable too, at their own paths: "
+		      "%s. Those paths work in bash AND in "
+		      "edit_file/write_file. Relative paths never reach them.",
+		      sp_join(", ", items));
 }
 
 /**
@@ -431,8 +387,7 @@ int session_workspace_set_project(const sp_val *spec)
 			extra->push(tree);
 	}
 
-	st.workspace = Workspace::from_path(st.project_root,
-					   args->contains("--allow-absolute-paths"), extra);
+	st.workspace = Workspace::from_path(st.project_root, extra);
 
 	if (!st.workspace)
 		return -1;
@@ -733,8 +688,8 @@ const char *session_workspace_resolve_path(const char *path)
 /**
  * @brief Vets a read beyond the declared trees.
  *
- * Such a read happens on this side of the sandbox, where no mask hides a
- * credential, so a directory holding one is refused whole.
+ * No mask hides a credential from the file tools, so a directory holding
+ * one is refused whole.
  *
  * @param path  Path as the tool received it.
  * @return The path the read reaches; NULL when the path is not absolute, or
@@ -1311,166 +1266,6 @@ static Re *compiled(Re **slot, const char *pattern, int flags)
 }
 
 /**
- * @brief The exports a carried-over session could make that steer git while it writes.
- *
- * @return The pattern.
- */
-
-static Re *steering_export_re(void)
-{
-	static Re *re;
-
-	return compiled(&re, "^(?:GIT_(?!PAGER$)\\w+|XDG_\\w+|LD_\\w+|BASH_ENV|ENV|EDITOR|VISUAL)$",
-			0);
-}
-
-/**
- * @brief The variables a terminal session script restores before its command.
- *
- * @param script  The script; may be NULL.
- * @return Name to value (const char *).
- */
-
-static Map *session_exports(const char *script)
-{
-	static Re *declare, *unescape;
-	Strv *lines = sp_splitlines(sp_or(script, ""), false);
-	Map *found = Map::create();
-
-	for (size_t i = 0; i < lines->len; i++) {
-		Match *m = compiled(&declare, "declare -x ([A-Za-z_]\\w*)(?:=\"((?:[^\"\\\\]|\\\\.)*)\")?$",
-				 0)->match(
-			lines->items[i]);
-
-		if (m)
-			found->set(Match::group(m, 1),
-				   compiled(&unescape, "\\\\(.)", 0)->sub("\\1",
-					     sp_or(Match::group(m, 2), ""), 0));
-	}
-
-	return found;
-}
-
-/**
- * @brief Translates a path as the sandbox names it to the host's.
- *
- * @param aliases  Path inside the sandbox to host path (const char *).
- * @param path     The path; NULL gives NULL.
- * @return The host path.
- */
-
-static const char *host_path(const Map *aliases, const char *path)
-{
-	const char *inside;
-	void *outside;
-
-	if (!path)
-		return NULL;
-
-	SP_MAP_FOREACH(aliases, inside, outside) {
-		if (sp_streq(path, inside) ||
-		    sp_startswith(path, sp_cat(sp_rstrip_chars(inside, "/"), "/", NULL)))
-			return sp_cat((const char *)outside, path + strlen(inside), NULL);
-	}
-
-	return path;
-}
-
-/**
- * @brief Whether the session around a command makes its git something else.
- *
- * An export that redirects git or loads code into it, a HOME other than the
- * sandbox's, or a writable directory ahead of the system's git on PATH that
- * holds a `git`, or could by the time a second git command runs.
- *
- * @param cmd      The command.
- * @param script   The session script it runs in; may be NULL.
- * @param aliases  Path inside the sandbox to host path.
- * @return True when git is steered.
- */
-
-static bool git_is_steered(const char *cmd, const char *script, const Map *aliases)
-{
-	SandboxSpec *spec = SandboxSpec::create();
-	Map *exports = session_exports(script);
-	Strv *writable = st.workspace->roots();
-	Vec *stages;
-	Strv *entries;
-	const char *name, *home, *path;
-	void *value;
-	int64_t gits = 0;
-	bool several;
-
-	SP_MAP_FOREACH(exports, name, value) {
-		if (steering_export_re()->match(name))
-			return true;
-	}
-
-	home = static_cast<const char*>(exports->has("HOME") ? exports->get("HOME") : spec->home);
-
-	if (!sp_streq(home, spec->home))
-		return true;
-
-	writable->push(spec->home);
-
-	SP_MAP_FOREACH(aliases, name, value) {
-		writable->push(static_cast<const char*>(value));
-	}
-
-	stages = st.command_policy->stage_argvs(cmd, 0);
-
-	for (size_t i = 0; stages && i < stages->len; i++)
-		if (sp_streq(((Strv *)stages->items[i])->items[0], "git"))
-			gits++;
-
-	several = gits > 1;
-	path = static_cast<const char*>(exports->has("PATH") ? exports->get("PATH") : spec->path);
-	entries = sp_split(path, ":");
-
-	for (size_t i = 0; i < entries->len; i++) {
-		const char *entry = entries->items[i];
-		const char *host;
-
-		if (sp_streq(entry, "/usr/bin") || sp_streq(entry, "/bin"))
-			return false;
-
-		if (!sp_startswith(entry, "/"))
-			return true;
-
-		host = host_path(aliases, entry);
-
-		if (!sp_empty(write_protection_within(sp_path_realpath(host), writable)) &&
-		    (several || sp_fs_lexists(sp_path_join(host, "git", NULL))))
-			return true;
-	}
-
-	return false;
-}
-
-/**
- * @brief Mount path to host path, for every root bound away from its own path.
- *
- * @return The aliases (const char *).
- */
-
-static Map *host_aliases(void)
-{
-	const char *mount = Workspace::effective_mount_root(st.workspace->root, NULL);
-	Map *map = st.workspace->mount_map(mount,
-						 !sp_streq(mount, SandboxSpec::create()->workspace_mount));
-	Map *aliases = Map::create();
-	const char *host;
-	void *inside;
-
-	SP_MAP_FOREACH(map, host, inside) {
-		if (!sp_streq(static_cast<const char*>(inside), host))
-			aliases->set(static_cast<const char*>(inside), (void *)host);
-	}
-
-	return aliases;
-}
-
-/**
  * @brief The pattern of a word the shell would expand, which cannot be read here.
  *
  * @return The pattern.
@@ -1495,15 +1290,14 @@ struct stage_where {
  *
  * @param cmd      The command.
  * @param cwd      Where it starts.
- * @param aliases  Path inside the sandbox to host path.
  * @return The stages (struct stage_where *).
  */
 
-static Vec *stages_where(const char *cmd, const char *cwd, const Map *aliases)
+static Vec *stages_where(const char *cmd, const char *cwd)
 {
 	Vec *stages = st.command_policy->stage_argvs(cmd, 0);
 	Vec *out = Vec::create();
-	const char *directory = host_path(aliases, cwd);
+	const char *directory = cwd;
 
 	for (size_t i = 0; stages && i < stages->len; i++) {
 		Strv *argv = static_cast<Strv*>(stages->items[i]);
@@ -1522,7 +1316,7 @@ static Vec *stages_where(const char *cmd, const char *cwd, const Map *aliases)
 				directory = NULL;
 			else
 				directory = sp_path_normpath(sp_path_join(
-					directory, host_path(aliases, operands->items[0]), NULL));
+					directory, operands->items[0], NULL));
 
 			continue;
 		}
@@ -1600,8 +1394,7 @@ static const char *git_clean_targets(const char *cmd, const char *cwd, Strv **ta
 {
 	static const char *unlisted =
 		"what this git clean would remove could not be listed, so it cannot run";
-	Map *aliases = host_aliases();
-	Vec *stages = stages_where(cmd, cwd, aliases);
+	Vec *stages = stages_where(cmd, cwd);
 
 	*targets = Strv::create();
 
@@ -1638,7 +1431,7 @@ static const char *git_clean_targets(const char *cmd, const char *cwd, Strv **ta
 
 		for (size_t i = 0; directories && i < directories->len; i++)
 			directory = sp_path_normpath(sp_path_join(
-				directory, host_path(aliases, directories->items[i]), NULL));
+				directory, directories->items[i], NULL));
 
 		at = Strv::index(argv, "clean");
 		arguments = Strv::slice(argv, at + 1, SP_END);
@@ -1740,7 +1533,6 @@ static const char *session_cleanup(const char *cmd, const char *cwd, Strv **targ
 {
 	Vec *plan = st.command_policy->cleanup_plan(cmd);
 	Strv *found = Strv::create();
-	Map *aliases;
 	const char *directory;
 
 	*targets = Strv::create();
@@ -1748,22 +1540,21 @@ static const char *session_cleanup(const char *cmd, const char *cwd, Strv **targ
 	if (!plan)
 		return "";
 
-	aliases = host_aliases();
-	directory = host_path(aliases, cwd);
+	directory = cwd;
 
 	for (size_t i = 0; i < plan->len; i++) {
 		struct command_policy_cleanup_step *step = static_cast<struct command_policy_cleanup_step*>(plan->items[i]);
 
 		if (sp_streq(step->kind, "cd")) {
 			directory = sp_path_normpath(sp_path_join(
-				directory, host_path(aliases, step->words->items[0]), NULL));
+				directory, step->words->items[0], NULL));
 			continue;
 		}
 
 		for (size_t k = 0; k < step->words->len; k++) {
 			const char *word = step->words->items[k];
 			char *path = sp_path_normpath(sp_path_join(directory,
-								   host_path(aliases, word), NULL));
+								   word, NULL));
 			const char *refusal;
 
 			if (!sp_fs_lexists(path))
@@ -1846,13 +1637,12 @@ static Re *session_cd_re(void)
 /**
  * @brief Decides where a terminal command starts.
  *
- * The session's directory is carried from one command to the next, but the
- * sandbox is built anew for each. A directory outside the trees is bound
- * read-only; one that is gone, or that no read may reach, gives way to the
- * workspace root.
+ * The session's directory is carried from one command to the next. A
+ * directory outside the trees is an outside read of the command; one that is
+ * gone, or that no read may reach, gives way to the workspace root.
  *
  * @param cwd    Directory the session is in; may be NULL or "".
- * @param bind   Receives a path to bind for the command, or NULL.
+ * @param bind   Receives the outside directory the command reads, or NULL.
  * @param moved  Receives why the start differs from `cwd`; "" when it does not.
  * @return Where the command starts.
  */
@@ -1867,12 +1657,12 @@ const char *session_workspace_session_start(const char *cwd, const char **bind,
 	*moved = "";
 
 	if (st.workspace)
-		root = Workspace::effective_mount_root(st.workspace->root, NULL);
+		root = st.workspace->root;
 
 	if (sp_empty(cwd) || !root || sp_streq(sp_path_normpath(cwd), sp_path_normpath(root)))
 		return cwd;
 
-	if (st.command_policy->inside_sandbox(cwd)) {
+	if (st.command_policy->inside_workspace(cwd)) {
 		const char *resolved = session_workspace_resolve_path(cwd);
 		bool reachable = resolved && sp_fs_is_dir(resolved);
 
@@ -2013,7 +1803,7 @@ static Vec *watched_writes(const char *cmd, const char *cwd, bool *ok)
 
 	for (size_t i = 0; i < targets->len; i++) {
 		struct verdict_write_target *target = static_cast<struct verdict_write_target*>(targets->items[i]);
-		const char *host = st.workspace->from_mount_path(target->path, NULL);
+		const char *host = target->path;
 
 		if (st.workspace->containing_root(host)) {
 			struct verdict_write_target *copy = SP_NEW(struct verdict_write_target);
@@ -2260,7 +2050,7 @@ static bool subset(const Set *a, const Set *b)
 }
 
 /**
- * @brief Runs a shell command through classification, authorisation and the sandbox.
+ * @brief Runs a shell command through classification, authorisation and the runner.
  *
  * The command is what is classified and authorised. `exec_cmd`, when given,
  * runs in its place: the same command inside a script the harness built,
@@ -2279,16 +2069,14 @@ session_workspace_run_cmd_result(const char *cmd,
 {
 	static const struct session_workspace_run_cmd_result_opts defaults = { .need_confirm = true };
 	struct audit_logger_record_mutation_opts aopts = { 0 };
-	struct execution_profile_from_capabilities_opts popts = { 0 };
 	CommandAssessment *assessment;
 	AuthorizationResult *authorization;
 	Set *missing, *granted, *available;
-	Strv *cleanup, *protected_ = Strv::create(), *git_dirs = Strv::create();
-	ExecutionProfile *profile;
-	ToolResult *availability, *result;
+	Strv *cleanup;
+	ToolResult *result;
 	const char *exec_cmd, *cwd, *start_bind = NULL, *recognised, *base_cwd, *kind, *reason;
 	enum execution_mode mode;
-	bool read_only_test = false, sandboxed = false, builds;
+	bool read_only_test = false, builds;
 
 	ensure_init();
 
@@ -2343,7 +2131,7 @@ session_workspace_run_cmd_result(const char *cmd,
 
 	/*
 	 * A turn told not to change anything may still run what it looks with,
-	 * under the session's own mode, the trees mounted read-only.
+	 * under the session's own mode.
 	 */
 
 	if (!authorization->allowed() && sp_streq(kind, "request") &&
@@ -2433,78 +2221,9 @@ session_workspace_run_cmd_result(const char *cmd,
 	if (read_only_test)
 		Set::del(granted, cap(TOOL_PRIMITIVES_CAPABILITY_WORKSPACE_WRITE));
 
-	/* SPEAR_SANDBOX_NETWORK=all gives every command the network; --no-network still closes it. */
-
-	if (sp_streq(sp_lower(sp_strip(sp_or(getenv("SPEAR_SANDBOX_NETWORK"), ""))), "all") &&
-	    Set::has(available, cap(TOOL_PRIMITIVES_CAPABILITY_NETWORK)))
-		Set::add(granted, cap(TOOL_PRIMITIVES_CAPABILITY_NETWORK));
-
 	builds = st.command_policy->builds(cmd);
 
-	/* What the command names that no tool may change is bound read-only under it. */
-
-	if (Set::has(granted, cap(TOOL_PRIMITIVES_CAPABILITY_WORKSPACE_WRITE)) && st.workspace) {
-		Map *aliases = host_aliases();
-		const char *tmpdir = st.command_runner->sandbox
-					     ? st.command_runner->sandbox->get_session_tmpdir()
-					     : NULL;
-		Strv *files;
-		Vec *steps;
-
-		if (tmpdir)
-			aliases->set(SandboxSpec::create()->tmpdir, (void *)tmpdir);
-
-		files = write_protection_command_files(cmd, st.workspace->roots(), base_cwd,
-						       builds, aliases);
-
-		if (!files)
-			return NULL;
-
-		for (size_t i = 0; i < files->len; i++) {
-			const char *path = files->items[i];
-			bool removed = false;
-
-			for (size_t k = 0; k < cleanup->len; k++)
-				if (sp_streq(path, cleanup->items[k]) ||
-				    sp_startswith(path, sp_cat(cleanup->items[k], "/", NULL)))
-					removed = true;
-
-			if (!removed)
-				protected_->push(path);
-		}
-
-		/* A git command keeps its own repository's records, when run as itself. */
-
-		steps = st.command_policy->git_writes(cmd);
-
-		if (steps && steps->len && !git_is_steered(cmd, exec_cmd, aliases))
-			git_dirs = write_protection_git_dirs(steps, st.workspace->roots(),
-							     base_cwd, aliases);
-	}
-
-	popts.git_dirs = git_dirs;
-	popts.guard_outputs = !builds;
-	popts.protected_paths = protected_;
-	popts.cleanup_paths = cleanup;
-	profile = execution_profile_from_capabilities(
-		granted,
-		Set::has(granted, cap(TOOL_PRIMITIVES_CAPABILITY_HOST_READ))
-			? assessment->host_read_paths : NULL,
-		&popts);
-
-	if (!profile)
-		return NULL;
-
-	/* Every authorised command crosses the same execution boundary. */
-
-	availability = st.command_runner->ensure_sandbox(st.workspace,
-								  profile);
-
-	if (!availability)
-		return NULL;
-
-	if (availability->ok()) {
-		BubblewrapSandbox *sandbox = st.command_runner->sandbox;
+	{
 		bool watched = Set::has(granted, cap(TOOL_PRIMITIVES_CAPABILITY_WORKSPACE_WRITE)) &&
 			       st.workspace;
 		Map *attach_before = watched ? attach_control_snapshot() : Map::create();
@@ -2516,7 +2235,9 @@ session_workspace_run_cmd_result(const char *cmd,
 		double started = attach_control_now();
 		Map *states = Map::create();
 		Vec *named = NULL;
-		int64_t default_timeout = 0, default_chars = 0;
+		ToolRuntimeCommandRunner *runner = st.command_runner;
+		int64_t default_timeout = runner->timeout_seconds;
+		int64_t default_chars = runner->max_output_chars;
 		Strv *argv;
 		bool named_ok = false;
 
@@ -2540,27 +2261,15 @@ session_workspace_run_cmd_result(const char *cmd,
 			}
 		}
 
-		if (sandbox) {
-			default_timeout = sandbox->timeout_seconds;
-			default_chars = sandbox->max_output_chars;
+		if (opts->timeout)
+			runner->timeout_seconds = opts->timeout;
 
-			if (opts->timeout)
-				sandbox->timeout_seconds = opts->timeout;
+		if (opts->output_chars && opts->output_chars > default_chars)
+			runner->max_output_chars = opts->output_chars;
 
-			if (opts->output_chars)
-				sandbox->max_output_chars = default_chars > opts->output_chars
-								    ? default_chars
-								    : opts->output_chars;
-		}
-
-		result = st.command_runner->run_sandboxed(st.workspace,
-								   argv, profile, availability,
-								   opts->cancellation);
-
-		if (sandbox) {
-			sandbox->timeout_seconds = default_timeout;
-			sandbox->max_output_chars = default_chars;
-		}
+		result = runner->run(st.workspace, argv, opts->cancellation);
+		runner->timeout_seconds = default_timeout;
+		runner->max_output_chars = default_chars;
 
 		if (!result)
 			return NULL;
@@ -2576,18 +2285,6 @@ session_workspace_run_cmd_result(const char *cmd,
 			if (!result)
 				return NULL;
 		}
-
-		/* A clone adds a repository, a build a generated tree: the next command must see them. */
-
-		if (builds || st.command_policy->writes_git(cmd))
-			write_protection_forget();
-
-		sandboxed = true;
-	} else {
-		result = availability;
-
-		if (opts->effects)
-			spv_set(opts->effects, "written", spv_list());
 	}
 
 	/* A read that left the declared trees is recorded even though it only reads. */
@@ -2598,10 +2295,8 @@ session_workspace_run_cmd_result(const char *cmd,
 		struct audit_logger_record_mutation_opts done = { 0 };
 
 		done.command = cmd;
-		done.sandboxed = spv_bool(sandboxed);
 		done.required_capabilities = assessment->required_capabilities;
 		done.granted_capabilities = granted;
-		done.execution_profile = profile->audit_metadata();
 
 		if (audit("command", mode, spv_bool(true), result, &done) < 0)
 			return NULL;
@@ -3111,7 +2806,7 @@ CommandPolicy *session_workspace_command_policy(void)
 }
 
 /**
- * @brief Command runner of the session, with its sandbox.
+ * @brief Command runner of the session.
  *
  * @return The runner.
  */

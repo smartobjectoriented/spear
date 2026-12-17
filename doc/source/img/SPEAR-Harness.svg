@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1514" height="665" viewBox="0 0 1514 665" role="img">
-<title>Tool execution harness</title><desc>Separate the decision, boundary, execution and observation layers. Host commands are not shell commands. Native Web and Browser Use run in the controller, not in a sandboxed terminal invocation.</desc>
+<title>Tool execution harness</title><desc>Separate the decision, boundary, execution and observation layers. Host commands are not shell commands. Native Web and Browser Use run in the controller, not in a terminal command.</desc>
 <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#64788D"/></marker></defs>
 <rect width="1514" height="665" rx="12" fill="#FFFFFF"/>
 <rect x="0" y="0" width="1514" height="6" rx="3" fill="#254C70"/>
@@ -50,8 +50,8 @@
 <rect x="630.0" y="286" width="254" height="116" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
 <rect x="631.0" y="295" width="4" height="98" rx="2" fill="#45897E"/>
 <text x="643.0" y="308" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">CommandRunner</text>
-<text x="643.0" y="331" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Workspace; execution profile;</text>
-<text x="643.0" y="349" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Bubblewrap</text>
+<text x="643.0" y="331" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Workspace; process group;</text>
+<text x="643.0" y="349" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">timeout</text>
 <rect x="928.0" y="286" width="254" height="116" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
 <rect x="929.0" y="295" width="4" height="98" rx="2" fill="#45897E"/>
 <text x="941.0" y="308" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Native Web</text>
@@ -85,5 +85,5 @@
 <rect x="686.0" y="596" width="13" height="13" rx="3" fill="#EDF3E4" stroke="#708B45"/>
 <text x="705.0" y="607" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Evidence / outcome</text>
 <line x1="34" x2="1480" y1="621" y2="621" stroke="#D7E0E8"/>
-<text x="34" y="640" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">Host commands are not shell commands. Native Web and Browser Use run in the controller, not in a sandboxed terminal invocation.</text>
+<text x="34" y="640" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">Host commands are not shell commands. Native Web and Browser Use run in the controller, not in a terminal command.</text>
 </svg>

@@ -824,12 +824,6 @@ if [ -n "$TOOLPATH" ]; then
     ENVS+=(-e "PATH=$TOOLPATH:${IMAGE_PATH:-/usr/local/bin:/usr/bin:/bin}")
 fi
 
-# The harness runs each command in a sandbox of its own, which binds these
-# directories too and keeps their entries on its PATH.
-
-BOUND="${BOUND# }"
-[ -n "$BOUND" ] && ENVS+=(-e "SPEAR_TOOLCHAINS=${BOUND// /:}")
-
 # The pause of SPEAR's cursor in Chrome, in milliseconds; 0 turns it off.
 
 case "${SPEAR_BROWSER_STEP_MS:-}" in
@@ -855,13 +849,27 @@ fi
 
 NAME="spear-$(printf '%s' "${WORKDIR##*/}" | tr -c 'A-Za-z0-9_.-' '-')-$$"
 
-# The harness bounds what each command may take, and refuses to run one when
-# nothing does. A container has no systemd to do it per command, so Docker
-# bounds the container and the harness is told so: the limits and the variable
-# go together. They hold your own builds too, hence most of the machine;
-# SPEAR_CONTAINER_MEMORY in the configuration file names another bound.
+# Docker, not the harness, bounds and confines what the session and its
+# commands may do: no capability, no privilege gain, the user's own uid, and
+# the limits below for the whole container. They hold your own builds too,
+# hence most of the machine by default. The configuration file sets them:
+# SPEAR_DOCKER_MEMORY, SPEAR_DOCKER_PIDS, SPEAR_DOCKER_CPUS, SPEAR_DOCKER_NETWORK
+# (host by default: the model's tunnel listens on the host's loopback) and
+# SPEAR_DOCKER_ARGS, further docker run options split on blanks.
 
-MEMORY="${SPEAR_CONTAINER_MEMORY:-$(awk '/^MemTotal:/ { printf "%dm", $2 * 3 / 4 / 1024 }' /proc/meminfo)}"
+MEMORY="${SPEAR_DOCKER_MEMORY:-$(awk '/^MemTotal:/ { printf "%dm", $2 * 3 / 4 / 1024 }' /proc/meminfo)}"
+LIMITS=(--memory "$MEMORY" --memory-swap "$MEMORY" --pids-limit "${SPEAR_DOCKER_PIDS:-4096}")
+[ -n "${SPEAR_DOCKER_CPUS:-}" ] && LIMITS+=(--cpus "$SPEAR_DOCKER_CPUS")
+# shellcheck disable=SC2206
+DOCKER_ARGS=(${SPEAR_DOCKER_ARGS:-})
+
+# The image itself is read-only: what a session writes goes to its state, the
+# mounted trees, or the tmpfs below, which programs built there must be able
+# to run from. SPEAR_DOCKER_READ_ONLY=0 lifts it.
+
+ROOTFS=()
+[ "${SPEAR_DOCKER_READ_ONLY:-1}" = 0 ] || ROOTFS=(--read-only --tmpfs /tmp:exec --tmpfs /var/tmp:exec
+    --tmpfs /run/spear-browser/requests:mode=1777)
 
 # The store opens the image's index read-write, and overlayfs then copies the
 # whole database into each new container: some 25 GB and tens of seconds at
@@ -890,14 +898,6 @@ mount_index "$(printf '%s\n' "$IMAGE_ENV" | sed -n 's/^SPEAR_SHIPPED_DB_PATH=//p
 mount_index "$(printf '%s\n' "$IMAGE_ENV" | sed -n 's/^SPEAR_PROJECT_DB_PATH=//p')" "$CONTENT"
 # Do not delete other projects' or base volumes when switching images.
 
-
-# The three --security-opt are what bubblewrap, the harness's sandbox, needs
-# to start inside a container; without them it refuses every command.
-
-# slirp4netns, the sandbox's network for a command granted one, opens
-# /dev/net/tun; without the device every such command fails to start.
-
-TUN=(); [ -c /dev/net/tun ] && TUN=(--device /dev/net/tun)
 
 # SPEAR Chrome and its pairing host come from the image, never from a tree
 # the container can write: the checkout and the project are mounted there.
@@ -1028,13 +1028,9 @@ banner() {
 
 docker run --rm --name "$NAME" "${NATIVE_ARGS[@]}" "${TTY[@]}" \
     "${TERMINAL_ENV[@]}" \
-    --security-opt seccomp=unconfined \
-    --security-opt apparmor=unconfined \
-    --security-opt systempaths=unconfined \
-    "${TUN[@]}" \
-    --memory "$MEMORY" --memory-swap "$MEMORY" --pids-limit 4096 \
-    -e SPEAR_RESOURCE_CONTROL=delegated \
-    --network host \
+    --cap-drop ALL --security-opt no-new-privileges \
+    "${ROOTFS[@]}" "${LIMITS[@]}" \
+    --network "${SPEAR_DOCKER_NETWORK:-host}" \
     --user "$(id -u):$(id -g)" \
     "${BACKEND[@]}" \
     -e "SPEAR_STATE_DIR=/state" \
@@ -1048,4 +1044,5 @@ docker run --rm --name "$NAME" "${NATIVE_ARGS[@]}" "${TTY[@]}" \
     "${BINDS[@]}" \
     -w "$WORKDIR" \
     "${ENTRY[@]}" \
+    "${DOCKER_ARGS[@]}" \
     "$IMAGE" "${ARGS[@]}"

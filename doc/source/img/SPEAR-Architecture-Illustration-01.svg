@@ -95,8 +95,9 @@
 <text x="634" y="807" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">tool_router.cpp</text>
 <rect x="910" y="726" width="250" height="96" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
 <rect x="911" y="734" width="4" height="80" rx="2" fill="#45897E"/>
-<text x="924" y="750" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Workspace &amp; Sandbox</text>
-<text x="924" y="771" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">bubblewrap; workspace.cpp</text>
+<text x="924" y="750" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Workspace &amp; Execution</text>
+<text x="924" y="771" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">workspace.cpp;</text>
+<text x="924" y="788" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">tool_runtime.cpp</text>
 <rect x="40" y="870" width="250" height="96" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
 <rect x="41" y="878" width="4" height="80" rx="2" fill="#45897E"/>
 <text x="54" y="894" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Native Web Tools</text>

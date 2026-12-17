@@ -5,8 +5,8 @@
 #
 #     docker run --rm -i --entrypoint spear-mcp IMAGE [--corpus NAME]
 #
-# It bypasses the entrypoint, which checks a sandbox and mounted trees that a
-# search server needs neither of.
+# It bypasses the entrypoint, which checks the mounted trees that a search
+# server does not need.
 
 # Its searches embed the query: the endpoint is started first when the
 # operator named none.

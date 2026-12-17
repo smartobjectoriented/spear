@@ -4,11 +4,11 @@
 Tool execution harness
 ======================
 
-``src/client/harness/`` holds the tool execution harness.  Six of its modules are
+``src/client/harness/`` holds the tool execution harness.  Five of its modules are
 the security and command-execution substrate: ``tool_primitives.cpp`` (modes,
 capabilities, ``ToolResult``), ``safeguards/command_policy.cpp``, and
-``sandbox/workspace.cpp``, ``sandbox/sandbox.cpp``, ``sandbox/resource_control.cpp``
-and ``sandbox/tool_runtime.cpp`` (the command runner and the audit logger).  The others sit above it: the control
+``execution/workspace.cpp``, ``execution/session_scratch.cpp`` and
+``execution/tool_runtime.cpp`` (the command runner and the audit logger).  The others sit above it: the control
 plane in front of the coding core (``control_plane.cpp``, ``safeguards/target_policy.cpp``,
 ``safeguards/refusal_breaker.cpp``, ``host_commands.cpp``); the tool lifecycle
 (``tool_registry.cpp``, ``tool_router.cpp``, ``tool_exposure.cpp``,
@@ -28,7 +28,7 @@ request with no standard engaged, and in the implementation pass of a
 :term:`MIXED` request (it needs an OpenAI-compatible endpoint). The core reaches
 the :term:`harness` through :term:`SpearHost` (``control_plane.cpp``), which
 calls the same router authorization, workspace resolution, :term:`target
-policy`, command policy and sandbox described below. External capabilities and
+policy`, command policy and command runner described below. External capabilities and
 :term:`workspace knowledge` add no tool (:ref:`control_plane`).
 
 **The normative runtime's tools** — the ``standard.*`` tools, the file and
@@ -120,7 +120,7 @@ method; the router's command and repeat behaviour are untouched.
 The web pair
 ============
 
-``search_internet`` finds pages; ``fetch_url`` reads one. The coding-core schema accepts only url and pages; the legacy registered tool can also save a file with separately authorized save_as.  Both run in the chat process rather than the sandboxed shell, so
+``search_internet`` finds pages; ``fetch_url`` reads one. The coding-core schema accepts only url and pages; the legacy registered tool can also save a file with separately authorized save_as.  Both run in the chat process rather than the shell, so
 reading works in ``SAFE``; saving is a mutation and takes the ordinary write
 authorization.  A long PDF comes back in slices and each names the ``pages``
 range that continues it — told only that the answer was truncated, a model
@@ -187,12 +187,6 @@ Decision layer — *what may run at all*
    * - ``CommandPolicy::authorize()`` → ``AuthorizationResult``
      - The outcome: the granted capabilities, or a terminal ``denied`` /
        ``cancelled`` result; in ``ASK`` the confirmation is asked here.
-   * - ``ExecutionProfile``
-     - The pure execution contract derived from granted capabilities:
-       ``workspace_read``, ``workspace_write``, ``shell_complex``,
-       ``network``, the vetted ``host_read_paths``, and the
-       not-yet-implemented ``gpu`` / ``ssh`` / ``container_runtime`` /
-       ``secrets_allowed``.
 
 Boundary layer — *where it runs*
 --------------------------------
@@ -205,30 +199,19 @@ Boundary layer — *where it runs*
    the parent of a not-yet-existing file before checking containment.
 
 ``CommandRunner``
-   Owns the resource contracts (``resource_limits``, ``cgroup_limits``) and
-   the sandbox instance.  This is the ownership boundary: the chat knows
-   nothing about ``MemoryMax``, ``TasksMax``, ``CPUQuota``, ``systemd-run`` or
-   unit names.
+   Runs an authorized argv directly, as a child process leading a process
+   group of its own, in the session workspace, with the session's
+   environment and its scratch as ``TMPDIR``.  It owns the wall timeout and
+   the per-stream output bound; a timeout or a cancelled turn kills the whole
+   group, ``SIGTERM`` then ``SIGKILL``, with bounded waits only.
 
 ``AuditLogger``
    Append-only, metadata only.  ``KEY=value`` assignments that look like
    secrets are redacted, and leading environment assignments are stripped
    before the executable summary is derived.
 
-Execution layer — *how it is confined*
---------------------------------------
-
-``BubblewrapSandbox``
-   ``bubblewrap_sandbox_build_argv()`` composes the structured bwrap argv; ``run()`` executes the
-   closed-network path; ``run_with_slirp()`` executes the network path.
-
-``ResourceLimits`` / ``CgroupLimits``
-   Two orthogonal resource contracts.  See :doc:`/harness/resource_control` for why
-   there are two and why neither replaces the other.
-
-``SystemdScopeRunner``
-   Knows systemd and nothing else.  Given an argv and a ``CgroupLimits`` it
-   produces a wrapped argv; it has no idea what a capability is.
+Result
+------
 
 ``ToolResult``
    The single result type: ``status``, a required one-line ``summary``,
@@ -250,13 +233,9 @@ Life of a tool call
 #. The classification is intersected with the capabilities the current mode
    grants.  Anything not granted ends here.
 #. In ``ASK`` mode a confirmation is requested for mutating or network work.
-#. ``ToolRuntimeCommandRunner::ensure_sandbox()`` preflights Bubblewrap — once, cached —
-   and for network work also preflights the full slirp path.
-#. ``BubblewrapSandbox::run()`` checks, **before spawning anything**:
-   the bwrap binary, ``prlimit`` if resource limits are active, the cgroup
-   mechanism if cgroup limits are active, and for network work the slirp
-   helper plus its pinned-namespace support.
-#. The command runs, wrapped as described in :doc:`/harness/sandbox`.
+#. ``ToolRuntimeCommandRunner`` runs the command directly, in its own
+   process group, under the wall timeout; isolation and privileges are the
+   container's (:ref:`isolation`).
 #. The substrate returns a ``ToolResult``; the router normalizes it as a
    ``ToolResultEnvelope``.
 #. Large safe output is kept in ``ResultStore`` while only a bounded preview is
@@ -264,16 +243,11 @@ Life of a tool call
 #. Grounded mutations update ``WorkingState`` and mutating attempts are
    recorded by ``AuditLogger``.
 
-Every one of the step-9 checks returns a ``failed`` ``ToolResult`` rather than
-proceeding in a degraded mode (:ref:`fail_closed`).
-
 A refusal of the :term:`target policy` attaches to the file, not to the tool
 (:ref:`control_plane`).  The decision is taken on the path as written and on
 the file it reaches, so a link or a ``..`` does not change it.  Git metadata
 (``.git`` and the git directory a ``.git`` file names) is refused the same
-way, and the sandbox binds it read-only under every command that may write,
-together with the protected files the command reaches and, unless it builds or
-tests, the generated and snapshot trees.
+way, for the file tools and for every shell write the command policy reads.
 
 .. _refusal_breaker:
 
@@ -292,75 +266,4 @@ emitted as a ``repeated_refusal_stopped`` trace event, kept when tracing is on
 The core's ``terminal`` has bounds of its own: a call runs for 180 s unless
 it asks for another ``timeout``, and one above 600 s is refused; its output is
 cut to 50 000 characters, keeping the head and the tail (``agent/tools.cpp``).
-The timeout replaces the sandbox's own default (45 s) for that call only.
-
-Once the sandbox is known to be down
-====================================
-
-The checks above decide one command at a time.  One conclusion outlives the
-command that reached it: when a command's output reports the sandbox missing,
-``tool_handlers_registered_command()`` (the :term:`normative runtime`'s command handler) records it on
-the turn's cache, and every later file write or deletion in that turn is
-refused explicitly instead of performed — the coding core's write and delete
-ports read the same mark.
-
-The reason is not sandbox purity but verifiability.  Without the sandbox
-nothing the model writes can be read back, compiled or run, so an edit made
-from retrieved context alone is a change nobody can check — and the answer the
-user needs is that the sandbox is down, not a plausible patch.  ``DENIED`` and
-not ``FAILED``: the tool did not break, it declined.
-
-The guard lives in the router's file handlers (``cli/tool_handlers.cpp``).
-``execute_tool`` in ``cli/tool_routing.cpp`` is a legacy compatibility facade over
-the same router, not a separate path that could bypass it.
-
-Preflight caching
-=================
-
-What preflight runs is described in :doc:`/harness/sandbox`.  Results are cached on the sandbox instance, and terminal failures
-(``ABSENT``, ``INEXECUTABLE``, ``REFUSED``) are remembered so a broken
-environment is not re-probed on every call.  The network preflight is cached
-per (sandbox, workspace) pair and invalidated when either changes.
-
-Containment poisoning
-=====================
-
-The network path has one failure mode that must never be retried blindly: the
-harness asked the sandbox child to die, and could not confirm that it did.
-
-If ``wait_pidfd_exit()`` (``harness/sandbox/sandbox.cpp``) cannot observe the child's termination, the sandbox
-sets ``network_containment_failed`` and every subsequent network request is
-refused for the lifetime of that sandbox object.  A namespace whose death is
-unverified may still hold a network namespace that a helper is attached to;
-continuing would mean starting a second helper against unknown state.
-
-Why the pidfd
-=============
-
-Every place the harness signals or observes the sandbox child, it does so
-through a **pidfd**, never a numeric PID:
-
-.. code-block:: c
-
-   sp_proc_pidfd_send_signal(pidfd, SIGKILL);   /* not kill(pid, ...) */
-
-A numeric PID can be reused between the moment it is read and the moment it is
-signalled.  On a machine that spawns processes as fast as a build does, that is
-not a theoretical concern.  ``stop_namespace_child()`` retries once through
-the *same* pidfd and has deliberately no ``kill()`` fallback.
-
-The pidfd and the namespace handles introduced in :doc:`/harness/network` have distinct
-roles that are worth keeping straight:
-
-.. list-table::
-   :header-rows: 1
-   :widths: 30 70
-
-   * - Handle
-     - Identity it pins
-   * - pidfd
-     - the *process* — liveness and safe signalling
-   * - ``ns/net`` fd, owner userns fd
-     - the *namespaces* — stable targets for the network helper
-
-Neither substitutes for the other, and the code does not conflate them.
+The timeout replaces the command runner's own default (45 s) for that call only.

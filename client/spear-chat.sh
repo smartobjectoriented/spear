@@ -56,23 +56,6 @@ case "${1:-}" in
     *) exec "$CHAT" "$@" ;;
 esac
 
-# ── move under the user manager when needed ──
-# The sandbox's resource control needs delegated cgroup controllers, and
-# systemd delegates them only to user@<uid>.service. An SSH session lands in
-# user-<uid>.slice/session-N.scope — a SIBLING of user@.service, not a child:
-# no controller delegated, and the bash tool fails closed ("cgroup controllers
-# not delegated"). In a graphical session the problem does not exist, hence a
-# breakage that only shows over ssh.
-# So we re-exec into a transient scope under user@.service. No root, and
-# nothing already running is touched.
-if [ -z "${SPEAR_IN_USER_SCOPE:-}" ] \
-   && ! grep -q "user@$(id -u)\.service" /proc/self/cgroup 2>/dev/null \
-   && command -v systemd-run >/dev/null 2>&1 \
-   && systemd-run --user --scope --quiet -- true >/dev/null 2>&1; then
-    export SPEAR_IN_USER_SCOPE=1     # recursion guard
-    exec systemd-run --user --scope --quiet -- "$0" "$@"
-fi
-
 # The release this is: "[spear vX.Y.Z] <script> <args>" on stderr, once.
 [ -r "$SCRIPT_DIR/../scripts/common/banner.sh" ] && . "$SCRIPT_DIR/../scripts/common/banner.sh"
 

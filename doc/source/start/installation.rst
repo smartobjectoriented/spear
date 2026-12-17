@@ -15,9 +15,9 @@ Prerequisites
 
    * - Requirement
      - Note
-   * - Linux with systemd
-     - the execution harness places each tool call in a transient user scope;
-       without a user manager it cannot apply resource control
+   * - Linux
+     - the client runs where its commands run: on the host, with the user's
+       own rights and no isolation, or in the container (:ref:`isolation`)
    * - A C++11 compiler, CMake 3.20 and ``pkg-config``
      - the harness is a set of C++ programs built from the checkout
    * - The build libraries
@@ -31,11 +31,8 @@ Prerequisites
        builds one when none is found
    * - An inference endpoint
      - local, remote or hosted — see :ref:`Model backends <backends>`
-   * - ``bubblewrap``
-     - the sandbox layer for untrusted commands
    * - Docker *(container path only)*
-     - run with the security options the harness requires
-       (:ref:`container`)
+     - isolates the commands and bounds their privileges (:ref:`container`)
 
 A GPU is a property of the *backend*, not of the client. The client itself is
 undemanding; a machine that cannot serve a model can still run SPEAR against
@@ -65,9 +62,8 @@ first use:
 
    $ client/deploy/preflight.sh
 
-On Ubuntu 24.04 and later, unprivileged user namespaces are restricted by
-AppArmor and ``bwrap`` cannot start; ``sudo client/deploy/enable-sandbox.sh``
-installs the profile that allows it.
+A native session runs the assistant's commands directly, with your rights and
+no isolation: the container is the way to confine them.
 
 The launcher is ``client/spear-chat.sh``; putting it on your ``PATH`` as
 ``spear-chat`` is the usual arrangement.
@@ -92,7 +88,7 @@ On Debian or Ubuntu the packages are:
    $ sudo apt-get install build-essential cmake pkg-config \
          libcurl4-openssl-dev libpcre2-dev libsqlite3-dev libxml2-dev \
          libssl-dev libgc-dev \
-         bubblewrap poppler-utils jq git curl
+         poppler-utils jq git curl
 
 The programs land in ``bin/``; ``BUILD`` names another build directory and
 ``JOBS`` the parallelism.
@@ -130,10 +126,10 @@ serve``.  ``spear-chat --help`` lists the groups after the chat's options,
      - ``context``, ``export``.
    * - ``setup``
      - ``machine-config``, ``backend-select``, ``bake-state``,
-       ``consolidate``, ``sandbox-probe``.
+       ``consolidate``.
    * - ``acceptance-child``
-     - A single command: runs a task's acceptance tests, in the sandbox
-       ``spear-chat`` is copied into for them.
+     - A single command: runs a task's acceptance tests, started by the
+       benchmark's command runner.
 
 The other programs of ``bin/``:
 

@@ -152,6 +152,73 @@ static void test_process_group(void)
 }
 
 /**
+ * @brief git's non-interactive defaults, and the GitLab token handed to git
+ *        only when it asks, through a helper whose words do not hold it.
+ */
+
+static void test_git_env(void)
+{
+	static const char *const cleared[] = {
+		"GIT_EDITOR", "GIT_TERMINAL_PROMPT", "GIT_PAGER", "PAGER", "GIT_CONFIG_COUNT",
+		"SPEAR_GITLAB_TOKEN", "SPEAR_GITLAB_TOKEN_FILE", "SPEAR_GITLAB_BASE_URL", NULL };
+	static const char *const fill =
+		"export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null; "
+		"printf 'protocol=https\nhost=git.example.org\n\n' | git credential fill";
+	char *root = sp_fs_mkdtemp("git-env-", NULL, NULL);
+	char *token_file = sp_path_div(root, "token", NULL);
+	Workspace *ws = Workspace::from_path(root, NULL);
+	ToolRuntimeCommandRunner *runner = ToolRuntimeCommandRunner::create(NULL);
+	ToolResult *result;
+	Strv *env;
+	size_t i;
+
+	for (i = 0; cleared[i]; i++)
+		sp_env_unset(cleared[i]);
+
+	env = tool_runtime_command_env();
+	SP_EXPECT(env->contains("GIT_EDITOR=true"));
+	SP_EXPECT(env->contains("GIT_TERMINAL_PROMPT=0"));
+	SP_EXPECT(env->contains("GIT_PAGER=cat"));
+	SP_EXPECT(env->contains("PAGER=cat"));
+	SP_EXPECT(!sp_contains(sp_join("\n", env), "GIT_CONFIG_COUNT"));
+
+	sp_env_set("GIT_EDITOR", "vi");
+	env = tool_runtime_command_env();
+	SP_EXPECT(env->contains("GIT_EDITOR=vi") && !env->contains("GIT_EDITOR=true"));
+	sp_env_unset("GIT_EDITOR");
+
+	sp_env_set("SPEAR_GITLAB_TOKEN", "glpat-secret");
+	sp_env_set("SPEAR_GITLAB_BASE_URL", "https://git.example.org/api/v4");
+	sp_env_set("GIT_CONFIG_COUNT", "1");
+	sp_env_set("GIT_CONFIG_KEY_0", "a.b");
+	sp_env_set("GIT_CONFIG_VALUE_0", "c");
+	env = tool_runtime_command_env();
+	SP_EXPECT(env->contains("GIT_CONFIG_COUNT=2") && !env->contains("GIT_CONFIG_COUNT=1"));
+	SP_EXPECT(env->contains("GIT_CONFIG_KEY_1=credential.https://git.example.org.helper"));
+
+	for (i = 0; i < env->len; i++)
+		SP_EXPECT(!sp_contains(env->items[i], "glpat-secret") ||
+			  sp_startswith(env->items[i], "SPEAR_GITLAB_TOKEN="));
+
+	result = sh(runner, ws, fill);
+	SP_EXPECT_STR(result->status, "ok");
+	SP_EXPECT(sp_contains(result->stdout, "username=oauth2\npassword=glpat-secret\n"));
+
+	sp_env_unset("SPEAR_GITLAB_TOKEN");
+	sp_fs_write_text(token_file, "glpat-file\n");
+	sp_env_set("SPEAR_GITLAB_TOKEN_FILE", token_file);
+	result = sh(runner, ws, fill);
+	SP_EXPECT(sp_contains(result->stdout, "password=glpat-file\n"));
+
+	for (i = 0; cleared[i]; i++)
+		sp_env_unset(cleared[i]);
+
+	sp_env_unset("GIT_CONFIG_KEY_0");
+	sp_env_unset("GIT_CONFIG_VALUE_0");
+	sp_fs_rmtree(root, true);
+}
+
+/**
  * @brief Runs every test of this file.
  *
  * @return 0 when every check passed, 1 otherwise.
@@ -162,6 +229,7 @@ int main(void)
 	sp_init();
 	SP_RUN(test_run);
 	SP_RUN(test_process_group);
+	SP_RUN(test_git_env);
 	SP_RUN(test_command_summary);
 	SP_RUN(test_record_fields);
 

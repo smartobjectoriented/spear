@@ -74,13 +74,99 @@ static char *decoded_head(const char *data, size_t len, int64_t max)
 			  max);
 }
 
+/*
+ * The GitLab token as git asks for it over HTTPS: read when git asks, from
+ * the variable or the file the operator configured, so that it is never in
+ * an argv, a configuration value or a log.
+ */
+
+#define GITLAB_CREDENTIAL_HELPER                                                      \
+	"!f() { test \"$1\" = get || return 0; echo username=oauth2; "                \
+	"if test -n \"$SPEAR_GITLAB_TOKEN\"; then echo \"password=$SPEAR_GITLAB_TOKEN\"; " \
+	"else echo \"password=$(cat \"$SPEAR_GITLAB_TOKEN_FILE\")\"; fi; }; f"
+
 /**
- * @brief SPEAR's environment, with TMPDIR set to the session's scratch.
+ * @brief Gives the value of a variable of a "KEY=VALUE" list.
+ *
+ * @param env   The list.
+ * @param name  The variable.
+ * @return The value; NULL when the list does not set it.
+ */
+
+static const char *env_get(const Strv *env, const char *name)
+{
+	const char *prefix = sp_cat(name, "=", NULL);
+
+	for (size_t i = 0; i < env->len; i++) {
+		if (sp_startswith(env->items[i], prefix))
+			return env->items[i] + strlen(prefix);
+	}
+
+	return NULL;
+}
+
+/**
+ * @brief Adds git's non-interactive defaults and the GitLab credential to an environment.
+ *
+ * Nothing already set is replaced: a variable set by the operator, or by
+ * the command itself, wins. git then never waits on a terminal, an editor
+ * or a pager it cannot have. The editor default is GIT_EDITOR, which an
+ * interactive rebase's todo list falls back to as well.
+ *
+ * The configuration goes through GIT_CONFIG_COUNT, after any entries it
+ * already holds.
+ *
+ * @param env  The "KEY=VALUE" list, completed in place.
+ */
+
+static void git_defaults(Strv *env)
+{
+	static const char *const defaults[] = { "GIT_TERMINAL_PROMPT=0", "GIT_EDITOR=true",
+						"GIT_PAGER=cat", "PAGER=cat", NULL };
+	const char *count_text = env_get(env, "GIT_CONFIG_COUNT");
+	const char *base, *token, *token_file;
+	int64_t count = 0;
+	Match *host;
+
+	for (size_t i = 0; defaults[i]; i++) {
+		if (!env_get(env, sp_split(defaults[i], "=")->items[0]))
+			env->push(defaults[i]);
+	}
+
+	token = env_get(env, "SPEAR_GITLAB_TOKEN");
+	token_file = env_get(env, "SPEAR_GITLAB_TOKEN_FILE");
+
+	if (sp_empty(token) && sp_empty(token_file))
+		return;
+
+	if (count_text && (!sp_parse_int(count_text, &count) || count < 0))
+		return;
+
+	base = sp_strip(sp_or(env_get(env, "SPEAR_GITLAB_BASE_URL"), ""));
+	host = Re::match_p("https://[^/?#@\\s]+", 0, sp_empty(base) ? "https://gitlab.com" : base);
+
+	if (!host)
+		return;
+
+	env->push(sp_fmt("GIT_CONFIG_KEY_%lld=credential.%s.helper", (long long)count,
+			 Match::group(host, 0)));
+	env->push(sp_fmt("GIT_CONFIG_VALUE_%lld=%s", (long long)count, GITLAB_CREDENTIAL_HELPER));
+
+	for (size_t i = env->len; i-- > 0;) {
+		if (sp_startswith(env->items[i], "GIT_CONFIG_COUNT="))
+			env->pop((int64_t)i);
+	}
+
+	env->push(sp_fmt("GIT_CONFIG_COUNT=%lld", (long long)count + 1));
+}
+
+/**
+ * @brief SPEAR's environment, with TMPDIR set to the session's scratch and git's defaults.
  *
  * @return The "KEY=VALUE" list a spawn takes.
  */
 
-static Strv *command_env(void)
+Strv *tool_runtime_command_env(void)
 {
 	const char *scratch = session_scratch_directory(true);
 	Strv *env = Strv::create();
@@ -93,6 +179,8 @@ static Strv *command_env(void)
 
 	if (scratch)
 		env->push(sp_cat("TMPDIR=", scratch, NULL));
+
+	git_defaults(env);
 
 	return env;
 }
@@ -152,7 +240,7 @@ ToolResult *ToolRuntimeCommandRunner::run(const Workspace *workspace, const Strv
 		return ToolResult::create("cancelled", "command cancelled before execution");
 
 	spawn.cwd = workspace ? workspace->root : NULL;
-	spawn.env = command_env();
+	spawn.env = tool_runtime_command_env();
 	spawn.stdin_mode = SP_PROC_DEVNULL;
 	spawn.stdout_mode = SP_PROC_PIPE;
 	spawn.stderr_mode = SP_PROC_PIPE;

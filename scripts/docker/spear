@@ -36,8 +36,8 @@
 #   --tree      the current directory is your checkout of the image's corpus
 #               NAME, wherever it is on this machine
 #   --corpus    work in the image's own copy of a tree, named by its path
-#               under /corpora (e.g. opencn/opencn-ng); nothing of this
-#               machine is bound. --list prints them.
+#               under /corpora (e.g. opencn/opencn-ng); the current
+#               directory is not bound. --list prints them.
 #   --mount     bind another checkout over a baked tree: HOST_DIR:PATH, with
 #               PATH the tree's path under /corpora. Repeatable.
 #   --import-file  expose one explicitly selected host file read-only at
@@ -81,6 +81,14 @@
 # is bound read-write at /opt/llm/spear, whatever the current directory:
 # spear-connect serves it to ChatGPT, and SPEAR may change its own harness
 # there. SPEAR_SOURCE=none binds nothing.
+#
+# The corpora of this machine are the trees its registry declares,
+# projects.json of the configuration directory (spear-chat corpus add NAME
+# PATH). Each one this machine has is bound read-write at its own path, and
+# the registry itself is the one /corpus add writes in the container. A tree
+# that would cover the image, the state, the configuration directory or the
+# whole home is not bound, and said so. SPEAR_DOCKER_REGISTRY_MOUNTS=0 binds
+# neither the trees nor the registry.
 #
 # spear-docker.sh is the other launcher: for a workstation that has the
 # repository and mounts its own registered trees. This one is for everyone else.
@@ -205,7 +213,7 @@ IMPORT_FILES=()
 TOOLCHAINS=()
 ARGS=()
 
-usage() { sed -n '2,83p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,92p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 die() { flush_notices; echo "spear: $*" >&2; exit 1; }
 
 while [ $# -gt 0 ]; do
@@ -434,6 +442,195 @@ SPEAR_IMAGE in $CONFIG_DIR/local.conf to a registry image
 fi
 docker image inspect "$IMAGE" >/dev/null 2>&1 || die "no image $IMAGE here; add --pull"
 
+# ── the machine's registry and its trees ───────────────────────────────
+#
+# A corpus of this machine is a tree declared in the registry of the
+# configuration directory (spear-chat corpus add NAME PATH). Every such tree
+# the host has is bound at its own path, read-write like the working tree,
+# and the registry itself is bound as the one a session in the container
+# writes: what /corpus add declares there is declared on this machine.
+# SPEAR_DOCKER_REGISTRY_MOUNTS=0 binds neither.
+
+# jq of this machine, else the image's: this script needs nothing but docker.
+
+host_jq() {
+    if command -v jq >/dev/null; then
+        jq "$@"
+    else
+        docker run --rm -i --entrypoint jq "$IMAGE" "$@"
+    fi
+}
+
+# Whether path $1 is path $2 or lies inside it.
+
+path_within() {
+    case "$1/" in
+        "${2%/}/"*) return 0 ;;
+    esac
+    return 1
+}
+
+# Why a tree may not be bound at its own path, or nothing: it would shadow the
+# image or the session's state, or expose the whole home or the keys of the
+# configuration directory.
+
+registry_refusal() {
+    local tree="$1" zone
+
+    if [ "$tree" = / ]; then
+        echo "it is the root"
+        return 0
+    fi
+    if path_within "$HOME_REAL" "$tree"; then
+        echo "it would expose the whole home"
+        return 0
+    fi
+    for zone in /opt/spear /state /corpora "$STATE_REAL" "$CONFIG_REAL"; do
+        if path_within "$tree" "$zone" || path_within "$zone" "$tree"; then
+            echo "it would cover $zone"
+            return 0
+        fi
+    done
+    for zone in /usr /etc /bin /sbin /lib /lib64 /proc /sys /dev /run /boot /var; do
+        if path_within "$tree" "$zone"; then
+            echo "it would cover $zone"
+            return 0
+        fi
+    done
+    return 0
+}
+
+# The registry a session of an earlier release kept in the state directory,
+# with host paths of trees it was run in and image paths: what the host has
+# and the machine's registry does not name is moved into the latter (saved
+# first beside it), the file itself under migrated-from-client/. Once only:
+# the file is gone afterwards.
+
+migrate_state_registry() {
+    local old="$STATE/projects.json" reg="$CONFIG_DIR/projects.json"
+    local stamp current entries name path keep=() total=0 merged moved
+
+    [ -f "$old" ] || return 0
+    stamp="$(date +%Y%m%d-%H%M%S)"
+    moved="$STATE/migrated-from-client/projects.json.$stamp"
+    current='{}'
+    if [ -s "$reg" ]; then
+        current="$(host_jq -c 'if type == "object" then . else error("not an object") end' < "$reg" 2>/dev/null)" || {
+            echo "spear: $reg is not a JSON object: $old is left to move by hand" >&2
+            return 0
+        }
+    fi
+    entries="$(host_jq -r 'to_entries[] | [.key, (if (.value | type) == "string" then .value
+                            else (.value.path // "") end)] | @tsv' < "$old" 2>/dev/null)" || entries=""
+
+    while IFS=$'\t' read -r name path; do
+        [ -n "$name" ] || continue
+        total=$((total + 1))
+        case "$path" in
+            /corpora|/corpora/*|/opt/spear/*|/state/*) continue ;;
+            /*) ;;
+            *) continue ;;
+        esac
+        [ -d "$path" ] || continue
+        printf '%s' "$current" | host_jq -e --arg n "$name" 'has($n)' >/dev/null && continue
+        keep+=("$name")
+    done <<< "$entries"
+
+    if [ ${#keep[@]} -gt 0 ]; then
+        merged="$(host_jq -n --argjson reg "$current" --argjson old "$(cat "$old")" --args \
+            '$reg + ($old | with_entries(select(.key | IN($ARGS.positional[]))))' "${keep[@]}")" || {
+            echo "spear: $old could not be merged into $reg: left as it is" >&2
+            return 0
+        }
+        mkdir -p "$CONFIG_DIR"
+        [ ! -e "$reg" ] || cp -p "$reg" "$reg.bak-$stamp"
+
+        # In place: a running container may bind this very file.
+
+        printf '%s\n' "$merged" > "$reg"
+    fi
+
+    mkdir -p "$(dirname "$moved")"
+    mv "$old" "$moved"
+    echo "spear: moved ${#keep[@]} of the $total corpora of $old into $reg; the file is now $moved" >&2
+}
+
+# Binds the trees of the machine's registry at their own paths, a tree inside
+# another bind left to it, and collects in HOST_TREES the destinations that
+# are a tree of this machine at its own path. Relative entries are rooted
+# where the harness roots them on this machine; a tree this machine does not
+# have is passed over in silence, the session counts it.
+
+registry_binds() {
+    local reg="$CONFIG_DIR/projects.json" root="${SPEAR_CORPUS_ROOT:-$SOURCE}"
+    local entries name path dest real reason i spec src dst bound=() trees=()
+    local -A identity=()
+
+    for ((i = 0; i < ${#BINDS[@]}; i += 2)); do
+        spec="${BINDS[i+1]}"
+        case "${BINDS[i]}" in
+            -v) src="${spec%%:*}"; dst="${spec#*:}"; dst="${dst%%:*}" ;;
+            --mount) src="${spec#*source=}"; src="${src%%,*}"
+                     dst="${spec#*target=}"; dst="${dst%%,*}" ;;
+            *) continue ;;
+        esac
+        bound+=("$dst")
+        if [ "$src" = "$dst" ]; then
+            identity[$dst]=1
+            HOST_TREES+=("$dst")
+        fi
+    done
+
+    [ -s "$reg" ] || return 0
+    entries="$(host_jq -r 'to_entries[] | select(.value | type == "string" or type == "object")
+                           | [.key, (if (.value | type) == "string" then .value
+                                     else (.value.path // "") end)] | @tsv' < "$reg" 2>/dev/null)" || {
+        echo "spear: $reg is not a JSON object: none of its trees is mounted" >&2
+        return 0
+    }
+
+    while IFS=$'\t' read -r name path; do
+        [ -n "$name" ] && [ -n "$path" ] || continue
+        case "$path" in
+            /*) ;;
+            *) [ -n "$root" ] || continue
+               path="$root/$path" ;;
+        esac
+        dest="$(realpath -m -s -- "$path")"
+        real="$(readlink -f -- "$dest")"
+        [ -d "$real" ] || continue
+        reason="$(registry_refusal "$dest")"
+        [ -n "$reason" ] || reason="$(registry_refusal "$real")"
+        case "$dest$real" in *,*) reason="its path holds a comma" ;; esac
+        if [ -n "$reason" ]; then
+            echo "spear: corpus $name ($dest) is not mounted: $reason" >&2
+            continue
+        fi
+        trees+=("$dest"$'\t'"$real"$'\t'"$name")
+    done <<< "$entries"
+
+    # Parents first, so that a tree inside one already bound is left to it.
+
+    while IFS=$'\t' read -r dest real name; do
+        [ -n "$dest" ] || continue
+        reason=""
+        for dst in "${bound[@]}"; do
+            path_within "$dest" "$dst" || continue
+            reason="$dst"
+            break
+        done
+        if [ -n "$reason" ]; then
+            [ -n "${identity[$reason]:-}" ] ||
+                echo "spear: corpus $name ($dest) is not mounted: it lies in the mount at $reason" >&2
+            continue
+        fi
+        BINDS+=(--mount "type=bind,source=$real,target=$dest")
+        bound+=("$dest")
+        identity[$dest]=1
+        HOST_TREES+=("$dest")
+    done < <(printf '%s\n' "${trees[@]}" | LC_ALL=C sort)
+}
+
 if [ -n "$BUILD" ]; then
     [ -d "$STATE" ] || die "no state at $STATE: nothing to add to $IMAGE"
     NAME="spear-build-$$"
@@ -441,7 +638,15 @@ if [ -n "$BUILD" ]; then
     # As root, since the registry and the index of an image are not the
     # user's; the state is only read.
 
-    docker run --name "$NAME" --user 0 -v "$STATE:/state:ro" \
+    # The corpora of this machine are those of its registry.
+
+    migrate_state_registry
+    BAKE_REGISTRY=()
+    [ ! -f "$CONFIG_DIR/projects.json" ] || BAKE_REGISTRY=(
+        --mount "type=bind,source=$(readlink -f "$CONFIG_DIR/projects.json"),target=/opt/spear/machine-registry.json,readonly"
+        -e SPEAR_MACHINE_REGISTRY=/opt/spear/machine-registry.json)
+
+    docker run --name "$NAME" --user 0 -v "$STATE:/state:ro" "${BAKE_REGISTRY[@]}" \
         --entrypoint spear-bake-state "$IMAGE" /state "$HOME" \
         || { docker rm -f "$NAME" >/dev/null 2>&1; die "the image could not take the state"; }
 
@@ -718,16 +923,6 @@ fi
 BINDS=()
 [ -n "$SOURCE" ] && BINDS+=(-v "$SOURCE:$SOURCE_AT")
 
-# The registry of the machine the checkout is on, read-only: what it declares
-# for a corpus of the image (standards, related corpora) is laid over the
-# image's entry. Only that file: the rest of the directory holds keys.
-
-SOURCE_REGISTRY=()
-if [ -n "$SOURCE" ] && [ -f "$CONFIG_DIR/projects.json" ]; then
-    BINDS+=(-v "$CONFIG_DIR/projects.json:/opt/spear/source-registry.json:ro")
-    SOURCE_REGISTRY=(-e SPEAR_SOURCE_REGISTRY=/opt/spear/source-registry.json)
-fi
-
 # The checkout's own spear-connect over the image's copy, read-only: the
 # container's shell runs spear-connect from PATH, and a launch against a
 # checkout must connect with the checkout's version, never the copy the
@@ -839,6 +1034,36 @@ for dir in "${TOOLCHAINS[@]}"; do
     done < <(find "$dir" -maxdepth 6 -type f -name '*-gcc' -path '*/bin/*' \
                  -printf '%h\n' 2>/dev/null | sort -u)
 done
+
+# The machine's registry, read-write, and its trees. From a checkout, what it
+# declares for a corpus of the image (standards, related corpora) is laid
+# over the image's entry, as without these binds; only that file is bound,
+# the rest of its directory holds keys.
+
+STATE_REAL="$(mkdir -p "$STATE" && readlink -f "$STATE")"
+CONFIG_REAL="$(readlink -m "$CONFIG_DIR")"
+HOME_REAL="$(readlink -m "$HOME")"
+REGISTRY_FILE="$CONFIG_DIR/projects.json"
+SOURCE_REGISTRY=()
+HOST_TREES=()
+migrate_state_registry
+
+if [ "${SPEAR_DOCKER_REGISTRY_MOUNTS:-1}" != 0 ]; then
+    if [ ! -e "$REGISTRY_FILE" ]; then
+        mkdir -p "$CONFIG_DIR"
+        printf '{}\n' > "$REGISTRY_FILE"
+    fi
+    registry_binds
+    BINDS+=(--mount "type=bind,source=$(readlink -f "$REGISTRY_FILE"),target=/opt/spear/machine-registry.json")
+    SOURCE_REGISTRY=(-e SPEAR_MACHINE_REGISTRY=/opt/spear/machine-registry.json
+                     -e "SPEAR_HOST_TREES=$(IFS=:; printf '%s' "${HOST_TREES[*]}")")
+    [ -z "${SPEAR_CORPUS_ROOT:-$SOURCE}" ] ||
+        SOURCE_REGISTRY+=(-e "SPEAR_MACHINE_CORPUS_ROOT=${SPEAR_CORPUS_ROOT:-$SOURCE}")
+    [ -z "$SOURCE" ] || SOURCE_REGISTRY+=(-e SPEAR_SOURCE_REGISTRY=/opt/spear/machine-registry.json)
+elif [ -n "$SOURCE" ] && [ -f "$REGISTRY_FILE" ]; then
+    BINDS+=(-v "$REGISTRY_FILE:/opt/spear/source-registry.json:ro")
+    SOURCE_REGISTRY=(-e SPEAR_SOURCE_REGISTRY=/opt/spear/source-registry.json)
+fi
 
 ENVS=()
 

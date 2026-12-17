@@ -21,3 +21,7 @@ local.conf
 machine.env
 vector-store/
 chromadb/
+
+# The knowledge travels staged, from a build context of its own: a file
+# dropped in the checkout's must not reach an image by the default context.
+knowledge/

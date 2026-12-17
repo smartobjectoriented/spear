@@ -428,7 +428,6 @@ adds ``reindex``) that the group's table in
 shows only what they reach in other packages.  ``Consolidate`` merges users'
 knowledge into the team's common store; ``IndexStatus``, ``CorpusCheck``
 and ``EmbedWorker`` inspect or serve the vector store and
-embeddings; ``StandardCheck`` and ``SandboxProbe`` check a standard and the
-sandbox.  ``CorpusCommand``, ``CorpusWhere``, ``MountTrees``,
+embeddings; ``StandardCheck`` checks a standard.  ``CorpusCommand``, ``CorpusWhere``, ``MountTrees``,
 ``SupervisorArchive`` and ``SupervisorWorker`` use only free functions of
 ``cli``, ``supervisor`` and ``bridge``, hence have no outgoing edge. See :ref:`deployment`.

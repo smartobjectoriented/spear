@@ -44,8 +44,8 @@ $SPEAR_STATE_DIR/connect/github.token   (chmod 600)
 ```
 
 and point `SPEAR_GITHUB_TOKEN_FILE` at it. That location is a declared
-SPEAR credential path: reads of it are refused, and a directory bound
-into a sandbox has it masked. Any other location you configure via
+SPEAR credential path: reads of it are refused, to the file tools and to
+the commands that name it. Any other location you configure via
 `SPEAR_GITHUB_TOKEN_FILE` is protected the same way — the configured
 path, and the path it resolves to, are credential paths too — but keep it
 outside the corpus and private to the SPEAR user regardless.

@@ -234,7 +234,7 @@ A project can declare that one of its checks is evidence for a provision — a
    ``make test`` passing says the tests pass. Only a check explicitly bound to
    a provision says that provision holds.
 
-A bound check runs in the same sandbox as the project's own verification,
+A bound check runs like the project's own verification, through the command runner,
 against the final source, and is recorded as ``PASSED``, ``FAILED``,
 ``NOT_RUN`` or ``ERROR`` with its exit code and a hash of its output. Its
 meaning comes from the binding's semantics:

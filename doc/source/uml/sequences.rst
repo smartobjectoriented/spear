@@ -70,7 +70,7 @@ A confined tool call by the coding core
 
 .. rst-class:: center
 
-*A terminal call of the coding core crossing SpearHost, the policy and the sandbox*
+*A terminal call of the coding core crossing SpearHost, the policy and the command runner*
 
 The coding loop (``run_calls()`` in ``src/client/agent/loop.cpp``) never runs a
 command itself: ``dispatch_execute()`` (``src/client/agent/dispatch.cpp``) asks
@@ -80,11 +80,12 @@ the ``Host`` to authorize, then to run. ``SpearHost``
 (``src/client/harness/tool_router.cpp``) applies the registry, role, scope and
 write-gate policy. The command then goes through ``CommandPolicy``
 (``src/client/harness/safeguards/command_policy.cpp``) and is executed by
-``BubblewrapSandbox::run()`` (``src/client/harness/sandbox/``). Every call,
+``ToolRuntimeCommandRunner::run()`` (``src/client/harness/execution/``),
+in a process group of its own under the wall timeout. Every call,
 refused ones included, ends as a ``ToolRecord``. ``record()`` in
 ``agent_core_turn.cpp`` turns each record into verdict evidence. The
 implementation verdict is computed from these records, never from the model's
-account. See :ref:`tool_harness` and :ref:`sandbox`.
+account. See :ref:`tool_harness` and :ref:`isolation`.
 
 .. _uml_seq_browser:
 

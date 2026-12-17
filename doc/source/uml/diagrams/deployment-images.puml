@@ -8,7 +8,7 @@ package "Dockerfile.harness" as dh {
   artifact runtime [
     **spear:<v>-runtime**
     --
-    system libraries, bubblewrap, slirp4netns
+    system libraries
     llama-server, embedding models (GGUF)
     empty /corpora, /opt/spear/state, knowledge/
   ]

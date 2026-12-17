@@ -54,10 +54,6 @@ package "harness" {
     TOOL_PRIMITIVES_CAPABILITY_SECRETS
   }
 
-  enum network_backend {
-    NETWORK_BACKEND_CLOSED
-    NETWORK_BACKEND_SLIRP4NETNS
-  }
 }
 
 CapabilityPolicy ..> execution_mode : for_mode

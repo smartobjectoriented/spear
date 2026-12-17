@@ -65,16 +65,12 @@ the commit a release tags (:doc:`/contributing/release_process`).
 What the suites do not cover
 ============================
 
-The Python implementation had opt-in suites that exercised the real
-mechanisms — outbound DNS and TLS through ``slirp4netns``, real transient
-cgroup scopes, the network attachment race under injected delays, and the
-embedding worker's bit-for-bit equivalence with the one it replaced.  They
-have not been ported: the C tests check the profiles, the argv the harness
-builds and the decisions it takes, not a live sandbox.  After a change to the
-sandbox, the network path or resource control, check them by hand with a
-real session in ``ASK`` or ``AUTO`` mode (a command that needs the network, a
-command that exceeds its memory limit, a command that times out), then look
-for residual state (`Residual state`_).
+The embedding worker's bit-for-bit equivalence with the Python one it
+replaced is not checked by the C suites.  Neither is a command run inside the
+container under Docker's options (:ref:`isolation`): after a change to the
+launcher, check by hand with a real session in ``ASK`` or ``AUTO`` mode — a
+command that runs, a command that times out — then look for residual state
+(`Residual state`_).
 
 Negative properties
 -------------------
@@ -88,45 +84,20 @@ denied call recorded no mutation.
 Determinism
 ===========
 
-The suites are deterministic.  One property requires care in any test or
-diagnostic that watches a live command:
-
-.. admonition:: Do not instrument the critical window
-   :class: warning
-
-   Any synchronous work between reading bwrap's info-fd and spawning the
-   network helper breaks the network path (:doc:`/harness/network`).  A test that wants
-   to observe the live scope must sample from a **side thread**, and that
-   thread must be cheap — an early version scanned all of ``/proc`` every
-   10 ms and made the suite flaky by contention alone.  Sample through
-   ``/proc/self/task/*/children`` rather than a full ``/proc`` walk.
-
-A second property is worth knowing: under heavy artificial CPU load a
-networked command can still hit ``slirp4netns failed to become ready``,
-because the readiness wait is a wall-clock timeout.  That is a property of the
-timeout, not of the attachment.
+The suites are deterministic: they use scripted model backends and
+temporary state, never the operator's.
 
 Residual state
 ==============
 
-No test starts a real sandbox, so residual state is checked by hand after a
-session that ran commands.  All three must come back empty:
+A command leads a process group of its own, killed as a whole on timeout or
+cancellation.  After a session that ran commands, nothing it started should
+remain:
 
 .. code-block:: console
 
-   $ systemctl --user list-units --all 'spear-tool-*' --no-legend | wc -l
-   0
-   $ pgrep -a bwrap ; pgrep -a slirp4netns
+   $ ps -eo pid,pgid,args | grep -v grep | grep <command>
    (nothing)
-   $ ls /sys/fs/cgroup/user.slice/user-*.slice/user@*.service/app.slice/spear-tool-* 2>/dev/null
-   (nothing)
-
-.. note::
-
-   Orphan ``bwrap`` processes observed during development came from ad-hoc
-   diagnostic scripts that killed ``bwrap`` without going through the pidfd
-   sequence — not from the runtime.  They are recognisable by their workspace
-   path: the runtime always uses a ``/tmp/spear-slirp-`` prefix.
 
 Live smoke test
 ===============

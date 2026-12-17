@@ -42,7 +42,7 @@
 <text x="345.0" y="331" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Session I/O; audit; events</text>
 <rect x="630.0" y="286" width="254" height="116" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
 <rect x="631.0" y="295" width="4" height="98" rx="2" fill="#45897E"/>
-<text x="643.0" y="308" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Runtime + sandbox</text>
+<text x="643.0" y="308" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Runtime + commands</text>
 <text x="643.0" y="331" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Model calls; local tool</text>
 <text x="643.0" y="349" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">execution</text>
 <rect x="928.0" y="286" width="254" height="116" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
@@ -63,7 +63,7 @@
 <rect x="928.0" y="458" width="254" height="116" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
 <rect x="929.0" y="467" width="4" height="98" rx="2" fill="#45897E"/>
 <text x="941.0" y="480" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">Public Internet</text>
-<text x="941.0" y="503" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Controller Web; sandbox network</text>
+<text x="941.0" y="503" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Controller Web; command network</text>
 <rect x="332.0" y="458" width="254" height="116" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
 <rect x="333.0" y="467" width="4" height="98" rx="2" fill="#45897E"/>
 <text x="345.0" y="480" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">User&#x27;s Chrome</text>

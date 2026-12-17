@@ -86,12 +86,12 @@ Security and provider boundary
 ==============================
 
 All command execution still passes ``ToolRouter``'s authorization and the
-CommandPolicy/CommandRunner/Bubblewrap boundary — the coding core's included,
+CommandPolicy/CommandRunner boundary — the coding core's included,
 through :term:`SpearHost`. The host commands, including ``spear-capability`` and
 ``spear-knowledge``, are answered by SpearHost and never reach a shell; the MCP
-providers behind the first run on the host, outside the sandbox, under the
+providers behind the first run on the host, outside the container, under the
 gateway's read/write policy. The browser controller runs in the container,
-outside the sandbox, behind its own tool allowlist and the main role only.
+behind its own tool allowlist and the main role only.
 Read-only child roles receive
 no checkpoint, memory-write, web or mutating-tool capability. Lower runtime
 modules do not import the CLI, and provider-specific protocol details remain

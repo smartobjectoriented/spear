@@ -120,11 +120,10 @@ On the host the server is ``spear-inference.service``, a system unit
    $ cat /proc/$(systemctl show spear-inference -p MainPID --value)/cgroup
    0::/system.slice/spear-inference.service
 
-This placement is load-bearing for the security model when the harness runs on
-the same machine.  Sandboxed tool commands sit in transient scopes under
-``user.slice/…/app.slice``.  The two trees are disjoint, so no memory limit,
-OOM kill or task-limit hit inside a tool call can reach the model server.
-:doc:`/harness/resource_control` verifies this explicitly.
+This placement matters when the harness runs on the same machine in its
+container: the container has a cgroup of its own, disjoint from
+``system.slice``, so its memory limit, an OOM kill or a task-limit hit inside
+it cannot reach the model server (:ref:`isolation`).
 
 Checking it from a client
 =========================

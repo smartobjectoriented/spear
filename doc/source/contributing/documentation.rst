@@ -48,7 +48,7 @@ Writing a page
 
 * Every page carries a label (``.. _name:`` above its title), so a reference
   to it can be a ``:ref:`` that breaks the build if its target disappears.
-* Cross-references are absolute (``:doc:`/harness/sandbox```), and so are
+* Cross-references are absolute (``:doc:`/harness/network```), and so are
   image paths (``/img/SPEAR-Layout.svg``): a relative reference changes
   meaning with the directory of the page that writes it.
 * ``index.rst`` follows the shared landing page: the logotype, one hidden
@@ -127,7 +127,7 @@ The offline preflight checks XML, freshness, explicit references, toctree reacha
 The optional LaTeX/PDF build may require an SVG converter on the build host.
 
 The pages cover the overview, infrastructure, deployment, request routing,
-runtime components, harness, security, sandbox, network, resources, source
+runtime components, harness, security, network, source
 layout, testing, bound workflow, evidence, MIXED, exploration and supervision.
 The opening Architecture illustration,
 ``SPEAR-Architecture-Illustration-01.png``, is the approved generated raster

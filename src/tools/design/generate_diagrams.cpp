@@ -39,7 +39,7 @@ static const char *const legend[][2] = {
 };
 
 static const char *const order[] = {
-	"Harness", "Security", "Sandbox", "Network", "Cgroup", "Layout",
+	"Harness", "Security", "Network", "Layout",
 	"Testing", "Architecture_dark", "Workflow", "Evidence",
 	"Final_architecture", "Infrastructure", "Requests", "Mixed",
 	"Deployment", "Overview", "Exploration", "Supervision", "Source_architecture",

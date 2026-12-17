@@ -17,8 +17,7 @@ Role filtering happens before these modes are evaluated.  Planning, Explorer
 and Reviewer receive registry-derived read-only tool views, no memory-write or
 checkpoint capability, and ``SAFE`` command execution.  Registry metadata is
 not an authorization substitute: every selected command and path still passes
-through the capability, workspace, ``CommandRunner`` and Bubblewrap checks
-described below.
+through the capability, workspace and command checks described below.
 
 ``SAFE`` — ``spear-chat`` (no flag, or ``--safe``)
    The default.  Read-only work.  Nothing mutates, nothing reaches the
@@ -47,10 +46,9 @@ launches children with pipes and a bridge marker, including sessions driven
 by the local supervisor.
 
 Local ``!cp``, ``!run`` and literal shell commands execute as the container
-user, outside Bubblewrap and agent checkpoints. They are not added to
-the model conversation. This is equivalent to using the container shell
-directly, not permission to execute on the laptop. ``!sandbox`` explicitly
-uses the agent boundary even at a local terminal. Specialised operator
+user, outside the agent's authorization and checkpoints. They are not added
+to the model conversation. This is equivalent to using the container shell
+directly, not permission to execute on the laptop. Specialised operator
 tools retain their own policy. The host launcher can expose an explicitly
 selected file through a read-only Docker bind (``--import-file``).
 See :doc:`/using/usage` for the commands and their limitations.
@@ -108,19 +106,14 @@ and every shell write listed above ask the same question, about the path as
 written and about its ``realpath``, so a link or a ``..`` does not change the
 answer.
 
-The parser is not the boundary: a program may write what no word of its
-command names. So for a command granted workspace write, the sandbox binds
-back read-only the protected files the command can reach — those its words
-name, those named in the files it runs or feeds (a diff given to ``patch``, a
-script, the tests a runner discovers, a here-document) and every file refused
-earlier in the session — and, unless the command builds or tests, the
-generated and snapshot trees themselves (``harness/safeguards/write_protection.cpp``). A build
-(``make``, ``cmake``, ``ninja``, ``bitbake``, a project's ``build.sh``,
-``configure`` or a layer's ``updiff.sh``, a compiler, a test runner) keeps
-writing its output, which is how generated files are meant to change; only
-the files its own words name stay protected. The authority is the build's
-alone: every other stage of the command must write nothing, and no
-redirection or ``tee`` may write into a generated tree.
+The parser is the boundary, and it has limits: a program may write what no
+word of its command names, and nothing beneath the command makes those files
+read-only. A build (``make``, ``cmake``, ``ninja``, ``bitbake``, a project's
+``build.sh``, ``configure`` or a layer's ``updiff.sh``, a compiler, a test
+runner) keeps writing its output, which is how generated files are meant to
+change. The authority is the build's alone: every other stage of the command
+must write nothing, and no redirection or ``tee`` may write into a generated
+tree.
 
 A launcher — ``timeout``, ``nice``, ``env``, ``nohup``, ``exec``,
 ``command``, ``time``, ``bash -c`` or ``sh -c`` — is judged by what it runs,
@@ -132,51 +125,27 @@ an expansion) is refused.
 
 **Interpreters and scripts.** Python (a script, ``-c``, a here-document), a
 shell script file, another interpreter and a program by path run like a
-build: inside the sandbox, writing the declared trees and the session's
-``/tmp``, with the protected files, generated trees and git state above bound
-read-only. What the sandbox does not confine stays judged by the policy:
-privilege (``sudo``, ``mount``), deletion and renaming by name (``rm``,
-``mv``, ``find -delete``), credentials, and a command handed over where it
-cannot be read (``eval``, ``trap``, ``watch``, an awk ``system()``, ``tar
---to-command``). A start-state file is changed by the checkpointed file tools
-rather than a shell write, but a program can still rewrite it, as ``make``
-can.
+build, with the rights of the process that runs ``spear-chat``. The policy
+still judges what it can read: privilege (``sudo``, ``mount``), deletion and
+renaming by name (``rm``, ``mv``, ``find -delete``), credentials, and a
+command handed over where it cannot be read (``eval``, ``trap``, ``watch``,
+an awk ``system()``, ``tar --to-command``). A start-state file is changed by
+the checkpointed file tools rather than a shell write, but a program can
+still rewrite it, as ``make`` can.
 
 **Git metadata.** A repository's own state — a ``.git`` directory, a ``.git``
 file (a worktree's or a submodule's) and the git directory it names, or any
 directory holding git's ``HEAD`` beside its ``objects`` — is never edited by a
 tool: the coding core's file tools, the legacy ones (``edit_file``,
 ``append_file`` and ``fetch_url``'s ``save_as`` included) and every shell
-write are refused it (``harness/safeguards/target_policy.cpp``). Since a terminal command
-may run a program whose writes no parser sees — a script, ``patch`` fed on
-stdin, a Makefile rule — the sandbox also binds every ``.git`` and the git
-directories they name read-only, on top of the writable tree, for every
-command granted workspace write (``harness/safeguards/write_protection.cpp``, :doc:`/harness/sandbox`).
-``git status``, ``log``, ``diff`` and ``show`` keep working.
+write are refused it (``harness/safeguards/target_policy.cpp``). A program
+whose writes no parser sees — a script, ``patch`` fed on stdin, a Makefile
+rule — is not stopped from changing it.
 
-Git itself keeps its records. ``add``, ``checkout``, ``restore``,
-``switch``, ``stash``, ``clean``, ``fetch`` and ``pull`` find writable the
-git directories of the repository they run in — followed through the
-command's ``cd`` and ``-C`` steps, and through a ``.git`` file to the git
-directory it names and that one's common directory, all canonically — and
-no other (``write_protection.git_dirs``). Only when the command is git's
-alone and run as itself (``CommandPolicy.git_writes``): every other stage
-reads; nothing writes a file, substitutes, defines a function or sources a
-script; no ``-c``, ``--git-dir``, ``--work-tree`` or interactive form
-(``-p``, ``-i``, ``-e``); no ``GIT_*``, ``HOME``, ``PATH``, ``LD_*`` or
-editor in the command or exported by the session; no directory outside the
-roots or inside git's own state; no writable directory ahead of the system's
-``git`` on ``PATH`` that holds a ``git`` or could before a second git
-command runs. Otherwise the repository stays read-only and the git command
-fails there. What git changes in the worktree is judged like any other
-write: a protected file it names and the generated trees stay read-only
-under it. Two noninteractive forms are also allowed and keep their records:
-``commit -m`` / ``commit --message`` with a nonempty message and nothing
-else — staged files only, no ``-a``, ``--amend``, ``--no-verify``, pathspec
-or interactive flag — and ``merge --ff-only`` of one named ref. Every other
-``commit`` or ``merge`` form, ``reset`` and ``config`` keep no records.
+Git commands themselves change their repository's state as git does: what
+they change in the worktree is judged like any other write.
 
-One publication is allowed as well, and keeps its records: the exact form
+One publication form is recognised: the exact form
 ``git push [--dry-run] origin HEAD:refs/heads/fix/<name>`` -- also
 ``feature/`` and ``feat/`` -- of a plain branch name, optionally with
 GitLab's ``-o merge_request.create``, ``-o merge_request.target=main`` and
@@ -191,24 +160,23 @@ in SAFE, and taken away with the network by ``--no-network``.
 
 **Read-only and advisory turns.** A turn that only asks to be told something,
 or is told not to change anything, keeps its reading tools and runs its
-commands without workspace write — so the prohibition cannot be routed around
-through the terminal.
+commands without workspace write: a command classified as writing is refused.
 
-**Network.** A command reaches the network only if the session's mode grants
-it (below), through the sandbox's own network stack.
+**Network.** A command classified as needing the network runs only if the
+session's mode grants it (below). It then uses the network of the container
+or host it runs in (:doc:`/harness/network`).
 
 **What the model is told.** Only a ``denied`` result becomes a refusal: it
 reaches the coding core as a one-line ``refused: …`` reason
 (``harness/control_plane.cpp``).  A command the operator declines in ``ASK`` comes back
-``cancelled`` and is read as an interrupted command; one that cannot be
-confined — the sandbox, ``prlimit`` or the cgroup mechanism unavailable — comes
-back ``failed`` with its reason (:ref:`fail_closed`).  A turn that keeps
+``cancelled`` and is read as an interrupted command; one that times out comes
+back ``timeout``, its whole process group killed.  A turn that keeps
 repeating a refused operation is stopped (:ref:`refusal_breaker`).
 
 **External capabilities.** ``spear-capability`` and ``spear-knowledge`` are
 host commands that SpearHost answers itself, never through a shell; a
 capability runs only through the gateway's scope, schema and read/write checks,
-and its MCP provider runs on the host, outside the Bubblewrap sandbox
+and its MCP provider runs on the host, outside the container
 (:doc:`/using/capabilities`, :doc:`/using/knowledge`).
 
 **Audit and evidence.** Every call is audited, every mutation checkpointed for
@@ -305,23 +273,18 @@ root contains.  Refusing them would make whole questions unanswerable — "read
 the notes in ``/srv/notes``" — while buying no containment, because looking at
 a file is not changing it.
 
-The grant is read-only *by construction*: the vetted paths are exposed
-read-only (``--ro-bind-try``, so a file gone in between reports ``ENOENT``)
-and bound **before** the workspace mounts, so a declared tree
-nested under one of them keeps the write access the workspace gives it.  A
-command that writes there meets ``EROFS``, which is the truthful error.
+The grant covers reading: a command that writes outside the declared trees
+is classified as such and judged by the write rules.  What the files are
+physically, read-only or not, is Docker's business: the mounts the launcher
+gives the container.
 
-Three things stay refused, and each is checked against both the literal
+Two things stay refused, and each is checked against both the literal
 spelling and the resolved one, so a symlink is not a way round:
 
 * **credential stores** — ``.ssh``, ``.gnupg``, ``.aws``, ``.docker``,
   ``.kube``, ``.netrc``, ``.pgpass``, ``.git-credentials``, ``id_*``,
   ``shadow``, ``gshadow``, ``sudoers``.  The model is served over the network: a file read here is a
   file sent there.
-* **the sandbox's own mount points** (``/proc``, ``/dev``, ``/usr``,
-  ``/etc``, the sandbox ``$HOME`` and ``/tmp``, ``/workspace``) and any
-  ancestor of one — binding ``/home`` would land on top of the sandbox's
-  ``$HOME``.
 * **relative ``..`` traversal** — the classifier cannot know which directory a
   shell stage resolved against, so the same string may denote two files.  The
   refusal says to name the path absolutely instead.
@@ -333,15 +296,15 @@ even though it is read-only.
 Why SAFE may run a pipeline
 ---------------------------
 
-``SAFE`` grants ``shell:complex`` because what makes ``SAFE`` safe is the
-**mount**, not the classifier: without ``workspace:write`` every root is
-bind-mounted read-only, so a pipeline physically cannot write.  Refusing
-``find … | head`` while allowing ``find … -type f`` would buy nothing, and an
-assistant that cannot pipe cannot search a tree.
+``SAFE`` grants ``shell:complex`` because refusing ``find … | head`` while
+allowing ``find … -type f`` would buy nothing, and an assistant that cannot
+pipe cannot search a tree.
 
-Writing is still refused, twice over: a redirection or a writing binary
-declares ``workspace:write``, which ``SAFE`` does not grant, and the read-only
-mount would refuse it regardless.  ``tee`` is listed among the mutating
+Writing is refused by the classification: a redirection or a writing binary
+declares ``workspace:write``, which ``SAFE`` does not grant.  No read-only
+mount stands behind it any more, so a program that writes on its own is not
+stopped by SPEAR; a read-only Docker mount is the physical bound when one is
+wanted.  ``tee`` is listed among the mutating
 binaries for exactly that reason — it writes a file with no redirection
 operator, so the ``>`` heuristic never sees it — while a redirection to
 ``/dev/null`` demands no write access, since it writes nothing.
@@ -372,21 +335,8 @@ Declared but not implemented
 ----------------------------
 
 ``gpu``, ``ssh``, ``container-runtime`` and ``secrets`` are named in the enum
-but have no implementation.  The sandbox refuses a profile that asks for one
-before anything is executed (``harness/sandbox/sandbox.cpp``):
-
-.. code-block:: c++
-
-   if (unsupported->len) {
-       unsupported->sort();
-
-       return SP_RAISE_INT(&ValueError, "capability/profile not implemented: %s",
-                       sp_join(", ", unsupported));
-   }
-
-Naming them without implementing them is the point: a future profile that
-requests one fails loudly at the boundary instead of silently receiving a
-sandbox that does not actually grant it.
+but no mode grants them, so a command classified as needing one is refused
+by the authorization like any other missing capability.
 
 Command classification
 ======================
@@ -405,7 +355,7 @@ checks the class and its required capabilities against the mode:
 ``SHELL_COMPLEX``
    Needs shell syntax — pipes, redirections, substitutions.  Needs
    ``shell:complex``, and is executed as an explicit ``bash -lc <script>``
-   argv inside the sandbox (``/bin/sh`` where there is no bash), behind a
+   argv (``/bin/sh`` where there is no bash), behind a
    ``set -o pipefail`` prelude so a failed stage is not masked by the last
    one.  The :term:`harness` never uses ``shell=True``.
 
@@ -446,35 +396,30 @@ relaunching; ``--single-root`` drops them and restores the
 launch-directory-only boundary.  Because widening
 the write boundary must never be silent, the startup banner names the count.
 
-Each root is bind-mounted in the sandbox at its own host path, so an
-absolute path means the same file inside and outside (:doc:`/harness/sandbox`); where
-that path is unsafe to mirror, or with ``SPEAR_SANDBOX_IDENTITY_MOUNT=0``, the
-primary falls back to ``/workspace`` and the others to ``/workspaces/<name>``.
-Every root has the same access as the primary (read only in ``SAFE``,
-read-write otherwise).  Roots are canonicalised,
-deduplicated, and never nested — a nested root would be mounted twice and make
-a path's label ambiguous.  A registry entry whose tree has disappeared is
-dropped rather than fatal.
+A root is addressed by its own path, by the commands and the file tools
+alike: there is one addressing scheme.  Every root has the same access as
+the primary (read only in ``SAFE``, read-write otherwise).  Roots are
+canonicalised, deduplicated, and never nested — a nested root would make a
+path's label ambiguous.  A registry entry whose tree has disappeared is
+dropped rather than fatal.  A path into the launch directory may be given
+relative or absolute.
 
-**One addressing scheme.**  A mount path — the host path itself, or the
-``/workspace`` and ``/workspaces/<name>/…`` names — is accepted by the shell
-*and* by the file tools, which act on the host: the mount path is translated
-back to its host root before containment is checked.  Two schemes
-that silently disagree would be a guaranteed source of wrong paths.  Host
-absolute paths into the launch directory remain gated by
-``--allow-absolute-paths``; declaring extra roots does not widen what the
-launch directory accepts.
+``/tmp`` is the real ``/tmp`` of the container or host, for the file tools
+and the commands alike.  Each session also has a private scratch directory
+(under ``$SPEAR_SCRATCH_ROOT``, else ``spear/scratch`` in
+``$XDG_CACHE_HOME`` or ``~/.cache``), its commands' ``TMPDIR``, removed when
+the session ends.  The file tools accept a path under ``/tmp`` or in that
+scratch and label it by its own path.
 
 Audit labels qualify a secondary root — ``so3:usr/src/ping.c`` rather than a
 bare relative path that would read like a file of the launch directory.
 
-The command classifier follows the same rule: an argument or redirection target
-under a mount is not an escape, while ``/etc/passwd``, ``/workspace-evil`` and
-anything traversing out of a mount (``/workspace/../etc``) stay dangerous.
+The command classifier follows the same rule: an argument or redirection
+target under a root is not an escape, while ``/etc/passwd`` and anything
+traversing out of a root stay dangerous.
 
 .. code-block:: c++
 
-   candidate = this->from_mount_path(expanded(value), &from_mount);
    resolved = sp_path_resolve(anchored(this, candidate), false);
    containing = this->containing_root(resolved);   /* NULL if under no root */
 
@@ -487,9 +432,9 @@ anything traversing out of a mount (``/workspace/../etc``) stay dangerous.
 Audit
 =====
 
-``AuditLogger::record_mutation()`` (``harness/sandbox/tool_runtime.cpp``) appends a metadata-only record for mutating
+``AuditLogger::record_mutation()`` (``harness/execution/tool_runtime.cpp``) appends a metadata-only record for mutating
 attempts.  What is deliberately **not** recorded: file contents, command
-output, environment values, bus addresses, cgroup paths, unit names.
+output, environment values.
 
 Two redactions happen before anything is written:
 
@@ -501,43 +446,91 @@ and leading ``KEY=value`` environment assignments are stripped from the argv
 before the executable summary is derived, so ``FOO=secret make`` is summarised
 as ``make``, not as something containing ``secret``.
 
-.. _fail_closed:
+.. _isolation:
 
-The fail-closed rule in practice
-================================
+Isolation and privileges are Docker's
+=====================================
 
-.. admonition:: There is no degraded mode
-   :class: important
+SPEAR runs an authorized command directly, as a child process in a process
+group of its own: its working directory is the session workspace, its
+environment the session's (``PATH`` with the toolchains, ``SSH_AUTH_SOCK``
+for git over ssh, ``HOME``), its ``TMPDIR`` the session's scratch.  A timeout
+or a cancelled turn kills the whole group.  SPEAR confines nothing beneath
+the command: what the command may touch, and with which privileges, is what
+the process running ``spear-chat`` may.
 
-   Every one of these returns a ``failed`` ``ToolResult`` and spawns nothing:
+In the container, that is what the launcher (``scripts/docker/spear``) gives
+it:
 
-   * ``bwrap`` absent or not executable;
-   * ``bwrap`` refused by the kernel at preflight;
-   * ``prlimit`` absent while resource limits are active;
-   * ``systemd-run`` or ``systemctl`` absent while cgroup limits are active
-     (unless an outer container runtime owns the cgroup,
-     :doc:`/harness/resource_control`);
-   * the systemd user bus unavailable;
-   * a required cgroup controller not delegated;
-   * ``slirp4netns`` absent, or unable to attach through pinned namespaces;
-   * a previous network containment failure (poisoning).
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
 
-   None of them falls back to a less confined execution.
+   * - ``docker run`` option
+     - Effect
+   * - ``--cap-drop ALL``
+     - no Linux capability, even for a process that becomes root
+   * - ``--security-opt no-new-privileges``
+     - no privilege gained through a setuid or file-capability binary
+   * - ``--user <uid>:<gid>``
+     - commands run as the user, whose files keep their ownership
+   * - ``--memory`` = ``--memory-swap``
+     - one memory bound for the whole container, with no escape into swap
+   * - ``--pids-limit``
+     - a bound on the number of processes
+   * - ``--cpus``
+     - optional CPU bound
+   * - ``--network``
+     - ``host`` by default: the localhost tunnel to the inference host
+   * - ``--read-only``
+     - the image's own files cannot be changed; ``/tmp`` and ``/var/tmp``
+       are tmpfs mounts, executable so a build can run what it compiles
+   * - mounts
+     - the project trees and the state volume read-write; the ssh key and
+       ``known_hosts`` read-only
 
-The property that matters is negative — the command did not run — and a
-check of the returned status alone satisfies it by accident.  The suites of
-the C build do not exercise these refusals yet (:doc:`/operations/testing`,
-"What the suites do not cover"); check them by hand on a host that lacks the
-prerequisite.
+The defaults are tightened or loosened in the ``local.conf`` of
+``spear-private`` (:doc:`/using/configuration`):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Variable
+     - Meaning
+   * - ``SPEAR_DOCKER_NETWORK``
+     - ``--network`` value; default ``host``.  ``none`` cuts commands off
+       the network, at the cost of the inference tunnel
+   * - ``SPEAR_DOCKER_MEMORY``
+     - memory bound of the container, swap included; default three
+       quarters of the machine's memory
+   * - ``SPEAR_DOCKER_PIDS``
+     - ``--pids-limit``; default 4096
+   * - ``SPEAR_DOCKER_CPUS``
+     - ``--cpus``; unset by default
+   * - ``SPEAR_DOCKER_READ_ONLY``
+     - ``0`` drops ``--read-only`` and its tmpfs mounts; default ``1``
+   * - ``SPEAR_DOCKER_ARGS``
+     - further ``docker run`` arguments, split on blanks: ``--ulimit
+       nofile=4096``, a read-only bind…
+
+.. admonition:: A host run has no isolation
+   :class: warning
+
+   ``spear-chat`` started outside a container runs every authorized command
+   with the user's own rights, on the user's own files and network.  The
+   startup banner says so: ``commands   run directly (no container)``.  The
+   execution modes and the command classification still decide what runs;
+   nothing stops what runs.
 
 Current host-read and credential boundary
 =========================================
 
 The current AUTO path distinguishes task-focus guidance from hard permission
 gates. Eligible outside reads and existing outside terminal working
-directories may be admitted read-only; they do not enlarge the writable
-workspace. Credential stores are separately denied to file tools and masked
-when an enclosing directory is mounted for a command. Protected targets,
+directories may be admitted; they do not enlarge the writable workspace.
+Credential stores are denied to the file tools and to the commands that name
+them. Protected targets,
 destructive command classification and read-only intent remain separate
 checks. Native Web reads use the controller path, not the terminal network
 capability; see :doc:`/using/web_research`.

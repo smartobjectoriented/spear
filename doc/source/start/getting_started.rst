@@ -18,8 +18,8 @@ first :term:`MIXED` task.
 Prerequisites
 =============
 
-* Linux with systemd and ``bubblewrap`` — the execution :term:`harness` confines every
-  command in a sandbox and refuses to run without one;
+* Linux — natively the :term:`harness` runs the assistant's commands with your
+  own rights and no isolation; the container isolates them (:ref:`isolation`);
 * a C compiler, CMake and the build libraries for a native installation
   (:ref:`installation`), or Docker for the container;
 * a model endpoint: an OpenAI-compatible server, local or remote

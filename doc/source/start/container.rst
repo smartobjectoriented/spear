@@ -839,31 +839,24 @@ inside the checkout — model weights included — is visible to the container.
 
 .. _container-security-opts:
 
-The three flags that are not optional
-=====================================
+Privileges and limits
+=====================
 
 .. code-block:: text
 
-   --security-opt seccomp=unconfined --security-opt apparmor=unconfined
-   --security-opt systempaths=unconfined
+   --cap-drop ALL --security-opt no-new-privileges --user <uid>:<gid>
+   --memory <M> --memory-swap <M> --pids-limit <N> --cpus <C>
 
-The harness runs **every** command inside bubblewrap and refuses to run any
-without it (:doc:`/harness/sandbox`).  Docker's default seccomp profile blocks
-``clone(CLONE_NEWUSER)``, so ``bwrap`` cannot start, and the failure surfaces
-as ``sandbox unavailable`` — which reads like a broken harness rather than a
-missing run flag.  ``bwrap`` also mounts a fresh ``/proc`` for each command,
-which Docker's masked system paths prevent unless ``systempaths=unconfined``
-is given.  ``spear-docker.sh`` passes all three, and ``entrypoint.sh`` tests
-``bwrap`` first and prints exactly this if it cannot.
+The harness runs every authorized command directly inside the container, so
+the container's rights are the commands' rights (:ref:`isolation`).  No Linux
+capability is kept, a setuid binary cannot raise them, and every process runs
+as the user, whose files keep their ownership in the mounted trees.
 
-None of the flags grants the container new privileges on the host: all three are about
-letting an *unprivileged* namespace be created inside it.  The sandbox is
-still what confines the model's commands, and it is still doing its job.
-
-``spear-docker.sh`` also passes ``--memory``, ``--pids-limit`` and ``--cpus``
-with ``SPEAR_RESOURCE_CONTROL=delegated``: there is no systemd inside the
-container to scope each command, so the limits are enforced by Docker for the
-container as a whole (:ref:`resource_control`).
+The limits bound the container as a whole — the harness, the vector index it
+maps and every command — and ``--memory-swap`` equal to ``--memory`` leaves
+no escape into swap.  ``spear-docker.sh`` reads ``SPEAR_DOCKER_MEMORY``,
+``SPEAR_DOCKER_PIDS``, ``SPEAR_DOCKER_CPUS``, ``SPEAR_DOCKER_NETWORK`` and
+``SPEAR_DOCKER_ARGS`` like the ``spear`` launcher (:doc:`/using/configuration`).
 
 Refreshing the index
 ====================

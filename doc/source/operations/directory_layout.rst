@@ -167,8 +167,8 @@ classes are written.
      - Standards ingestion, structure, storage, retrieval and tools.
    * - ``harness/``
      - SpearHost, capability gateway, tool registry, exposure and router.
-   * - ``harness/sandbox/``
-     - Workspace, sandbox, command runner, scratch space and resource control.
+   * - ``harness/execution/``
+     - Workspace, command runner, audit log and session scratch space.
    * - ``harness/web/``
      - Native Internet search and URL fetching.
    * - ``harness/mcp/``
@@ -281,8 +281,8 @@ names one existing directory holding source files.
      - ``src/client/harness/``
      - implements ``SpearHost``; the client-side control-policy boundary,
        not the client/server boundary
-   * - Workspace & Sandbox
-     - ``src/client/harness/sandbox/``
+   * - Workspace & Execution
+     - ``src/client/harness/execution/``
      - nested block of ``harness/``
    * - Native Web Tools
      - ``src/client/harness/web/``
@@ -339,7 +339,7 @@ names one existing directory holding source files.
        retrieval/                    embedding.cpp, index_corpus.cpp, vector_store.cpp
        standard/                     standard_store.cpp, standard_retrieval.cpp
        harness/                      control_plane.cpp, tool_router.cpp
-         sandbox/                    sandbox.cpp, workspace.cpp, tool_runtime.cpp
+         execution/                  workspace.cpp, tool_runtime.cpp, session_scratch.cpp
          web/                        web_search.cpp, web_fetch.cpp
          mcp/                        mcp_provider.cpp
          safeguards/                 command_policy.cpp, target_policy.cpp,

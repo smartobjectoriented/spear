@@ -181,11 +181,11 @@ Permissions and execution
    * - ``--auto`` (``-y``, ``--yolo``, ``--bypass-permissions``)
      - run without asking; network available
    * - ``--no-network``
-     - no network in any mode
+     - no network in any mode: commands classified as needing it and the
+       Web tools are refused; a command's own sockets are cut only by
+       ``SPEAR_DOCKER_NETWORK=none``
    * - ``--single-root``
      - restrict writes to the launch directory
-   * - ``--allow-absolute-paths``
-     - accept host absolute paths into the launch directory
    * - ``--max-commands`` · ``SPEAR_MAX_COMMANDS``
      - tool calls per task (default 500, doubled for a change request unless
        set; ``SPEAR_QUESTION_COMMANDS`` overrides it for a question). A call
@@ -215,9 +215,6 @@ Permissions and execution
    * - ``SPEAR_STALL_THRESHOLD``
      - actions without progress before the progress monitor gives advisory
        guidance (default 8); not a hard limit on tool calls
-   * - ``SPEAR_SANDBOX_NETWORK``
-     - ``all`` gives every sandboxed command the network, not only the
-       clients the policy knows; ``--no-network`` still closes it
    * - ``SPEAR_OBSERVE_COMMANDS``
      - programs the deployment declares as observers (names separated by
        spaces or commas): they read the workspace and write only under
@@ -225,6 +222,33 @@ Permissions and execution
    * - ``SPEAR_REFUSAL_REPEATS``
      - how many times a turn may repeat an operation already refused before
        it is stopped (default 5)
+
+Container
+*********
+
+Read by the ``spear`` launcher from ``spear-private/local.conf``; the
+container's privileges and limits are Docker's (:ref:`isolation`).
+
+.. list-table::
+   :header-rows: 1
+   :widths: 38 62
+
+   * - Variable
+     - Meaning
+   * - ``SPEAR_DOCKER_NETWORK``
+     - ``docker run --network``; default ``host``, which the localhost
+       tunnel to the inference host needs
+   * - ``SPEAR_DOCKER_MEMORY``
+     - memory bound of the container, swap included; default three
+       quarters of the machine's memory
+   * - ``SPEAR_DOCKER_PIDS``
+     - ``--pids-limit``; default 4096
+   * - ``SPEAR_DOCKER_CPUS``
+     - ``--cpus``; unset by default
+   * - ``SPEAR_DOCKER_READ_ONLY``
+     - ``0`` drops the read-only root filesystem; default ``1``
+   * - ``SPEAR_DOCKER_ARGS``
+     - further ``docker run`` arguments, split on blanks
 
 Session state and audit
 ***********************

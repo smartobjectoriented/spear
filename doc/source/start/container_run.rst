@@ -138,11 +138,8 @@ container reaches it through an SSH tunnel you open on your machine.
 
       $ mkdir -p ~/.local/state/spear
       $ docker run --rm -it \
-            --security-opt seccomp=unconfined \
-            --security-opt apparmor=unconfined \
-            --security-opt systempaths=unconfined \
+            --cap-drop ALL --security-opt no-new-privileges \
             --memory 16g --memory-swap 16g --pids-limit 4096 \
-            -e SPEAR_RESOURCE_CONTROL=delegated \
             --network host \
             --user "$(id -u):$(id -g)" \
             -e SPEAR_API_BASE=http://127.0.0.1:8082/v1 \
@@ -152,11 +149,11 @@ container reaches it through an SSH tunnel you open on your machine.
             -w /corpora/opencn/opencn-ng \
             reds-gitlab.heig-vd.ch:5050/reds-general/spear/spear:<version>-base --ask
 
-   The limits and ``SPEAR_RESOURCE_CONTROL=delegated`` go together: the
-   harness refuses to run a command that nothing bounds, and in a container
-   Docker is what bounds it (:ref:`resource_control`).  The launcher gives
-   the container three quarters of the machine's memory;
-   ``SPEAR_CONTAINER_MEMORY`` in the configuration file names another bound.
+   Docker is what bounds and confines the commands (:ref:`isolation`).  The
+   launcher gives the container three quarters of the machine's memory;
+   ``SPEAR_DOCKER_MEMORY`` in the configuration file names another bound, and
+   the other ``SPEAR_DOCKER_*`` variables change the rest
+   (:doc:`/using/configuration`).
 
    The paths under ``/corpora`` are those of the building machine, relative to
    its home: ``opencn/opencn-ng`` (and ``opencn/opencn-ng/linux/usr``),
@@ -366,11 +363,8 @@ Running it
 
    $ mkdir -p ~/.local/state/spear
    $ docker run --rm -it \
-         --security-opt seccomp=unconfined \
-         --security-opt apparmor=unconfined \
-         --security-opt systempaths=unconfined \
+         --cap-drop ALL --security-opt no-new-privileges \
          --memory 2g --memory-swap 2g --pids-limit 256 --cpus 8 \
-         -e SPEAR_RESOURCE_CONTROL=delegated \
          --network host \
          --user "$(id -u):$(id -g)" \
          -e SPEAR_API_BASE=http://127.0.0.1:8080/v1 \
@@ -383,16 +377,14 @@ Running it
 
 Each line has a reason:
 
-``--security-opt`` ×3
-   Let ``bubblewrap``, which confines every command, start inside the
-   container; they give it nothing on the host (:ref:`container-security-opts`).
-   Without them the container stops at once and says so.
+``--cap-drop ALL`` and ``--security-opt no-new-privileges``
+   The commands the assistant runs execute directly in the container, with
+   its rights: no Linux capability, and no way to gain one through a setuid
+   binary (:ref:`isolation`).
 
-``--memory`` … ``--cpus`` and ``SPEAR_RESOURCE_CONTROL=delegated``
-   Each command's resource limits are enforced by Docker for the container as
-   a whole, since there is no systemd inside to do it per command.  The
-   variable tells the :term:`harness` so; without it every command fails with
-   ``resource control unavailable`` (:ref:`resource_control`).
+``--memory`` … ``--cpus``
+   One bound for the container as a whole — the harness, its index and every
+   command — with no escape into swap.
 
 ``--network host`` and ``SPEAR_API_BASE``
    The model endpoint.  With host networking ``127.0.0.1`` means your machine,
@@ -438,13 +430,6 @@ When something is wrong
    Expected with a public image, which carries no index: see
    `The first session: indexing`_.  It disappears for each corpus once you
    have run ``/reindex`` on it.
-
-``bubblewrap cannot start in this container``
-   One of the three ``--security-opt`` flags is missing.
-
-``resource control unavailable: systemd-run is absent``
-   ``-e SPEAR_RESOURCE_CONTROL=delegated`` is missing, with the limits beside
-   it.
 
 ``Nothing mounted at /corpora``
    The ``-v`` line is missing or points at an empty directory.

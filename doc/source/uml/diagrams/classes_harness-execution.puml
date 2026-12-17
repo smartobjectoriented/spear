@@ -1,0 +1,60 @@
+@startuml
+!include style.iuml
+
+package "runtime" <<external>> {
+  class CancellationToken
+}
+
+package "harness" {
+  class ToolResult
+  enum execution_mode
+}
+
+package "harness/execution" {
+  class Workspace {
+    + root : const char*
+    + extra_roots : Strv*
+    + {static} create(root, extra_roots) : Workspace*
+    + {static} from_path(path, extra_roots) : Workspace*
+    + roots() : Strv*
+    + resolve(raw_path, must_exist) : char*
+    + relative(path) : char*
+    + containing_root(resolved) : const char*
+    + boundary_hint(readable_elsewhere) : char*
+  }
+
+  class ToolRuntimeCommandRunner {
+    + timeout_seconds : int64_t
+    + max_output_chars : int64_t
+    + {static} create(const tool_runtime_command_runner_opts*) : ToolRuntimeCommandRunner*
+    + run(const Workspace*, argv, CancellationToken*) : ToolResult*
+  }
+
+  struct tool_runtime_command_runner_opts {
+    timeout_seconds : int64_t
+    max_output_chars : int64_t
+  }
+
+  class AuditLogger {
+    + log_path : const char*
+    + {static} create(log_path) : AuditLogger*
+    + record_mutation(action, execution_mode, const Workspace*, approved, const ToolResult*, opts) : int
+  }
+
+  struct audit_logger_record_mutation_opts {
+    paths : const Strv*
+    command : const char*
+    required_capabilities : const Set*
+    granted_capabilities : const Set*
+  }
+}
+
+ToolRuntimeCommandRunner ..> tool_runtime_command_runner_opts : created with
+ToolRuntimeCommandRunner ..> Workspace : runs in
+ToolRuntimeCommandRunner ..> CancellationToken
+ToolRuntimeCommandRunner ..> ToolResult
+AuditLogger ..> audit_logger_record_mutation_opts
+AuditLogger ..> execution_mode
+AuditLogger ..> Workspace
+AuditLogger ..> ToolResult
+@enduml

@@ -69,8 +69,7 @@ Which release is running?
 
 Every entry point prints the release it belongs to when it starts, on stderr,
 once per invocation — also when it runs another one (``spear-image`` runs the
-scripts under ``scripts/docker``, ``spear-chat`` re-executes itself under
-``systemd-run``)::
+scripts under ``scripts/docker``)::
 
    [spear v0.3.0-rc1] spear-chat --reds --auto
 
@@ -211,8 +210,7 @@ requests, and must be green on the commit the tag will point at::
    gh run list --workflow documentation --branch main
 
 SPEAR has no test workflow of its own — the suite needs the project's virtual
-environment and, for its sandbox tests, a host with bubblewrap and delegated
-cgroups — so it is run by hand, on the commit being tagged, with the commands
+environment and live hosts — so it is run by hand, on the commit being tagged, with the commands
 of :ref:`testing <testing>`.  It must pass in full; a test that only fails
 because an optional host (the remote embedding server) is unreachable is
 re-run once that host is back, not waved through.  The strict documentation

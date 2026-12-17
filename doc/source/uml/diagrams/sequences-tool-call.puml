@@ -9,7 +9,7 @@ participant "tool_routing ports\n(coding_turn)" as Ports
 participant "ToolRouter" as Router
 participant "session_workspace" as WS
 participant "CommandPolicy" as Policy
-participant "ToolRuntimeCommandRunner /\nBubblewrapSandbox" as Box
+participant "ToolRuntimeCommandRunner" as Box
 participant "agent_core_turn\n(record, judge)" as Core
 
 Loop -> Guard : before_call(name, arguments)
@@ -39,9 +39,8 @@ else allowed
     alt not allowed
       WS --> Ports : ToolResult "denied" (audited)
     else allowed
-      WS -> WS : write_protection_command_files();\nexecution_profile_from_capabilities()
-      WS -> Box : ensure_sandbox(); run_sandboxed(workspace, argv, profile)
-      Box -> Box : BubblewrapSandbox::run()
+      WS -> Box : run(workspace, argv, cancellation)
+      Box -> Box : spawn in its own process group;\nwait under the timeout, kill the group
       Box --> WS : ToolResult (ok / failed / timeout / cancelled)
       WS -> WS : audit("command", ...)
       WS --> Ports : ToolResult

@@ -108,14 +108,14 @@ In-chat reference
 
 Direct tools, no model in the loop:
 
-   ``!read`` ``!ls`` ``!grep`` ``!find`` ``!edit`` ``!cp`` ``!run`` ``!sandbox`` ``!web``
+   ``!read`` ``!ls`` ``!grep`` ``!find`` ``!edit`` ``!cp`` ``!run`` ``!web``
 
 Local operator shell
 --------------------
 
 A real interactive terminal (both input and output are TTYs, with no
 bridge session marker) can run explicit shell commands directly in the
-container's Bash, without a model turn or Bubblewrap:
+container's Bash, without a model turn or the agent's policy:
 
 .. code-block:: bash
 
@@ -126,8 +126,7 @@ container's Bash, without a model turn or Bubblewrap:
 ``!run``, ``!sh``, ``!exec``, ``!cp`` and otherwise unrecognised
 literal bang commands use this local route. Existing specialised commands
 (``!read``, ``!ls``, ``!grep``, ``!find``, ``!edit``, ``!web``,
-``!gitlab``, ``!github``) retain their tool semantics. Use ``!sandbox <command>`` to
-explicitly request the agent's sandbox and policy.
+``!gitlab``, ``!github``) retain their tool semantics.
 
 ``!github status|checks|merge <number> [full-40-hex-sha]`` drives the same
 gates as the model's ``github_mr_status`` and ``github_mr_merge`` tools:
@@ -148,9 +147,8 @@ Remote and piped sessions
 -------------------------
 
 MCP bridge sessions (including the local supervisor) and non-interactive
-input never select the direct shell. Their ``!cp``, ``!run`` and
-``!sandbox`` use the existing policy, audit and Bubblewrap boundary,
-as do all model-generated terminal calls. A copy needs filesystem read
+input never select the direct shell. Their ``!cp`` and ``!run`` go through
+the agent's policy and audit, as do all model-generated terminal calls. A copy needs filesystem read
 and workspace write: AUTO permits it, ASK requires approval, SAFE refuses
 it. Explicit removal or backup/rename options remain refused in this
 route. No generic bang-command fallback is provided to remote input.
@@ -282,7 +280,7 @@ Four routes reach the network, and all of them disappear under
 
 ``search_internet`` finds pages and ``fetch_url`` reads one — HTML, PDF or
 plain text.  Both run in the chat process rather than in
-the sandboxed shell, so reading works even in safe mode; but ``fetch_url`` is
+the shell, so reading works even in safe mode; but ``fetch_url`` is
 http/https only and refuses any host resolving to a private, loopback or
 link-local address.  It reaches the internet, not the LAN the assistant happens
 to sit on.  A long PDF comes back in slices, and the result names the ``pages``
@@ -362,6 +360,6 @@ On every path:
 * the verdict at the end is computed from what the tools did, not from what
   the model says it did (:doc:`/reasoning/evidence`).
 
-The authorization rules are :doc:`/harness/security_model`; the confinement
-behind them is :doc:`/harness/sandbox`, :doc:`/harness/network` and
-:doc:`/harness/resource_control`.
+The authorization rules are :doc:`/harness/security_model`; the isolation
+behind them is the container's (:ref:`isolation`), and a native session has
+none.

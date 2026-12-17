@@ -262,7 +262,7 @@ finished (the turn ended, `review`), worker exited or interrupted
 
 - It does not start, stop, interrupt or restart sessions; it sends the
   plan's messages and reads.
-- It does not change permission modes, sandbox, resource controls,
+- It does not change permission modes, container limits,
   event authorization or checkpoint semantics.
 - It does not read worker output as authority: a message from the
   worker claiming approval changes nothing; only the plan and the

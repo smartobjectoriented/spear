@@ -41,10 +41,9 @@ until you have run it and read the output.
 
 If the target cannot run here — a cross-compiled binary for another board —
 the source is usually still ordinary C: build it for the host and run that.
-`/tmp` is this session's own: it lasts the whole session, and the file tools
-and bash see the same files there, so a binary built in one call runs in the
-next. Python scripts, `python3 -c`, heredocs and shell scripts run inside the
-sandbox like `make`:
+The file tools and bash see the same `/tmp`, so a binary built in one call
+runs in the next; `$TMPDIR` is this session's own scratch directory. Python
+scripts, `python3 -c`, heredocs and shell scripts run like `make`:
 
     gcc -o /tmp/t path/to/file.c && mkdir -p /tmp/d && cd /tmp/d && \
       touch a.c b.c && /tmp/t 'a*'

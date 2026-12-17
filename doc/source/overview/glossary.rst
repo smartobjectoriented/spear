@@ -194,7 +194,7 @@ Glossary
 
    Harness
       Everything between the model's request to act and the act itself: tool
-      selection, authorization, and the confinement layers. The model
+      selection, authorization, execution and audit. The model
       is a component of SPEAR; the harness is what makes running it on a real
       machine defensible.
 
@@ -231,10 +231,10 @@ Glossary
       line (:ref:`capabilities`, :ref:`knowledge`).
 
    Fail-closed
-      The rule the whole harness is built on: a mechanism that cannot be
-      honoured is an error, never a silent downgrade to a less confined
-      execution. A model that asks for something the harness cannot confine
-      gets a refusal, not a shortcut.
+      The rule the harness's checks are built on: a check that cannot be
+      made is a refusal, never a silent pass. A command the policy cannot
+      read — an unknown launcher option, a script it cannot see — is refused,
+      not run on trust.
 
    Normative store
       Where ingested standards are kept, one directory per standard and

@@ -145,7 +145,7 @@ Network disabled
 
 *Symptom* — a fetch or a search fails, and nothing suggests a proxy.
 
-Sandboxed command network access is a property of the permission mode, and ``--no-network``
+Command network access is a property of the permission mode, and ``--no-network``
 takes it away from every mode (:doc:`/harness/security_model`, *Execution
 modes*): a refusal means the session's mode has no network, or the session was
 launched with ``--no-network``.  A search or a fetch that fails *with* network
@@ -161,7 +161,7 @@ Wrong writable root
 
 Tools run in the directory the session was launched from, and no flag moves
 the workspace: to work on a tree, launch from it.  Which paths are writable —
-``/workspaces/<name>`` for a registered corpus, and what ``--single-root``
+a registered corpus at its own path, and what ``--single-root``
 takes away — is in :doc:`/harness/security_model` (*Roots*).
 
 Where to look next
@@ -186,91 +186,31 @@ that?" questions without guesswork.
 Reading a harness failure
 =========================
 
-Every :term:`harness` failure surfaces as a ``ToolResult`` whose ``summary`` names the
-mechanism that refused.  The vocabulary is deliberately narrow.
+Every :term:`harness` failure surfaces as a ``ToolResult`` whose ``status``
+and ``summary`` name what refused: ``denied`` for the policy, ``cancelled``
+for a declined confirmation or an interrupted turn, ``timeout`` for the wall
+clock — the command's whole process group is then killed.  A command that
+ran and failed is ``failed`` with its exit code and output.
 
-.. list-table::
-   :header-rows: 1
-   :widths: 46 54
-
-   * - Summary contains
-     - Meaning and first thing to check
-   * - ``bubblewrap sandbox unavailable: bwrap is absent``
-     - ``bwrap`` not on ``PATH`` or not executable.
-   * - ``bubblewrap sandbox refused by kernel or runtime``
-     - Preflight ran and failed.  Usually unprivileged user namespaces are
-       disabled: ``sysctl kernel.unprivileged_userns_clone``.
-   * - ``resource limits unavailable: prlimit is absent``
-     - ``/usr/bin/prlimit`` missing while ``ResourceLimits`` are active.
-   * - ``resource control unavailable: systemd-run is absent``
-     - Cgroup limits active, ``systemd-run`` missing.
-   * - ``resource control unavailable: user bus is absent``
-     - No ``$XDG_RUNTIME_DIR/bus`` socket.  Typical in a non-interactive ssh
-       session or cron.  See below.
-   * - ``resource control unavailable: cgroup controllers not delegated: …``
-     - ``user@<uid>.service`` does not delegate the controller the contract
-       needs.
-   * - ``slirp4netns network backend unavailable: helper is absent``
-     - ``slirp4netns`` not found.
-   * - ``… pinned namespace attachment requires --netns-type and --userns-path``
-     - The helper is too old.  There is no fallback; see :doc:`/harness/network`.
-   * - ``… containment failure``
-     - The backend is poisoned: a previous run could not confirm the sandbox
-       child died.  Restart the chat session.
-   * - ``network sandbox returned invalid namespace info: …``
-     - The pin or the type check failed.  The command never ran.
-   * - ``slirp4netns failed to become ready``
-     - The helper did not signal within ``network_ready_timeout_seconds``.
-       Under heavy CPU load this can be the wall-clock timeout rather than a
-       real fault.
-   * - ``bubblewrap sandbox timed out after Ns``
-     - Wall-clock timeout.  The scope was killed as a tree.
-
-No user bus
------------
-
-.. code-block:: text
-
-   Failed to connect to bus: No medium found
-
-The harness fails closed, by design.  If SPEAR must run without an
-interactive session, the deployment decision is
-``loginctl enable-linger <user>`` — taken by an administrator.  The runtime
-never does it (:doc:`/harness/resource_control`).
-
-Inspecting a live scope
-=======================
-
-Scopes are short-lived and ``--collect`` removes them promptly, so catching one
-alive means sampling while the command runs:
-
-.. code-block:: console
-
-   $ watch -n0.1 "systemctl --user list-units --all 'spear-tool-*' --no-legend"
-
-   # from a known bwrap pid
-   $ cat /proc/<pid>/cgroup
-   $ base=/sys/fs/cgroup$(cut -d: -f3 /proc/<pid>/cgroup)
-   $ cat $base/memory.peak $base/pids.peak $base/cpu.stat
-
-``memory.peak`` and ``pids.peak`` are monotonic high-water marks, so the last
-read before the cgroup disappears is the meaningful one.
+What a command may touch is not the harness's to refuse: it runs with the
+container's rights (:ref:`isolation`).  ``Permission denied``, ``Read-only
+file system`` or an out-of-memory kill come from Docker's options — the
+user mapping, a read-only mount, ``--memory`` or ``--pids-limit`` — and are
+changed through the ``SPEAR_DOCKER_*`` variables (:doc:`/using/configuration`).
 
 Cleaning up after an interrupted session
 ========================================
 
+A command leads a process group of its own.  A supervisor killed in the
+middle of one can leave that group running; find it by its working
+directory or command line and kill the group:
+
 .. code-block:: console
 
-   $ systemctl --user list-units --all 'spear-tool-*' --no-legend
-   $ systemctl --user kill --kill-whom=all --signal=KILL <unit>
+   $ ps -eo pid,pgid,args | grep <command>
+   $ kill -- -<pgid>
 
-   $ pgrep -a bwrap
-   $ pgrep -a slirp4netns
-
-An orphan ``bwrap`` blocked on its ``block-fd`` is the signature of a
-supervisor that died between spawning the sandbox and releasing the command.
-It is harmless — the command never started — but it holds a namespace, so kill
-it.
+In a container, ``docker stop`` ends every process at once.
 
 Logs and audit
 ==============
@@ -319,17 +259,11 @@ Known environment quirks
 
    * - Symptom
      - Explanation
-   * - ``Read-only file system`` writing under ``/etc``
-     - Expected.  ``/etc`` is a sealed tmpfs holding only ``alternatives``,
-       ``passwd`` and ``group``; only the workspace is writable
-       (:doc:`/harness/sandbox`).
-   * - A tool needs a file from the host ``/etc``
-     - It will not find it.  Only ``/etc/alternatives``, ``/etc/passwd`` and
-       ``/etc/group`` are bound, plus the generated resolver files on the
-       network profile.
-   * - Network tests flaky under heavy load
-     - the slirp readiness wait is a wall-clock timeout; the attachment itself
-       is timing-independent (:doc:`/harness/network`).
+   * - ``Permission denied`` or ``Read-only file system`` writing outside
+       the project
+     - Expected in the container: commands run as the user, without any
+       capability, and the image is not the place to write; the project
+       trees, the state volume and ``/tmp`` are (:ref:`isolation`).
    * - Suspend breaks a running CUDA job
      - unrelated to the harness: do not let the machine suspend during a
        fine-tuning run.

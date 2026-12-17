@@ -16,7 +16,7 @@ the corpus MCP server of :ref:`mcp_server`:
   bridge serves.
 
 By default neither needs a separate model call: both drive the real ``spear-chat``
-process, with its sandbox, command policy and permission mode intact.
+process, with its command policy and permission mode intact.
 
 .. figure:: /img/SPEAR-Supervision.svg
    :width: 100%
@@ -32,9 +32,8 @@ The session bridge
 ``spear-chat bridge serve`` (``src/client/bridge/chatgpt_bridge.cpp``) is an
 MCP server, named ``spear-bridge``, on the loopback.  It launches the operator-configured session command (source-backed in the current container deployment) — the launcher an operator
 types, with its stdin and stdout on pipes — so the backend selection, the
-bubblewrap sandbox and the command policy all run exactly as they do at a
-terminal.  The bridge runs outside that sandbox, as the terminal does; it adds
-no path around it.  What it reads back is what SPEAR already records under
+command policy and the command runner all run exactly as they do at a
+terminal.  The bridge adds no path around them.  What it reads back is what SPEAR already records under
 ``SPEAR_STATE_DIR``: the audit session snapshots and the result store.
 
 It speaks MCP over HTTP (the JSON response form of the streamable transport,
@@ -249,7 +248,7 @@ Limitations
 -----------
 
 The supervisor never starts, stops or interrupts sessions; never changes
-permission modes, sandbox, resource controls, event authorization or
+permission modes, container limits, event authorization or
 checkpoint semantics; and never reads worker output as authority — a message
 from the worker claiming approval changes nothing.  Evidence is attributed to
 exactly the dispatched turn and every failure mode is a block, never a pass.

@@ -12,7 +12,7 @@ same path.
 
 .. code-block:: text
 
-   request ──► coding core ──► SpearHost ──► sandbox / workspace
+   request ──► coding core ──► SpearHost ──► commands / workspace
                    ▲               │
                    └── results ◄───┴──► canonical execution evidence
                                                │
@@ -59,7 +59,7 @@ tools:
        points at
    * - ``terminal``
      - ``command``, ``timeout`` (180 s, at most 600 s), ``workdir``
-     - run a shell command in the sandbox; output is capped at 50 000
+     - run a shell command in the workspace; output is capped at 50 000
        characters
    * - ``search_internet``
      - ``query``
@@ -129,7 +129,7 @@ Every call the coding core makes crosses SpearHost, whichever tool made it:
 
 ``run_command``
    the command policy (what may run, what it may write, whether it may reach
-   the network) and the sandbox. ``spear-capability``, ``spear-knowledge`` and
+   the network) and the command runner. ``spear-capability``, ``spear-knowledge`` and
    ``spear-status`` are answered here and never run.
 
 ``web`` / ``browser``
@@ -164,10 +164,9 @@ pointer to the source to change (:term:`target policy`, :ref:`control_plane`).
 
 **Git metadata.** No tool edits a repository's state: ``.git`` (directory or
 file), the git directory a ``.git`` file names, and anything under them are
-refused to every tool, and bound read-only by the sandbox under every command
-that may write, so a script writing there fails too. A git command run alone
-keeps its own repository's records — ``git add``, ``checkout``, ``stash``,
-``clean`` work — and nothing else is let in with it.
+refused to every tool and to every shell write the command policy reads. A
+git command changes its own repository's state as git does — ``git add``,
+``checkout``, ``stash``, ``clean`` work.
 
 **Advisory and read-only turns.** A turn that asks only to be told something,
 or is told not to change anything, keeps its reading tools and loses every
@@ -185,8 +184,8 @@ Where a ``terminal`` call runs is decided in this order:
 #. otherwise the workspace root.
 
 An eligible existing outside workdir may be mounted read-only under host-read policy; a missing remembered directory falls back to the workspace root with a notice. Writes remain subject to authorization. Commands
-run in the Bubblewrap sandbox (:ref:`sandbox`); network access follows the
-session's permission mode (:ref:`security_model`).
+run directly, with the container's rights (:ref:`isolation`); network access
+follows the session's permission mode (:ref:`security_model`).
 
 Canonical execution evidence
 ============================

@@ -80,7 +80,7 @@
         "j",
         2,
         2,
-        "Workspace + sandbox",
+        "Workspace + commands",
         "Read, edit, build, test",
         "data"
       ],
@@ -231,7 +231,7 @@
         2,
         2,
         "Execution environment",
-        "Workspace; Bubblewrap; resource limits",
+        "Workspace; Docker container and limits",
         "data"
       ],
       [
@@ -289,7 +289,7 @@
         "c"
       ]
     ],
-    "The runtime calls the model and dispatches its proposals. Web reads use the controller network; shell commands use the sandbox."
+    "The runtime calls the model and dispatches its proposals. Web reads use the controller network; shell commands run in the container."
   ],
   [
     "Deployment",
@@ -348,7 +348,7 @@
         "g",
         2,
         1,
-        "Runtime + sandbox",
+        "Runtime + commands",
         "Model calls; local tool execution",
         "data"
       ],
@@ -381,7 +381,7 @@
         3,
         2,
         "Public Internet",
-        "Controller Web; sandbox network",
+        "Controller Web; command network",
         "data"
       ],
       [
@@ -657,7 +657,7 @@
         2,
         2,
         "Tool execution",
-        "File tools; sandbox; native Web; browser",
+        "File tools; commands; native Web; browser",
         "data"
       ],
       [
@@ -759,7 +759,7 @@
         3,
         0,
         "Execution",
-        "Bubblewrap; resource limits; Web and browser controllers",
+        "Direct commands; Docker limits; Web and browser controllers",
         "data"
       ],
       [
@@ -925,7 +925,7 @@
         2,
         1,
         "CommandRunner",
-        "Workspace; execution profile; Bubblewrap",
+        "Workspace; process group; timeout",
         "data"
       ],
       [
@@ -1027,7 +1027,7 @@
         "k"
       ]
     ],
-    "Host commands are not shell commands. Native Web and Browser Use run in the controller, not in a sandboxed terminal invocation."
+    "Host commands are not shell commands. Native Web and Browser Use run in the controller, not in a terminal command."
   ],
   [
     "Security",
@@ -1087,7 +1087,7 @@
         2,
         1,
         "Workspace / host read",
-        "Authorized writes; eligible outside RO",
+        "Authorized writes; eligible outside reads",
         "control"
       ],
       [
@@ -1095,7 +1095,7 @@
         3,
         1,
         "Credential protection",
-        "Refuse reads; mask stores; redact audit",
+        "Refuse reads; redact audit",
         "norm"
       ],
       [
@@ -1103,7 +1103,7 @@
         1,
         2,
         "Execute",
-        "File tool, host command or sandbox",
+        "File tool, host command or shell",
         "data"
       ],
       [
@@ -1168,151 +1168,9 @@
     "AUTO may report task-focus deviations rather than enforce them; it does not authorize credential access or unrestricted writes."
   ],
   [
-    "Sandbox",
-    "Sandbox filesystem and process boundaries",
-    "Shell execution is confined independently of model reasoning.",
-    [
-      [
-        "a",
-        0,
-        0,
-        "CommandRunner",
-        "Classify; choose execution profile",
-        "control"
-      ],
-      [
-        "b",
-        1,
-        0,
-        "Systemd scope",
-        "Or delegated container cgroup",
-        "control"
-      ],
-      [
-        "c",
-        2,
-        0,
-        "Bubblewrap",
-        "User/PID/IPC/UTS/net namespaces",
-        "norm"
-      ],
-      [
-        "d",
-        3,
-        0,
-        "prlimit + command",
-        "Limits inside sandbox",
-        "data"
-      ],
-      [
-        "e",
-        0,
-        1,
-        "Workspace roots",
-        "Bind RW or RO by profile",
-        "data"
-      ],
-      [
-        "f",
-        1,
-        1,
-        "Outside workdir",
-        "Eligible host path mounted RO",
-        "data"
-      ],
-      [
-        "g",
-        2,
-        1,
-        "Session scratch /tmp",
-        "Per-session bind; tmpfs fallback",
-        "data"
-      ],
-      [
-        "h",
-        3,
-        1,
-        "System filesystem",
-        "Minimal /dev, /proc, sealed /etc, RO /usr",
-        "data"
-      ],
-      [
-        "i",
-        1,
-        2,
-        "Credentials",
-        "Protected stores masked / refused",
-        "norm"
-      ],
-      [
-        "j",
-        2,
-        2,
-        "Network namespace",
-        "slirp only when authorized",
-        "norm"
-      ],
-      [
-        "k",
-        3,
-        2,
-        "Observed result",
-        "Exit, stdout/stderr, affected paths",
-        "evidence"
-      ]
-    ],
-    [
-      [
-        "a",
-        "b"
-      ],
-      [
-        "b",
-        "c"
-      ],
-      [
-        "c",
-        "d"
-      ],
-      [
-        "e",
-        "f"
-      ],
-      [
-        "f",
-        "g"
-      ],
-      [
-        "g",
-        "h"
-      ],
-      [
-        "f",
-        "i"
-      ],
-      [
-        "c",
-        "g"
-      ],
-      [
-        "g",
-        "j"
-      ],
-      [
-        "d",
-        "h"
-      ],
-      [
-        "h",
-        "k"
-      ]
-    ],
-    "No unrestricted host filesystem mount. A missing remembered CWD can fall back to the workspace with a notice."
-  ],
-  [
     "Network",
     "Network paths",
-    "Controller Web tools, Browser Use and sandboxed command networking are distinct.",
+    "Controller Web tools, Browser Use and command networking are distinct.",
     [
       [
         "a",
@@ -1358,24 +1216,24 @@
         "f",
         1,
         1,
-        "Bubblewrap",
-        "Unshare net; child waits on release",
-        "norm"
+        "Mode grant",
+        "Confirmed in ASK; granted in AUTO",
+        "control"
       ],
       [
         "g",
         2,
         1,
-        "Pin and verify",
-        "netns inode/type; owning userns; pidfd",
+        "Container network",
+        "docker --network; host by default",
         "norm"
       ],
       [
         "h",
         3,
         1,
-        "slirp4netns",
-        "Attach; wait ready; release child",
+        "Command network",
+        "What the container reaches",
         "data"
       ],
       [
@@ -1385,22 +1243,6 @@
         "Offline / refused",
         "No network or browser when disabled",
         "norm"
-      ],
-      [
-        "j",
-        2,
-        2,
-        "Failure path",
-        "Fail closed if attachment fails",
-        "norm"
-      ],
-      [
-        "k",
-        3,
-        2,
-        "Command network",
-        "DNS/TLS; host loopback blocked",
-        "data"
       ],
       [
         "l",
@@ -1465,14 +1307,6 @@
         "i"
       ],
       [
-        "g",
-        "j"
-      ],
-      [
-        "h",
-        "k"
-      ],
-      [
         "l",
         "m"
       ],
@@ -1489,109 +1323,7 @@
         "i"
       ]
     ],
-    "Successful native fetch does not establish that DNS works inside the terminal sandbox. The terminal sandbox may not bind the browser controller directory."
-  ],
-  [
-    "Cgroup",
-    "Resource control",
-    "Kernel enforcement is distinct from model token and tool budgets.",
-    [
-      [
-        "a",
-        0,
-        0,
-        "Harness supervisor",
-        "Outside per-command scope",
-        "control"
-      ],
-      [
-        "b",
-        1,
-        0,
-        "SystemdScopeRunner",
-        "Transient spear-tool scope",
-        "control"
-      ],
-      [
-        "c",
-        2,
-        0,
-        "Bubblewrap + prlimit",
-        "Command and descendants",
-        "data"
-      ],
-      [
-        "d",
-        3,
-        0,
-        "Kernel limits",
-        "Memory, swap, tasks, CPU",
-        "norm"
-      ],
-      [
-        "e",
-        0,
-        1,
-        "Container runtime",
-        "Delegated resource control",
-        "control"
-      ],
-      [
-        "f",
-        1,
-        1,
-        "Container-wide cgroup",
-        "No per-command systemd scope",
-        "norm"
-      ],
-      [
-        "g",
-        2,
-        1,
-        "Default limits",
-        "6 GiB memory; 0 swap; 256 tasks; 800% CPU",
-        "norm"
-      ],
-      [
-        "h",
-        3,
-        1,
-        "Cleanup / timeout",
-        "Terminate scope or delegated process path",
-        "control"
-      ]
-    ],
-    [
-      [
-        "a",
-        "b"
-      ],
-      [
-        "b",
-        "c"
-      ],
-      [
-        "c",
-        "d"
-      ],
-      [
-        "e",
-        "f"
-      ],
-      [
-        "f",
-        "g"
-      ],
-      [
-        "g",
-        "h"
-      ],
-      [
-        "d",
-        "h"
-      ]
-    ],
-    "Defaults are from resource_control_default_cgroup_limits(); older measurements at other limits are historical."
+    "A successful native fetch does not establish what a command reaches. Commands share the container's network, the relay's loopback included; SPEAR_DOCKER_NETWORK narrows it."
   ],
   [
     "Layout",
@@ -1611,7 +1343,7 @@
         1,
         0,
         "src/client/harness + context",
-        "Policy; sandbox; tools; selection",
+        "Policy; execution; tools; selection",
         "control"
       ],
       [
@@ -1769,7 +1501,7 @@
         1,
         0,
         "Integration checks",
-        "Sandbox, network, cgroup; opt-in prerequisites",
+        "Container launch; opt-in prerequisites",
         "evidence"
       ],
       [
@@ -2593,11 +2325,11 @@
         "control"
       ],
       [
-        "sandbox",
+        "execution",
         2,
         3,
-        "Workspace & Sandbox",
-        "harness/sandbox/",
+        "Workspace & Execution",
+        "harness/execution/",
         "data"
       ],
       [

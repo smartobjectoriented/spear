@@ -34,7 +34,7 @@ opt SPEAR_PROJECT_PRIVATE is set
     end
   end
 end
-Entry -> Entry : spear-chat setup sandbox-probe;\nspear-chat corpus check; spear-chat standard check
+Entry -> Entry : spear-chat corpus check; spear-chat standard check
 Entry -> Entry : . embed-endpoint.sh (SPEAR_EMBED_URL)
 Entry -> Chat : exec $BIN/spear-chat
 Chat -> Chat : knowledge layers: /opt/spear/client/knowledge,\nthen spear-private/client/knowledge above the session

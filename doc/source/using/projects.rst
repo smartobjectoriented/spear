@@ -207,7 +207,7 @@ what carries normative meaning.
        exactly one provision in the bound revision. A label that names none,
        or several, binds nothing and is reported
    * - ``command``
-     - what to run, in the project's sandbox, from the workspace root
+     - what to run, through the command runner, from the workspace root
    * - ``evidence.kind``
      - ``test`` or ``check``
    * - ``evidence.success``
@@ -221,8 +221,8 @@ what carries normative meaning.
    * - ``enabled``
      - ``false`` keeps the binding declared but unused
 
-A bound check runs on the final source, in the same sandbox as the project's
-own verification, and its result — ``PASSED``, ``FAILED``, ``NOT_RUN`` or
+A bound check runs on the final source, like the project's own
+verification, and its result — ``PASSED``, ``FAILED``, ``NOT_RUN`` or
 ``ERROR`` — counts only for the :term:`source epoch` it ran on. A check that could not
 start, timed out, or modified the source it was run against establishes
 nothing. Binding a check to a provision also declares that the provision
@@ -317,9 +317,9 @@ safety story:
 
 Only the cwd moves ``PROJECT_ROOT``.  Nothing in a question does — not a
 ``--corpus`` flag, and certainly not a corpus name appearing in a sentence.
-Letting natural language relocate the sandbox root would hand the workspace
-boundary to the model's reading of a phrase, which is precisely what the
-containment layers exist to prevent.
+Letting natural language relocate the workspace root would hand the
+workspace boundary to the model's reading of a phrase, which is precisely
+what the workspace boundary exists to prevent.
 
 That has an ergonomic cost, so the harness pays it in information instead.
 When a question names a *registered corpus other than the current one*, it says
@@ -347,8 +347,8 @@ edit.
 Writable roots
 **************
 
-The launch directory is writable, and so is each registered corpus, mounted
-at ``/workspaces/<name>``; which flags narrow or widen that is
+The launch directory is writable, and so is each registered corpus, at its
+own path; which flags narrow or widen that is
 :doc:`/harness/security_model`.
 
 Indexing

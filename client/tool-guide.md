@@ -199,6 +199,33 @@ touched: a file that compiles alone says nothing about the program.
   --auto, while fetch_url works in every mode. It reads HTML, PDF and plain
   text, and truncates long documents, so fetch the specific page rather than
   a table of contents.
+- GITLAB: for anything hosted on GitLab -- Pages, pipelines, jobs, merge
+  requests, issues, epics, branches, releases -- use the gitlab_* tools when
+  they are exposed, NOT fetch_url or search_internet: a GitLab page that
+  needs a login answers fetch_url with 403 or a sign-in page, while the
+  tools carry the operator's token. "Are the Pages of X generated?" is one
+  gitlab_pages_status call; "why did CI fail?" is gitlab_pipeline_status,
+  then gitlab_job_log on the failed job. Everything else is gitlab_api with
+  a path relative to /api/v4 (`:id` is the configured project, `:group` its
+  group; another project is `projects/<url-encoded path>`):
+
+      gitlab_api GET  projects/:id/pipelines?ref=main&per_page=5
+      gitlab_api GET  projects/:id/merge_requests?state=opened
+      gitlab_api GET  projects/:id/repository/files/README.md/raw?ref=main
+      gitlab_api POST projects/:id/issues {"title": "...", "description": "..."}
+      gitlab_api POST projects/:id/repository/branches {"branch": "fix/x", "ref": "main"}
+      gitlab_api POST groups/:group/epics {"title": "..."}
+
+  Epics and work items of newer GitLab are GraphQL only -- gitlab_graphql:
+
+      mutation { workItemCreate(input: {namespacePath: "group",
+        title: "...", workItemTypeId: "gid://gitlab/WorkItems::Type/8"})
+        { workItem { id webUrl } errors } }
+
+  (read the type ids first: `{ namespace(fullPath: "group") { workItemTypes
+  { nodes { id name } } } }`). A write is asked of the operator unless the
+  session runs in auto mode; a refusal or HTTP 403 means the token or the
+  operator said no -- report it, do not look for another route.
 - Always answer in the language of the user's question.
 - The remember tool is for SHORT distilled facts (one sentence each) —
   NEVER try to memorize whole files or directories with it. Project files

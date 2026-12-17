@@ -128,6 +128,14 @@ literal bang commands use this local route. Existing specialised commands
 (``!read``, ``!ls``, ``!grep``, ``!find``, ``!edit``, ``!web``,
 ``!gitlab``, ``!github``) retain their tool semantics.
 
+``!gitlab`` reaches the whole GitLab API with the operator's token
+(``client/GITLAB.md``): ``!gitlab pages``, ``!gitlab pipeline [ref]`` and
+``!gitlab log <job-id>`` are reports, ``!gitlab GET|POST|PUT|PATCH|DELETE
+<path> [json]`` is one REST call (``!gitlab GET projects/:id/pages``) and
+``!gitlab graphql <document>`` one GraphQL document.  They run through the
+model's ``gitlab_*`` tools: a write is asked once in ``SAFE`` and ``ASK``
+mode and granted in ``AUTO`` mode.
+
 ``!github status|checks|merge <number> [full-40-hex-sha]`` drives the same
 gates as the model's ``github_mr_status`` and ``github_mr_merge`` tools:
 typing the command bypasses no capability check, and ``ASK`` mode still
@@ -348,8 +356,9 @@ On every path:
 * generated files and snapshot or third-party copies are never written;
 * a push to a remote, or any other write to one, is refused in ``--safe``,
   confirmed in ``--ask`` and granted in ``--auto``, and ``--no-network``
-  removes it; merging a pull or merge request goes through its own gated
-  adapter (``!github merge``, ``!gitlab merge``)
+  removes it; a GitLab API write (``gitlab_api``, ``gitlab_graphql``) is
+  asked once in ``--safe`` too; merging a pull or merge request goes through
+  its own gated adapter (``!github merge``, ``!gitlab merge``)
   (:doc:`/harness/security_model`);
 * every mutation is checkpointed (the file's earlier content is kept under the
   state directory) and recorded in the audit trail;

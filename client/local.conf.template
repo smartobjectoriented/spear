@@ -96,6 +96,18 @@ export SPEAR_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/spear"
 # Further docker run options, split on blanks, e.g. a per-process limit:
 #export SPEAR_DOCKER_ARGS="--ulimit nofile=4096 --ulimit core=0"
 
+# ========================  GitLab: the gitlab_* tools  ======================
+# The token's scope is the limit: read_api reads, api writes too. Keep it in
+# a chmod-600 file; under the state directory the launcher finds it alone and
+# the container reads it at /state. See client/GITLAB.md.
+#export SPEAR_GITLAB_TOKEN_FILE="$SPEAR_STATE_DIR/connect/gitlab.token"
+# The default project (:id) and group (:group); a project's own
+# spear-private/local.conf may set these, never the token.
+#export SPEAR_GITLAB_PROJECT=group/subgroup/project
+#export SPEAR_GITLAB_GROUP=group
+# A self-managed GitLab; gitlab.com by default.
+#export SPEAR_GITLAB_BASE_URL=https://gitlab.example.com/api/v4
+
 # =====================  Image tiers: spear-image build  =====================
 # These replace the build-tiered.sh flags. A flag given on the command line
 # still overrides the value set here, so an occasional one-off needs no edit.

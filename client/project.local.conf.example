@@ -28,3 +28,6 @@ export SPEAR_PROJECT_CORPORA=my-project,my-project-linux
 #export SPEAR_PROJECT_TREE=my-project
 # Optional explicit runtime image override:
 #export SPEAR_IMAGE=registry.example/spear:0.5.0-project-my-project
+
+# The project's GitLab project, for the gitlab_* tools (:id); never the token.
+#export SPEAR_GITLAB_PROJECT=group/subgroup/project

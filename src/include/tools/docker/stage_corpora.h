@@ -107,14 +107,17 @@ extern const char *const stage_corpora_from_repo[];
 /**
  * @brief Reads the host registry and the image registry.
  *
- * @param host   Receives the host registry, projects.json of the
- *               configuration directory.
- * @param image  Receives docker/projects.docker.json.
+ * @param layers  The knowledge layers the image is built from, lowest
+ *                first, whose corpus declarations join the host registry
+ *                under its own entries.
+ * @param host    Receives the host registry, projects.json of the
+ *                configuration directory.
+ * @param image   Receives docker/projects.docker.json.
  * @return 0, or -1 with a pending error.
  * @exception OSError, JSONDecodeError when either cannot be read.
  */
 
-int stage_corpora_registries(sp_val **host, sp_val **image);
+int stage_corpora_registries(const Strv *layers, sp_val **host, sp_val **image);
 
 /**
  * @brief A size for the build log, in whole megabytes.

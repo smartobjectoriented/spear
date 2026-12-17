@@ -1,31 +1,33 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Stages the rules, skills and benches an image may carry: what its corpora admit.
+ * Stages the knowledge an image may carry: what its corpora admit.
  *
- * A deployment's content tree serves every corpus on the host, and an image
+ * A deployment's knowledge serves every corpus on the host, and an image
  * that carries a few of them must not carry the rules written for the
  * others: a rule scoped to a corpus names that corpus, its build and its
  * conventions. What travels is read the way the harness reads it -- a rule's
  * `scope:` header, a skill's `scope:` front matter -- and matched against
  * what the image carries: the baked corpora and the families they declare.
  *
- *     spear-tools stage-content --bake a,b [--registry FILE] [--rules DIR]
- *         [--skills DIR] [--benches DIR] [--tree DIR]... OUT
+ *     spear-tools stage-content --bake a,b [--registry FILE]
+ *         --knowledge DIR [--knowledge DIR]... OUT
  *
- * A deployment usually has one content tree, named by --rules, --skills and
- * --benches. An image for several projects takes the trees of each: --tree
- * names a directory holding rules.d/, skills/ and benches/, and may repeat.
- * The trees are merged in the order given; a file a later tree names again
- * replaces the earlier one, and the build says so.
+ * Each --knowledge names a knowledge layer, a client/knowledge directory:
+ * the harness's, a base spear-private's, a project's. OUT is laid out the
+ * same way. The layers are merged in the order given; a file a later layer
+ * names again replaces the earlier one, and the build says so.
  *
  * Kept: rules declared global, rules and skills scoped to a baked corpus or
  * to a family a baked corpus declares, skills declared `any`, the
  * orientation map of each baked corpus, the bench each baked corpus names. A
  * rule or skill that declares no scope applies nowhere in a session either,
  * and is left out for the same reason; a rule scoped to a host path names a
- * directory the image does not have. Files that are not rules or skills (a
- * README) travel as they are.
+ * directory the image does not have. Files that are not rules or skills
+ * travel as they are. The READMEs are the harness layer's: a spear-private
+ * tree's describe that tree. Of rag/ and index/ only those travel: the
+ * image's registry is generated, its common knowledge merged by the build
+ * and its index staged by spear-tools stage-index.
  */
 
 #ifndef SCRIPTS_DOCKER_STAGE_CONTENT_H
@@ -118,8 +120,9 @@ int stage_content_place(const char *path, const char *dst, const char *label, co
 /**
  * @brief Stages the files of one content directory.
  *
- * Markdown files other than a README are judged by the verdict; every
- * other file travels as it is. Subdirectories are skipped.
+ * Markdown files are judged by the verdict; a README is left to
+ * stage_content_stage_layers(), and every other file travels as it is.
+ * Subdirectories are skipped.
  *
  * @param src          The content directory; nothing happens when it is
  *                     not a directory.
@@ -138,7 +141,26 @@ int stage_content_stage_dir(const char *src, const char *dst, const char *label,
 			    const Set *corpora, const Set *families);
 
 /**
- * @brief Program entry: stages the content of an image into OUT.
+ * @brief Stages knowledge layers into one knowledge directory.
+ *
+ * The layers are laid in the order given; a file a later layer names again
+ * replaces the earlier one, and the log says so. The READMEs are the
+ * harness layer's.
+ *
+ * @param layers    The knowledge layers, lowest first.
+ * @param out       The staged knowledge directory.
+ * @param corpora   The baked corpora.
+ * @param families  The families they declare, casefolded.
+ * @param named     Bench file name -> the baked corpus that names it.
+ * @return 0, or -1 with a pending OSError.
+ * @exception OSError when a file cannot be read or copied.
+ */
+
+int stage_content_stage_layers(const Strv *layers, const char *out, const Set *corpora,
+			       const Set *families, const Map *named);
+
+/**
+ * @brief Program entry: stages the knowledge of an image into OUT.
  *
  * @param argc  Argument count.
  * @param argv  Arguments, as the file comment shows.

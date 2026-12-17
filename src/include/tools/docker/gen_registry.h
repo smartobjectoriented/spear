@@ -75,15 +75,18 @@ sp_val *gen_registry_collection_of(const sp_val *spec, const char *resolved);
  * have one -- and the example in client/ is a template full of `/path/to/...`
  * placeholders, which would bake fictional corpora into the image. An empty
  * registry is the honest answer: the image carries the harness and whatever
- * index the host had, and the operator registers their own trees.
+ * index the host had, and the operator registers their own trees. The
+ * corpora the image's knowledge layers declare (rag/projects.json) and the
+ * machine does not name are added.
  *
+ * @param layers  The knowledge layers the image is built from, lowest first.
  * @return The parsed projects.json of the configuration directory, or an
- *         empty dict when there is none; NULL with a pending error when
- *         it cannot be read or parsed.
+ *         empty dict when there is none, with the layers' declarations;
+ *         NULL with a pending error when it cannot be read or parsed.
  * @exception OSError, JSONDecodeError for an unreadable registry.
  */
 
-sp_val *gen_registry_host_registry(void);
+sp_val *gen_registry_host_registry(const Strv *layers);
 
 /**
  * @brief Program entry: writes docker/projects.docker.json.

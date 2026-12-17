@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Tests of the image staging tools' pure functions: scope headers and
- * verdicts, registry path and collection rewriting, corpus exclusions and
- * size formatting. The expected values are the reference output.
+ * Tests of the image staging tools: scope headers and verdicts, knowledge
+ * layers staged into one directory, registry path and collection rewriting,
+ * corpus exclusions and size formatting. The expected values are the
+ * reference output.
  */
 
 #include <common/sp_test.h>
@@ -76,6 +77,87 @@ static void test_verdicts(void)
 }
 
 /**
+ * @brief Writes a file, creating its directory.
+ *
+ * @param path  The file.
+ * @param text  Its content.
+ */
+
+static void put(const char *path, const char *text)
+{
+	sp_fs_makedirs(sp_path_dirname(path), 0777, true);
+	sp_fs_write_text(path, text);
+}
+
+/**
+ * @brief Harness, base and project layers staged into one knowledge directory.
+ */
+
+static void test_stage_layers(void)
+{
+	const char *d = sp_fs_mkdtemp(NULL, NULL, NULL);
+	const char *harness = sp_path_join(d, "spear", "client", "knowledge", NULL);
+	const char *base = sp_path_join(d, "base", "spear-private", "client", "knowledge", NULL);
+	const char *project = sp_path_join(d, "p", "spear-private", "client", "knowledge", NULL);
+	const char *out = sp_path_join(d, "out", NULL);
+	Map *named = Map::create();
+
+	put(sp_path_join(harness, "README.md", NULL), "harness readme");
+	put(sp_path_join(harness, "rules.d", "README.md", NULL), "rules readme");
+	put(sp_path_join(harness, "index", "README.md", NULL), "index readme");
+	put(sp_path_join(base, "README.md", NULL), "base readme");
+	put(sp_path_join(base, "rules.d", "README.md", NULL), "base rules readme");
+	put(sp_path_join(base, "rules.d", "10-style.md", NULL), "---\nscope: global\n---\nbase");
+	put(sp_path_join(base, "rules.d", "20-other.md", NULL), "---\nscope: corpus zz\n---\nx");
+	put(sp_path_join(base, "rules.d", "30-none.md", NULL), "no scope");
+	put(sp_path_join(base, "rules.d", "corpora", "so3.md", NULL), "map");
+	put(sp_path_join(base, "rules.d", "corpora", "zz.md", NULL), "other map");
+	put(sp_path_join(base, "skills", "s.md", NULL), "---\nscope: any\n---\nbase skill");
+	put(sp_path_join(base, "benches", "run.sh", NULL), "#!/bin/sh\n");
+	put(sp_path_join(base, "benches", "other.sh", NULL), "#!/bin/sh\n");
+	put(sp_path_join(base, "rag", "knowledge.sqlite3", NULL), "db");
+	put(sp_path_join(base, "rag", "projects.json", NULL), "{}");
+	put(sp_path_join(base, "index", "x", "data", NULL), "vectors");
+	put(sp_path_join(project, "rules.d", "10-style.md", NULL),
+	    "---\nscope: corpus so3\n---\nproject");
+	put(sp_path_join(project, "skills", "t.md", NULL), "---\nscope: [family:rtos]\n---\nt");
+
+	named->set("run.sh", (void *)"so3");
+	SP_EXPECT_INT(stage_content_stage_layers(Strv::of(harness, base, project, NULL), out,
+						 Set::of("so3", NULL), Set::of("rtos", NULL), named),
+		      0);
+	SP_EXPECT_STR(sp_fs_read_text(sp_path_join(out, "README.md", NULL)), "harness readme");
+	SP_EXPECT_STR(sp_fs_read_text(sp_path_join(out, "rules.d", "README.md", NULL)),
+		      "rules readme");
+	SP_EXPECT_STR(sp_fs_read_text(sp_path_join(out, "rules.d", "10-style.md", NULL)),
+		      "---\nscope: corpus so3\n---\nproject");
+	SP_EXPECT(!sp_fs_exists(sp_path_join(out, "rules.d", "20-other.md", NULL)));
+	SP_EXPECT(!sp_fs_exists(sp_path_join(out, "rules.d", "30-none.md", NULL)));
+	SP_EXPECT(sp_fs_is_file(sp_path_join(out, "rules.d", "corpora", "so3.md", NULL)));
+	SP_EXPECT(!sp_fs_exists(sp_path_join(out, "rules.d", "corpora", "zz.md", NULL)));
+	SP_EXPECT(sp_fs_is_file(sp_path_join(out, "skills", "s.md", NULL)));
+	SP_EXPECT(sp_fs_is_file(sp_path_join(out, "skills", "t.md", NULL)));
+	SP_EXPECT(sp_fs_is_file(sp_path_join(out, "benches", "run.sh", NULL)));
+	SP_EXPECT(!sp_fs_exists(sp_path_join(out, "benches", "other.sh", NULL)));
+	SP_EXPECT(sp_fs_is_dir(sp_path_join(out, "rag", NULL)));
+	SP_EXPECT(!sp_fs_exists(sp_path_join(out, "rag", "knowledge.sqlite3", NULL)));
+	SP_EXPECT(!sp_fs_exists(sp_path_join(out, "rag", "projects.json", NULL)));
+	SP_EXPECT(sp_fs_is_file(sp_path_join(out, "index", "README.md", NULL)));
+	SP_EXPECT(!sp_fs_exists(sp_path_join(out, "index", "x", NULL)));
+
+	/* A project staged alone, to be laid over a base image, brings no README. */
+
+	out = sp_path_join(d, "out-project", NULL);
+	SP_EXPECT_INT(stage_content_stage_layers(Strv::of(base, NULL), out, Set::of("so3", NULL),
+						 Set::create(), named),
+		      0);
+	SP_EXPECT(!sp_fs_exists(sp_path_join(out, "README.md", NULL)));
+	SP_EXPECT(!sp_fs_exists(sp_path_join(out, "rules.d", "README.md", NULL)));
+	SP_EXPECT(sp_fs_is_file(sp_path_join(out, "rules.d", "10-style.md", NULL)));
+	sp_fs_rmtree(d, true);
+}
+
+/**
  * @brief Container paths and explicit collections of the image registry.
  */
 
@@ -127,6 +209,7 @@ int main(void)
 	sp_init();
 	SP_RUN(test_header);
 	SP_RUN(test_verdicts);
+	SP_RUN(test_stage_layers);
 	SP_RUN(test_registry);
 	SP_RUN(test_corpora);
 

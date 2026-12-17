@@ -26,7 +26,7 @@
 #include <client/harness/safeguards/control_overrides.h>
 #include <client/harness/safeguards/mutation_boundary.h>
 #include <client/harness/safeguards/target_policy.h>
-#include <client/harness/sandbox/workspace.h>
+#include <client/harness/execution/workspace.h>
 #include <client/harness/tool_primitives.h>
 #include <client/harness/tool_registry.h>
 #include <client/harness/web/web_fetch.h>
@@ -947,11 +947,6 @@ ToolHandlerResult *tool_handlers_registered_command(ToolExecutionContext *contex
 		result = sp_cat(result, hint, NULL);
 	}
 
-	/* The only way the sandbox is learned missing; every later mutation is refused. */
-
-	if (sp_contains(result, "sandbox unavailable") || sp_contains(result, "bubblewrap sandbox"))
-		spv_set_bool(context->cache, TOOL_HANDLERS_SANDBOX_DOWN, true);
-
 	/*
 	 * A refusal because the gate is still shut is temporary, and saying only
 	 * "denied" invites the next spelling of the same write instead of the
@@ -1108,30 +1103,6 @@ ToolHandlerResult *tool_handlers_registered_command(ToolExecutionContext *contex
 	answer->error_summary = status == TOOL_RESULT_STATUS_OK ? NULL : command_result->summary;
 
 	return answer;
-}
-
-/**
- * @brief Refuses a mutation while the sandbox is down, in the router's shape.
- *
- * Without the sandbox nothing written can be read back, compiled or run. A
- * denial and not a failure: the tool did not break, it declined.
- *
- * @param label  The terminal's name for the action.
- * @param path   The path as the model gave it.
- * @return The denial.
- */
-
-static ToolHandlerResult *sandbox_down_result(const char *label, const char *path)
-{
-	ToolHandlerResult *result = ToolHandlerResult::create(TOOL_HANDLERS_SANDBOX_DOWN_MSG);
-
-	terminal_ui_tool_use(label, path, C_ERR);
-	show_result(TOOL_HANDLERS_SANDBOX_DOWN_MSG);
-	result->status = TOOL_RESULT_STATUS_DENIED;
-	result->error_category = tool_result_status_str(TOOL_RESULT_STATUS_DENIED);
-	result->error_summary = "sandbox unavailable";
-
-	return result;
 }
 
 /**
@@ -1319,9 +1290,6 @@ tool_handlers_registered_edit_file(ToolExecutionContext *context, const sp_val *
 	char *result;
 	bool ok = false;
 
-	if (spv_truthy(spv_get(context->cache, TOOL_HANDLERS_SANDBOX_DOWN)))
-		return sandbox_down_result("Update", path);
-
 	old_text = arg_text(args, "old_text");
 	new_text = arg_text(args, "new_text");
 
@@ -1447,9 +1415,6 @@ tool_handlers_registered_append_file(ToolExecutionContext *context, const sp_val
 	char *refused;
 	char *result;
 	bool ok = false;
-
-	if (spv_truthy(spv_get(context->cache, TOOL_HANDLERS_SANDBOX_DOWN)))
-		return sandbox_down_result("Append", path);
 
 	content = sp_strip_chars(arg_text(args, "content"), "\n");
 	refused = session_workspace_safe_mode_refusal("append_file");
@@ -1768,9 +1733,6 @@ tool_handlers_registered_delete_file(ToolExecutionContext *context, const sp_val
 	char *result;
 	bool ok = false;
 
-	if (spv_truthy(spv_get(context->cache, TOOL_HANDLERS_SANDBOX_DOWN)))
-		return sandbox_down_result("Delete", path);
-
 	reason = sp_strip(arg_text(args, "reason"));
 	sp_print("%s", "");
 	terminal_ui_tool_use("Delete", path, C_ERR);
@@ -1951,9 +1913,6 @@ tool_handlers_registered_write_file(ToolExecutionContext *context, const sp_val 
 	char *result;
 	sp_val *meta;
 	bool exists, ok = false;
-
-	if (spv_truthy(spv_get(context->cache, TOOL_HANDLERS_SANDBOX_DOWN)))
-		return sandbox_down_result("Write", path);
 
 	content = sp_strip_chars(arg_text(args, "content"), "\n");
 

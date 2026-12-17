@@ -8,9 +8,9 @@
  * - the tests are the task's, not the workspace's. A test file the model
  *   could edit is a test file the model can make pass, so the sources live in
  *   the task definition and are written into a duplicate the run never saw;
- * - the code they exercise was written by the model, so it runs under the
- *   same sandbox confinement and the same resource contract as everything
- *   the harness runs, not in a bare child process of the scorer.
+ * - the code they exercise was written by the model, so it runs through the
+ *   same command runner as everything the harness runs, with its timeout and
+ *   its output bounds.
  *
  * The tests are plain `void test*(void)` C functions and need no test
  * framework: the child program staged beside them (spear-chat acceptance-child)
@@ -35,17 +35,16 @@ class ToolRuntimeCommandRunner;
 #define ACCEPTANCE_ORACLE_DIR ".spear-oracle"
 
 /**
- * @brief Runs a task's oracle tests in a sandboxed duplicate of a workspace.
+ * @brief Runs a task's oracle tests in a duplicate of a workspace.
  *
  * The workspace is duplicated into a temporary directory, without its
  * version-control data and build products (.build/, object files); the
  * spear-chat executable, found beside the running one, is copied under
- * ACCEPTANCE_ORACLE_DIR with the tests and run there as acceptance-child,
- * with read access to the filesystem and write access to the duplicate only.
+ * ACCEPTANCE_ORACLE_DIR with the tests and run there as acceptance-child.
  * The temporary directory is removed before returning.
  *
- * One report per test file is expected. A sandbox that cannot be established,
- * or that refuses or never starts the command, yields a single report of
+ * One report per test file is expected. A runner that refuses or never
+ * starts the command yields a single report of
  * status "not_run"; output that is not the expected JSON, or that does not
  * hold one report per file, yields "unreadable" (or the reports received).
  * Neither is a pass: an oracle that could not be evaluated has decided
@@ -57,8 +56,7 @@ class ToolRuntimeCommandRunner;
  * @param timeout  Seconds allowed for the whole run; callers default to 60.
  *                 Unused when a runner is given.
  * @param runner   Runner to execute through; NULL for the shared one of this
- *                 timeout, created on first use so that the sandbox preflight
- *                 happens once per scoring process.
+ *                 timeout, created on first use.
  * @param reports  Receives the list of per-file reports (dicts with "path",
  *                 "status" and either "tests" and "failures" or "error").
  *                 May be NULL.

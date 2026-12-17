@@ -66,11 +66,7 @@ const char *command_classification_str(enum command_classification classificatio
 enum tool_primitives_capability {
 	TOOL_PRIMITIVES_CAPABILITY_FILESYSTEM_READ,
 
-	/**
-	 * Read a tree the workspace does not contain. The grant is read-only
-	 * by construction: those paths are mounted read-only, so the write
-	 * boundary is exactly where it was.
-	 */
+	/** Read a tree the workspace does not contain. */
 
 	TOOL_PRIMITIVES_CAPABILITY_HOST_READ,
 	TOOL_PRIMITIVES_CAPABILITY_WORKSPACE_WRITE,
@@ -139,15 +135,6 @@ enum tool_primitives_capability {
 const char *tool_primitives_capability_str(enum tool_primitives_capability capability);
 
 /**
- * @brief How a sandboxed command reaches the network.
- */
-
-enum network_backend {
-	NETWORK_BACKEND_CLOSED,
-	NETWORK_BACKEND_SLIRP4NETNS,
-};
-
-/**
  * @brief Immutable per-mode capability boundary.
  *
  * Each member is a set of capability values. The sets are shared: never
@@ -185,8 +172,7 @@ public:
 /**
  * @brief Gives the policy a session starts from.
  *
- * SAFE grants filesystem:read, host:read and shell:complex: what makes SAFE
- * safe is the read-only mount, not the classifier. ASK and AUTO add
+ * SAFE grants filesystem:read, host:read and shell:complex. ASK and AUTO add
  * workspace:write, network, remote:write, git:publish, git:fetch-verify,
  * gitlab:merge and github:merge; AUTO is ASK without the prompt, so it never
  * grants less.

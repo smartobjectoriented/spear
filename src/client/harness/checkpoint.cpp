@@ -15,7 +15,7 @@
 #include <common/sp_re.h>
 #include <common/sp_time.h>
 
-#include <client/harness/sandbox/session_scratch.h>
+#include <client/harness/execution/session_scratch.h>
 
 #define ID "^[A-Za-z][A-Za-z0-9_-]{7,95}$"
 #define BLOB "[0-9a-f]{64}\\.blob"
@@ -1332,7 +1332,7 @@ static PathRollbackResult *restore(CheckpointManager *self,
 /**
  * @brief The writable root containing a path; the primary workspace wins ties.
  *
- * The session's own private /tmp is a writable root too, consulted live:
+ * The session's scratch is a writable root too, consulted live:
  * the scratch belongs to the running session only, and a path captured by a
  * previous one resolves against no root.
  *

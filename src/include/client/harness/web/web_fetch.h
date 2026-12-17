@@ -4,8 +4,8 @@
  * Fetches ONE url and returns it as text.
  *
  * This runs in the chat process, like the search it completes, and not in
- * the sandboxed shell: it is one fixed, read-only operation whose boundary
- * is written here.
+ * the shell: it is one fixed, read-only operation whose boundary is written
+ * here.
  *
  *   - http and https only: a file:// "url" is a local read in disguise.
  *   - the destination must be a PUBLIC address, re-checked at EVERY

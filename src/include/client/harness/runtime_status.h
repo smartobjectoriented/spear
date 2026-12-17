@@ -3,11 +3,9 @@
 /*
  * spear-status: what this session runs on, answered by SPEAR itself.
  *
- * The sandbox starts every command with a cleared environment and binds
- * only what the command names, so a turn cannot see its own model, mode,
- * bridge or supervisor from the shell. The control plane answers this
- * command from the session's own process instead, and never hands it to a
- * shell. It states no credential: endpoints and file locations, never keys
+ * A turn cannot see its own model, mode, bridge or supervisor from the
+ * shell. The control plane answers this command from the session's own
+ * process instead, and never hands it to a shell. It states no credential: endpoints and file locations, never keys
  * or tokens.
  */
 
@@ -23,7 +21,7 @@ class RuntimeStatusDoor;
  * @brief The facts a session states about itself.
  *
  * The dict may hold code, mode, model, endpoint, thinking, workspace, cwd,
- * sandbox and state_dir; an empty or missing entry is left out of the
+ * isolation and state_dir; an empty or missing entry is left out of the
  * answer.
  *
  * @param ctx  The caller's context.
@@ -40,7 +38,7 @@ typedef sp_val *(*runtime_status_facts_fn)(void *ctx);
 
 #define RUNTIME_STATUS_HINT                                                              \
 	"\n\n## SPEAR runtime\n\n`spear-status` in the terminal, on its own, prints this " \
-	"session's runtime: execution mode, model and endpoint, sandbox, workspace, "      \
+	"session's runtime: execution mode, model and endpoint, isolation, workspace, "      \
 	"the bridge session and the local supervisor's state. Files outside the "          \
 	"workspace are readable by absolute path; credentials are never shown.\n"
 

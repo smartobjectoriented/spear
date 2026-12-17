@@ -184,8 +184,8 @@ public:
 	/**
 	 * @brief Lists the declared commands this machine does not have.
 	 *
-	 * Checked on the host: the sandbox binds the same root, so a command absent
-	 * here is absent there too.
+	 * Checked here: commands run in this same environment, so a command absent
+	 * here is absent for them too.
 	 *
 	 * @param which  Command lookup; NULL looks on the PATH.
 	 * @param ctx    Context of the lookup.

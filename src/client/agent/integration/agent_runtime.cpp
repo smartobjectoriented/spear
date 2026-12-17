@@ -1414,7 +1414,7 @@ static int legacy_loop(struct legacy_turn *t)
 
 		/*
 		 * The nudge to conclude costs exactly one more round. A round the
-		 * sandbox refused outright is not a round the turn was given.
+		 * runner refused outright is not a round the turn was given.
 		 * round_envelopes still holds the previous round here.
 		 */
 

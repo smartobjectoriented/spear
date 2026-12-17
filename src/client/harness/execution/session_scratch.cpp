@@ -1,15 +1,13 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * The session's private /tmp, shared by the sandbox and the file tools.
+ * The session's scratch directory, every command's TMPDIR.
  *
- * One host directory per SPEAR process, mode 0700, removed at exit. The
- * sandbox binds it at /tmp for every command, and the typed file tools map
- * /tmp/... onto it, so a file written by either is seen by the other. Neither
- * the host's /tmp nor another session's is reachable through it.
+ * One directory per SPEAR process, mode 0700, removed at exit, so the
+ * temporary files of a session neither collide with another's nor outlive it.
  */
 
-#include <client/harness/sandbox/session_scratch.h>
+#include <client/harness/execution/session_scratch.h>
 
 #include <pthread.h>
 
@@ -21,9 +19,6 @@ static const char *session_directory;
 
 /**
  * @brief Where sessions keep their scratch, as configured.
- *
- * Outside the host's /tmp, so the sandbox can show it under its own path
- * without nesting it in itself.
  *
  * @return SPEAR_SCRATCH_ROOT with its ~ expanded, else "spear/scratch" under
  *         XDG_CACHE_HOME or ~/.cache; symbolic links are not followed.
@@ -136,7 +131,7 @@ static const char *create_directory(void)
 }
 
 /**
- * @brief The host directory behind /tmp, created on first use.
+ * @brief The session's scratch directory, created on first use.
  *
  * Creation also removes the scratch of sessions whose process is gone and
  * registers the removal of this one at exit. Safe to call from any thread.
@@ -167,73 +162,10 @@ const char *session_scratch_directory(bool create)
 }
 
 /**
- * @brief The host path behind a /tmp path or a path already in the scratch.
- *
- * Purely lexical after normalisation; creates the scratch when needed.
- *
- * @param path  Path as a tool received it.
- * @return The host path; NULL (no error pending) when the path is relative,
- *         names neither /tmp nor the scratch, or the scratch is unavailable.
- */
-
-const char *session_scratch_to_host(const char *path)
-{
-	char *text = sp_path_normpath(path);
-	const char *root = session_scratch_directory(true);
-	char *candidate, *rest;
-
-	if (!root || !sp_path_isabs(text))
-		return NULL;
-
-	/*
-	 * The host directory itself may live under the host's /tmp, so its
-	 * own path is recognised before the /tmp prefix is translated.
-	 */
-
-	candidate = sp_path_pure(text);
-
-	if (sp_path_is_relative_to(candidate, root))
-		return candidate;
-
-	if (sp_streq(text, SESSION_SCRATCH_SANDBOX_TMP) ||
-	    sp_startswith(text, SESSION_SCRATCH_SANDBOX_TMP "/")) {
-		rest = sp_lstrip_chars(text + strlen(SESSION_SCRATCH_SANDBOX_TMP), "/");
-
-		return *rest ? sp_path_div(root, rest, NULL) : root;
-	}
-
-	return NULL;
-}
-
-/**
- * @brief Tells the scratch parent or another session's scratch in it.
- *
- * @param path  Host path, normalised lexically before the test.
- * @return true when the path is the directory holding every session's
- *         scratch, or lies in it without being in this session's own.
- */
-
-bool session_scratch_foreign(const char *path)
-{
-	const char *scratch_parent = session_scratch_parent();
-	char *candidate;
-
-	if (!scratch_parent)
-		return false;
-
-	candidate = sp_path_pure(sp_path_normpath(path));
-
-	return (sp_streq(candidate, scratch_parent) ||
-		sp_path_is_relative_to(candidate, scratch_parent)) &&
-	       !session_scratch_contains(candidate);
-}
-
-/**
  * @brief Where sessions keep their scratch.
  *
  * SPEAR_SCRATCH_ROOT when set, else "spear/scratch" under XDG_CACHE_HOME or
- * ~/.cache: outside the host's /tmp, so the sandbox can show it under its own
- * path without nesting it in itself.
+ * ~/.cache.
  *
  * @return The canonical path of that directory, which may not exist yet.
  */
@@ -255,28 +187,6 @@ bool session_scratch_contains(const char *host_path)
 	const char *root = session_scratch_directory(false);
 
 	return root && sp_path_is_relative_to(host_path, root);
-}
-
-/**
- * @brief How a scratch file is named to the model: by its /tmp path.
- *
- * @param host_path  Host path, compared lexically.
- * @return "/tmp" or "/tmp/<rest>"; NULL (no error pending) when the path is
- *         not in this session's scratch.
- */
-
-const char *session_scratch_label(const char *host_path)
-{
-	const char *root = session_scratch_directory(false);
-	char *rest;
-
-	if (!root || !sp_path_is_relative_to(host_path, root))
-		return NULL;
-
-	rest = sp_path_relative_to(host_path, root);
-
-	return sp_streq(rest, ".") ? SESSION_SCRATCH_SANDBOX_TMP
-				   : sp_fmt("%s/%s", SESSION_SCRATCH_SANDBOX_TMP, rest);
 }
 
 /**

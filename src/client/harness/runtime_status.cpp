@@ -251,7 +251,7 @@ int64_t RuntimeStatusDoor::run(const char *command, const char **text)
 		{ "code", "code" },	    { "mode", "mode" },
 		{ "model", "model" },	    { "endpoint", "endpoint" },
 		{ "thinking", "thinking" }, { "workspace", "workspace" },
-		{ "terminal cwd", "cwd" },  { "sandbox", "sandbox" },
+		{ "terminal cwd", "cwd" },  { "isolation", "isolation" },
 	};
 	const char *problem = "";
 	Strv *words = host_commands_words(command, RUNTIME_STATUS_COMMAND, &problem);

@@ -1,8 +1,12 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
-/* Tests of the audit records: command summaries and the record's fields. */
+/* Tests of the command runner and of the audit records. */
 
-#include <client/harness/sandbox/tool_runtime.h>
+#include <signal.h>
+#include <unistd.h>
+
+#include <client/harness/execution/session_scratch.h>
+#include <client/harness/execution/tool_runtime.h>
 #include <common/sp_fs.h>
 #include <common/sp_test.h>
 
@@ -17,7 +21,7 @@
 static sp_val *record(const char *log, const char *command)
 {
 	AuditLogger *logger = AuditLogger::create(log);
-	Workspace *ws = Workspace::create("/srv/a", false, NULL);
+	Workspace *ws = Workspace::create("/srv/a", NULL);
 	struct audit_logger_record_mutation_opts opts = { 0 };
 	ToolResult *result = ToolResult::create("ok", "done");
 	Strv *lines;
@@ -79,6 +83,75 @@ static void test_record_fields(void)
 }
 
 /**
+ * @brief Runs a shell script through a runner.
+ *
+ * @param runner  The runner.
+ * @param ws      Workspace the script runs in.
+ * @param script  Shell script.
+ * @return The result.
+ */
+
+static ToolResult *sh(ToolRuntimeCommandRunner *runner, Workspace *ws, const char *script)
+{
+	return runner->run(ws, Strv::of("/bin/sh", "-c", script, NULL), NULL);
+}
+
+/**
+ * @brief A command runs in the workspace, with the session's scratch as TMPDIR.
+ */
+
+static void test_run(void)
+{
+	char *root = sp_fs_mkdtemp("run-", NULL, NULL);
+	Workspace *ws = Workspace::from_path(root, NULL);
+	ToolRuntimeCommandRunner *runner = ToolRuntimeCommandRunner::create(NULL);
+	ToolResult *result = sh(runner, ws, "pwd; echo \"$TMPDIR\"; echo err >&2");
+
+	SP_EXPECT_STR(result->status, "ok");
+	SP_EXPECT_STR(result->stdout, sp_fmt("%s\n%s\n", ws->root, session_scratch_directory(false)));
+	SP_EXPECT_STR(result->stderr, "err\n");
+	SP_EXPECT(spv_eq(result->exit_code, spv_int(0)));
+	result = sh(runner, ws, "exit 3");
+	SP_EXPECT_STR(result->status, "failed");
+	SP_EXPECT(spv_eq(result->exit_code, spv_int(3)));
+	runner->max_output_chars = 4;
+	SP_EXPECT_STR(sh(runner, ws, "echo 123456789")->stdout, "1234");
+	SP_EXPECT(!runner->run(ws, Strv::create(), NULL));
+	sp_err_clear();
+	sp_fs_rmtree(root, true);
+}
+
+/**
+ * @brief A timeout stops the whole group, and a background job does not
+ *        hold the command open.
+ */
+
+static void test_process_group(void)
+{
+	char *root = sp_fs_mkdtemp("group-", NULL, NULL);
+	char *pidfile = sp_path_div(root, "pid", NULL);
+	Workspace *ws = Workspace::from_path(root, NULL);
+	ToolRuntimeCommandRunner *runner = ToolRuntimeCommandRunner::create(NULL);
+	ToolResult *result;
+	int64_t pid;
+
+	runner->timeout_seconds = 1;
+	result = sh(runner, ws, "sleep 30 & echo $! > pid; wait");
+	SP_EXPECT_STR(result->status, "timeout");
+	SP_EXPECT(sp_parse_int(sp_strip(sp_fs_read_text(pidfile)), &pid));
+	usleep(200000);
+	SP_EXPECT(kill((pid_t)pid, 0) != 0);
+	runner->timeout_seconds = 10;
+	result = sh(runner, ws, "sleep 30 & echo $! > pid; echo done");
+	SP_EXPECT_STR(result->status, "ok");
+	SP_EXPECT_STR(result->stdout, "done\n");
+	SP_EXPECT(sp_parse_int(sp_strip(sp_fs_read_text(pidfile)), &pid));
+	usleep(200000);
+	SP_EXPECT(kill((pid_t)pid, 0) != 0);
+	sp_fs_rmtree(root, true);
+}
+
+/**
  * @brief Runs every test of this file.
  *
  * @return 0 when every check passed, 1 otherwise.
@@ -87,6 +160,8 @@ static void test_record_fields(void)
 int main(void)
 {
 	sp_init();
+	SP_RUN(test_run);
+	SP_RUN(test_process_group);
 	SP_RUN(test_command_summary);
 	SP_RUN(test_record_fields);
 

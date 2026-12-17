@@ -126,7 +126,7 @@ Vec *turn_context_build_task_context_items(
 		  65, false, FRESHNESS_CURRENT, "task-relevant learned procedure" },
 		{ "project:working-directory", CONTEXT_LAYER_PROJECT_RULES, "workspace_runtime",
 		  opts->working_directory, 100, true, FRESHNESS_CURRENT,
-		  "actual workspace and sandbox paths" },
+		  "actual workspace paths" },
 	};
 	Vec *items = Vec::create();
 	ContextItem *item;
@@ -442,42 +442,6 @@ char *turn_context_load_rules(void)
 }
 
 /**
- * @brief Rewrites host paths in corpus rules to what the sandbox's shell sees.
- *
- * A hand-written rules file spells paths the way a human types them, but
- * commands run in the sandbox, where the corpus root is mounted elsewhere.
- * Only the corpus root prefix is rewritten, in its absolute and "~" forms;
- * nothing is when the tree is mounted at its own path.
- *
- * @param text  The rules.
- * @param root  The tree they describe.
- * @return The rules with the root's paths rewritten.
- */
-
-static char *to_sandbox_paths(const char *text, const char *root)
-{
-	const char *mount = session_workspace_sandbox_mount();
-	const char *home = sp_path_expanduser("~");
-	const char *prefixes[2] = { sp_path_realpath(sp_or(root, "")), sp_or(root, "") };
-	char *result = sp_strdup(sp_or(text, ""));
-	size_t i;
-
-	for (i = 0; i < SP_ARRAY_LEN(prefixes); i++) {
-		const char *prefix = prefixes[i];
-
-		if (sp_empty(prefix) || sp_streq(prefix, mount))
-			continue;
-
-		result = sp_replace(result, prefix, mount);
-
-		if (sp_startswith(prefix, home))
-			result = sp_replace(result, sp_cat("~", prefix + strlen(home), NULL), mount);
-	}
-
-	return result;
-}
-
-/**
  * @brief Finds the orientation map the knowledge layers hold for a corpus name.
  *
  * @param name  The corpus name.
@@ -496,7 +460,6 @@ char *turn_context_shipped_corpus_rule(const char *name)
  *
  * The rules file carried by the tree, looked for where the tools run and at
  * the corpus root; failing both, the shipped map named after the corpus.
- * Host paths into the corpus are rewritten to what the sandbox shows.
  *
  * @return The rules, starting with a blank line; "" when there are none;
  *         NULL with a pending error.
@@ -532,7 +495,7 @@ char *turn_context_load_corpus_rules(void)
 		if (content[0])
 			parts->push(sp_fmt("## Rule: corpus (%s)\n\n%s",
 						   sp_path_basename(root),
-						   to_sandbox_paths(content, root)));
+						   content));
 	}
 
 	if (!parts->len) {
@@ -562,7 +525,7 @@ char *turn_context_load_corpus_rules(void)
 			if (content[0])
 				parts->push(
 					     sp_fmt("## Rule: corpus (%s, shipped)\n\n%s", project,
-						    to_sandbox_paths(content, corpus_root)));
+						    content));
 		}
 	}
 
@@ -592,7 +555,7 @@ DeterministicContextSelector *turn_context_context_selector(void)
  * @brief Creates one of the project's maps, as a candidate source.
  *
  * @param label  Whose map it is.
- * @param text   The map, its paths rewritten for the sandbox.
+ * @param text   The map.
  * @param scope  Where it applies.
  * @return The part.
  */
@@ -657,7 +620,7 @@ static Vec *corpus_rule_parts(const WorkspaceContext *workspace)
 		scope = own ? Strv::of(CONTEXT_SELECTION_WORKSPACE, NULL) :
 			      Strv::of(CONTEXT_SELECTION_PROJECTS, workspace->workspace_id, NULL);
 		parts->push(corpus_part(sp_path_basename(root),
-					       to_sandbox_paths(content, root), scope));
+					       content, scope));
 	}
 
 	if (parts->len)
@@ -684,7 +647,7 @@ static Vec *corpus_rule_parts(const WorkspaceContext *workspace)
 
 		if (content[0]) {
 			parts->push(corpus_part(sp_fmt("%s, shipped", project),
-						       to_sandbox_paths(content, corpus_root),
+						       content,
 						       Strv::of(CONTEXT_SELECTION_PROJECTS,
 								  names->items[i], NULL)));
 

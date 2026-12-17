@@ -811,7 +811,7 @@ static struct agent_verification_project_run *project_run(const char *command, c
  *
  * Nothing can have changed between two calls at the same generation, so the
  * first answer is kept on the context until something is written. The
- * commands run in order through the context's confined verifier and stop at
+ * commands run in order through the context's verifier and stop at
  * the first that does not pass; without a verifier nothing is run and the
  * command is reported "not_run". The lifecycle ledger, when engaged, is told
  * each outcome.
@@ -904,7 +904,7 @@ Vec *agent_verification_project_build_runs(AgentContext *context,
 			 */
 
 			status = "not_run";
-			output = "no confined runner for project verification";
+			output = "no command runner for project verification";
 		}
 
 		runs->push(project_run(command, status, output));

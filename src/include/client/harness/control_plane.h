@@ -16,7 +16,7 @@
  *                  confirmation, the checkpoint that makes undo possible, the
  *                  audit trail.
  *   run_command    the command policy (allowlist, write scope, network) and
- *                  the sandbox; the policy judges the model's command, never
+ *                  the runner; the policy judges the model's command, never
  *                  the script that carries the session around it.
  *   after_tool     the evidence and audit record of every call.
  *
@@ -90,7 +90,7 @@ typedef const char *(*control_plane_write_fn)(void *ctx, const char *path, const
 typedef const char *(*control_plane_delete_fn)(void *ctx, const char *path, const char *reason);
 
 /**
- * @brief Port: one command, judged by the command policy and run sandboxed.
+ * @brief Port: one command, judged by the command policy and run.
  *
  * @param ctx           The pointer given with the port.
  * @param command       Command as the model wrote it, which the policy judges.
@@ -315,8 +315,7 @@ public:
 	/**
 	 * @brief Decides whether a call may run.
 	 *
-	 * A search_files call aimed at /tmp is pointed at the session's scratch, by
-	 * rewriting "path" in @p arguments. A terminal call that addresses a host
+	 * A terminal call that addresses a host
 	 * command is allowed without asking: SPEAR answers it and never runs it.
 	 * Everything else is the authorize port's verdict, asked without
 	 * scope_reason.

@@ -4,7 +4,8 @@
  * The project's own checks: its bench, build verification, normative check.
  *
  * They exercise code the model has just written, so they run where the
- * model's own commands run: in the sandbox, under their own time limit.
+ * model's own commands run: through the command runner, under their own time
+ * limit.
  */
 
 #ifndef CLI_PROJECT_CHECKS_H
@@ -16,18 +17,6 @@ class AgentContext;
 class CancellationToken;
 class CheckRun;
 class ToolRuntimeCommandRunner;
-
-/**
- * @brief Gives the bench directories of the knowledge layers that exist.
- *
- * Benches are knowledge: a project declares one by name, and the layers'
- * benches/ hold it.
- *
- * @return benches/ of each of the session's layers that has one, lowest
- *         first.
- */
-
-Strv *project_checks_bench_dirs(void);
 
 /**
  * @brief Gives the acceptance command the session's project declares.
@@ -89,8 +78,8 @@ bool project_checks_infer_test_command(void);
 /**
  * @brief Gives the command runner of the project's verifications.
  *
- * Its own runner because its own ceiling: the sandbox and the runner both
- * carry project_checks_project_verify_timeout(). Built on first use.
+ * Its own runner because its own ceiling:
+ * project_checks_project_verify_timeout(). Built on first use.
  *
  * @return The runner; NULL with a pending error.
  */
@@ -98,19 +87,7 @@ bool project_checks_infer_test_command(void);
 ToolRuntimeCommandRunner *project_checks_project_verify_runner(void);
 
 /**
- * @brief Tells whether the operator accepted running verifications on the host.
- *
- * SPEAR_PROJECT_VERIFY_ON_HOST set to 1, true, yes or on. It is the
- * operator's call, made in advance, and never a fallback for a sandbox that
- * cannot be established.
- *
- * @return The setting.
- */
-
-bool project_checks_project_verify_on_host(void);
-
-/**
- * @brief Runs one of the project's own verification commands, confined.
+ * @brief Runs one of the project's own verification commands.
  *
  * "not_run" is the closed door: nothing ran, nothing is claimed, and the turn
  * is left unjudged instead of being told its build is broken.
@@ -124,10 +101,9 @@ bool project_checks_project_verify_on_host(void);
 const char *project_checks_verify_project_command(const char *command, const char **detail);
 
 /**
- * @brief Executes a declared check in a sandbox where the source is read-only.
+ * @brief Executes a declared check of the task contract.
  *
- * Never infers exit 0 from the status alone and never falls back to the host.
- * A check is completed only with a trustworthy exit status: 0, or a positive
+ * Never infers exit 0 from the status alone. A check is completed only with a trustworthy exit status: 0, or a positive
  * one other than 126 and 127 from a command that ran. Everything else is
  * blocked, with the reason.
  *
@@ -140,7 +116,7 @@ CheckRun *project_checks_run_task_contract_check(const char *command,
 							 CancellationToken *cancellation);
 
 /**
- * @brief Runs a project check bound to a normative provision, confined.
+ * @brief Runs a project check bound to a normative provision.
  *
  * The outcome is kept apart from the infrastructure: a command that could not
  * be found or started, or that timed out, is an ERROR and says nothing about
@@ -159,13 +135,12 @@ const char *project_checks_run_normative_check(const char *command, sp_val **exi
  * @brief Runs the project's acceptance command and records the verdict.
  *
  * Run by the harness and never offered to the model: it is the judge. The
- * bench directory is mounted beside the workspace for the run, the run is
- * traced as a verification, and inside a turn its evidence is recorded in the
+ * run is traced as a verification, and inside a turn its evidence is recorded in the
  * agent runtime.
  *
  * @param agent_context  The turn's agent context, or NULL outside any turn.
  * @return A bool, true only on a clean exit; NULL when there is no verdict (no
- *         bench declared, no workspace, no sandbox): test sp_err() to tell
+ *         bench declared, no workspace): test sp_err() to tell
  *         that from a failure.
  */
 

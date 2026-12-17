@@ -85,8 +85,8 @@ int model_io_model_provider_from_argv(const Strv *argv, const char **provider,
  *
  * A non-interactive run fails closed with the manual instructions instead of
  * hanging on a prompt nobody sees. The login needs the network, a browser and
- * write access to the credential directory, none of which a tool call is
- * ever granted, hence a plain child process outside the sandbox.
+ * write access to the credential directory, hence a plain child process
+ * outside the command policy.
  *
  * @return 0 when a credential is available, or -1 with a pending error.
  * @exception ModelBackendConfigurationError when there is no terminal, the

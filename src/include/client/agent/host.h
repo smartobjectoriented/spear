@@ -5,7 +5,7 @@
  *
  * The core decides which tool to call and shapes what the model reads. It does
  * not decide whether a call is allowed, where a path may resolve, how a write
- * is authorised or audited, or how a command is sandboxed: those belong to the
+ * is authorised or audited, or how a command is run: those belong to the
  * host, which SPEAR implements with its control plane. The core runs against
  * any host that fills Host, a test fake included, and never depends on
  * SPEAR's chat client.
@@ -21,7 +21,7 @@ class Host;
 class ToolRecord;
 
 /**
- * @brief One command as the sandbox ran it.
+ * @brief One command as the runner ran it.
  *
  * Immutable once built.
  */
@@ -182,7 +182,7 @@ public:
 	const char *delete_file(const char *path, const char *reason);
 
 	/**
-	 * @brief Authorises a command and runs the script that wraps it, sandboxed.
+	 * @brief Authorises a command and runs the script that wraps it.
 	 *
 	 * @param command       Command as the model wrote it.
 	 * @param script        Shell script that runs it in the carried-over session.
@@ -321,7 +321,7 @@ protected:
 	virtual const char *delete_file_hook(const char *path, const char *reason) = 0;
 
 	/**
-	 * @brief Authorises a command and runs the script that wraps it, sandboxed.
+	 * @brief Authorises a command and runs the script that wraps it.
 	 *
 	 * @param command       Command as the model wrote it.
 	 * @param script        Shell script that runs it.

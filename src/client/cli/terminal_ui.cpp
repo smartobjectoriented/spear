@@ -1000,7 +1000,7 @@ void Liveness::touch()
 /**
  * @brief Declares the turn alive for the duration of a command's own timeout.
  *
- * A long build is silent while it compiles, and the sandbox, not the
+ * A long build is silent while it compiles, and the runner, not the
  * watchdog, ends it if it overruns.
  *
  * @param seconds  The command's timeout.
@@ -1030,7 +1030,7 @@ void Liveness::bounded_exit(Liveness *self)
 /**
  * @brief Opens a named harness step, judged by its own allowance.
  *
- * Unlike a command, which the sandbox ends, an overrunning step is the
+ * Unlike a command, which the runner ends, an overrunning step is the
  * watchdog's to end, and its name is what the watchdog says. Steps nest.
  *
  * @param self     Clock.

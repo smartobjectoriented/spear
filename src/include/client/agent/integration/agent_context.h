@@ -341,7 +341,7 @@ public:
 	/**
 	 * A MIXED turn's project-side normative configuration: the project
 	 * spec holding `normative_checks` / `normative_applicability`, where it
-	 * was declared, and the confined runner a bound check runs through.
+	 * was declared, and the command runner a bound check runs through.
 	 */
 
 	sp_val *normative_project;
@@ -423,7 +423,7 @@ public:
 
 	/**
 	 * How this tree builds and tests itself, where it lives, and the
-	 * confined runner for those commands. A writing turn is not finished
+	 * command runner for those commands. A writing turn is not finished
 	 * until they pass.
 	 */
 

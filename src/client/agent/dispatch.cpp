@@ -336,7 +336,7 @@ const char *dispatch_write_file(Host *host, sp_val *state, const char *call_id,
 /**
  * @brief Deletes a file as a declared, audited file operation.
  *
- * SPEAR's own: Hermes deletes with `rm`, which SPEAR's sandbox refuses.
+ * SPEAR's own: Hermes deletes with `rm`, which SPEAR's command policy refuses.
  * Arguments read: "path", "reason".
  *
  * @param host     Control plane the call crosses.
@@ -489,8 +489,8 @@ const char *dispatch_terminal(Host *host, sp_val *state, const char *call_id,
 
 	/*
 	 * The starting directory is the requested cd target, not the final
-	 * directory printed by a command. Tilde uses the sandbox's HOME, which
-	 * is not necessarily the host's; that ambiguous case is not compared.
+	 * directory printed by a command. Tilde depends on the command's HOME;
+	 * that ambiguous case is not compared.
 	 */
 
 	if (!sp_startswith(cwd, "~")) {

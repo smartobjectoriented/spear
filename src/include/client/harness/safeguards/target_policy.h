@@ -96,9 +96,6 @@ bool target_policy_is_git_metadata(const char *path);
 /**
  * @brief Why a path may not be mutated.
  *
- * A refusal of a followed path is remembered for the session, see
- * target_policy_refused_paths().
- *
  * @param path      Target of the mutation; NULL or "" is never refused.
  * @param label     Name of the target in the answer; NULL uses the path.
  * @param follow    false judges a symbolic link as itself, for deleting it.
@@ -124,19 +121,5 @@ const char *target_policy_refusal(const char *path, const char *label, bool foll
  */
 
 char *target_policy_deletion_set_refusal(const char *reason);
-
-/**
- * @brief The files a refusal named in this session, as they resolve.
- *
- * @return A copy of the record; changing it changes nothing here.
- */
-
-Set *target_policy_refused_paths(void);
-
-/**
- * @brief Starts a new session's record of refused files.
- */
-
-void target_policy_forget_refused(void);
 
 #endif

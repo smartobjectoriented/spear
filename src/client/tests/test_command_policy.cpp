@@ -209,10 +209,9 @@ static void test_classify(void)
 	check(p->classify("cat /etc/shadow"), "dangerous",
 	      "/etc/shadow holds credentials and is never read.",
 	      "");
-	check(p->classify("ls /"), "dangerous",
-	      "/ contains the sandbox's own mounts and cannot be exposed — "
-	      "name a subdirectory.",
-	      "");
+	check(p->classify("ls /"), "read_only",
+	      "",
+	      "filesystem:read,host:read");
 	check(p->classify("git -c a=b status"), "dangerous",
 	      "non-read-only git command",
 	      "");
@@ -401,10 +400,10 @@ static void test_readers(void)
 	SP_EXPECT(!p->git_command(Strv::of("git", "--git-dir=x", "log", NULL),
 					      NULL, NULL));
 
-	SP_EXPECT(!p->inside_sandbox("/workspace/../etc"));
-	SP_EXPECT(p->inside_sandbox("/tmp/x"));
-	SP_EXPECT(p->inside_sandbox("/dev/null"));
-	SP_EXPECT(!p->inside_sandbox("/opt"));
+	SP_EXPECT(!p->inside_workspace("/workspace/../etc"));
+	SP_EXPECT(p->inside_workspace("/tmp/x"));
+	SP_EXPECT(p->inside_workspace("/dev/null"));
+	SP_EXPECT(!p->inside_workspace("/opt"));
 
 	SP_EXPECT(p->outside_read_target("/nonexistent/zz", &refusal) == NULL);
 	SP_EXPECT_STR(refusal, "");

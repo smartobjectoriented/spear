@@ -920,7 +920,7 @@ int Verdict::timeline(const Vec *log, verdict_generated_fn generated, void *ctx,
 			/*
 			 * What the harness saw change stands for what the words
 			 * say: a refused write, a stage skipped after a failed &&,
-			 * a write the sandbox kept off the tree all name a file
+			 * a write the policy kept off the tree all name a file
 			 * and change nothing.
 			 */
 

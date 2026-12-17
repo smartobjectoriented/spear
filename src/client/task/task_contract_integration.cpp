@@ -20,7 +20,7 @@
  * @brief Pairs a declaration with its executor.
  *
  * @param declaration   The contract to execute.
- * @param executor      Confined check executor; may be NULL.
+ * @param executor      Check executor; may be NULL.
  * @param executor_ctx  State handed to executor.
  * @return The integration.
  */
@@ -100,7 +100,7 @@ sp_val *task_contract_integration_tree_key(AgentContext *context)
  *
  * @param context       Turn to bind.
  * @param declaration   The contract to execute.
- * @param executor      Confined check executor; may be NULL.
+ * @param executor      Check executor; may be NULL.
  * @param executor_ctx  State handed to executor.
  * @return 0; -1 with a pending error.
  * @exception ValueError when the context already carries a contract.

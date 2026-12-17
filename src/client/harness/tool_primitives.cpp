@@ -127,8 +127,7 @@ CapabilityPolicy *CapabilityPolicy::without_network() const
 /**
  * @brief Gives the policy a session starts from.
  *
- * SAFE grants filesystem:read, host:read and shell:complex: what makes SAFE
- * safe is the read-only mount, not the classifier. ASK and AUTO add
+ * SAFE grants filesystem:read, host:read and shell:complex. ASK and AUTO add
  * workspace:write, network, remote:write, git:publish, git:fetch-verify,
  * gitlab:merge and github:merge; AUTO is ASK without the prompt, so it never
  * grants less.
@@ -142,12 +141,6 @@ const CapabilityPolicy *tool_primitives_default_capability_policy(void)
 
 	if (!policy) {
 		CapabilityPolicy *built = SP_NEW(CapabilityPolicy);
-
-		/*
-		 * SAFE grants shell:complex because what makes SAFE safe is the
-		 * mount, not the classifier: without workspace:write every root
-		 * is mounted read-only, so a pipeline cannot write.
-		 */
 
 		built->safe = Set::of("filesystem:read", "host:read", "shell:complex", NULL);
 		built->ask = Set::of("filesystem:read", "host:read", "workspace:write",

@@ -40,7 +40,7 @@ int model_io_model_provider_from_argv(const Strv *argv, const char **provider,
  *
  * Opening a browser is an outward-facing side effect, so it is proposed and
  * never automatic, and only on a terminal. The login runs as a plain child
- * process outside the tool sandbox: it is session setup, like starting the
+ * process outside the command policy: it is session setup, like starting the
  * model server.
  *
  * @return 0 when a credential is available, or -1 with a pending error.

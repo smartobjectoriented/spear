@@ -187,7 +187,7 @@ char *project_build_summarize(const char *text);
 /**
  * @brief Runs one verification command on the host.
  *
- * The fallback for callers with no sandbox. Never raises for a command that
+ * For callers without the session's command runner. Never raises for a command that
  * cannot be started or that times out: that is a failure, with its name as
  * the message.
  *

@@ -42,17 +42,6 @@ class Workspace;
 int session_workspace_init(void);
 
 /**
- * @brief Where the sandbox shows the current workspace to a shell command.
- *
- * Asked of the sandbox rather than assumed, so what the prompt tells the
- * model and what a command sees cannot disagree.
- *
- * @return The mount path.
- */
-
-const char *session_workspace_sandbox_mount(void);
-
-/**
  * @brief The boundary every filesystem tool path must stay within.
  *
  * @return The workspace; NULL before a project is bound.
@@ -253,8 +242,8 @@ const char *session_workspace_resolve_path(const char *path);
 /**
  * @brief Vets a read beyond the declared trees.
  *
- * Such a read happens on this side of the sandbox, where no mask hides a
- * credential, so a directory holding one is refused whole.
+ * No mask hides a credential from the file tools, so a directory holding
+ * one is refused whole.
  *
  * @param path  Path as the tool received it.
  * @return The path the read reaches; NULL when the path is not absolute, or
@@ -411,13 +400,12 @@ char *session_workspace_read_file(const char *path);
 /**
  * @brief Decides where a terminal command starts.
  *
- * The session's directory is carried from one command to the next, but the
- * sandbox is built anew for each. A directory outside the trees is bound
- * read-only; one that is gone, or that no read may reach, gives way to the
- * workspace root.
+ * The session's directory is carried from one command to the next. A
+ * directory outside the trees is an outside read of the command; one that is
+ * gone, or that no read may reach, gives way to the workspace root.
  *
  * @param cwd    Directory the session is in; may be NULL or "".
- * @param bind   Receives a path to bind for the command, or NULL.
+ * @param bind   Receives the outside directory the command reads, or NULL.
  * @param moved  Receives why the start differs from `cwd`; "" when it does not.
  * @return Where the command starts.
  */
@@ -434,8 +422,8 @@ struct session_workspace_run_cmd_result_opts {
 	CancellationToken *cancellation;   /**< NULL: cannot be cancelled. */
 	const enum execution_mode *execution_mode; /**< NULL: the session's mode. */
 	const char *exec_cmd;           /**< Script run in place of the command, or NULL. */
-	int64_t timeout;                /**< Seconds; 0 for the sandbox's default. */
-	int64_t output_chars;           /**< Output to keep; 0 for the sandbox's default. */
+	int64_t timeout;                /**< Seconds; 0 for the runner's default. */
+	int64_t output_chars;           /**< Output to keep; 0 for the runner's default. */
 	const char *cwd;                /**< Where the command starts, or NULL. */
 	const char *restriction_kind;   /**< The turn's own limit: "request", "gate" or "role". */
 	const char *restriction_reason; /**< Why the turn set it. */
@@ -443,7 +431,7 @@ struct session_workspace_run_cmd_result_opts {
 };
 
 /**
- * @brief Runs a shell command through classification, authorisation and the sandbox.
+ * @brief Runs a shell command through classification, authorisation and the runner.
  *
  * The command is what is classified and authorised. `exec_cmd`, when given,
  * runs in its place: the same command inside a script the harness built,
@@ -527,7 +515,7 @@ const char *session_workspace_preserve_third_party_header(const char *old, const
 CommandPolicy *session_workspace_command_policy(void);
 
 /**
- * @brief Command runner of the session, with its sandbox.
+ * @brief Command runner of the session.
  *
  * @return The runner.
  */

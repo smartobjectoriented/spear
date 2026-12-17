@@ -9,7 +9,7 @@
  * looked up in a table of registered entry points: each one has to be
  * compiled, at run time, together with the sources the run produced.
  * benchmarks/acceptance therefore copies this program beside the tests and
- * runs it there, under the sandbox, with the staged test files as arguments.
+ * runs it there, through the command runner, with the staged test files as arguments.
  *
  * What the program does, and what its parent relies on:
  *
@@ -31,7 +31,7 @@
  * - the exit status is 0 when every file passed, 1 otherwise, so the parent
  *   never has to parse prose.
  *
- * The report is kept small on purpose: the sandbox truncates a long stdout,
+ * The report is kept small on purpose: the runner truncates a long stdout,
  * and a truncated report is one the parent cannot read at all.
  */
 

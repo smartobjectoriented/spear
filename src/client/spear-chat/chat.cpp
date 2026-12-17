@@ -45,7 +45,7 @@
 #include <client/exploration/task_scope.h>
 #include <client/harness/checkpoint.h>
 #include <client/harness/control_plane.h>
-#include <client/harness/sandbox/workspace.h>
+#include <client/harness/execution/workspace.h>
 #include <client/harness/tool_primitives.h>
 #include <client/learning/strategy_learning.h>
 #include <client/learning/trajectory_learning.h>
@@ -92,7 +92,6 @@
 #include <client/cli/index_status.h>
 #include <client/cli/machine_config.h>
 #include <client/cli/mount_trees.h>
-#include <client/cli/sandbox_probe.h>
 #include <client/eval/abstention/assemble.h>
 #include <client/eval/abstention/build.h>
 #include <client/eval/abstention/build_pairs.h>
@@ -2326,51 +2325,35 @@ static int env_int_or(const char *name, int64_t dflt, int64_t *value)
 }
 
 /**
- * @brief Builds the note on where the tools act and what the sandbox shows.
- *
- * Says what the shell actually sees, not only where the workspace lives on
- * the host.
+ * @brief Builds the note on where the tools act.
  *
  * @return The note.
  */
 
 static char *working_directory_note(void)
 {
-	const char *mount = session_workspace_sandbox_mount();
 	const char *root = session_workspace_project_root();
-	char *where;
-
-	if (sp_streq(mount, root) || sp_streq(mount, sp_path_realpath(root)))
-		where = sp_fmt("Inside bash the sandbox shows that directory at that same path — "
-			       "`pwd` prints `%s` — so absolute paths into the tree work as they "
-			       "do on the host. ",
-			       mount);
-	else
-		where = sp_fmt("Inside bash the sandbox shows that same directory as `%s` and "
-			       "`pwd` prints `%s` — the host path does not exist there, and "
-			       "absolute paths are refused. ",
-			       mount, mount);
 
 	return sp_fmt("\n\n## Working directory\n\n"
 		      "Your tools (bash, edit_file, write_file, ...) act on the "
-		      "CURRENT directory, which is %s on the host. "
+		      "CURRENT directory, which is %s. "
 		      "Always use RELATIVE paths: they resolve from there. "
-		      "%s"
-		      "Nothing outside this directory is writable, "
+		      "Inside bash `pwd` prints that same path, so absolute paths "
+		      "into the tree work too. "
+		      "The file tools write only in this directory, "
 		      "and write_file will not create missing parent "
 		      "directories: create them with bash (mkdir -p) first."
 		      "%s"
-		      " Anywhere ELSE on the host is READ-ONLY, not invisible: "
-		      "name it by ABSOLUTE path in bash (cat, sed -n, ls, grep, "
-		      "find) and it is mounted read-only for that command — so "
-		      "`ls /opt/llm/claude` or `cat /etc/os-release` works. "
+		      " Anywhere ELSE on the host is readable by ABSOLUTE path "
+		      "in bash (cat, sed -n, ls, grep, find) — so "
+		      "`ls /usr/include` or `cat /etc/os-release` works. "
 		      "Credential stores (.ssh, .aws, .netrc, /etc/shadow, ...) "
 		      "are refused, and the file tools never leave the trees "
 		      "above."
 		      " The Retrieved Context may use paths relative to the "
 		      "corpus root — adapt them, or inspect with bash if "
 		      "unsure.",
-		      root, where, session_workspace_extra_roots_note());
+		      root, session_workspace_extra_roots_note());
 }
 
 /**
@@ -3659,7 +3642,6 @@ static const struct sp_command setup_commands[] = {
 	{ "backend-select", backend_select_main, "pick the chat backend at start-up" },
 	{ "bake-state", bake_state_main, "write a user's state into an image" },
 	{ "consolidate", Consolidate::main, "merge users' workspace knowledge into the common store" },
-	{ "sandbox-probe", SandboxProbe::main, "whether the harness's sandbox runs here" },
 	{ NULL },
 };
 
@@ -3813,7 +3795,7 @@ static const struct sp_command commands[] = {
 	{ "training", training, "training data, bundles and their readiness" },
 	{ "bridge", bridge, "the MCP bridge that lets another assistant drive a session" },
 	{ "claude", claude, "SPEAR context and content for Claude Code" },
-	{ "acceptance-child", acceptance_child_main, "run C test files in the acceptance sandbox" },
+	{ "acceptance-child", acceptance_child_main, "run C test files for the acceptance check" },
 	{ NULL },
 };
 

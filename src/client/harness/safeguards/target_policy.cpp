@@ -9,7 +9,6 @@
  * metadata a guard reads to decide whether a tree can be trusted.
  */
 
-#include <pthread.h>
 
 #include <client/harness/provenance.h>
 #include <client/harness/safeguards/target_policy.h>
@@ -63,14 +62,6 @@ static const char *const snapshot_suffixes[] = { ".back", ".pristine" };
 static const char *const fingerprint_suffixes[] = {
 	"sha1", "sha256", "sha512", "md5", "fingerprint", "stamp", "manifest",
 };
-
-/*
- * Every file a refusal named in this session. The sandbox binds them back
- * read-only under a command that is not a build.
- */
-
-static pthread_mutex_t refused_lock = PTHREAD_MUTEX_INITIALIZER;
-static Set *refused;
 
 static char *normal(const char *path);
 static const char *judge(const char *path, const char *label, bool follow);
@@ -405,9 +396,6 @@ static const char *head_of(const char *path)
 /**
  * @brief Why a path may not be mutated.
  *
- * A refusal of a followed path is remembered for the session, see
- * target_policy_refused_paths().
- *
  * @param path      Target of the mutation; NULL or "" is never refused.
  * @param label     Name of the target in the answer; NULL uses the path.
  * @param follow    false judges a symbolic link as itself, for deleting it.
@@ -453,21 +441,6 @@ const char *target_policy_refusal(const char *path, const char *label, bool foll
 		answer = target_policy_deletion_set_refusal(reason);
 	}
 
-	if (*answer && follow) {
-		const char *real = sp_path_realpath(path);
-
-		if (!real)
-			return NULL;
-
-		pthread_mutex_lock(&refused_lock);
-
-		if (!refused)
-			refused = Set::create();
-
-		Set::add(refused, real);
-		pthread_mutex_unlock(&refused_lock);
-	}
-
 	return answer;
 }
 
@@ -482,35 +455,6 @@ char *target_policy_deletion_set_refusal(const char *reason)
 {
 	return sp_fmt("the deletion set holds protected or pre-existing content: %s",
 		      sp_or(reason, ""));
-}
-
-/**
- * @brief The files a refusal named in this session, as they resolve.
- *
- * @return A copy of the record; changing it changes nothing here.
- */
-
-Set *target_policy_refused_paths(void)
-{
-	Set *copy;
-
-	pthread_mutex_lock(&refused_lock);
-	copy = refused ? refused->copy() : Set::create();
-	pthread_mutex_unlock(&refused_lock);
-
-	return copy;
-}
-
-/**
- * @brief Starts a new session's record of refused files.
- */
-
-void target_policy_forget_refused(void)
-{
-	pthread_mutex_lock(&refused_lock);
-
-	refused = NULL;
-	pthread_mutex_unlock(&refused_lock);
 }
 
 /**

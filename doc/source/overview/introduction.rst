@@ -37,7 +37,8 @@ agent loop tends to merge:
        and runs commands (:doc:`/reasoning/implementation`)
    * - control and policy
      - **SpearHost** and the harness: what each call may read, write and run,
-       confined and audited (:doc:`/harness/security_model`)
+       authorized and audited; the container confines it
+       (:doc:`/harness/security_model`)
    * - execution evidence
      - the structured record of what every call actually did, and the
        implementation verdict computed from it (:doc:`/reasoning/evidence`)
@@ -131,8 +132,8 @@ The parts
 
 **An execution harness.**
    The part that lets the model actually *do* things: read files, run builds,
-   run tests.  Everything the model proposes is classified, authorized,
-   confined and audited before it runs.  See :doc:`/harness/tool_harness`.
+   run tests.  Everything the model proposes is classified, authorized and
+   audited before it runs, inside a container that confines it.  See :doc:`/harness/tool_harness`.
 
 What SPEAR does
 ===============

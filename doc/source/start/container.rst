@@ -378,8 +378,10 @@ beside ``spear-chat``.  Its own options are ``--reds``, ``--endpoint URL``,
 unchanged.  It runs the ``private`` image of this machine,
 ``spear:<version>-private`` (``SPEAR_IMAGE`` names another), and needs the
 native installation beside it.  It reads the registry from the configuration
-directory and binds ``projects.json`` over
-``/opt/spear/client/projects.json``.  Three things the runner does that the
+directory and binds ``projects.json`` read-write over
+``/opt/spear/client/projects.json``, so that ``/corpus add`` declares a tree
+on this machine (``SPEAR_DOCKER_REGISTRY_MOUNTS=0`` binds it read-only).
+Three things the runner does that the
 native launcher does not have to:
 
 **The SSH tunnel stays on the host.** ``--reds`` opens it exactly as
@@ -834,7 +836,9 @@ dropping any path already inside another, each at its own absolute path.
 ``/usr/local/bin`` and ``/opt/toolchains`` are added read-only, for the
 cross-toolchains, and ``--mount DIR`` adds a tree a build needs that is not a
 corpus.  A corpus added to the registry is therefore mounted without touching
-the script.  The repository is mounted whole and read-write, so anything kept
+the script.  ``spear``, the launcher of a published image, binds the trees of
+the machine's registry the same way, at their own paths, and the registry
+with them (:ref:`machine_corpora`).  The repository is mounted whole and read-write, so anything kept
 inside the checkout — model weights included — is visible to the container.
 
 .. _container-security-opts:

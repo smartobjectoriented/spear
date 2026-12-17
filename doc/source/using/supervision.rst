@@ -164,11 +164,12 @@ content.  It is the code side of the image/content split:
 * the **content** — the registry, the index, the rules, the skills — is the
   installed image's (``/opt/spear/client``), symlinked into each snapshot.
 
-When ``spear`` binds a checkout, it also binds the host's corpus registry
-(``projects.json`` of the configuration directory) read-only at
-``/opt/spear/source-registry.json`` and sets ``SPEAR_SOURCE_REGISTRY`` to it:
-the image's registry takes the standards and corpus relationships that file
-declares on top of its own.
+When ``spear`` binds a checkout, ``SPEAR_SOURCE_REGISTRY`` names the host's
+corpus registry (``projects.json`` of the configuration directory), bound at
+``/opt/spear/machine-registry.json`` (:ref:`machine_corpora`): the image's
+registry takes the standards and corpus relationships that file declares on
+top of its own.  With ``SPEAR_DOCKER_REGISTRY_MOUNTS=0`` the file is bound
+read-only at ``/opt/spear/source-registry.json`` for that alone.
 
 ``spear-chat-source --snapshot`` only prints the snapshot's path.
 

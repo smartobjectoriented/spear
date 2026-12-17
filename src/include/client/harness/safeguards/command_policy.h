@@ -277,25 +277,18 @@ public:
 	/**
 	 * @brief Reads the subcommand and the -C directories of a git argv.
 	 *
+	 * Every global option is read, its value included: the outputs are
+	 * always filled.
+	 *
 	 * @param argv         Words of a git command, "git" first.
 	 * @param subcommand   Receives the subcommand, "" when there is none; may be NULL.
 	 * @param directories  Receives the -C directories in order; may be NULL.
-	 * @return False, the outputs untouched, when a global option sends git
-	 *         somewhere else or runs something of its own (-c, --git-dir,
-	 *         --work-tree...).
+	 * @return False when a global option other than -C sends git somewhere
+	 *         else or changes what it reads (-c, --git-dir, --work-tree...).
 	 */
 
 	bool git_command(const Strv *argv, const char **subcommand,
 			 Strv **directories) const;
-
-	/**
-	 * @brief Tells whether a command runs a git command that writes a repository's records.
-	 *
-	 * @param command  Command as written.
-	 * @return True when one of its stages is such a git command.
-	 */
-
-	bool writes_git(const char *command) const;
 
 	/**
 	 * @brief Tells whether a command steers git, or a program it runs, from the environment.
@@ -305,20 +298,6 @@ public:
 	 */
 
 	bool steers_git(const char *command) const;
-
-	/**
-	 * @brief Says where the git commands that write their repository's records run.
-	 *
-	 * Only a command that is git's alone qualifies: every other stage reads, and
-	 * nothing writes a file, substitutes, defines a function, sources a script or
-	 * steers git. A clone writes no repository that exists, and adds no step.
-	 *
-	 * @param command  Command as written.
-	 * @return The steps in order, as struct command_policy_git_step, possibly
-	 *         none; NULL when the command does not qualify.
-	 */
-
-	Vec *git_writes(const char *command) const;
 
 	/**
 	 * @brief Classifies a command and lists the capabilities it needs.
@@ -397,15 +376,6 @@ struct command_policy_cleanup_step {
 	const char *kind; /**< "cd" (words: the directory) or "remove" (words: the objects). */
 	Strv *words;
 	bool recursive; /**< The objects are removed in full. */
-};
-
-/**
- * @brief One step of a command whose git commands write their repository's records.
- */
-
-struct command_policy_git_step {
-	const char *kind; /**< "cd" (words: the directory) or "git" (words: its -C directories). */
-	Strv *words;
 };
 
 /**

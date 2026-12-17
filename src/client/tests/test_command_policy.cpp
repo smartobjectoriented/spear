@@ -62,71 +62,6 @@ static void test_classify(void)
 	      "ng surrounding line(s) as old_text and those same lines plus"
 	      " the new one as new_text.",
 	      "");
-	check(p->classify("git status"), "read_only",
-	      "",
-	      "filesystem:read");
-	check(p->classify("git commit -m 'msg'"), "workspace_mutating",
-	      "",
-	      "filesystem:read,workspace:write");
-	check(p->classify("git commit --amend"), "dangerous",
-	      "non-read-only git command",
-	      "");
-	check(p->classify("git push origin HEAD:refs/heads/fix/x"), "read_only",
-	      "",
-	      "filesystem:read,git:publish,network,workspace:write");
-	check(p->classify("git push origin fix/x"), "read_only",
-	      "",
-	      "filesystem:read,git:publish,network,workspace:write");
-	check(p->classify("git push -u origin feature/x"), "read_only",
-	      "",
-	      "filesystem:read,git:publish,network,workspace:write");
-	check(p->classify("git push origin feat/x"), "read_only",
-	      "",
-	      "filesystem:read,git:publish,network,workspace:write");
-	check(p->classify("git push -u origin feat/x"), "read_only",
-	      "",
-	      "filesystem:read,git:publish,network,workspace:write");
-	check(p->classify("git push origin extra fix/x"), "read_only",
-	      "",
-	      "filesystem:read,network,remote:write");
-	check(p->classify("git push --dry-run -o merge_request.create origin "
-			  "HEAD:refs/heads/feature/x"),
-	      "read_only",
-	      "",
-	      "filesystem:read,git:publish,network,workspace:write");
-	check(p->classify("git push --force origin main"), "read_only",
-	      "",
-	      "filesystem:read,network,remote:write");
-	check(p->classify("git push --force origin fix/x"), "read_only",
-	      "",
-	      "filesystem:read,network,remote:write");
-	check(p->classify("git push origin main"), "read_only",
-	      "",
-	      "filesystem:read,network,remote:write");
-	check(p->classify("git push upstream fix/x"), "read_only",
-	      "",
-	      "filesystem:read,network,remote:write");
-	check(p->classify("git push -u origin fix/x extra"), "read_only",
-	      "",
-	      "filesystem:read,network,remote:write");
-	check(p->classify("git push origin :fix/x"), "read_only",
-	      "",
-	      "filesystem:read,network,remote:write");
-	check(p->classify("git push --all origin"), "read_only",
-	      "",
-	      "filesystem:read,network,remote:write");
-	check(p->classify("git push origin fix/x y/z"), "read_only",
-	      "",
-	      "filesystem:read,network,remote:write");
-	check(p->classify("git push origin fix/-x"), "read_only",
-	      "",
-	      "filesystem:read,network,remote:write");
-	check(p->classify("git push origin fix/-x..y"), "read_only",
-	      "",
-	      "filesystem:read,network,remote:write");
-	check(p->classify("git push -v origin fix/x"), "read_only",
-	      "",
-	      "filesystem:read,network,remote:write");
 	check(p->classify("curl -X POST http://x"), "read_only",
 	      "",
 	      "network,remote:write");
@@ -136,8 +71,8 @@ static void test_classify(void)
 	check(p->classify("foo bar"), "dangerous",
 	      "build and test with make, cmake, ninja, gcc, pytest or `pyth"
 	      "on3 -m unittest discover -s tests`; read with cat, ls, grep,"
-	      " find, sed -n, head, tail, wc, stat, diff and read-only git;"
-	      " copy files with cp; change files with edit_file/write_file."
+	      " find, sed -n, head, tail, wc, stat and diff; run any git co"
+	      "mmand; copy files with cp; change files with edit_file/write_file."
 	      " 'foo' is none of those, so it is not allowlisted.",
 	      "");
 	check(p->classify("cat ../x"), "dangerous",
@@ -212,9 +147,6 @@ static void test_classify(void)
 	check(p->classify("ls /"), "read_only",
 	      "",
 	      "filesystem:read,host:read");
-	check(p->classify("git -c a=b status"), "dangerous",
-	      "non-read-only git command",
-	      "");
 	check(p->classify("find . -exec rm {} ;"), "dangerous",
 	      "'rm' is not allowlisted, so the pipeline that contains it ca"
 	      "nnot run.",
@@ -336,7 +268,6 @@ static void test_readers(void)
 	CommandPolicy *p = CommandPolicy::create(NULL, NULL);
 	Vec *plan;
 	struct command_policy_cleanup_step *step;
-	struct command_policy_git_step *git;
 	Strv *dirs;
 	const char *sub, *refusal;
 
@@ -367,29 +298,10 @@ static void test_readers(void)
 	SP_EXPECT(p->cleanup_plan("rm $X") == NULL);
 	SP_EXPECT(p->cleanup_plan("ls") == NULL);
 
-	plan = p->git_writes("cd repo && git -C sub add f && git commit -m 'x y'");
-	SP_EXPECT(plan && plan->len == 3);
-
-	if (plan && plan->len == 3) {
-		git = static_cast<struct command_policy_git_step*>(plan->items[1]);
-		SP_EXPECT_STR(git->kind, "git");
-		SP_EXPECT_STR(sp_join(" ", git->words), "sub");
-		git = static_cast<struct command_policy_git_step*>(plan->items[2]);
-		SP_EXPECT_INT(git->words->len, 0);
-	}
-
-	SP_EXPECT(p->git_writes("GIT_DIR=x git add f") == NULL);
-	SP_EXPECT(p->git_writes("git add -p") == NULL);
-	SP_EXPECT(p->writes_git("git push origin fix/x"));
-	SP_EXPECT(!p->writes_git("git push --force origin main"));
-	plan = p->git_writes("git push -u origin feat/x");
-	SP_EXPECT(plan && plan->len == 1);
 	SP_EXPECT(p->builds("make -j4 2>&1 | tee build.log"));
 	SP_EXPECT(!p->builds("make > generated/x"));
 	SP_EXPECT(!p->builds("ls"));
 	SP_EXPECT(p->builds("./build.sh"));
-	SP_EXPECT(p->writes_git("git fetch origin"));
-	SP_EXPECT(!p->writes_git("git status"));
 	SP_EXPECT_STR(CommandPolicy::strip_heredoc_bodies("cat > f <<'EOF'\nline\nEOF\nls"),
 		      "cat > f <<'EOF'\nls");
 
@@ -397,8 +309,10 @@ static void test_readers(void)
 							    NULL), &sub, &dirs));
 	SP_EXPECT_STR(sub, "log");
 	SP_EXPECT_STR(sp_join(" ", dirs), "a");
-	SP_EXPECT(!p->git_command(Strv::of("git", "--git-dir=x", "log", NULL),
-					      NULL, NULL));
+	SP_EXPECT(!p->git_command(Strv::of("git", "--git-dir", "x", "-C", "b", "log", NULL),
+					      &sub, &dirs));
+	SP_EXPECT_STR(sub, "log");
+	SP_EXPECT_STR(sp_join(" ", dirs), "b");
 
 	SP_EXPECT(!p->inside_workspace("/workspace/../etc"));
 	SP_EXPECT(p->inside_workspace("/tmp/x"));
@@ -411,6 +325,77 @@ static void test_readers(void)
 	SP_EXPECT_STR(refusal, "/home/x/.ssh/id holds credentials and is never read.");
 	SP_EXPECT_STR(p->outside_read_target("/usr/share/doc/*.txt", &refusal),
 		      "/usr/share/doc");
+}
+
+/**
+ * @brief Every git command runs, classified by what it touches.
+ */
+
+static void test_git_table(void)
+{
+	static const char *const R = "filesystem:read";
+	static const char *const W = "filesystem:read,workspace:write";
+	static const char *const N = "filesystem:read,network";
+	static const char *const NW = "filesystem:read,network,workspace:write";
+	static const char *const P = "filesystem:read,network,remote:write";
+	static const struct {
+		const char *command, *classification, *caps;
+	} table[] = {
+		{ "git status", "read_only", R },
+		{ "git log --oneline -5", "read_only", R },
+		{ "git branch -a", "read_only", R },
+		{ "git branch --contains HEAD", "read_only", R },
+		{ "git tag -l 'v*'", "read_only", R },
+		{ "git stash list", "read_only", R },
+		{ "git config --get user.name", "read_only", R },
+		{ "git ls-remote origin", "read_only", N },
+		{ "git diff --output=d.patch", "workspace_mutating", W },
+		{ "git branch new", "workspace_mutating", W },
+		{ "git branch -D old", "workspace_mutating", W },
+		{ "git commit --amend", "workspace_mutating", W },
+		{ "git rebase -i HEAD~3", "workspace_mutating", W },
+		{ "git reset --hard HEAD~1", "workspace_mutating", W },
+		{ "git tag -a v1 -m v1", "workspace_mutating", W },
+		{ "git stash", "workspace_mutating", W },
+		{ "git add -p", "workspace_mutating", W },
+		{ "git -c user.name=x commit -m m", "workspace_mutating", W },
+		{ "git -C sub --git-dir=.git --work-tree . checkout -b x", "workspace_mutating", W },
+		{ "GIT_EDITOR=true git commit --amend", "workspace_mutating", W },
+		{ "GIT_SEQUENCE_EDITOR=\"sed -i 1s/pick/reword/\" git rebase -i HEAD~2",
+		  "workspace_mutating", W },
+		{ "git fetch origin", "workspace_mutating", NW },
+		{ "git pull --rebase", "workspace_mutating", NW },
+		{ "git remote update", "workspace_mutating", NW },
+		{ "git submodule update --init", "workspace_mutating", NW },
+		{ "git push --force origin main", "read_only", P },
+		{ "git push origin --delete fix/x", "read_only", P },
+		{ "git push --tags", "read_only", P },
+		{ "git push --mirror backup", "read_only", P },
+		{ "GIT_SSH_COMMAND='ssh -v' git push -u origin HEAD", "workspace_mutating",
+		  "filesystem:read,network,remote:write,workspace:write" },
+		{ "git -C sub --no-pager log", "read_only", R },
+		{ "git -c core.pager=cat log", "workspace_mutating", W },
+		{ "GIT_PAGER=cat git log", "workspace_mutating", W },
+		{ "git send-email --to=a@b 0001.patch", "read_only", P },
+		{ "git my-alias", "workspace_mutating", NW },
+	};
+	CommandPolicy *p = CommandPolicy::create(NULL, NULL);
+	size_t i;
+
+	for (i = 0; i < sizeof(table) / sizeof(table[0]); i++)
+		check(p->classify(table[i].command), table[i].classification, "", table[i].caps);
+
+	/* The assignments stay the command's environment. */
+
+	SP_EXPECT_STR(sp_join(" ", p->classify("GIT_EDITOR=true git commit --amend")->argv),
+		      "env GIT_EDITOR=true git commit --amend");
+
+	/* Inside a script, the same capabilities and no refusal. */
+
+	check(p->classify("cd sub && GIT_EDITOR=true git rebase --continue"), "shell_complex",
+	      "shell syntax", "filesystem:read,shell:complex,workspace:write");
+	check(p->classify("git push origin main && git push origin v1"), "shell_complex",
+	      "shell syntax", "filesystem:read,network,remote:write,shell:complex");
 }
 
 /**
@@ -448,39 +433,33 @@ static bool accept(void *ctx, const char *prompt)
 static void test_authorize(void)
 {
 	CommandPolicy *p = CommandPolicy::create(NULL, NULL);
-	CommandAssessment *push =
-		p->classify("git push origin HEAD:refs/heads/fix/x");
+	CommandAssessment *push = p->classify("git push --force origin main");
 	AuthorizationResult *r;
 	const char *prompt = NULL;
 
-	/*
-	 * The push-form hint sits between the capability names and the
-	 * mode hint; a denial names the forms the policy accepts.
-	 */
+	/* SAFE grants no network: the session layer asks instead, for git alone. */
 
 	r = p->authorize(push, EXECUTION_MODE_SAFE, refuse, &prompt);
 	SP_EXPECT(!r->allowed());
-	SP_EXPECT(sp_contains(r->result->summary,
-			      "required capabilities are not allowed: git:publish, network, "
-			      "workspace:write"));
-	SP_EXPECT(sp_contains(r->result->summary,
-			      "The narrow git:publish forms are "
-			      "git push origin HEAD:refs/heads/{fix,feature,feat}/<name> and "
-			      "git push [-u] origin {fix,feature,feat}/<name>"));
-	SP_EXPECT(sp_contains(r->result->summary,
-			      "Granted in --ask or --auto mode, which is the user's call at "
-			      "launch"));
+	SP_EXPECT(sp_startswith(r->result->summary,
+				"required capabilities are not allowed: network, remote:write"));
 	SP_EXPECT(prompt == NULL);
 
 	r = p->authorize(push, EXECUTION_MODE_ASK, refuse, &prompt);
-	SP_EXPECT_STR(prompt, "Run: git push origin HEAD:refs/heads/fix/x ?");
+	SP_EXPECT_STR(prompt, "Run: git push --force origin main ?");
 	SP_EXPECT_STR(r->result->status, "cancelled");
 	SP_EXPECT_STR(r->result->summary, "command was not approved");
 
 	r = p->authorize(push, EXECUTION_MODE_AUTO, NULL, NULL);
 	SP_EXPECT(r->allowed());
 	SP_EXPECT_STR(sp_join(",", r->granted_capabilities->sorted()),
-		      "filesystem:read,git:publish,network,workspace:write");
+		      "filesystem:read,network,remote:write");
+
+	r = p->authorize(p->classify("GIT_SEQUENCE_EDITOR=true git rebase -i HEAD~2"),
+			 EXECUTION_MODE_AUTO, NULL, NULL);
+	SP_EXPECT(r->allowed());
+	r = p->authorize(p->classify("git branch -D old"), EXECUTION_MODE_ASK, refuse, &prompt);
+	SP_EXPECT_STR(prompt, "Run: git branch -D old ?");
 
 	r = p->authorize(p->classify("make"), EXECUTION_MODE_SAFE,
 				     NULL, NULL);
@@ -556,6 +535,7 @@ int main(void)
 	sp_env_unset("SPEAR_OBSERVE_COMMANDS");
 	SP_RUN(test_classify);
 	SP_RUN(test_readers);
+	SP_RUN(test_git_table);
 	SP_RUN(test_authorize);
 	SP_RUN(test_browser_policy);
 

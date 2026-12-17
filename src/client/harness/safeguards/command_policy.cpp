@@ -75,42 +75,6 @@ static const char *const home_credentials[] = {
 
 #define AWK_RUNS "\\bsystem\\s*\\(|\\|\\s*\"|\"\\s*\\|\\s*getline|\\|&"
 
-/*
- * A ref this accepts: ref syntax without shell metacharacters, no "." or
- * ".." component, so neither a path nor a command can hide in the name.
- */
-
-#define GIT_SAFE_REF "^(?!-)[A-Za-z0-9_@][A-Za-z0-9._/@-]*\\Z"
-
-/*
- * The one publication this allows: HEAD of the current branch to a
- * feature-branch ref of the workspace's own `origin`, named by one plain
- * segment under fix/, feature/ or feat/.
- */
-
-#define GIT_PUBLISH_REF "^HEAD:refs/heads/(?:fix|feature|feat)/[A-Za-z0-9][A-Za-z0-9._-]*\\Z"
-
-/*
- * The same publication, in the natural form: the branch by name instead of
- * HEAD:refs/heads/, on `origin` alone, optionally with -u to set up
- * tracking. Nothing else may accompany it.
- */
-
-#define GIT_PUBLISH_BRANCH "^(?:fix|feature|feat)/[A-Za-z0-9][A-Za-z0-9._-]*\\Z"
-
-/*
- * GitLab's fixed push options for creating a merge request with automatic
- * merge: the only options that may accompany the publication. Each is
- * spelled as the two words git reads.
- */
-
-static const char *const git_merge_request_options[] = {
-	"-o merge_request.create",
-	"-o merge_request.target=main",
-	"-o merge_request.merge_when_pipeline_succeeds",
-	NULL,
-};
-
 #define SHELL_SYNTAX "[|&;<>`$\\(\\)\\n]"
 
 /*
@@ -151,10 +115,6 @@ static const char *const git_merge_request_options[] = {
 #define BUILD_SCRIPT                                                                  \
 	"(?:^|[-_])build(?:[-_][\\w-]*)?\\.sh$|^configure$|^autogen\\.sh$|^updiff\\.sh$"
 #define OUTPUT_PATH "(?:^|/)(?:generated|build/tmp)(?:/|$)"
-
-/* Interactive forms hand the change to an editor or a prompt. */
-
-#define GIT_INTERACTIVE "^(?:-[a-zA-Z]*[pie][a-zA-Z]*|--(?:patch|interactive|edit)\\b.*)$"
 
 /* Words that steer git, or a program it runs, from the environment. */
 
@@ -199,10 +159,8 @@ static struct {
 	Set *container_bins;
 	Set *gpu_bins;
 	Set *git_network_write;
+	Set *git_remote_write;
 	Set *git_local_write;
-	Set *git_network_only;
-	Set *git_commit;
-	Set *git_merge;
 	Set *redirect_sinks;
 	Set *sensitive_capabilities;
 	Set *removers;
@@ -217,7 +175,7 @@ static struct {
 	Set *build_bins;
 	Set *beside_a_build;
 	Set *git_plain_options;
-	Set *beside_git;
+	Set *git_valued_options;
 	Set *removal_bins;
 } sets;
 
@@ -552,8 +510,13 @@ static void build_sets(void)
 	sets.read_only_bins->update(observe_commands());
 	sets.shell_editors = Set::of("ed", "red", "ex", "vi", "vim", "nvim", "view", "vimdiff",
 				       "emacs", "nano", "pico", "joe", "mcedit", NULL);
-	sets.git_read_only = Set::of("status", "log", "diff", "show", "branch", "ls-files",
-				       "blame", "describe", "rev-parse", "reflog", NULL);
+	sets.git_read_only = Set::of(
+		"status", "log", "diff", "show", "ls-files", "blame", "annotate", "describe",
+		"rev-parse", "rev-list", "shortlog", "grep", "ls-tree", "cat-file", "show-ref",
+		"for-each-ref", "name-rev", "merge-base", "diff-tree", "diff-files", "diff-index",
+		"whatchanged", "version", "help", "check-ignore", "check-attr", "check-mailmap",
+		"check-ref-format", "count-objects", "fsck", "verify-commit", "verify-tag",
+		"verify-pack", "show-branch", "var", "cherry", "range-diff", "", NULL);
 
 	/* `tee` writes a file with no redirection operator at all. */
 
@@ -589,12 +552,16 @@ static void build_sets(void)
 	sets.ssh_bins = Set::of("ssh", "scp", "sftp", NULL);
 	sets.container_bins = Set::of("docker", "podman", NULL);
 	sets.gpu_bins = Set::of("nvidia-smi", NULL);
-	sets.git_network_write = Set::of("clone", "fetch", "pull", NULL);
-	sets.git_local_write = Set::of("add", "restore", "checkout", "switch", "stash", "clean",
-					 NULL);
-	sets.git_network_only = Set::of("push", NULL);
-	sets.git_commit = Set::of("commit", NULL);
-	sets.git_merge = Set::of("merge", NULL);
+	sets.git_network_write = Set::of("clone", "fetch", "pull", "fetch-pack", NULL);
+	sets.git_remote_write = Set::of("push", "send-email", "send-pack", "imap-send", NULL);
+	sets.git_local_write = Set::of(
+		"add", "rm", "mv", "restore", "checkout", "switch", "stash", "clean", "commit",
+		"merge", "rebase", "reset", "cherry-pick", "revert", "tag", "branch", "am", "apply",
+		"worktree", "config", "gc", "prune", "repack", "filter-branch", "notes", "replace",
+		"update-ref", "update-index", "symbolic-ref", "read-tree", "write-tree",
+		"commit-tree", "hash-object", "mktag", "mktree", "pack-refs", "maintenance", "init",
+		"bisect", "format-patch", "sparse-checkout", "reflog", "remote", "mergetool",
+		"difftool", "rerere", "stripspace", "bundle", "archive", "citool", "gui", NULL);
 	sets.redirect_sinks = Set::of("/dev/null", "/dev/stdout", "/dev/stderr", NULL);
 
 	/*
@@ -603,8 +570,8 @@ static void build_sets(void)
 	 */
 
 	sets.sensitive_capabilities = Set::of(CAP(HOST_READ), CAP(NETWORK), CAP(REMOTE_WRITE),
-						CAP(GIT_PUBLISH), CAP(GIT_FETCH_VERIFY), CAP(SSH),
-						CAP(GPU), CAP(CONTAINER_RUNTIME), CAP(SECRETS), NULL);
+						CAP(SSH), CAP(GPU), CAP(CONTAINER_RUNTIME),
+						CAP(SECRETS), NULL);
 	sets.removers = Set::of("rm", "rmdir", "unlink", NULL);
 	sets.beside_cleanup = Set::of("ls", "echo", "true", "false", "test", "[", "pwd", "stat",
 					"cat", "head", "tail", "wc", "du", NULL);
@@ -650,218 +617,233 @@ static void build_sets(void)
 		"--icase-pathspecs", "--no-replace-objects", "--no-lazy-fetch", "--no-advice",
 		NULL);
 
-	/*
-	 * What may run beside a git command that writes its records: what runs
-	 * no program of the command's choosing and writes no file.
-	 */
+	/* Global options whose value is the next word. */
 
-	sets.beside_git = sets.read_only_bins->copy();
-	Set::del(sets.beside_git, "find");
-	sets.beside_git->update(
-		      Set::of("echo", "printf", "true", "false", "test", "[", "pwd", NULL));
+	sets.git_valued_options = Set::of("-C", "-c", "--git-dir", "--work-tree", "--namespace",
+					    "--super-prefix", "--config-env", "--attr-source",
+					    NULL);
 	sets.removal_bins = Set::of("rm", "rmdir", "unlink", "shred", "mv", "rename", NULL);
 }
 
 /**
- * @brief Gives the subcommand of a git argv, "" when git_command cannot read it.
+ * @brief Gives the subcommand of a git argv.
  *
  * @param self  Classifier.
  * @param argv  Words of a git command.
- * @return The subcommand.
+ * @return The subcommand, "" when there is none.
  */
 
 static const char *git_subcommand(const CommandPolicy *self, const Strv *argv)
 {
 	const char *subcommand = "";
 
-	if (!self->git_command(argv, &subcommand, NULL))
-		return "";
+	self->git_command(argv, &subcommand, NULL);
 
 	return subcommand;
 }
 
 /**
- * @brief Reads the subcommand of a readable git argv and everything after it.
+ * @brief Gives the words of a git argv after its subcommand.
  *
- * The subcommand is the first word that is not an option; -C takes the word
- * after it. A git argv that git_command cannot read is not one.
- *
- * @param self        Classifier.
- * @param argv        Words of the command.
- * @param subcommand  Receives the subcommand.
- * @param tail        Receives the words after it.
- * @return False when the argv is not such a git command.
+ * @param argv  Words of a git command.
+ * @return The words; empty when there is no subcommand.
  */
 
-static bool git_subcommand_tail(const CommandPolicy *self, const Strv *argv,
-				const char **subcommand, Strv **tail)
+static Strv *git_tail(const Strv *argv)
 {
 	size_t index = 1;
 
-	if (!argv->len || !sp_streq(argv->items[0], "git") ||
-	    !self->git_command(argv, NULL, NULL))
-		return false;
+	while (index < argv->len && sp_startswith(argv->items[index], "-"))
+		index += Set::has(S(git_valued_options), argv->items[index]) ? 2 : 1;
 
-	while (index < argv->len && sp_startswith(argv->items[index], "-")) {
-		if (sp_streq(argv->items[index], "-C") && index + 1 < argv->len)
-			index += 2;
-		else if (Set::has(S(git_plain_options), argv->items[index]))
-			index += 1;
-		else
-			return false;
+	return from(argv, index + 1 < argv->len ? index + 1 : argv->len);
+}
+
+/**
+ * @brief Gives the first word of a tail that is not an option.
+ *
+ * @param tail  Words after the subcommand.
+ * @return The word; "" when there is none.
+ */
+
+static const char *git_action(const Strv *tail)
+{
+	size_t i;
+
+	for (i = 0; i < tail->len; i++) {
+		if (!sp_startswith(tail->items[i], "-"))
+			return tail->items[i];
 	}
 
-	if (index >= argv->len)
-		return false;
+	return "";
+}
 
-	*subcommand = argv->items[index];
-	*tail = from(argv, index + 1);
+/**
+ * @brief Tells whether `git branch` or `git tag` only lists.
+ *
+ * It lists with --list, -l or no word at all, and when every word is one of
+ * the listing options, a valued one with its value.
+ *
+ * @param tail  Words after the subcommand.
+ * @return True for a listing.
+ */
+
+static bool git_ref_listing(const Strv *tail)
+{
+	static const char *const listing[] = {
+		"-a", "--all", "-r", "--remotes", "-v", "-vv", "--verbose", "-i", "--ignore-case",
+		"--column", "--no-column", "--color", "--no-color", "--omit-empty", "--no-abbrev",
+		"--show-current", "-n", NULL };
+	static const char *const valued[] = { "--contains", "--no-contains", "--merged",
+					      "--no-merged", "--points-at", "--sort", "--format",
+					      NULL };
+	size_t i;
+
+	if (tail->contains("--list") || tail->contains("-l") || tail->contains("--show-current"))
+		return true;
+
+	for (i = 0; i < tail->len; i++) {
+		const char *word = tail->items[i];
+
+		if (among(word, valued)) {
+			i++;
+			continue;
+		}
+
+		if (!among(word, listing) && !re_match("-n\\d+$|--(?:abbrev|sort|format|color|"
+						       "column|contains|no-contains|merged|"
+						       "no-merged|points-at)=", word))
+			return false;
+	}
 
 	return true;
 }
 
 /**
- * @brief Tells whether an argv publishes the current branch without force.
+ * @brief Tells whether a git subcommand that may write only reads here.
  *
- * `git push [--dry-run] [-o merge_request.OPTION]... origin
- * HEAD:refs/heads/fix/<name>`, also feature/ and feat/, with GitLab's three
- * fixed merge-request options each at most once in any order. Every other
- * form keeps the generic `git push` treatment.
- *
- * @param self  Classifier.
- * @param argv  Words of the command.
- * @return True for the one publication allowed.
+ * @param subcommand  The subcommand.
+ * @param tail        Words after it.
+ * @return True for one of its reading forms.
  */
 
-static bool validated_git_publish_form(const CommandPolicy *self,
-				       const Strv *argv)
+static bool git_reads_only(const char *subcommand, const Strv *tail)
 {
-	Strv *tail, *seen = Strv::create();
-	const char *subcommand;
-	size_t i = 0;
+	static const char *const config_reads[] = {
+		"--get", "--get-all", "--get-regexp", "--get-urlmatch", "--get-color",
+		"--get-colorbool", "--list", "-l", "get", "list", NULL };
+	const char *action = git_action(tail);
+	size_t i;
 
-	if (!git_subcommand_tail(self, argv, &subcommand, &tail) || !sp_streq(subcommand, "push"))
-		return false;
+	if (sp_streq(subcommand, "branch") || sp_streq(subcommand, "tag"))
+		return git_ref_listing(tail);
 
-	/*
-	 * The natural form is checked first and stands alone: `origin
-	 * <branch>`, optionally `-u origin <branch>`, and nothing else —
-	 * not --dry-run, not an option, not another remote or refspec.
-	 */
-
-	if (tail->len == 2 && sp_streq(tail->items[0], "origin") &&
-	    re_match(GIT_PUBLISH_BRANCH, tail->items[1]))
-		return true;
-
-	if (tail->len == 3 && sp_streq(tail->items[0], "-u") &&
-	    sp_streq(tail->items[1], "origin") &&
-	    re_match(GIT_PUBLISH_BRANCH, tail->items[2]))
-		return true;
-
-	/* --dry-run and the options may be interleaved: take them all out. */
-
-	while (i < tail->len &&
-	       (sp_streq(tail->items[i], "--dry-run") || sp_streq(tail->items[i], "-o"))) {
-		const char *option;
-
-		if (sp_streq(tail->items[i], "--dry-run")) {
-			i++;
-			continue;
+	if (sp_streq(subcommand, "config")) {
+		for (i = 0; i < tail->len; i++) {
+			if (among(tail->items[i], config_reads))
+				return true;
 		}
 
-		if (tail->len - i < 2)
-			return false;
-
-		option = tail->items[i + 1];
-
-		if (!among(sp_cat("-o ", option, NULL), git_merge_request_options) ||
-		    seen->contains(option))
-			return false;
-
-		seen->push(option);
-		i += 2;
-	}
-
-	return tail->len - i == 2 && sp_streq(tail->items[i], "origin") &&
-	       re_match(GIT_PUBLISH_REF, tail->items[i + 1]);
-}
-
-/**
- * @brief Tells whether an argv is exactly `git fetch origin main`.
- *
- * The one fetch that may verify what origin's main holds after a merge.
- *
- * @param self  Classifier.
- * @param argv  Words of the command.
- * @return True for that fetch.
- */
-
-static bool validated_git_fetch_form(const CommandPolicy *self,
-				     const Strv *argv)
-{
-	Strv *tail;
-	const char *subcommand;
-
-	if (!git_subcommand_tail(self, argv, &subcommand, &tail) || !sp_streq(subcommand, "fetch"))
 		return false;
+	}
 
-	return tail->len == 2 && sp_streq(tail->items[0], "origin") &&
-	       sp_streq(tail->items[1], "main");
+	if (sp_streq(subcommand, "stash"))
+		return sp_streq(action, "list") || sp_streq(action, "show");
+
+	if (sp_streq(subcommand, "worktree") || sp_streq(subcommand, "sparse-checkout"))
+		return sp_streq(action, "list");
+
+	if (sp_streq(subcommand, "reflog") || sp_streq(subcommand, "notes"))
+		return !*action || sp_streq(action, "show") || sp_streq(action, "list") ||
+		       sp_streq(action, "exists");
+
+	if (sp_streq(subcommand, "remote"))
+		return !*action || sp_streq(action, "show") || sp_streq(action, "get-url");
+
+	if (sp_streq(subcommand, "submodule"))
+		return !*action || sp_streq(action, "status") || sp_streq(action, "summary");
+
+	return false;
 }
 
 /**
- * @brief Gives the tail of an allowed commit or merge.
+ * @brief Gives the capabilities a git subcommand needs.
  *
- * Only `commit -m MESSAGE` / `commit --message MESSAGE` with a nonempty
- * message and nothing else, and `merge --ff-only REF` with one plain ref.
+ * What only reads needs filesystem:read; what changes the tree, the index,
+ * the history or the configuration adds workspace:write; what reaches a
+ * remote adds network; what changes a remote adds remote:write. A
+ * subcommand not known here, an alias perhaps, may do any of it but change
+ * a remote, and is classified so.
  *
  * @param self  Classifier.
- * @param argv  Words of the command.
- * @return The words after the subcommand; NULL for any other form.
+ * @param argv  Words of a git command.
+ * @return The capabilities.
  */
 
-static Strv *noninteractive_git_write_form(const CommandPolicy *self,
-						     const Strv *argv)
+static Set *git_subcommand_capabilities(const CommandPolicy *self, const Strv *argv)
 {
-	Strv *tail;
-	const char *subcommand;
+	const char *subcommand = git_subcommand(self, argv);
+	Strv *tail = git_tail(argv);
+	const char *action = git_action(tail);
+	size_t i;
 
-	if (!git_subcommand_tail(self, argv, &subcommand, &tail))
-		return NULL;
+	if (Set::has(S(git_remote_write), subcommand))
+		return Set::of(CAP(FILESYSTEM_READ), CAP(NETWORK), CAP(REMOTE_WRITE), NULL);
 
-	if (sp_streq(subcommand, "commit")) {
-		if ((tail->len == 2 || tail->len == 3) &&
-		    (sp_streq(tail->items[0], "-m") || sp_streq(tail->items[0], "--message")) &&
-		    (tail->len == 2 || !sp_startswith(tail->items[1], "-")) &&
-		    *sp_strip(tail->items[tail->len - 1]))
-			return tail;
+	if (Set::has(S(git_network_write), subcommand))
+		return Set::of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), CAP(NETWORK), NULL);
 
-		return NULL;
+	if (sp_streq(subcommand, "ls-remote") ||
+	    (sp_streq(subcommand, "remote") && sp_streq(action, "show")))
+		return Set::of(CAP(FILESYSTEM_READ), CAP(NETWORK), NULL);
+
+	if ((sp_streq(subcommand, "remote") &&
+	     (sp_streq(action, "update") || sp_streq(action, "prune"))) ||
+	    (sp_streq(subcommand, "submodule") && !git_reads_only(subcommand, tail)))
+		return Set::of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), CAP(NETWORK), NULL);
+
+	/* --output writes a file, and grep -O runs a pager on the matches. */
+
+	if (Set::has(S(git_read_only), subcommand)) {
+		for (i = 0; i < tail->len; i++) {
+			if (sp_startswith(tail->items[i], "--output") ||
+			    sp_startswith(tail->items[i], "--open-files-in-pager") ||
+			    (sp_streq(subcommand, "grep") && re_match("-O", tail->items[i])))
+				return Set::of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), NULL);
+		}
+
+		return Set::of(CAP(FILESYSTEM_READ), NULL);
 	}
 
-	if (sp_streq(subcommand, "merge")) {
-		if (tail->len == 2 && sp_streq(tail->items[0], "--ff-only") &&
-		    !sp_startswith(tail->items[1], "-") && re_match(GIT_SAFE_REF, tail->items[1]) &&
-		    !sp_split(tail->items[1], "/")->contains(".."))
-			return tail;
+	if (git_reads_only(subcommand, tail))
+		return Set::of(CAP(FILESYSTEM_READ), NULL);
 
-		return NULL;
-	}
+	if (Set::has(S(git_local_write), subcommand))
+		return Set::of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), NULL);
 
-	return NULL;
+	return Set::of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), CAP(NETWORK), NULL);
 }
 
 /**
- * @brief Tells whether an argv is one of the narrow commit and merge forms allowed.
+ * @brief Gives the capabilities a git command needs, its global options included.
+ *
+ * A global option other than -C and the plain ones (-c, --git-dir,
+ * --exec-path...) may run a program of its choosing or act on another
+ * repository: the command is then asked as a write, whatever it reads.
  *
  * @param self  Classifier.
- * @param argv  Words of the command.
- * @return True for such a form.
+ * @param argv  Words of a git command.
+ * @return The capabilities.
  */
 
-static bool validated_git_write(const CommandPolicy *self, const Strv *argv)
+static Set *git_capabilities(const CommandPolicy *self, const Strv *argv)
 {
-	return noninteractive_git_write_form(self, argv) != NULL;
+	Set *capabilities = git_subcommand_capabilities(self, argv);
+
+	if (!self->git_command(argv, NULL, NULL))
+		Set::add(capabilities, CAP(WORKSPACE_WRITE));
+
+	return capabilities;
 }
 
 /**
@@ -1355,49 +1337,8 @@ static Set *simple_capabilities(const CommandPolicy *self,
 	if (Set::has(S(workspace_mutating_bins), binary))
 		return Set::of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), NULL);
 
-	if (sp_streq(binary, "git")) {
-		const char *subcommand = git_subcommand(self, argv);
-
-		/*
-		 * Only the narrow commit and merge get the write granted for their
-		 * own form; any other form keeps the conservative fallback below.
-		 */
-
-		if ((Set::has(S(git_commit), subcommand) || Set::has(S(git_merge), subcommand)) &&
-		    validated_git_write(self, argv))
-			return Set::of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), NULL);
-
-		if (Set::has(S(git_local_write), subcommand))
-			return Set::of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), NULL);
-
-		if (Set::has(S(git_network_write), subcommand)) {
-			/* The one verification fetch gets git:fetch-verify, not remote:write. */
-
-			if (validated_git_fetch_form(self, argv))
-				return Set::of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE),
-						 CAP(NETWORK), CAP(GIT_FETCH_VERIFY), NULL);
-
-			return Set::of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), CAP(NETWORK),
-					 NULL);
-		}
-
-		if (Set::has(S(git_network_only), subcommand)) {
-			/* The one publication allowed gets git:publish, not remote:write. */
-
-			if (validated_git_publish_form(self, argv))
-				return Set::of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE),
-						 CAP(NETWORK), CAP(GIT_PUBLISH), NULL);
-
-			return Set::of(CAP(FILESYSTEM_READ), CAP(NETWORK), CAP(REMOTE_WRITE), NULL);
-		}
-
-		if (Set::has(S(git_read_only), subcommand))
-			return Set::of(CAP(FILESYSTEM_READ), NULL);
-
-		/* Anything else changes the index, the history or the tree. */
-
-		return Set::of(CAP(FILESYSTEM_READ), CAP(WORKSPACE_WRITE), NULL);
-	}
+	if (sp_streq(binary, "git"))
+		return git_capabilities(self, argv);
 
 	if (Set::has(S(read_only_bins), binary)) {
 		static const char *const filters[] = { "cat", "head", "tail", "wc", "sort", "uniq",
@@ -3331,12 +3272,14 @@ bool CommandPolicy::builds(const char *command) const
 /**
  * @brief Reads the subcommand and the -C directories of a git argv.
  *
+ * Every global option is read, its value included: the outputs are always
+ * filled.
+ *
  * @param argv         Words of a git command, "git" first.
  * @param subcommand   Receives the subcommand, "" when there is none; may be NULL.
  * @param directories  Receives the -C directories in order; may be NULL.
- * @return False, the outputs untouched, when a global option sends git
- *         somewhere else or runs something of its own (-c, --git-dir,
- *         --work-tree...).
+ * @return False when a global option other than -C sends git somewhere else
+ *         or changes what it reads (-c, --git-dir, --work-tree...).
  */
 
 bool CommandPolicy::git_command(const Strv *argv, const char **subcommand,
@@ -3344,18 +3287,17 @@ bool CommandPolicy::git_command(const Strv *argv, const char **subcommand,
 {
 	Strv *found = Strv::create();
 	size_t index = 1;
+	bool plain = true;
 
 	while (index < argv->len && sp_startswith(argv->items[index], "-")) {
 		const char *option = argv->items[index];
 
-		if (sp_streq(option, "-C") && index + 1 < argv->len) {
+		if (sp_streq(option, "-C") && index + 1 < argv->len)
 			found->push(argv->items[index + 1]);
-			index += 2;
-		} else if (Set::has(S(git_plain_options), option)) {
-			index += 1;
-		} else {
-			return false;
-		}
+		else if (!Set::has(S(git_plain_options), option))
+			plain = false;
+
+		index += Set::has(S(git_valued_options), option) ? 2 : 1;
 	}
 
 	if (subcommand)
@@ -3364,37 +3306,7 @@ bool CommandPolicy::git_command(const Strv *argv, const char **subcommand,
 	if (directories)
 		*directories = found;
 
-	return true;
-}
-
-/**
- * @brief Tells whether a command runs a git command that writes a repository's records.
- *
- * @param command  Command as written.
- * @return True when one of its stages is such a git command.
- */
-
-bool CommandPolicy::writes_git(const char *command) const
-{
-	Vec *argvs = this->stage_argvs(command, 0);
-	size_t i;
-
-	for (i = 0; i < argvs->len; i++) {
-		Strv *argv = static_cast<Strv*>(argvs->items[i]);
-		const char *subcommand;
-
-		if (!sp_streq(argv->items[0], "git"))
-			continue;
-
-		subcommand = git_subcommand(this, argv);
-
-		if (Set::has(S(git_network_write), subcommand) ||
-		    Set::has(S(git_local_write), subcommand) || validated_git_write(this, argv) ||
-		    validated_git_publish_form(this, argv))
-			return true;
-	}
-
-	return false;
+	return plain;
 }
 
 /**
@@ -3407,115 +3319,6 @@ bool CommandPolicy::writes_git(const char *command) const
 bool CommandPolicy::steers_git(const char *command) const
 {
 	return re_search(GIT_STEERING, command);
-}
-
-/**
- * @brief Makes one step of a git plan.
- *
- * @param kind   "cd" or "git".
- * @param words  The directory, or the -C directories.
- * @return The step.
- */
-
-static struct command_policy_git_step *git_step(const char *kind, Strv *words)
-{
-	struct command_policy_git_step *step = SP_NEW(struct command_policy_git_step);
-
-	step->kind = kind;
-	step->words = words;
-
-	return step;
-}
-
-/**
- * @brief Says where the git commands that write their repository's records run.
- *
- * Only a command that is git's alone qualifies: every other stage reads, and
- * nothing writes a file, substitutes, defines a function, sources a script or
- * steers git. A clone writes no repository that exists, and adds no step.
- *
- * @param command  Command as written.
- * @return The steps in order, as struct command_policy_git_step, possibly
- *         none; NULL when the command does not qualify.
- */
-
-Vec *CommandPolicy::git_writes(const char *command) const
-{
-	Vec *steps = Vec::create(), *argvs;
-	size_t i, j;
-
-	if (re_search(GIT_STEERING, command) ||
-	    re_search("[`]|\\$\\(|<<|\\(\\s*\\)|\\bfunction\\b", command) ||
-	    writes_via_redirection(command))
-		return NULL;
-
-	argvs = this->stage_argvs(command, 0);
-
-	for (i = 0; i < argvs->len; i++) {
-		Strv *argv = static_cast<Strv*>(argvs->items[i]), *directories;
-		const char *subcommand;
-
-		if (sp_streq(argv->items[0], "cd")) {
-			Strv *operands = Strv::create();
-
-			for (j = 1; j < argv->len; j++) {
-				if (!sp_streq(argv->items[j], "-P") && !sp_streq(argv->items[j], "-L") &&
-				    !sp_streq(argv->items[j], "--"))
-					operands->push(argv->items[j]);
-			}
-
-			steps->push(git_step("cd", operands->len == 1 ? operands
-									      : Strv::of("", NULL)));
-			continue;
-		}
-
-		if (!sp_streq(argv->items[0], "git")) {
-			bool in_place = false;
-
-			for (j = 1; sp_streq(argv->items[0], "sed") && j < argv->len; j++) {
-				if (re_match(SED_IN_PLACE, argv->items[j]))
-					in_place = true;
-			}
-
-			if (Set::has(S(beside_git), argv->items[0]) && !in_place)
-				continue;
-
-			return NULL;
-		}
-
-		if (!this->git_command(argv, &subcommand, &directories))
-			return NULL;
-
-		if (Set::has(S(git_local_write), subcommand) || sp_streq(subcommand, "fetch") ||
-		    sp_streq(subcommand, "pull")) {
-			for (j = (size_t)Strv::index(argv, subcommand) + 1; j < argv->len; j++) {
-				if (re_match(GIT_INTERACTIVE, argv->items[j]))
-					return NULL;
-			}
-
-			steps->push(git_step("git", directories));
-		} else if (Set::has(S(git_commit), subcommand) ||
-			   Set::has(S(git_merge), subcommand)) {
-			/* Only the narrow -m/--message commit and --ff-only merge. */
-
-			if (!validated_git_write(this, argv))
-				return NULL;
-
-			steps->push(git_step("git", directories));
-		} else if (Set::has(S(git_network_only), subcommand)) {
-			/* The one publication allowed keeps its repository readable. */
-
-			if (!validated_git_publish_form(this, argv))
-				return NULL;
-
-			steps->push(git_step("git", directories));
-		} else if (!Set::has(S(git_read_only), subcommand) &&
-			   !sp_streq(subcommand, "clone")) {
-			return NULL;
-		}
-	}
-
-	return steps;
 }
 
 static CommandAssessment *classify_argv(const CommandPolicy *self,
@@ -3546,7 +3349,8 @@ static const char *with_hint(const CommandPolicy *self, const char *reason)
 
 CommandAssessment *CommandPolicy::classify(const char *command) const
 {
-	Strv *argv, *operands, *host_reads;
+	Strv *argv, *operands, *host_reads, *assigned = NULL;
+	CommandAssessment *assessed;
 	const char *override, *refusal, *traversal = NULL;
 	size_t i;
 
@@ -3601,6 +3405,20 @@ CommandAssessment *CommandPolicy::classify(const char *command) const
 		return assessment(command, NULL, COMMAND_CLASSIFICATION_DANGEROUS, "empty argv",
 				  NULL, NULL);
 
+	/*
+	 * `GIT_EDITOR=true git commit --amend` is judged as the git command;
+	 * env runs it with the assignments as its environment.
+	 */
+
+	for (i = 0; i < argv->len && re_match(ASSIGNMENT, argv->items[i]); i++)
+		;
+
+	if (i && i < argv->len && sp_streq(argv->items[i], "git")) {
+		assigned = Strv::of("env", NULL);
+		assigned->extend(argv);
+		argv = from(argv, i);
+	}
+
 	operands = path_operands(this, argv);
 
 	/*
@@ -3632,7 +3450,17 @@ CommandAssessment *CommandPolicy::classify(const char *command) const
 		return assessment(command, argv, COMMAND_CLASSIFICATION_DANGEROUS,
 				  with_hint(this, refusal), NULL, NULL);
 
-	return this->with_host_reads(classify_argv(this, command, argv), host_reads);
+	assessed = this->with_host_reads(classify_argv(this, command, argv), host_reads);
+
+	/* An assignment may name a program git runs (GIT_EXTERNAL_DIFF): asked as a write. */
+
+	if (assessed && assigned && assessed->classification != COMMAND_CLASSIFICATION_DANGEROUS) {
+		assessed->argv = assigned;
+		assessed->classification = COMMAND_CLASSIFICATION_WORKSPACE_MUTATING;
+		Set::add(assessed->required_capabilities, CAP(WORKSPACE_WRITE));
+	}
+
+	return assessed;
 }
 
 /**
@@ -3769,30 +3597,13 @@ static CommandAssessment *classify_argv(const CommandPolicy *self,
 				  NULL, NULL);
 
 	if (sp_streq(binary, "git")) {
-		const char *subcommand = git_subcommand(self, argv);
+		Set *capabilities = git_capabilities(self, argv);
 
-		if (Set::has(S(git_read_only), subcommand) ||
-		    Set::has(S(git_network_only), subcommand))
-			return assessment(command, argv, COMMAND_CLASSIFICATION_READ_ONLY, "",
-					  simple_capabilities(self, argv, false), NULL);
-
-		if (Set::has(S(git_local_write), subcommand) ||
-		    Set::has(S(git_network_write), subcommand))
-			return assessment(command, argv, COMMAND_CLASSIFICATION_WORKSPACE_MUTATING, "",
-					  simple_capabilities(self, argv, false), NULL);
-
-		/*
-		 * The narrow noninteractive forms only; every other commit or merge
-		 * keeps the refusal below.
-		 */
-
-		if ((Set::has(S(git_commit), subcommand) || Set::has(S(git_merge), subcommand)) &&
-		    validated_git_write(self, argv))
-			return assessment(command, argv, COMMAND_CLASSIFICATION_WORKSPACE_MUTATING, "",
-					  simple_capabilities(self, argv, false), NULL);
-
-		return assessment(command, argv, COMMAND_CLASSIFICATION_DANGEROUS,
-				  "non-read-only git command", NULL, NULL);
+		return assessment(command, argv,
+				  Set::has(capabilities, CAP(WORKSPACE_WRITE))
+					  ? COMMAND_CLASSIFICATION_WORKSPACE_MUTATING
+					  : COMMAND_CLASSIFICATION_READ_ONLY,
+				  "", capabilities, NULL);
 	}
 
 	if (Set::has(S(network_bins), binary) || Set::has(S(ssh_bins), binary) ||
@@ -3848,7 +3659,7 @@ static CommandAssessment *classify_argv(const CommandPolicy *self,
 	return assessment(command, argv, COMMAND_CLASSIFICATION_DANGEROUS,
 			  sp_fmt("build and test with make, cmake, ninja, gcc, pytest or "
 				 "`python3 -m unittest discover -s tests`; read with cat, ls, grep, "
-				 "find, sed -n, head, tail, wc, stat, diff and read-only git; copy "
+				 "find, sed -n, head, tail, wc, stat and diff; run any git command; copy "
 				 "files with cp; change files with edit_file/write_file. '%s' is none "
 				 "of those, so it is not allowlisted.", binary),
 			  NULL, NULL);
@@ -3910,26 +3721,9 @@ AuthorizationResult *CommandPolicy::authorize(const CommandAssessment *assessmen
 	if (Set::len(unavailable)) {
 		const char *names = sp_join(", ", unavailable->sorted());
 		const char *hint = "";
-		Strv *argv = assessment_in->argv;
 
 		if (Set::has(unavailable, CAP(HOST_READ)))
 			hint = this->boundary_hint();
-
-		/*
-		 * A denied `git push` gets the forms this allows, so the
-		 * refusal names the narrow publication rather than only the
-		 * capability that was missing; any other command keeps the
-		 * generic hint.
-		 */
-
-		if (argv && argv->len > 1 && sp_streq(argv->items[0], "git") &&
-		    sp_streq(argv->items[1], "push"))
-			hint = sp_cat(hint, " The narrow git:publish forms are "
-						    "git push origin "
-					    "HEAD:refs/heads/{fix,feature,feat}/<name> and git "
-					    "push [-u] origin {fix,feature,feat}/<name>; no "
-					    "other flag, refspec or remote is a way around the "
-					    "mode.", NULL);
 
 		hint = sp_cat(hint, this->capability_hint(unavailable, mode), NULL);
 

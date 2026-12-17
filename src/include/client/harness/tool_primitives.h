@@ -76,28 +76,12 @@ enum tool_primitives_capability {
 	TOOL_PRIMITIVES_CAPABILITY_SSH,
 
 	/**
-	 * Writing to a remote over the network: any git push outside the
-	 * narrow git:publish form, a curl POST or similar. Confirmable in
-	 * ASK and granted in AUTO, like the network grant it rides on.
+	 * Writing to a remote over the network: any git push, a curl POST or
+	 * similar. Confirmable in ASK and granted in AUTO, like the network
+	 * grant it rides on.
 	 */
 
 	TOOL_PRIMITIVES_CAPABILITY_REMOTE_WRITE,
-
-	/**
-	 * Publishing a branch to the remote the workspace's own `origin`
-	 * names. The exact push form the policy validates carries it; every
-	 * other write to a remote carries remote:write instead.
-	 */
-
-	TOOL_PRIMITIVES_CAPABILITY_GIT_PUBLISH,
-
-	/**
-	 * Reading the remote's main with the one exact `git fetch origin main`.
-	 * Confirmable in ASK and granted in AUTO; every other fetch keeps the
-	 * generic network grant.
-	 */
-
-	TOOL_PRIMITIVES_CAPABILITY_GIT_FETCH_VERIFY,
 
 	/**
 	 * Merging a merge request through the controller-side GitLab adapter,
@@ -124,9 +108,8 @@ enum tool_primitives_capability {
  * @brief The capability's value.
  *
  * In declaration order: "filesystem:read", "host:read", "workspace:write",
- * "shell:complex", "network", "gpu", "ssh", "remote:write", "git:publish",
- * "git:fetch-verify", "gitlab:merge", "github:merge", "container-runtime",
- * "secrets".
+ * "shell:complex", "network", "gpu", "ssh", "remote:write", "gitlab:merge",
+ * "github:merge", "browser", "container-runtime", "secrets".
  *
  * @param capability  Capability to name.
  * @return A static string.
@@ -159,9 +142,9 @@ public:
 	/**
 	 * @brief The same policy with the network taken out of every mode.
 	 *
-	 * git:publish, remote:write, git:fetch-verify, gitlab:merge and github:merge
-	 * go with the network they work over: a session with no network must not
-	 * publish a branch, push a change, verify a remote's main or merge either.
+	 * remote:write, gitlab:merge, github:merge and browser go with the
+	 * network they work over: a session with no network must not push a
+	 * change or merge either.
 	 *
 	 * @return A new policy; @p self is left as it was.
 	 */
@@ -173,9 +156,8 @@ public:
  * @brief Gives the policy a session starts from.
  *
  * SAFE grants filesystem:read, host:read and shell:complex. ASK and AUTO add
- * workspace:write, network, remote:write, git:publish, git:fetch-verify,
- * gitlab:merge and github:merge; AUTO is ASK without the prompt, so it never
- * grants less.
+ * workspace:write, network, remote:write, gitlab:merge, github:merge and
+ * browser; AUTO is ASK without the prompt, so it never grants less.
  *
  * @return The shared default policy: do not modify it.
  */

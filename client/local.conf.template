@@ -18,11 +18,13 @@
 # Where sessions accumulate: history, memories, audit, the standard store.
 export SPEAR_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/spear"
 
-# The deployment's private tree. Its knowledge (spear-private/client/knowledge)
+# The deployment's private tree, and its settings (its local.conf, which
+# spear-init --base creates). Written so, the line succeeds when the file is
+# missing: a failing last line would stop the scripts that source this one. Its knowledge (spear-private/client/knowledge)
 # is not named here: it reaches a base image with
 # spear-image build base --private /path/to/spear-private, and a session reads
 # a project's own spear-private found above its directory.
-[ -r /path/to/spear-private/engagement.env ] && . /path/to/spear-private/engagement.env
+[ ! -r /path/to/spear-private/local.conf ] || . /path/to/spear-private/local.conf
 
 # The harness's programs, when they are not this checkout's bin/.
 #export SPEAR_BIN_DIR=/path/to/spear/bin
@@ -156,7 +158,7 @@ export SPEAR_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/spear"
 #
 #export SPEAR_STATE_DIR=/opt/llm/spear-state
 #
-#[ -r /opt/llm/spear-private/engagement.env ] && . /opt/llm/spear-private/engagement.env
+#[ ! -r /opt/llm/spear-private/local.conf ] || . /opt/llm/spear-private/local.conf
 #
 #export SPEAR_STANDARD_EMBED_MODEL=BAAI/bge-m3
 #export SPEAR_STANDARD_EMBED_REVISION=5617a9f61b028005a4858fdac845db406aefb181

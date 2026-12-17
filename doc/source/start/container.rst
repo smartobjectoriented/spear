@@ -182,8 +182,11 @@ workstation), ``spear-knowledge-publish`` (share knowledge) and
 configuration and content are preserved. ``--refresh`` updates the
 generated launch files, migrates the former flat script layout and moves
 the former top-level ``rules.d``, ``skills``, ``benches``, ``projects.json``
-and ``knowledge.sqlite3`` under ``client/knowledge/``; conflicting copies are
-refused. ``spear-init --base DIR`` makes a base spear-private anywhere. The environment entry point stays at
+and ``knowledge.sqlite3`` under ``client/knowledge/``, and merges a former
+``engagement.env`` into ``local.conf``; conflicting copies or assignments are
+refused. ``spear-init --base DIR`` makes a base spear-private anywhere, with a
+commented ``local.conf``; a project is the tree whose ``spear-private`` holds
+``image.env`` beside its ``local.conf``. The environment entry point stays at
 the project-private root; the registry reference and local tag follow the maintainer's
 configuration. No personal credentials are copied. Distribute those files
 with the project (only non-secret project settings).

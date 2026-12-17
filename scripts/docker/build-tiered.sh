@@ -365,7 +365,7 @@ project)
     exists "$FROM_BASE-content" \
         || die "$FROM_BASE-content not found — build the base first: spear-image build base ..."
     [ -n "${SPEAR_PROJECT_ROOT:-}" ] \
-        || die "project runs inside a project: a tree with spear-private/local.conf (spear-init)"
+        || die "project runs inside a project: a tree with spear-private/local.conf and image.env (spear-init)"
     PROJECT_KNOWLEDGE="$SPEAR_PROJECT_ROOT/spear-private/client/knowledge"
     [ -d "$PROJECT_KNOWLEDGE" ] \
         || die "no $PROJECT_KNOWLEDGE: spear-init --refresh, at $SPEAR_PROJECT_ROOT, migrates an old spear-private"

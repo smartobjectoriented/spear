@@ -114,6 +114,17 @@ Creating a layer
    spear-image build base --private /srv/acme
    cd ~/work/my-project && spear-image build project
 
+A spear-private's settings are its ``local.conf``; ``spear-init --base``
+writes a commented one.  A base's is read by the personal
+``~/.config/spear/local.conf``:
+
+.. code-block:: sh
+
+   [ ! -r /srv/acme/spear-private/local.conf ] || . /srv/acme/spear-private/local.conf
+
+A project's is read by its launcher and the image scripts, which tell a
+project from a base by its ``image.env``.
+
 ``--private`` takes the spear-private directory itself or the directory
 holding it. A base carrying a base spear-private's knowledge, or a file the
 harness's ``client/knowledge`` holds that git does not track, is labelled
@@ -136,6 +147,12 @@ longer read, in ``local.conf`` or the environment; remove them.
   them to ``client/knowledge/{rules.d,skills,benches,rag/projects.json,
   rag/knowledge.sqlite3}``, and refuses when a file it would replace
   differs. The launcher warns while a project keeps the former layout.
+- A spear-private's former ``engagement.env``: ``spear-init --refresh``
+  (``--base DIR --refresh`` for a base) appends its lines to ``local.conf``,
+  less those already there, and removes it; it refuses when the two assign a
+  variable differently.  Make the personal ``local.conf`` read
+  ``local.conf`` instead: the command says so when it still names
+  ``engagement.env``.
 - A checkout's former ``client/rules.d``, ``client/skills`` and
   ``client/benches``: what was dropped there moves to ``client/knowledge/``
   the next time a script of the checkout runs.

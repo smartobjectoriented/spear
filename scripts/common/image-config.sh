@@ -30,7 +30,7 @@ Keys:
   project-name     SPEAR_PROJECT_NAME    tag suffix and licensee of a project  project
 
 A corpus must be registered (spear-chat corpus list). Project keys need the current
-directory inside a project, the one holding spear-private/local.conf.
+directory inside a project, the one holding spear-private/local.conf and image.env.
 EOF
 }
 

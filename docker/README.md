@@ -79,9 +79,12 @@ For an existing configuration, run `spear-init --refresh`.
 This installs `env.sh` and `image.env` in spear-private, the project's
 knowledge layer `spear-private/client/knowledge/`, and the standalone
 launcher and tunnel watcher in `spear-private/scripts/`. Refresh migrates
-the old flat script layout and moves a former top-level `rules.d`,
+the old flat script layout, moves a former top-level `rules.d`,
 `skills`, `benches`, `projects.json` and `knowledge.sqlite3` under
-`client/knowledge/`, preserving local.conf; conflicting copies are refused.
+`client/knowledge/`, and merges a former `engagement.env` into local.conf;
+conflicting copies or assignments are refused. A project is found by its
+`spear-private/image.env` beside `local.conf`: a base spear-private
+(`spear-init --base DIR`, which writes a commented local.conf) has none.
 
 ### Knowledge layers
 

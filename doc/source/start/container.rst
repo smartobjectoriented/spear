@@ -39,7 +39,7 @@ publish it are in ``scripts/docker/``, and ``scripts/spear-image`` drives them
    * - ``scripts/docker/build.sh``
      - Builds, wrapping both contexts.
    * - ``scripts/docker/spear-docker.sh``
-     - Runs, deriving the mounts and carrying the three ``--security-opt`` flags.
+     - Runs, deriving the mounts; drops every capability and sets ``no-new-privileges``.
    * - ``scripts/docker/push.sh``
      - Publishes, refusing a ``private`` image without ``--allow-push``.
    * - ``spear-tools stage-*``, ``spear-tools gen-registry``
@@ -148,7 +148,7 @@ nobody edits ``local.conf`` by hand:
    spear-image config base-corpora --add soo-ng-linux
    spear-image config registry reds-gitlab.heig-vd.ch:5050/reds-general/spear/spear
    spear-image config entity-registry reds-gitlab.heig-vd.ch:5050
-   spear-image config image spear:0.5.0-project   # what the spear launcher runs
+   spear-image config image spear:0.6.0-project   # what the spear launcher runs
    cd opencn-ng && spear-image config project-corpora opencn-ng,opencn-ng-linux,opencn-usr
 
 ``base-corpora``, ``knowledge``, ``entity``, ``registry``, ``entity-registry`` and
@@ -258,7 +258,7 @@ and registry access can initialize a new project directly from that image:
 .. code-block:: sh
 
    cd /path/to/new-project
-   IMAGE=registry.example/spear:0.5.0-base
+   IMAGE=registry.example/spear:<version>-base
    docker pull "$IMAGE"
    docker run --rm --user "$(id -u):$(id -g)" \
        -v "$PWD:/project" -w /project \

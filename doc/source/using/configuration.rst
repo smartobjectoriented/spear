@@ -60,8 +60,22 @@ tracked content; nothing is written there.
    * - ``<state>/active-backend.conf``
      - no
      - the backend chosen last (state, not configuration)
+   * - ``<project>/spear-private/local.conf``
+     - yes, in the project
+     - the project's settings, read after ``<config>/local.conf``: its
+       corpora (``SPEAR_PROJECT_CORPORA``), the inference host the project
+       uses (``REDS_HOST``, a default ``SPEAR_REDS_KEY``), an optional
+       ``SPEAR_IMAGE``. A base spear-private has one too, sourced from
+       ``<config>/local.conf``
+   * - ``<project>/spear-private/image.env``
+     - yes, in the project
+     - the project's image names, written by ``spear-init``
+   * - ``<project>/spear-private/registry-ca.crt``
+     - yes, in the project
+     - the registry's certificate when it is a site's own, trusted by
+       ``spear-client-setup.sh``
    * - ``client/knowledge/``
-     - yes (its READMEs)
+     - yes
      - the harness's knowledge layer: rules, skills, benches, corpus
        declarations (:ref:`knowledge_layers`); a project's
        ``spear-private/client/knowledge`` is read over it
@@ -226,7 +240,8 @@ Permissions and execution
 Container
 *********
 
-Read by the ``spear`` launcher from ``spear-private/local.conf``; the
+Read by the ``spear`` launcher from ``<config>/local.conf``, then from the
+project's ``spear-private/local.conf`` when it runs in a project. The
 container's privileges and limits are Docker's (:ref:`isolation`).
 
 .. list-table::

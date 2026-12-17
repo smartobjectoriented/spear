@@ -80,8 +80,8 @@ Request modes and evidence
 
 .. rst-class:: left
 
-The confined execution path
-***************************
+The execution path
+******************
 
 - :ref:`The execution path <harness>`: :ref:`Tool execution harness <tool_harness>`, :ref:`Security model <security_model>`, :ref:`Network <network>`, :ref:`Final harness audit <final_harness_audit>`, :ref:`Runtime internals <harness_internals>`, :ref:`Exploration, progress and learning <exploration>`
 

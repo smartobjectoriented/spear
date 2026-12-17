@@ -206,7 +206,7 @@ public:
  *
  * A zeroed structure is the defaults: an empty objective, mutation read from
  * the objective, no web, no memory write, no bound standard, no prior scope,
- * the native toolset, retrieval available, no GitLab merge.
+ * the native toolset, retrieval available, no GitLab merge or API.
  */
 
 struct tool_exposure_policy_select_opts {
@@ -228,8 +228,18 @@ struct tool_exposure_policy_select_opts {
 	const char *toolset;         /**< "coding" for the coding view; NULL otherwise. */
 	bool retrieval_unavailable;  /**< No index is attached: search_corpus is withheld. */
 	bool gitlab_merge_enabled;   /**< The operator configured a GitLab project. */
+	bool gitlab_api_enabled;     /**< The operator configured a GitLab token. */
 	bool github_merge_enabled;   /**< The operator configured a GitHub repository. */
 	bool browser_enabled;        /**< The session may reach the controller's browser. */
 };
+
+/**
+ * @brief Whether a tool is one of the general GitLab tools, exposed by configuration.
+ *
+ * @param name  The tool name.
+ * @return true for gitlab_api, gitlab_graphql and the three GitLab reports.
+ */
+
+bool tool_exposure_gitlab_api_tool(const char *name);
 
 #endif

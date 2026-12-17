@@ -160,6 +160,7 @@ public:
 	bool coding_core;		/**< run an unbound turn on the coding loop */
 	bool retrieval_available;	/**< a corpus index is attached */
 	bool gitlab_merge_enabled;	/**< the operator configured a GitLab project */
+	bool gitlab_api_enabled;	/**< the operator configured a GitLab token */
 	bool github_merge_enabled;	/**< the operator configured a GitHub repository */
 	bool browser_enabled;		/**< the session may reach the controller's browser */
 	bool enable_review_repair;
@@ -204,6 +205,7 @@ struct task_request_opts {
 	bool coding_core;
 	bool retrieval_available;
 	bool gitlab_merge_enabled;
+	bool gitlab_api_enabled;
 	bool github_merge_enabled;
 	bool browser_enabled;
 	bool enable_review_repair;

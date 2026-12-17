@@ -373,6 +373,75 @@ tool_handlers_registered_gitlab_mr_merge_skip_ci(ToolExecutionContext *context,
 						 sp_val *cancel_pending_pipeline_id);
 
 /**
+ * @brief Handles gitlab_api: one REST call to any path of the GitLab API.
+ *
+ * A GET reads under the session's web policy. A write is asked of the
+ * operator once in safe and ask mode and accepted in auto mode. Every call is
+ * audited without its token.
+ *
+ * @param context  Execution context of the call; NULL for the operator command.
+ * @param args     method, path, body, max_pages.
+ * @return The result; NULL with a pending error.
+ */
+
+ToolHandlerResult *tool_handlers_registered_gitlab_api(ToolExecutionContext *context,
+						       const sp_val *args);
+
+/**
+ * @brief Handles gitlab_graphql: one GraphQL document; a mutation is a write.
+ *
+ * @param context  Execution context of the call; NULL for the operator command.
+ * @param args     query, variables.
+ * @return The result; NULL with a pending error.
+ */
+
+ToolHandlerResult *tool_handlers_registered_gitlab_graphql(ToolExecutionContext *context,
+							   const sp_val *args);
+
+/**
+ * @brief Handles gitlab_pipeline_status: the latest pipeline of a ref and its jobs.
+ *
+ * @param context  Execution context of the call; NULL for the operator command.
+ * @param args     ref, optional.
+ * @return The result; NULL with a pending error.
+ */
+
+ToolHandlerResult *
+tool_handlers_registered_gitlab_pipeline_status(ToolExecutionContext *context,
+						const sp_val *args);
+
+/**
+ * @brief Handles gitlab_job_log: the cleaned end of one job's log.
+ *
+ * @param context  Execution context of the call; NULL for the operator command.
+ * @param args     job_id, tail_bytes.
+ * @return The result; NULL with a pending error.
+ */
+
+ToolHandlerResult *tool_handlers_registered_gitlab_job_log(ToolExecutionContext *context,
+							   const sp_val *args);
+
+/**
+ * @brief Handles gitlab_pages_status: the project's Pages and its latest pages job.
+ *
+ * @param context  Execution context of the call; NULL for the operator command.
+ * @param args     None used.
+ * @return The result; NULL with a pending error.
+ */
+
+ToolHandlerResult *
+tool_handlers_registered_gitlab_pages_status(ToolExecutionContext *context,
+					     const sp_val *args);
+
+/**
+ * @brief Replaces the client the general GitLab tools use, for tests.
+ *
+ * @param client  The client; NULL goes back to operator configuration.
+ */
+
+void tool_handlers_set_gitlab_api_client(GitlabMrClient *client);
+
+/**
  * @brief Handles github_mr_status: reads one pull request's state.
  *
  * The model names a number and nothing else; the repository, the endpoint and

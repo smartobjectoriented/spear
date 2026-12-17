@@ -266,6 +266,17 @@ const char *session_workspace_outside_read(const char *path);
 bool session_workspace_confirm(const char *prompt);
 
 /**
+ * @brief Asks the operator to approve a write to a remote service.
+ *
+ * Auto mode accepts and says so; safe and ask mode both ask, once.
+ *
+ * @param prompt  The question.
+ * @return True when approved.
+ */
+
+bool session_workspace_confirm_remote_write(const char *prompt);
+
+/**
  * @brief The categorical refusal of safe mode, before any check on the content.
  *
  * In safe mode no approval is coming, so a refusal about the content would
@@ -325,6 +336,19 @@ void session_workspace_audit_mutation_result(const char *action, const char *res
 
 void session_workspace_audit_rejected_mutation(const char *action, const char *summary,
 					       const Strv *paths);
+
+/**
+ * @brief Records one call to a remote API, read or write, metadata only.
+ *
+ * @param action    Name of the action.
+ * @param summary   Method, path without query, status and byte counts.
+ * @param ok        Whether the call succeeded.
+ * @param approved  A bool when the operator was asked or the mode approved; NULL for a read.
+ * @param required  The capabilities the call needs: network, and remote:write for a write.
+ */
+
+void session_workspace_audit_remote_call(const char *action, const char *summary, bool ok,
+					 sp_val *approved, const Set *required);
 
 /**
  * @brief Router refusals that are mutation denials and belong in the mutation trail.

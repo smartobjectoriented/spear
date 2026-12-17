@@ -259,6 +259,13 @@ The default policy:
      - changes **confirmed**
      - **yes**
 
+The GitLab API tools (``gitlab_api``, ``gitlab_graphql``) reach every
+endpoint the operator's token can, with no list of their own.  A read follows
+the web policy; a write (POST, PUT, PATCH, DELETE, or a GraphQL mutation) is
+granted in ``AUTO`` like ``remote:write`` and, unlike a ``remote:write``
+command, asked of the operator once per call in ``SAFE`` as in ``ASK``.  Every
+call is audited without its token (``client/GITLAB.md``).
+
 ``gitlab:merge`` and ``github:merge`` gate the ``gitlab_mr_merge`` and
 ``github_mr_merge`` tools, which merge one green, mergeable request of the
 configured project only after re-reading its head.  ``browser`` gates

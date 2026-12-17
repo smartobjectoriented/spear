@@ -270,7 +270,9 @@ public:
 	 *
 	 * In order: bash, edit_file, write_file, append_file, delete_file, remember,
 	 * plan_change, search_corpus, search_internet, fetch_url, gitlab_mr_status,
-	 * gitlab_mr_merge, github_mr_status and github_mr_merge.
+	 * gitlab_mr_merge, gitlab_api, gitlab_graphql, gitlab_pipeline_status,
+	 * gitlab_job_log, gitlab_pages_status, github_mr_status, github_mr_merge,
+	 * browser_list and browser_call.
 	 *
 	 * @return A new vector of ToolSpec *; NULL with a pending error.
 	 */

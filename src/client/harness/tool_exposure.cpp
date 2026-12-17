@@ -285,6 +285,22 @@ static bool in_table(const char *const *names, size_t count, const char *name)
 }
 
 /**
+ * @brief Whether a tool is one of the general GitLab tools, exposed by configuration.
+ *
+ * @param name  The tool name.
+ * @return true for gitlab_api, gitlab_graphql and the three GitLab reports.
+ */
+
+bool tool_exposure_gitlab_api_tool(const char *name)
+{
+	static const char *const names[] = { "gitlab_api", "gitlab_graphql",
+					     "gitlab_pipeline_status", "gitlab_job_log",
+					     "gitlab_pages_status" };
+
+	return in_table(names, SP_ARRAY_LEN(names), name);
+}
+
+/**
  * @brief Decides whether one candidate passes the objective's filters.
  *
  * @param tool       Candidate spec.
@@ -337,6 +353,9 @@ static bool selects(const ToolSpec *tool, enum agent_role role,
 		return false;
 
 	if (sp_streq(tool->name, "github_mr_merge") && !opts->github_merge_enabled)
+		return false;
+
+	if (tool_exposure_gitlab_api_tool(tool->name) && !opts->gitlab_api_enabled)
 		return false;
 
 	/* The browser tools are exposed by the session's configuration, never by wording. */

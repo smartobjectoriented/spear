@@ -863,6 +863,32 @@ case "${SPEAR_BROWSER_STEP_MS:-}" in
     *) ENVS+=(-e "SPEAR_BROWSER_STEP_MS=$SPEAR_BROWSER_STEP_MS") ;;
 esac
 
+# The GitLab tools' configuration, from either local.conf. The token goes by
+# name, so its value stays out of docker's argv; a token file under the state
+# directory is read at /state, any other one is bound read-only.
+
+for var in SPEAR_GITLAB_PROJECT SPEAR_GITLAB_GROUP SPEAR_GITLAB_BASE_URL; do
+    [ -z "${!var:-}" ] || ENVS+=(-e "$var=${!var}")
+done
+[ -z "${SPEAR_GITLAB_TOKEN:-}" ] || { export SPEAR_GITLAB_TOKEN; ENVS+=(-e SPEAR_GITLAB_TOKEN); }
+GITLAB_TOKEN_FILE="${SPEAR_GITLAB_TOKEN_FILE:-}"
+if [ -z "$GITLAB_TOKEN_FILE" ] && [ -z "${SPEAR_GITLAB_TOKEN:-}" ] && [ -r "$STATE/connect/gitlab.token" ]; then
+    GITLAB_TOKEN_FILE="$STATE/connect/gitlab.token"
+fi
+if [ -n "$GITLAB_TOKEN_FILE" ]; then
+    GITLAB_TOKEN_FILE="$(readlink -f "$GITLAB_TOKEN_FILE")"
+    STATE_REAL="$(readlink -f "$STATE")"
+    case "$GITLAB_TOKEN_FILE" in
+        "$STATE_REAL"/*) ENVS+=(-e "SPEAR_GITLAB_TOKEN_FILE=/state/${GITLAB_TOKEN_FILE#"$STATE_REAL"/}") ;;
+        *) if [ -r "$GITLAB_TOKEN_FILE" ]; then
+               BINDS+=(-v "$GITLAB_TOKEN_FILE:/run/spear-gitlab.token:ro")
+               ENVS+=(-e "SPEAR_GITLAB_TOKEN_FILE=/run/spear-gitlab.token")
+           else
+               echo "spear: SPEAR_GITLAB_TOKEN_FILE $GITLAB_TOKEN_FILE is not readable: the GitLab tools stay off" >&2
+           fi ;;
+    esac
+fi
+
 mkdir -p "$STATE/home"
 TTY=(-i); [ -t 0 ] && TTY=(-i -t)
 

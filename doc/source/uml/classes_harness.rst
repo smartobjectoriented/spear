@@ -226,6 +226,13 @@ that keep the ``<tree>.attach.*`` metadata of a layered build out of the
 model's reach; a refresh carries the
 ``PersistenceCheckVerification`` of the safeguards.
 
+The general GitLab tools reuse that client and its transport
+(harness/gitlab_api.h): ``gitlab_api_request()`` sends any REST call under the
+configured base, expanding ``:id`` and ``:group`` and following pages,
+``gitlab_api_graphql()`` posts to the GraphQL endpoint beside it, and both
+return a ``GitlabApiReply`` that renders the bounded, token-redacted text the
+model reads and the summary the audit trail keeps.
+
 ``GithubMrClient`` is the same shape for GitHub pull requests
 (harness/github_mr.h), with its own ``GithubMrTransport`` seam and
 ``github_mode``: the tools ``github_mr_status`` and ``github_mr_merge`` act on

@@ -20,7 +20,7 @@ if [ -n "${SPEAR_APP:-}" ] && [ -x "$SPEAR_APP/bin/spear-chat" ]; then
 fi
 export SPEAR_APP_DIR="$APP" SPEAR_BIN_DIR="$BIN"
 
-# Merge local project resources over the image's common resources in a
+# Merge the project's published knowledge over the image's common store in a
 # session-local directory. Never overwrite the image or the host checkout.
 if [ -n "${SPEAR_PROJECT_PRIVATE:-}" ]; then
     . /opt/spear/project-content.sh

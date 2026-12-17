@@ -13,7 +13,7 @@ and have the same state you do.
 | **embedder**: `llama-server` and the GGUF model `BAAI/bge-m3` (1.2 GB) | image | downloading them on first run is a surprise on a machine that may have no HF access |
 | **browser**: SPEAR Chrome's embedded Playwright, the extension and its pairing host (`/run/spear-browser`) | every image | built from the reviewed source tree, nothing downloaded at launch; `spear` extracts the extension for the user's Chrome (`spear-chrome/README.md`) |
 | **vector index** (8.5 GB) | image, *if the building host has one* (private only) | re-indexing takes hours *and* needs every corpus tree present — the one thing a newcomer does not have |
-| rules, skills, benches, notes | image, *if present* (public: tracked files only) | a deployment's own content; `build.sh` says which it found |
+| knowledge (rules, skills, benches), notes | image, *if present* (public: tracked files only) | a deployment's own content; `build.sh` says which it found |
 | **normative store** | image, *filtered by profile* | a harness that can bind a standard and no standard to bind answers every normative question from the source tree — the one failure this platform exists to prevent |
 | workspace knowledge | image as **common state**, with `--knowledge` (private only); each user's own in the mounted state | what the team learned is given to every user, and what each user changes stays theirs |
 | corpus trees | **mounted**, or baked with `--bake` | working copies change daily; baked is for the container that is handed over with nothing to mount |
@@ -33,7 +33,7 @@ spear-image get base            # pull from the registry, else load the shared t
 spear-image run base --reds     # start a session against the model endpoint
 
 spear-image update base         # rebuild from local.conf, refresh the tarball, try to push
-spear-image get project         # the project image: base + a deployment's spear-private
+spear-image get project         # the project image: base + a project's spear-private
 spear-image update project
 spear-image publish             # rebuild the code layer of base and project, then push
 spear-image pull project        # refresh an already installed project image
@@ -76,15 +76,36 @@ Keep machine settings (common corpora, registry and shared archive directory)
 in `~/.config/spear/local.conf`. From a trusted project root run
 `spear-init --project-corpora a,b` (or `spear-image init-project --project-corpora a,b`).
 For an existing configuration, run `spear-init --refresh`.
-This installs `env.sh` and `image.env` in spear-private, and the
-standalone launcher and tunnel watcher in `spear-private/scripts/`.
-Refresh migrates the old flat layout, preserving local.conf and
-project content; conflicting script copies are refused.
+This installs `env.sh` and `image.env` in spear-private, the project's
+knowledge layer `spear-private/client/knowledge/`, and the standalone
+launcher and tunnel watcher in `spear-private/scripts/`. Refresh migrates
+the old flat script layout and moves a former top-level `rules.d`,
+`skills`, `benches`, `projects.json` and `knowledge.sqlite3` under
+`client/knowledge/`, preserving local.conf; conflicting copies are refused.
+
+### Knowledge layers
+
+Rules, skills, benches, corpus declarations (`rag/projects.json`) and
+published knowledge (`rag/knowledge.sqlite3`) live in one layout,
+`client/knowledge/`: the harness's in the checkout, a base's in
+`<dir>/spear-private/client/knowledge` (`spear-init --base DIR`), a
+project's in `<root>/spear-private/client/knowledge`. Precedence is
+harness < base < project, by relative file name. A base carries the
+harness's knowledge, plus a base spear-private's with
+`spear-image build base --private DIR` (or `update base --private DIR`;
+DIR is the spear-private or the directory holding it), and is then not
+redistributable. A project image lays its project's knowledge over its
+base's. Generated indexes go to `knowledge/index/base` and
+`knowledge/index/project` of the image. `SPEAR_RULES_DIR`,
+`SPEAR_SKILLS_DIR`, `SPEAR_BENCH_DIR`, `SPEAR_CONTENT_TREES`,
+`SPEAR_PROJECT_TREES` and `--tree` are gone: set, they are ignored with a
+notice. See `doc/source/using/knowledge_layers.rst`.
 Distribute these non-secret files with the project. A colleague can
 run `. spear-private/env.sh; spear --pull` without cloning SPEAR. From that project or
 any of its subdirectories, `spear-image build project` finds the nearest such
 file, loads it after the machine settings and automatically selects its
-`spear-private` directory. Explicit build flags still take precedence.
+`spear-private` directory, whose `client/knowledge` the project image
+carries. Explicit build flags still take precedence.
 The file is sourced as Bash; use it only in trusted checkouts.
 
 For example, for OpenCN-NG:
@@ -154,16 +175,15 @@ scripts/docker/build.sh --profile private --bake so3,acme-firmware
 ```
 
 **`public`** (the default) takes only normative documents that declare
-themselves `PUBLIC`, and of rules, skills, benches and notes only what the
+themselves `PUBLIC`, and of the knowledge and the notes only what the
 repository tracks: no retrieval index, no baked tree (`--bake` is refused),
 nothing from a deployment's private tree. The build prints `WITHHELD` beside
 whatever it left out. Safe to give to anyone.
 
 **`reds`** is the image handed to the people of the institute, who have none
 of the trees: the corpora `--bake` names (required), of the index only their
-collections, of rules, skills and benches only what their scopes admit (from the
-machine's own content tree, then the trees `SPEAR_CONTENT_TREES` lists, such as a
-project checkout's `spear-private/`), `PUBLIC` normative documents only, no notes
+collections, of the harness's knowledge (`client/knowledge`) only what their
+scopes admit, `PUBLIC` normative documents only, no notes
 corpus. The build prints `LEFT OUT` beside
 each thing it cut. It goes to the institute's registry
 (`reds-gitlab.heig-vd.ch:5050`, or the host `SPEAR_REDS_REGISTRY` names); `scripts/docker/push.sh`
@@ -322,8 +342,8 @@ refuses them in `start_session`.
 
 **Self-evolution.** Each session ChatGPT starts runs `spear-chat-source`: a
 snapshot of the checkout's build (`bin/`) and the data files beside its
-sources, named by its content hash, on the image's libraries, index, rules
-and skills. A change SPEAR makes to its harness takes effect in the next
+sources, named by its content hash, on the image's libraries, index and
+knowledge. A change SPEAR makes to its harness takes effect in the next
 session once the checkout is rebuilt (`cmake --build build`), never in the
 one running, so a broken edit cannot break the session that made it. The
 bridge runs from a snapshot too: `spear-connect restart` picks up a change to
@@ -468,7 +488,8 @@ scripts/docker/build.sh --profile private
 ### Independent retrieval indexes
 
 Project images inherit the base index and registry and add only their
-project collections in `vector-store-project` (`SPEAR_PROJECT_DB_PATH`). The runtime searches personal,
+project collections in `knowledge/index/project` (`SPEAR_PROJECT_DB_PATH`;
+the base's is `knowledge/index/base`, `SPEAR_SHIPPED_DB_PATH`). The runtime searches personal,
 project, then base stores, retaining the existing cross-corpus fusion.
 The launcher reuses the base's content-keyed volume across project images.
 Existing single-store images still work. The selective stager (`spear-tools stage-index`) copies only the selected
@@ -501,7 +522,7 @@ spear
 
 The kit is also in PROJECT images, for creating or refreshing launch files
 against an explicit image reference. It does not need a Docker socket or
-a SPEAR checkout. Local rules/skills/benches overlay shipped resources at
-chat startup. New corpora can be registered and indexed in the normal way.
+a SPEAR checkout. The project's `spear-private/client/knowledge` is read
+over the image's knowledge on every request. New corpora can be registered and indexed in the normal way.
 The kit and overlay support are in the CODE layer; no content rebuild is
 needed to add them to an existing image.

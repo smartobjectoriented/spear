@@ -12,7 +12,8 @@
 #
 # It also gives the two per-user directories the programs use, resolved as
 # they resolve them (spear_config_dir, spear_state_dir), and moves the
-# machine files an older checkout kept in client/ there.
+# machine files an older checkout kept in client/ there, and the rules,
+# skills and benches it kept in client/ to client/knowledge/.
 
 _spear_tree="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 : "${SPEAR_ROOT:=$_spear_tree}"
@@ -69,6 +70,49 @@ spear_state_dir() {
 			*) printf '%s/.local/state/spear\n' "$HOME" ;;
 		esac
 	fi
+}
+
+# spear_knowledge_notice says, in one line, that a variable which used to
+# relocate knowledge is set and ignored, and where that content goes now.
+# Called once the configuration is read; the variables are then unset, so
+# the programs started next do not say it again.
+
+spear_knowledge_notice() {
+	local var set=""
+	for var in SPEAR_RULES_DIR SPEAR_SKILLS_DIR SPEAR_BENCH_DIR SPEAR_CONTENT_TREES \
+			SPEAR_PROJECT_TREES; do
+		[ -z "${!var:-}" ] || set="${set:+$set, }$var"
+		unset "$var"
+	done
+	[ -z "$set" ] || echo "spear: $set ignored: knowledge now lives in client/knowledge/" \
+		"of the harness and of spear-private/ (see client/knowledge/README.md)" >&2
+}
+
+# _spear_migrate_knowledge moves what a user dropped in the checkout's former
+# client/rules.d, client/skills and client/benches to the same place under
+# client/knowledge/, the harness's knowledge layer. A name already there is
+# left where it was, and said.
+
+_spear_migrate_knowledge() {
+	local client="$1/client" dir entry globbing
+	[ -e "$1/.git" ] && [ -d "$client/knowledge" ] && [ -w "$client" ] || return 0
+	globbing="$(shopt -p nullglob dotglob)"
+	shopt -s nullglob dotglob
+	for dir in rules.d skills benches; do
+		[ -d "$client/$dir" ] && [ ! -L "$client/$dir" ] || continue
+		for entry in "$client/$dir"/*; do
+			case "${entry##*/}" in README|README.md) continue ;; esac
+			if [ -e "$client/knowledge/$dir/${entry##*/}" ]; then
+				echo "spear: $entry left in place: client/knowledge/$dir has one" >&2
+				continue
+			fi
+			mkdir -p "$client/knowledge/$dir" && mv "$entry" "$client/knowledge/$dir/" &&
+				echo "spear: moved $entry -> $client/knowledge/$dir/" >&2
+		done
+		rmdir "$client/$dir" 2>/dev/null || true
+	done
+	eval "$globbing"
+	return 0
 }
 
 # _spear_migrate_client moves the untracked machine files of a checkout's
@@ -232,3 +276,4 @@ _spear_migrate_client() {
 }
 
 _spear_migrate_client "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)" || true
+_spear_migrate_knowledge "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)" || true

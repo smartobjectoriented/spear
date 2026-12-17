@@ -1,6 +1,6 @@
 # local.conf -- this machine's single SPEAR configuration.
 #
-# One file for every operator choice: where a deployment's content lives, what
+# One file for every operator choice: where a deployment's state lives, what
 # the image tiers bake, and which entity and registry an image belongs to. It
 # is the source of truth read by spear-chat, spear-image (build and push), the
 # docker launchers and the docker build scripts.
@@ -18,10 +18,10 @@
 # Where sessions accumulate: history, memories, audit, the standard store.
 export SPEAR_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/spear"
 
-# The deployment's own content, from a private tree beside the checkout.
-export SPEAR_RULES_DIR=/path/to/spear-private/rules.d
-export SPEAR_SKILLS_DIR=/path/to/spear-private/skills
-export SPEAR_BENCH_DIR=/path/to/spear-private/benches
+# The deployment's private tree. Its knowledge (spear-private/client/knowledge)
+# is not named here: it reaches a base image with
+# spear-image build base --private /path/to/spear-private, and a session reads
+# a project's own spear-private found above its directory.
 [ -r /path/to/spear-private/engagement.env ] && . /path/to/spear-private/engagement.env
 
 # The harness's programs, when they are not this checkout's bin/.
@@ -65,10 +65,9 @@ export SPEAR_BENCH_DIR=/path/to/spear-private/benches
 # project -- defaults for builds without a project-specific configuration.
 # Prefer <project>/spear-private/local.conf for these choices; see
 # client/project.local.conf.example. The image scripts find the nearest such
-# file from the current directory and select its private tree automatically.
-# project -- this project's own spear-private content trees, colon separated
-# (was --tree), and the base it builds on (was --from; empty => spear:<ver>-base).
-#export SPEAR_PROJECT_TREES=/path/to/project/spear-private
+# file from the current directory, and the project image carries the knowledge
+# of that spear-private (spear-private/client/knowledge).
+# project -- the base it builds on (was --from; empty => spear:<ver>-base).
 #export SPEAR_FROM_BASE=
 # Optional unique project image suffix (prefer setting this per project).
 #export SPEAR_PROJECT_NAME=my-project
@@ -84,10 +83,6 @@ export SPEAR_BENCH_DIR=/path/to/spear-private/benches
 # non-redistributable.
 #export SPEAR_STANDARDS_STORE=
 #export SPEAR_LICENSED=0
-
-# Further content trees a base merges after this machine's own, colon separated
-# (a project checkout carrying its own rules.d/, skills/, benches/).
-#export SPEAR_CONTENT_TREES=/path/to/project/spear-private
 
 # The standard bodies whose identifiers the harness recognises beyond the
 # built-in ones, comma or space separated (e.g. a body only this image serves).
@@ -133,9 +128,6 @@ export SPEAR_BENCH_DIR=/path/to/spear-private/benches
 #
 #export SPEAR_STATE_DIR=/opt/llm/spear-state
 #
-#export SPEAR_RULES_DIR=/opt/llm/spear-private/rules.d
-#export SPEAR_SKILLS_DIR=/opt/llm/spear-private/skills
-#export SPEAR_BENCH_DIR=/opt/llm/spear-private/benches
 #[ -r /opt/llm/spear-private/engagement.env ] && . /opt/llm/spear-private/engagement.env
 #
 #export SPEAR_STANDARD_EMBED_MODEL=BAAI/bge-m3
@@ -145,7 +137,6 @@ export SPEAR_BENCH_DIR=/path/to/spear-private/benches
 #export SPEAR_EVAL_COLLECTION=edgem1_verdin
 #export SPEAR_EVAL_QUESTIONS=/opt/llm/spear-private/edgem1/retrieval.json
 #
-#export SPEAR_CONTENT_TREES=$HOME/opencn/opencn-ng/spear-private
 #export SPEAR_ENTITY=reds
 #export SPEAR_BASE_CORPORA=infrabase,ib_so3,ib_u-boot,ib_avz,so3,so3-doc,u-boot,qemu,avz,atf,musl-headers,posix-api,lvgl,lvgl-so3,micropython-so3,soo-ng-linux
 #export SPEAR_REGISTRY_IMAGE=reds-gitlab.heig-vd.ch:5050/reds-general/spear/spear

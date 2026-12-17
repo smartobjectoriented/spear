@@ -3,7 +3,7 @@
 #
 # SPEAR running the code of a checkout of SPEAR as it is now -- the programs
 # of its build and the data files beside its sources -- on the image's
-# libraries and content (registry, index, rules, skills). It is what a session
+# libraries and content (registry, index, knowledge). It is what a session
 # started from ChatGPT runs: a change SPEAR makes to its own harness is in the
 # next session once the checkout is rebuilt (cmake --build build), and never
 # under the one that made it.
@@ -49,7 +49,7 @@ done
 # One snapshot per state of the code, named by the hash of what it holds and
 # renamed into place whole: sessions started together share it, and none
 # sees one half written. The programs travel in bin/, where the entrypoint
-# looks for them. The project-content overlay travels with the snapshot so
+# looks for them. The project-content helper travels with the snapshot so
 # the launcher itself can source the checkout's exact copy; the snapshot's
 # hash covers its bytes, so a changed helper changes the snapshot.
 
@@ -84,10 +84,10 @@ if [ "${1:-}" = --snapshot ]; then
     exit 0
 fi
 
-# Apply the private overlay here, from the snapshot's own copy of the
-# helper, in the same APP/BIN environment the entrypoint would have built;
-# then consume SPEAR_PROJECT_PRIVATE so the image's entrypoint does not
-# overlay a second time. set -e stays on: a refused symlink aborts the launch.
+# Merge the project's published knowledge here, from the snapshot's own copy
+# of the helper, in the same APP/BIN environment the entrypoint would have
+# built; then consume SPEAR_PROJECT_PRIVATE so the image's entrypoint does
+# not merge a second time.
 
 cd - >/dev/null
 export SPEAR_APP="$app"

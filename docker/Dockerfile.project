@@ -1,6 +1,6 @@
 # One project's delta on a company's base.
 #
-# It merges a project's spear-private content over the commons and bakes the
+# It lays a project's spear-private knowledge over the base's and bakes the
 # project's own corpora, so the image is self-contained for that project. Always
 # non-redistributable. The default is NOT to build this at all: a project's
 # spear-private is mounted on the base at run time, and this image exists only
@@ -22,17 +22,16 @@ ARG APP=/opt/spear/client
 # embedder.
 RUN test -x /opt/spear/llama/llama-server
 
-# The project's content, merged over the base's commons.
+# The project's knowledge layer, staged alone: a file of the same name
+# replaces the base's, the others add up.
 
-COPY --from=rules . $APP/rules.d/
-COPY --from=skills . $APP/skills/
-COPY --from=benches . $APP/benches/
+COPY --from=knowledge . $APP/knowledge/
 
 # The registry overlay (commons + project corpora) and project-only index.
 
 COPY --from=repo docker/projects.docker.json $APP/projects.json
-COPY --chmod=0777 --from=index . $APP/vector-store-project/
-ENV SPEAR_PROJECT_DB_PATH=$APP/vector-store-project
+COPY --chmod=0777 --from=index . $APP/knowledge/index/project/
+ENV SPEAR_PROJECT_DB_PATH=$APP/knowledge/index/project
 
 # The project's baked corpora, writable, at their registry-resolved paths.
 

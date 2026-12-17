@@ -6,14 +6,21 @@
 #   build-tiered.sh harness
 #   build-tiered.sh code    [--tag IMAGE]...
 #   build-tiered.sh base    [--base-corpora a,b,c] [--entity NAME] [--licensed]
-#                           [--knowledge p,q|all]
-#   build-tiered.sh project [--from spear:<ver>-base] [--tree DIR]
+#                           [--knowledge p,q|all] [--private DIR]
+#   build-tiered.sh project [--from spear:<ver>-base]
 #                           [--project-corpora a,b] [--standards DIR] [--licensed] [--tag TAG]
 #
-# Every option has an equivalent in local.conf (~/.config/spear; SPEAR_BASE_CORPORA,
-# SPEAR_ENTITY, SPEAR_PROJECT_CORPORA, SPEAR_PROJECT_TREES, ...), read before the flags; a
-# flag overrides the configured value. So on a machine whose local.conf names
-# its base corpora and entity, `build-tiered.sh base` alone is enough.
+# Every option but --private has an equivalent in local.conf (~/.config/spear;
+# SPEAR_BASE_CORPORA, SPEAR_ENTITY, SPEAR_PROJECT_CORPORA, ...), read before
+# the flags; a flag overrides the configured value. So on a machine whose
+# local.conf names its base corpora and entity, `build-tiered.sh base` alone
+# is enough.
+#
+# The knowledge an image carries is assembled from the knowledge layers,
+# each a client/knowledge directory: the harness's, of this checkout; a base
+# spear-private's, named by --private (the spear-private directory or the one
+# holding it), without which a base carries the harness's alone; and for a
+# project, its spear-private's, the one above the current directory.
 #
 # A project adds its own standards too: --licensed takes the licensed documents
 # of --standards DIR (a store holding, say, only one private standard), appended over the
@@ -57,14 +64,14 @@ ATTEST=(--provenance=false --sbom=false)
 TIER="${1:-}"; shift || true
 case "$TIER" in
     harness|code|base|project) ;;
-    ""|-h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    ""|-h|--help) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "tier must be harness, code, base or project, not '$TIER'" ;;
 esac
 
 # The machine's configuration, exactly as build.sh and the launchers read it:
-# the content locations a base bakes, and the tier choices that used to be
-# flags (SPEAR_BASE_CORPORA, SPEAR_PROJECT_CORPORA, SPEAR_ENTITY, ...): local.conf of the
-# configuration directory. Without it a base ships no rules and no skills.
+# the tier choices that used to be flags (SPEAR_BASE_CORPORA,
+# SPEAR_PROJECT_CORPORA, SPEAR_ENTITY, ...), local.conf of the configuration
+# directory.
 
 . "$REPO/scripts/common/spear-bin.sh"
 CONF="$(spear_config_dir)/local.conf"
@@ -81,9 +88,9 @@ case "$TIER" in
     project) spear_image_project_config ;;
     code) [ "$#" -gt 0 ] || spear_image_select_project ;;
 esac
+spear_knowledge_notice
 
-# The choices come from the configuration above; a flag below overrides it, and
-# --tree adds to any SPEAR_PROJECT_TREES already set.
+# The choices come from the configuration above; a flag below overrides it.
 
 [ -z "${SPEAR_COMMONS:-}" ] || die "SPEAR_COMMONS is now SPEAR_BASE_CORPORA: rename it in local.conf"
 BASE_CORPORA="${SPEAR_BASE_CORPORA:-}"
@@ -98,9 +105,8 @@ FROM_BASE="${SPEAR_FROM_BASE:-}"
 TAG="${SPEAR_TAG:-}"
 STANDARDS_STORE="${SPEAR_STANDARDS_STORE:-}"
 LICENSED="${SPEAR_LICENSED:-0}"
-TREES=()
+PRIVATE=""
 LAY=()
-[ -n "${SPEAR_PROJECT_TREES:-}" ] && IFS=: read -r -a TREES <<<"$SPEAR_PROJECT_TREES"
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -111,7 +117,8 @@ while [ $# -gt 0 ]; do
         --knowledge) KNOWLEDGE="$2"; shift 2 ;;
         --entity)    ENTITY="$2"; shift 2 ;;
         --from)      FROM_BASE="$2"; shift 2 ;;
-        --tree)      TREES+=("$2"); shift 2 ;;
+        --private)   PRIVATE="$2"; shift 2 ;;
+        --tree)      die "--tree is gone: a project's knowledge is its spear-private/client/knowledge, found from the current directory" ;;
         --standards) STANDARDS_STORE="$2"; shift 2 ;;
         --licensed)  LICENSED=1; shift ;;
         --tag)       TAG="$2"; LAY+=("$2"); shift 2 ;;
@@ -119,6 +126,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+[ -z "$PRIVATE" ] || [ "$TIER" = base ] || die "--private names a base's spear-private: build-tiered.sh base --private DIR"
 [ -f "$REPO/src/include/client/spear-chat/chat.h" ] || die "no harness sources under $REPO/src"
 [ -f "$APP/agent/tool_schemas.json" ] || die "no harness data under $APP — set SPEAR_APP"
 
@@ -127,6 +135,36 @@ STAGE="$(mktemp -d)"
 trap 'rm -rf "$EMPTY" "$STAGE"' EXIT
 
 exists() { docker image inspect "$1" >/dev/null 2>&1; }
+
+# The harness's knowledge layer, and whether it holds a file git does not
+# track: dropped there on this machine, it is no more publishable than a
+# spear-private's.
+
+HARNESS_KNOWLEDGE="$APP/knowledge"
+[ -d "$HARNESS_KNOWLEDGE" ] || die "no knowledge directory at $HARNESS_KNOWLEDGE"
+
+harness_knowledge_untracked() {
+    local rel
+    rel="$(realpath -m --relative-to="$REPO" "$HARNESS_KNOWLEDGE")"
+    case "$rel" in ../*|/*) return 0 ;; esac
+    git -C "$REPO" rev-parse --git-dir >/dev/null 2>&1 || return 0
+    [ -n "$(git -C "$REPO" ls-files --others -- "$rel")" ]
+}
+
+# --private DIR: the spear-private directory itself, or the one holding it.
+# Its knowledge layer must exist; spear-init --base DIR makes one.
+
+private_knowledge() {
+    local dir="$1"
+    [ -d "$dir" ] || die "--private: not a directory: $dir"
+    dir="$(cd "$dir" && pwd -P)"
+    if [ -d "$dir/spear-private/client/knowledge" ]; then
+        dir="$dir/spear-private"
+    elif [ ! -d "$dir/client/knowledge" ] || [ "${dir##*/}" != spear-private ]; then
+        die "--private: neither $dir nor $dir/spear-private holds client/knowledge (spear-init --base DIR makes one; spear-init --base DIR --refresh migrates an old layout)"
+    fi
+    printf '%s/client/knowledge\n' "$dir"
+}
 
 # redistributable=true only if every baked corpus is public:true and no licensed
 # standard travels. Reads projects.json; unknown or unmarked corpus => private.
@@ -245,11 +283,21 @@ base)
     exists "$RUNTIME" || build_harness runtime
     TAG="${TAG:-spear:$VERSION-base}"
 
-    # The registry (whole map), then the base corpora staged: index cut to them, the
-    # content from the machine's dirs and content trees, the standards, the
+    # The knowledge layers: the harness's, and the base spear-private's.
+
+    LAYERS=(--knowledge "$HARNESS_KNOWLEDGE")
+    BASE_PRIVATE=""
+    if [ -n "$PRIVATE" ]; then
+        BASE_PRIVATE="$(private_knowledge "$PRIVATE")"
+        LAYERS+=(--knowledge "$BASE_PRIVATE")
+        echo "   private   ${BASE_PRIVATE%/client/knowledge}"
+    fi
+
+    # The registry (whole map, with the layers' declarations), then the base
+    # corpora staged: index cut to them, the knowledge, the standards, the
     # knowledge seed, and the baked corpora.
 
-    "$BIN/spear-tools" gen-registry --profile private || echo "   (some corpora skipped)" >&2
+    "$BIN/spear-tools" gen-registry --profile private "${LAYERS[@]}" || echo "   (some corpora skipped)" >&2
 
     IDX="${SPEAR_INDEX_DIR:-${SPEAR_DB_PATH:-$(spear_state_dir)/vector-store}}"
     if [ -d "$IDX" ]; then
@@ -258,15 +306,7 @@ base)
         echo "   index    (absent — base carries no prebuilt index)"; mkdir -p "$STAGE/index"
     fi
 
-    CONTENT=()
-    [ -n "${SPEAR_RULES_DIR:-}" ]  && CONTENT+=(--rules "$SPEAR_RULES_DIR")
-    [ -n "${SPEAR_SKILLS_DIR:-}" ] && CONTENT+=(--skills "$SPEAR_SKILLS_DIR")
-    [ -n "${SPEAR_BENCH_DIR:-}" ]  && CONTENT+=(--benches "$SPEAR_BENCH_DIR")
-    if [ -n "${SPEAR_CONTENT_TREES:-}" ]; then
-        IFS=: read -r -a _t <<<"$SPEAR_CONTENT_TREES"
-        for t in "${_t[@]}"; do [ -d "$t" ] && CONTENT+=(--tree "$t"); done
-    fi
-    "$BIN/spear-tools" stage-content --bake "$BASE_CORPORA" "${CONTENT[@]}" "$STAGE/content"
+    "$BIN/spear-tools" stage-content --bake "$BASE_CORPORA" "${LAYERS[@]}" "$STAGE/knowledge"
 
     # A document licensed to the entity (/standard license ID REV reds) is
     # carried by its base, without the PDF; then the base is not redistributable.
@@ -279,18 +319,30 @@ base)
     SPEAR_COMMON_STATE_DIR="${SPEAR_COMMON_STATE_DIR:-}" \
         "$BIN/spear-tools" stage-knowledge --workspaces "$KNOWLEDGE" "$STAGE/common"
 
-    "$BIN/spear-tools" stage-corpora --bake "$BASE_CORPORA" --restrict-registry "$STAGE/baked" || true
+    # What the base spear-private published (rag/knowledge.sqlite3) is merged
+    # over that seed, as a container merges a project's at its start.
+
+    PUBLISHED="${BASE_PRIVATE:+$BASE_PRIVATE/rag/knowledge.sqlite3}"
+    if [ -n "$PUBLISHED" ] && [ -f "$PUBLISHED" ]; then
+        "$BIN/spear-chat" setup consolidate --into "$STAGE/common/knowledge.sqlite3" \
+            "$PUBLISHED" --apply >/dev/null || die "cannot merge $PUBLISHED"
+        echo "   knowledge $PUBLISHED  (merged)"
+    fi
+
+    "$BIN/spear-tools" stage-corpora --bake "$BASE_CORPORA" --restrict-registry "${LAYERS[@]}" \
+        "$STAGE/baked" || true
 
     NOTES="${SPEAR_NOTES_DIR:-$REPO/claude}"; [ -d "$NOTES" ] || NOTES="$EMPTY"
 
     write_manifest "$STAGE/manifest/base-manifest.json" "$BASE_CORPORA"
 
-    # The deployment's own rules, skills, benches, content trees and notes are
-    # private: a base carrying any of them is not redistributable either.
+    # A base spear-private's knowledge, the harness's untracked files and the
+    # notes are a deployment's own: a base carrying any of them is not
+    # redistributable either.
 
     REDIST=false
     if [ "$LICENSED" = 0 ] && all_public "$BASE_CORPORA" \
-        && [ ${#CONTENT[@]} = 0 ] && [ "$NOTES" = "$EMPTY" ] \
+        && [ -z "$BASE_PRIVATE" ] && ! harness_knowledge_untracked && [ "$NOTES" = "$EMPTY" ] \
         && ! grep -qs '"source_origin": *"LICENSED_STANDARD"' "$STAGE"/standards/*/*/manifest.json; then
         REDIST=true
     fi
@@ -301,9 +353,7 @@ base)
         --build-arg "RUNTIME_IMAGE=$RUNTIME" \
         --build-context "repo=$REPO" \
         --build-context "index=$STAGE/index" \
-        --build-context "rules=$STAGE/content/rules.d" \
-        --build-context "skills=$STAGE/content/skills" \
-        --build-context "benches=$STAGE/content/benches" \
+        --build-context "knowledge=$STAGE/knowledge" \
         --build-context "notes=$NOTES" \
         --build-context "standards=$STAGE/standards" \
         --build-context "common=$STAGE/common" \
@@ -322,11 +372,19 @@ project)
     [ -n "$FROM_BASE" ] || FROM_BASE="spear:$VERSION-base"
     exists "$FROM_BASE-content" \
         || die "$FROM_BASE-content not found — build the base first: spear-image build base ..."
-    [ "${#TREES[@]}" -gt 0 ] || die "project needs --tree DIR (the project's spear-private content)"
+    [ -n "${SPEAR_PROJECT_ROOT:-}" ] \
+        || die "project runs inside a project: a tree with spear-private/local.conf (spear-init)"
+    PROJECT_KNOWLEDGE="$SPEAR_PROJECT_ROOT/spear-private/client/knowledge"
+    [ -d "$PROJECT_KNOWLEDGE" ] \
+        || die "no $PROJECT_KNOWLEDGE: spear-init --refresh, at $SPEAR_PROJECT_ROOT, migrates an old spear-private"
     TAG="${TAG:-spear:$VERSION-$(spear_image_tier_suffix project)}"
     HARNESS=""
 
-    "$BIN/spear-tools" gen-registry --profile private || echo "   (some corpora skipped)" >&2
+    # The project's knowledge layer is staged alone and laid over the
+    # base's; the registry also reads the harness's declarations.
+
+    "$BIN/spear-tools" gen-registry --profile private --knowledge "$HARNESS_KNOWLEDGE" \
+        --knowledge "$PROJECT_KNOWLEDGE" || echo "   (some corpora skipped)" >&2
 
     # Keep the base's immutable index layer; export only the project delta.
     IDX="${SPEAR_INDEX_DIR:-${SPEAR_DB_PATH:-$(spear_state_dir)/vector-store}}"
@@ -341,11 +399,11 @@ project)
     BASE_CONTENT_ID="$(docker image inspect -f '{{.Id}}' "$FROM_BASE-content")"
     [ -n "$BASE_CONTENT_ID" ] || die "cannot identify base content"
 
-    CONTENT=()
-    for t in "${TREES[@]}"; do [ -d "$t" ] && CONTENT+=(--tree "$t") || die "not a directory: $t"; done
-    "$BIN/spear-tools" stage-content --bake "$PROJECT_CORPORA" "${CONTENT[@]}" "$STAGE/content"
+    "$BIN/spear-tools" stage-content --bake "$PROJECT_CORPORA" --knowledge "$PROJECT_KNOWLEDGE" \
+        "$STAGE/knowledge"
 
     "$BIN/spear-tools" stage-corpora --bake "$PROJECT_CORPORA" --restrict-registry \
+        --knowledge "$HARNESS_KNOWLEDGE" --knowledge "$PROJECT_KNOWLEDGE" \
         --inherit-registry "$STAGE/base-registry.json" "$STAGE/baked" || die "project corpus staging failed"
 
     # The project's own standards, appended over the base's: a licensed
@@ -372,9 +430,7 @@ project)
         --build-arg "BASE_IMAGE=$FROM_BASE-content" \
         --build-context "repo=$REPO" \
         --build-context "index=$STAGE/index" \
-        --build-context "rules=$STAGE/content/rules.d" \
-        --build-context "skills=$STAGE/content/skills" \
-        --build-context "benches=$STAGE/content/benches" \
+        --build-context "knowledge=$STAGE/knowledge" \
         --build-context "baked=$STAGE/baked" \
         --build-context "standards=$STAGE/standards" \
         --build-context "manifest=$STAGE/manifest" \

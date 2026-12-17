@@ -14,8 +14,6 @@ spear_image_project_config() {
             }
             export SPEAR_PROJECT_ROOT="$dir"
             export SPEAR_PROJECT_CONFIG="$dir/spear-private/local.conf"
-            # Replace the machine's default project tree.
-            export SPEAR_PROJECT_TREES="$dir/spear-private"
             printf '   project settings  %s\n' "$SPEAR_PROJECT_CONFIG" >&2
             . "$SPEAR_PROJECT_CONFIG" || return 1
             break

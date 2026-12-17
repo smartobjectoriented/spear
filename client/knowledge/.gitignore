@@ -1,6 +1,0 @@
-# The harness ships no knowledge of its own: only the READMEs are tracked.
-# Files dropped here stay on this machine.
-*
-!*/
-!README.md
-!.gitignore

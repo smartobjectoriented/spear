@@ -16,8 +16,8 @@ published workspace knowledge — is **knowledge**, and it lives in one layout,
      - Where
      - Carried by
    * - harness
-     - ``<spear checkout>/client/knowledge/``, tracked upstream with its
-       READMEs and nothing else
+     - ``<spear checkout>/client/knowledge/``, committed upstream; always
+       used
      - every install; an image as its assembled ``knowledge`` directory
    * - base
      - ``<any dir>/spear-private/client/knowledge/``

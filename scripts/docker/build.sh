@@ -15,7 +15,7 @@
 # THE OPTIONAL INPUTS. Three of the things this image would like to carry are
 # not in the repository, or not all of it: the retrieval index is built on the
 # host in its state directory, the knowledge (client/knowledge: rules, skills,
-# benches) ships with nothing but its READMEs, and the shared notes corpus is
+# benches) holds only what the checkout commits there, and the notes corpus is
 # a deployment's own. Each resolves to its directory when there is one and to
 # an EMPTY directory otherwise -- so a clean public clone builds a working
 # image that simply carries less. It says which, rather than failing on the

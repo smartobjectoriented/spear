@@ -43,12 +43,13 @@ corpus registry in the configuration directory. Neither is knowledge.
 
 ## This directory
 
-It ships with nothing but these READMEs. Rules, skills and benches describe a
-particular organisation's code, so they belong in a `spear-private` tree —
-`spear-init --base DIR` makes one anywhere, `spear-init` one in a project.
-Files dropped here stay local: `.gitignore` keeps them out of commits, the
-public image build carries only what git tracks, and a base image carrying
-them is labelled not redistributable.
+Knowledge committed here is the harness's own: every install and every
+image uses it, whatever spear-private is added on top. Knowledge that
+describes a particular organisation's code belongs in a `spear-private`
+tree instead — `spear-init --base DIR` makes one anywhere, `spear-init` one
+in a project. Only `index/` is ignored by git. A file here that git does not
+track is still used on this machine, but a base image carrying it is
+labelled not redistributable.
 
 The former `SPEAR_RULES_DIR`, `SPEAR_SKILLS_DIR`, `SPEAR_BENCH_DIR`,
 `SPEAR_CONTENT_TREES` and `SPEAR_PROJECT_TREES` are ignored; `spear-init

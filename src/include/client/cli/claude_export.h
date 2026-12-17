@@ -115,7 +115,8 @@ Map *claude_export_export_session(const Vec *candidates);
  * @param tree     The working directory; NULL or "" for none.
  * @param root     The corpus root; NULL or "" for none.
  * @param corpus   The corpus name; NULL or "" for none.
- * @param shipped  Directory of the shipped maps.
+ * @param roots    The knowledge layers, lowest first, whose rules.d/corpora
+ *                 hold the shipped maps.
  * @param label    Receives whose map it is; "" when there is none.
  * @param text     Receives the map; "" when there is none.
  * @return 0, or -1 with a pending error.
@@ -123,7 +124,7 @@ Map *claude_export_export_session(const Vec *candidates);
  */
 
 int claude_export_corpus_map(const char *tree, const char *root, const char *corpus,
-			     const char *shipped, const char **label, const char **text);
+			     const Strv *roots, const char **label, const char **text);
 
 /**
  * @brief Writes the rule that says what this session shares with SPEAR and how it arrives.

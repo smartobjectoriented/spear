@@ -11,11 +11,13 @@
 #include <client/cli/corpus_registry.h>
 
 #include <client/cli/chat_settings.h>
+#include <client/cli/knowledge_layers.h>
 #include <client/cli/terminal_ui.h>
 #include <client/context/workspace_context.h>
 #include <common/sp_fs.h>
 #include <common/sp_re.h>
 #include <common/sp_term.h>
+#include <client/state/state_paths.h>
 
 #define C_ACCENT TERMINAL_UI_C_ACCENT
 #define C_DIM TERMINAL_UI_C_DIM
@@ -27,6 +29,10 @@
 static const char *projects_file;
 static const char *corpora_root;
 static Set *warned;
+
+/* The entries only the knowledge layers declare, as last loaded: name -> JSON. */
+
+static Map *layer_entries;
 
 /*
  * Snapshot trees a build system leaves beside the live ones. Registered,
@@ -398,12 +404,41 @@ static int overlay_source(sp_val *projects, const char *registry)
 }
 
 /**
+ * @brief Reads the corpus declarations of the knowledge layers seen from here.
+ *
+ * The harness layer and the project layer above the current directory; none
+ * in a test program, whose registry is its own.
+ *
+ * @return {name: entry}, every path absolute.
+ */
+
+static sp_val *layer_registry(void)
+{
+	const char *cwd;
+
+	if (state_paths_under_test())
+		return spv_dict();
+
+	cwd = sp_fs_getcwd();
+
+	if (!cwd) {
+		sp_err_clear();
+		cwd = "";
+	}
+
+	return knowledge_layers_registry(
+		knowledge_layers_roots_from(knowledge_layers_harness(), Strv::of(cwd, NULL)));
+}
+
+/**
  * @brief Reads the registry.
  *
  * Tolerates the legacy {name: path} form (read as a generic corpus) and keeps
  * every extra key of an entry. The shipped registry wins over the user's own
- * file on a name. Reserved names and unusable families are reported once on
- * the standard error stream and ignored. When SPEAR_SOURCE_REGISTRY names
+ * file on a name, and both over the corpus declarations of the knowledge
+ * layers (rag/projects.json), which only add names. Reserved names and
+ * unusable families are reported once on the standard error stream and
+ * ignored. When SPEAR_SOURCE_REGISTRY names
  * the registry of a mounted source checkout's host, its declared standards
  * and corpus relationships are overlaid. Every path is returned resolved.
  *
@@ -412,8 +447,9 @@ static int overlay_source(sp_val *projects, const char *registry)
 
 sp_val *corpus_registry_load_projects(void)
 {
-	sp_val *raw, *projects, *val, *spec;
+	sp_val *raw, *projects, *val, *spec, *layered;
 	const char *own, *name, *source;
+	Set *from_layers = Set::create();
 
 	raw = read_registry(corpus_registry_projects_file());
 
@@ -432,6 +468,15 @@ sp_val *corpus_registry_load_projects(void)
 
 		spv_update(merged, raw);
 		raw = merged;
+	}
+
+	layered = layer_registry();
+
+	SPV_DICT_FOREACH(layered, name, val) {
+		if (!spv_has(raw, name)) {
+			spv_set(raw, name, val);
+			Set::add(from_layers, name);
+		}
 	}
 
 	projects = spv_dict();
@@ -498,14 +543,49 @@ sp_val *corpus_registry_load_projects(void)
 		spv_set_str(spec, "path", corpus_registry_resolve_corpus_path(path));
 	}
 
+	/* Remembered so that saving the registry does not copy them into it. */
+
+	layer_entries = Map::create();
+
+	SPV_DICT_FOREACH(projects, name, spec) {
+		if (Set::has(from_layers, name))
+			layer_entries->set(name, sp_json_dumps_ex(spec, 0, 0));
+	}
+
 	return projects;
+}
+
+/**
+ * @brief Leaves out the entries the knowledge layers declare and nobody changed.
+ *
+ * @param projects  The projects to save, {name: spec}.
+ * @return A copy without them.
+ */
+
+static sp_val *without_layer_entries(const sp_val *projects)
+{
+	sp_val *kept = spv_dict(), *spec;
+	const char *name;
+
+	SPV_DICT_FOREACH(projects, name, spec) {
+		const char *loaded = layer_entries ? static_cast<const char *>(layer_entries->get(name)) :
+						     NULL;
+
+		if (loaded && sp_streq(loaded, sp_json_dumps_ex(spec, 0, 0)))
+			continue;
+
+		spv_set(kept, name, spec);
+	}
+
+	return kept;
 }
 
 /**
  * @brief Writes the registry.
  *
  * When the registry file cannot be written, the entries the shipped registry
- * does not hold go to the user's own file instead.
+ * does not hold go to the user's own file instead. An entry the knowledge
+ * layers declare is written only once changed.
  *
  * @param projects  The projects, {name: spec}.
  * @return 0, or -1 with a pending error.
@@ -518,6 +598,8 @@ int corpus_registry_save_projects(const sp_val *projects)
 	const char *file = corpus_registry_projects_file();
 	const char *own, *why, *name, *message;
 	sp_val *shipped, *added, *spec;
+
+	projects = without_layer_entries(projects);
 
 	if (sp_fs_makedirs(sp_path_dirname(file), 0777, true) == 0 &&
 	    sp_fs_write_text(file, sp_json_dumps_ex(projects, 0, 2)) == 0)

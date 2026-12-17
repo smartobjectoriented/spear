@@ -12,6 +12,7 @@
 #include <client/agent/integration/agent_context.h>
 #include <client/cli/chat_settings.h>
 #include <client/cli/corpus_registry.h>
+#include <client/cli/knowledge_layers.h>
 #include <client/cli/session_workspace.h>
 #include <client/evidence/agent_recording.h>
 #include <client/evidence/project_build.h>
@@ -25,7 +26,6 @@
 #include <client/state/tracing.h>
 #include <client/task/task_contract_runner.h>
 
-static const char *bench_dir;
 static bool verify_timeout_ready;
 static int64_t verify_timeout;
 static ToolRuntimeCommandRunner *verify_runner;
@@ -80,17 +80,26 @@ static bool exit_none_or_zero(const sp_val *exit_code)
 }
 
 /**
- * @brief Gives the directory that holds the acceptance benches.
+ * @brief Gives the bench directories of the knowledge layers that exist.
  *
- * @return The directory's path.
+ * @return benches/ of each of the session's layers that has one, lowest
+ *         first.
  */
 
-const char *project_checks_bench_dir(void)
+Strv *project_checks_bench_dirs(void)
 {
-	if (!bench_dir)
-		bench_dir = chat_settings_resource_dir("SPEAR_BENCH_DIR", "benches");
+	Strv *roots = knowledge_layers_roots();
+	Strv *dirs = Strv::create();
+	size_t i;
 
-	return bench_dir;
+	for (i = 0; i < roots->len; i++) {
+		char *dir = sp_path_join(roots->items[i], KNOWLEDGE_LAYERS_BENCHES, NULL);
+
+		if (sp_fs_is_dir(dir))
+			dirs->push(dir);
+	}
+
+	return dirs;
 }
 
 /**
@@ -183,9 +192,10 @@ char *project_checks_bench_command(void)
 				"not '%s'",
 				kind_name(declared)));
 
-	candidate = sp_path_join(project_checks_bench_dir(), spv_as_str(declared), NULL);
+	candidate = knowledge_layers_find(knowledge_layers_roots(),
+					  sp_fmt("%s/%s", KNOWLEDGE_LAYERS_BENCHES, spv_as_str(declared)));
 
-	return sp_fs_is_file(candidate) ? candidate : sp_strdup(spv_as_str(declared));
+	return candidate ? candidate : sp_strdup(spv_as_str(declared));
 }
 
 /**
@@ -655,7 +665,9 @@ sp_val *project_checks_run_project_bench(AgentContext *agent_context)
 	const char *action_id;
 	const char *task_id;
 	sp_val *metadata;
+	Strv *bench_dirs;
 	bool verdict;
+	size_t i;
 	char *cmd;
 
 	cmd = project_checks_bench_command();
@@ -677,17 +689,27 @@ sp_val *project_checks_run_project_bench(AgentContext *agent_context)
 	SP_PROPAGATE(NULL);
 
 	/*
-	 * The bench lives outside the workspace, so it must be mounted for the
-	 * run or the sandbox cannot see it. The workspace itself must stay
-	 * writable for a bench that builds.
+	 * A layer's benches lie outside the workspace, unless the project's
+	 * spear-private is in it, so they must be mounted for the run or the
+	 * sandbox cannot see them. The workspace itself must stay writable for a
+	 * bench that builds.
 	 */
 
 	workspace = session;
+	bench_dirs = project_checks_bench_dirs();
 
-	if (sp_fs_is_dir(project_checks_bench_dir())) {
+	for (i = bench_dirs->len; i > 0; i--) {
+		const char *dir = sp_path_realpath(bench_dirs->items[i - 1]);
+		const char *root = sp_path_realpath(session->root);
+
+		if (sp_streq(dir, root) || sp_startswith(dir, sp_cat(root, "/", NULL)))
+			bench_dirs->pop((int64_t)i - 1);
+	}
+
+	if (bench_dirs->len) {
 		Strv *extra_roots = session->extra_roots->copy();
 
-		extra_roots->push(project_checks_bench_dir());
+		extra_roots->extend(bench_dirs);
 		workspace = Workspace::from_path(session->root, session->allow_absolute_paths,
 						extra_roots);
 

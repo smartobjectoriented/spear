@@ -160,39 +160,26 @@ struct context_sources_parse_rule_result *context_sources_parse_rule(const char 
 }
 
 /**
- * @brief Reads every *.md of a rules directory, in file-name order.
+ * @brief Reads rule files, in the order given.
  *
- * @param rules_dir  Directory of rule files; NULL, "" or a missing one gives nothing.
+ * @param paths  The rule files, as the knowledge layers resolve them; NULL
+ *               gives nothing.
  * @return struct candidate *, one per rule with a body; NULL with a pending error.
  * @exception OSError when a rule file cannot be read.
  * @exception UnicodeDecodeError when a rule file is not UTF-8.
  */
 
-Vec *context_sources_rule_candidates(const char *rules_dir)
+Vec *context_sources_rule_candidates(const Strv *paths)
 {
 	Vec *found = Vec::create();
-	Strv *names;
 	size_t i;
 
-	if (sp_empty(rules_dir) || !sp_fs_is_dir(rules_dir))
-		return found;
-
-	names = sp_fs_listdir(rules_dir);
-
-	if (!names)
-		return NULL;
-
-	names->sort();
-
-	for (i = 0; i < names->len; i++) {
-		const char *name = names->items[i];
-		char *path = sp_path_join(rules_dir, name, NULL);
+	for (i = 0; paths && i < paths->len; i++) {
+		const char *path = paths->items[i];
+		const char *name = sp_path_basename(path);
 		struct context_sources_parse_rule_result *rule;
 		struct candidate *candidate;
 		char *text, *stem, *ext, *title;
-
-		if (!sp_endswith(name, ".md") || !sp_fs_is_file(path))
-			continue;
 
 		text = sp_fs_read_text(path);
 

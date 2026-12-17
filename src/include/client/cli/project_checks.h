@@ -18,16 +18,16 @@ class CheckRun;
 class ToolRuntimeCommandRunner;
 
 /**
- * @brief Gives the directory that holds the acceptance benches.
+ * @brief Gives the bench directories of the knowledge layers that exist.
  *
- * Benches belong to the harness, not to the trees they judge: a bench a
- * project owns is a bench the assistant can edit. Resolved on first use from
- * SPEAR_BENCH_DIR, else the shipped `benches` resource directory.
+ * Benches are knowledge: a project declares one by name, and the layers'
+ * benches/ hold it.
  *
- * @return The directory's path.
+ * @return benches/ of each of the session's layers that has one, lowest
+ *         first.
  */
 
-const char *project_checks_bench_dir(void);
+Strv *project_checks_bench_dirs(void);
 
 /**
  * @brief Gives the acceptance command the session's project declares.
@@ -51,8 +51,9 @@ Strv *project_checks_as_list(const sp_val *value);
 /**
  * @brief Resolves the declared bench to something runnable.
  *
- * A bare name that exists in the bench directory becomes its absolute path;
- * anything else is passed through as a shell command.
+ * A bare name that exists in the benches/ of a knowledge layer becomes the
+ * highest such layer's absolute path; anything else is passed through as a
+ * shell command.
  *
  * @return The command, or NULL when the project declares no bench: test
  *         sp_err() to tell that from a failure.

@@ -836,7 +836,7 @@ const Strv *operator_input_session_commands(void)
 
 	if (!commands)
 		commands = Strv::of("/search", "/cd", "/reindex", "/corpus", "/history", "/skills",
-				      "/remember", "/recall", "/knowledge", "/forget", "/good",
+				      "/rules", "/remember", "/recall", "/knowledge", "/forget", "/good",
 				      "/bad", "/fix", "/undo", "/clear", "/session", "/model",
 				      "/tools", NULL);
 

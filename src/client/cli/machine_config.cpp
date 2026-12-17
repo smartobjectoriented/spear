@@ -22,13 +22,6 @@
 SP_EXC_DEFINE(ConfigureError, RuntimeError);
 SP_EXC_DEFINE(HostUnreachable, ConfigureError);
 
-const struct machine_config_private_dir
-	machine_config_private_dirs[MACHINE_CONFIG_PRIVATE_DIRS_LEN] = {
-	{ "SPEAR_RULES_DIR", "rules.d" },
-	{ "SPEAR_SKILLS_DIR", "skills" },
-	{ "SPEAR_BENCH_DIR", "benches" },
-};
-
 /**
  * @brief The client directory of this install.
  *
@@ -102,35 +95,30 @@ const char *machine_config_local_revision(const char *model, const Map *env)
 }
 
 /**
- * @brief Tells whether a tree holds one of the private resource directories.
+ * @brief Tells whether a tree is a private tree.
  *
  * @param tree  The tree.
- * @return Whether rules.d, skills or benches is a directory in it.
+ * @return Whether client/knowledge is a directory in it or engagement.env a
+ *         file.
  */
 
 static bool holds_private_dir(const char *tree)
 {
-	size_t i;
-
-	for (i = 0; i < MACHINE_CONFIG_PRIVATE_DIRS_LEN; i++)
-		if (sp_fs_is_dir(sp_path_join(tree, machine_config_private_dirs[i].name, NULL)))
-			return true;
-
-	return false;
+	return sp_fs_is_dir(sp_path_join(tree, "client", "knowledge", NULL)) ||
+	       sp_fs_is_file(sp_path_join(tree, "engagement.env", NULL));
 }
 
 /**
  * @brief Finds the private tree.
  *
  * As named, else a sibling spear-private/ of the repository, else none. A
- * tree counts when it holds at least one of the resource directories.
+ * tree counts when it holds client/knowledge or engagement.env.
  *
  * @param private_  The tree's path; NULL to look for the sibling; "" for no
  *                  private tree at all.
  * @return The resolved path, or NULL when there is none. NULL is also the
  *         failure value: test sp_err().
- * @exception ConfigureError when the named tree holds none of the resource
- *            directories.
+ * @exception ConfigureError when the named tree holds neither.
  */
 
 const char *machine_config_detect_private(const char *private_)
@@ -148,7 +136,8 @@ const char *machine_config_detect_private(const char *private_)
 		return sp_path_resolve(candidate, false);
 
 	if (private_)
-		sp_raise(&ConfigureError, "%s holds none of rules.d, skills, benches", candidate);
+		sp_raise(&ConfigureError, "%s holds neither client/knowledge nor engagement.env",
+			 candidate);
 
 	return NULL;
 }
@@ -254,7 +243,6 @@ char *machine_config_render(const char *state, const char *private_, const sp_va
 			    const char *local, const char *now)
 {
 	Strv *lines = Strv::create();
-	size_t i;
 
 	if (sp_empty(now)) {
 		Datetime dt = Datetime::now(false);
@@ -277,24 +265,18 @@ char *machine_config_render(const char *state, const char *private_, const sp_va
 	if (private_) {
 		const char *engagement = sp_path_join(private_, "engagement.env", NULL);
 
-		lines->push(sp_fmt("# The deployment's own content, from %s.", private_));
-
-		for (i = 0; i < MACHINE_CONFIG_PRIVATE_DIRS_LEN; i++) {
-			const char *dir = sp_path_join(private_, machine_config_private_dirs[i].name,
-						       NULL);
-
-			if (sp_fs_is_dir(dir))
-				lines->push(sp_fmt("export %s=%s",
-							   machine_config_private_dirs[i].var, dir));
-		}
+		lines->push(sp_fmt("# The deployment's private tree, %s. Its knowledge reaches",
+				   private_));
+		lines->push(sp_fmt("# a base image with: spear-image build base --private %s",
+				   private_));
 
 		if (sp_fs_is_file(engagement))
 			lines->push(sp_fmt("[ -r %s ] && . %s", engagement, engagement));
 
 		lines->push("");
 	} else {
-		lines->push("# No private tree: rules, skills and benches are the in-tree "
-				    "ones.");
+		lines->push("# No private tree: a base image carries the harness knowledge "
+				    "only.");
 		lines->push("");
 	}
 

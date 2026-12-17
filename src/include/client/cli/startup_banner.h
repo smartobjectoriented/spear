@@ -65,18 +65,16 @@ char *startup_banner_permissions_row(enum execution_mode mode);
 char *startup_banner_standard_row(void);
 
 /**
- * @brief Renders the banner's line about where rules, skills and benches come from.
+ * @brief Renders the banner's line about the knowledge layers in use.
  *
- * They are relocatable, and a deployment points them outside the checkout.
- * An external directory that is missing is flagged: losing a deployment's
- * rules must not look like having none.
+ * Each layer with what it holds, lowest first, so a project's rules that
+ * override the harness's are seen to be there.
  *
- * @param dirs  Directory (const char *) by kind, in display order; NULL for
- *              the session's "rules", "skills" and "benches".
+ * @param roots  The layers, lowest first; NULL for the session's.
  * @return The line, terminal sequences included.
  */
 
-char *startup_banner_content_row(const Map *dirs);
+char *startup_banner_knowledge_row(const Strv *roots);
 
 /**
  * @brief Prints the header in the platform gradient, before anything else.

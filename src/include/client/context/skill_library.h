@@ -140,7 +140,7 @@ public:
 	 * An image ships the library read-only, and what a session learns there goes
 	 * to the state directory instead.
 	 *
-	 * @param shipped    Shipped skill directory.
+	 * @param shipped    The skill directory saves would go to.
 	 * @param state_dir  State directory of the user.
 	 * @return The user's own skill directory; NULL when the library itself can
 	 *         be written or does not exist.
@@ -149,25 +149,26 @@ public:
 	static char *library_own_directory(const char *shipped, const char *state_dir);
 
 	/**
-	 * @brief Reads the shipped library with the user's own over it, by name.
+	 * @brief Reads the layered libraries with the user's own over them, by name.
 	 *
-	 * @param shipped  Shipped skill directory.
-	 * @param own      The user's own directory; NULL or "" when there is none.
+	 * @param layers  Skill directories, lowest first; a later one's skill
+	 *                replaces an earlier one's of the same name.
+	 * @param own     The user's own directory; NULL or "" when there is none.
 	 * @return Skill *, sorted by name; a skill saved again by the user
-	 *         answers for the shipped one. NULL with a pending error as
+	 *         answers for the layers' one. NULL with a pending error as
 	 *         Skill::library_load_library().
 	 */
 
-	static Vec *library_load_layered(const char *shipped, const char *own);
+	static Vec *library_load_layered(const Strv *layers, const char *own);
 
 	/**
-	 * @brief Saves into the user's layer when there is one.
+	 * @brief Saves into one directory, starting from the layers' copy.
 	 *
-	 * A shipped skill saved again starts from the shipped file, so its history
-	 * carries over.
+	 * A skill the layers hold, saved again where it is not yet, starts from
+	 * the highest layer's file, so its history carries over.
 	 *
-	 * @param shipped  Shipped skill directory.
-	 * @param own      The user's own directory; NULL or "" saves into shipped.
+	 * @param layers   Skill directories, lowest first.
+	 * @param target   The directory saved into.
 	 * @param name     Name of the skill.
 	 * @param content  Procedure text.
 	 * @param details  Options; NULL for the defaults.
@@ -176,7 +177,7 @@ public:
 	 * @exception OSError when a file cannot be read, copied or written.
 	 */
 
-	static Skill *library_save_layered(const char *shipped, const char *own,
+	static Skill *library_save_layered(const Strv *layers, const char *target,
 						  const char *name, const char *content,
 						  const struct skill_library_save_opts *details);
 

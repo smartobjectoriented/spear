@@ -52,18 +52,27 @@ struct knowledge_commands_library_skill {
 typedef bool (*knowledge_commands_approve_fn)(void *ctx, const char *prompt);
 
 /**
- * @brief Directory of the shipped skills.
+ * @brief Skill directories of the knowledge layers, lowest first.
  *
- * @return SPEAR_SKILLS_DIR when set, else the install's skills directory.
+ * @return skills/ of each of the session's layers.
+ */
+
+Strv *knowledge_commands_skills_dirs(void);
+
+/**
+ * @brief Skill directory of the highest knowledge layer, where skills are saved.
+ *
+ * @return skills/ of the project layer when the session has one, else of
+ *         the harness layer.
  */
 
 const char *knowledge_commands_skills_dir(void);
 
 /**
- * @brief Directory skills are saved in when the shipped library is not the user's to write.
+ * @brief Directory skills are saved in when the highest layer is not the user's to write.
  *
- * @return The directory, under the state directory; NULL when the shipped
- *         library itself can be written.
+ * @return The directory, under the state directory; NULL when the highest
+ *         layer's library can be written.
  */
 
 const char *knowledge_commands_own_skills_dir(void);

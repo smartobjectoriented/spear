@@ -82,15 +82,16 @@ struct context_sources_runtime_item {
 struct context_sources_parse_rule_result *context_sources_parse_rule(const char *content);
 
 /**
- * @brief Reads every *.md of a rules directory, in file-name order.
+ * @brief Reads rule files, in the order given.
  *
- * @param rules_dir  Directory of rule files; NULL, "" or a missing one gives nothing.
+ * @param paths  The rule files, as the knowledge layers resolve them; NULL
+ *               gives nothing.
  * @return struct candidate *, one per rule with a body; NULL with a pending error.
  * @exception OSError when a rule file cannot be read.
  * @exception UnicodeDecodeError when a rule file is not UTF-8.
  */
 
-Vec *context_sources_rule_candidates(const char *rules_dir);
+Vec *context_sources_rule_candidates(const Strv *paths);
 
 /**
  * @brief Reads the rules the operator taught, which are true everywhere.

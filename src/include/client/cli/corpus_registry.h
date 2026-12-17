@@ -107,8 +107,10 @@ const char *corpus_registry_user_projects_file(void);
  *
  * Tolerates the legacy {name: path} form (read as a generic corpus) and keeps
  * every extra key of an entry. The shipped registry wins over the user's own
- * file on a name. Reserved names and unusable families are reported once on
- * the standard error stream and ignored. When SPEAR_SOURCE_REGISTRY names
+ * file on a name, and both over the corpus declarations of the knowledge
+ * layers (rag/projects.json), which only add names. Reserved names and
+ * unusable families are reported once on the standard error stream and
+ * ignored. When SPEAR_SOURCE_REGISTRY names
  * the registry of a mounted source checkout's host, its declared standards
  * and corpus relationships are overlaid. Every path is returned resolved.
  *
@@ -121,7 +123,8 @@ sp_val *corpus_registry_load_projects(void);
  * @brief Writes the registry.
  *
  * When the registry file cannot be written, the entries the shipped registry
- * does not hold go to the user's own file instead.
+ * does not hold go to the user's own file instead. An entry the knowledge
+ * layers declare is written only once changed.
  *
  * @param projects  The projects, {name: spec}.
  * @return 0, or -1 with a pending error.

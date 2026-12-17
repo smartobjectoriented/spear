@@ -6,9 +6,8 @@
 
 #include <client/cli/chat_settings.h>
 #include <client/cli/corpus_search.h>
-#include <client/cli/knowledge_commands.h>
+#include <client/cli/knowledge_layers.h>
 #include <client/cli/operator_input.h>
-#include <client/cli/project_checks.h>
 #include <client/cli/session_history.h>
 #include <client/cli/session_workspace.h>
 #include <client/cli/standard_session.h>
@@ -114,26 +113,6 @@ const char startup_banner_help_text[] =
 	"  SPEAR_MODEL         GGUF path served by spear-server, overriding\n"
 	"                      active-model.conf. SPEAR_LORA likewise for the adapter.\n"
 	;
-
-/**
- * @brief Resolves a path as far as it exists.
- *
- * @param path  Path to resolve.
- * @return The canonical path; the path as given when it cannot be resolved.
- */
-
-static const char *real_path(const char *path)
-{
-	char *resolved = sp_path_realpath(path);
-
-	if (!resolved) {
-		sp_err_clear();
-
-		return sp_or(path, "");
-	}
-
-	return resolved;
-}
 
 /**
  * @brief Orders two value flags by name.
@@ -428,104 +407,67 @@ char *startup_banner_standard_row(void)
 }
 
 /**
- * @brief Tells whether a directory lies inside the application directory.
+ * @brief Counts the files of one kind a single knowledge layer holds.
  *
- * @param path     The directory.
- * @param app_dir  The resolved application directory.
- * @return true when the resolved path is below app_dir.
+ * @param root    The layer.
+ * @param sub     Its sub-directory.
+ * @param suffix  The names counted, as knowledge_layers_files() takes it.
+ * @return The count; 0 when the directory cannot be listed.
  */
 
-static bool is_in_tree(const char *path, const char *app_dir)
+static size_t layer_count(const char *root, const char *sub, const char *suffix)
 {
-	return sp_startswith(real_path(path), sp_cat(app_dir, "/", NULL));
+	Strv *files = knowledge_layers_files(Strv::of(root, NULL), sub, suffix);
+
+	if (!files) {
+		sp_err_clear();
+
+		return 0;
+	}
+
+	return files->len;
 }
 
 /**
- * @brief Renders the banner's line about where rules, skills and benches come from.
+ * @brief Renders the banner's line about the knowledge layers in use.
  *
- * They are relocatable, and a deployment points them outside the checkout.
- * An external directory that is missing is flagged: losing a deployment's
- * rules must not look like having none.
+ * Each layer with what it holds, lowest first, so a project's rules that
+ * override the harness's are seen to be there.
  *
- * @param dirs  Directory (const char *) by kind, in display order; NULL for
- *              the session's "rules", "skills" and "benches".
+ * @param roots  The layers, lowest first; NULL for the session's.
  * @return The line, terminal sequences included.
  */
 
-char *startup_banner_content_row(const Map *dirs)
+char *startup_banner_knowledge_row(const Strv *roots)
 {
-	const char *app_dir = real_path(chat_settings_app_dir());
-	Strv *missing = Strv::create();
-	bool all_in_tree = true;
-	const char *name;
-	const char *path;
-	char *row;
+	const char *home = sp_path_expanduser("~");
+	Strv *parts = Strv::create();
+	size_t i;
 
-	if (!dirs) {
-		Map *session = Map::create();
+	if (!roots)
+		roots = knowledge_layers_roots();
 
-		session->set("rules", (void *)chat_settings_rules_dir());
-		session->set("skills", (void *)knowledge_commands_skills_dir());
-		session->set("benches", (void *)project_checks_bench_dir());
-		dirs = session;
+	for (i = 0; i < roots->len; i++) {
+		const char *root = roots->items[i];
+		const char *shown = root;
+		const char *missing = "";
+
+		if (sp_startswith(shown, sp_cat(home, "/", NULL)))
+			shown = sp_cat("~", shown + strlen(home), NULL);
+
+		if (!sp_fs_is_dir(root))
+			missing = sp_cat("  ", C_WARN, "missing", C_RST, NULL);
+
+		parts->push(sp_fmt("%s %s %s(%zu rules, %zu skills, %zu benches)%s%s",
+				   i ? "project" : "harness", shown, C_DIM,
+				   layer_count(root, KNOWLEDGE_LAYERS_RULES, ".md"),
+				   layer_count(root, KNOWLEDGE_LAYERS_SKILLS, ".md"),
+				   layer_count(root, KNOWLEDGE_LAYERS_BENCHES, NULL), C_RST,
+				   missing));
 	}
 
-	/*
-	 * An absent directory in the tree is a plain checkout; an absent
-	 * external one is a deployment pointing at something that is not
-	 * there.
-	 */
-
-	SP_MAP_FOREACH(dirs, name, path) {
-		if (is_in_tree(path, app_dir))
-			continue;
-
-		all_in_tree = false;
-
-		if (!sp_fs_is_dir(path))
-			missing->push(name);
-	}
-
-	if (all_in_tree) {
-		row = sp_cat(C_DIM, "content:", C_RST, "  in-tree  ", C_DIM,
-			     "(no external rules/skills/benches)", C_RST, NULL);
-	} else {
-		/*
-		 * Grouped by parent, so the usual case, one deployment tree
-		 * holding all three, reads as that tree and not as three paths.
-		 */
-
-		Map *parents = Map::create();
-		Strv *parts = Strv::create();
-		const char *home = sp_path_expanduser("~");
-		const char *home_dir = sp_cat(home, "/", NULL);
-		const char *parent;
-		Strv *names;
-
-		SP_MAP_FOREACH(dirs, name, path) {
-			parent = is_in_tree(path, app_dir) ?
-					 "in-tree" :
-					 sp_path_dirname(sp_path_normpath(path));
-			names = static_cast<Strv*>(parents->setdefault(parent, Strv::create()));
-			names->push(name);
-		}
-
-		SP_MAP_FOREACH(parents, parent, names) {
-			if (sp_startswith(parent, home_dir))
-				parent = sp_cat("~", parent + strlen(home), NULL);
-
-			parts->push(sp_cat(parent, " ", C_DIM, "(", sp_join(", ", names),
-						   ")", C_RST, NULL));
-		}
-
-		row = sp_cat(C_DIM, "content:", C_RST, "  ",
-			     sp_join(sp_cat("  ", C_DIM, "·", C_RST, "  ", NULL), parts), NULL);
-	}
-
-	if (missing->len)
-		row = sp_cat(row, "  ", C_WARN, "⚠ missing: ", sp_join(", ", missing), C_RST, NULL);
-
-	return row;
+	return sp_cat(C_DIM, "knowledge:", C_RST, " ",
+		      sp_join(sp_cat("  ", C_DIM, "·", C_RST, "  ", NULL), parts), NULL);
 }
 
 /**
@@ -726,7 +668,7 @@ int startup_banner_banner(const Vec *collection, const sp_val *history,
 	if (standard)
 		rows->insert(2, standard);
 
-	rows->insert(-1, startup_banner_content_row(NULL));
+	rows->insert(-1, startup_banner_knowledge_row(NULL));
 	rows->push(startup_banner_permissions_row(session_workspace_execution_mode()));
 
 	if (workspace && workspace->extra_roots && workspace->extra_roots->len) {

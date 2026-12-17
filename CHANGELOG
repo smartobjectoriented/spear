@@ -1,3 +1,38 @@
+v0.6.1 (17 dec 2026)
+
+Docker confines SPEAR, and SPEAR can do everything with git and GitLab.
+
+	•	No more sandbox: commands run directly in the container, and Docker
+		holds the privileges and limits (no capabilities, no-new-privileges,
+		read-only root, the user's uid; SPEAR_DOCKER_NETWORK, _MEMORY, _PIDS,
+		_CPUS, _READ_ONLY, _ARGS). Bubblewrap and slirp4netns are gone.
+
+	•	Knowledge layers: client/knowledge holds rules.d, skills, benches
+		and rag in three layers, the harness's, the base spear-private's
+		(spear-image --private) and the project's, each overriding the one
+		before. SPEAR_BAKE becomes SPEAR_PROJECT_CORPORA.
+
+	•	One configuration file: workstation.conf, reds.conf, pod.conf and
+		engagement.env are folded into local.conf, the personal one and the
+		project spear-private's. Variables that changed nothing are dropped.
+
+	•	GitLab: gitlab_api makes any REST call and gitlab_graphql any
+		GraphQL query, so SPEAR creates epics, issues, branches and merge
+		requests; pipeline, job log and Pages reports, and !gitlab commands.
+		Writes need remote:write.
+
+	•	Git: every git command runs, classified by what it touches; SAFE
+		asks before git reaches a remote. git never waits on a terminal, the
+		launchers forward the host's ssh-agent, known_hosts and git identity,
+		and HTTPS uses the GitLab token.
+
+	•	Corpora: ~/.config/spear/projects.json is the one registry; the
+		launcher mounts its trees at their own paths and the registry itself,
+		and corpora that are not mounted are reported as such, not missing.
+
+	•	The launcher's banner comes before its notices. SPEAR Chrome brings
+		its pairing request to the front.
+
 v0.6.0 (16 dec 2026)
 
 SPEAR drives Chrome, and the client is one program with per-user

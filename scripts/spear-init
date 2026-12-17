@@ -226,6 +226,10 @@ if [ ! -e "$PRIVATE/local.conf" ]; then
         esac
         [ -z "$NAME" ] || printf 'export SPEAR_PROJECT_NAME=%q\n' "$NAME"
         echo '# Optional: export SPEAR_IMAGE=<explicit image reference>'
+        echo '# The inference host the project uses; a personal local.conf may'
+        echo '# name another key.'
+        echo '#REDS_HOST=<account>@<host>'
+        echo '#: "${SPEAR_REDS_KEY:=$HOME/.ssh/id_ed25519}"'
     } > "$PRIVATE/local.conf"
 else
     [ -z "$CORPORA$NAME" ] || die "local.conf already exists; edit its settings explicitly"

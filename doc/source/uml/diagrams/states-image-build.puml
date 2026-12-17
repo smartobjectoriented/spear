@@ -13,8 +13,9 @@ case (base)
   if (spear:V-runtime exists?) then (no)
     :build_harness runtime;
   endif
-  :spear-tools gen-registry;
-  :stage-index, stage-content,
+  :spear-tools gen-registry (--knowledge layers);
+  :stage-index, stage-content (harness
+  + --private spear-private knowledge),
   stage-standards, stage-knowledge,
   stage-corpora (--bake BASE_CORPORA);
   :docker build Dockerfile.base
@@ -23,13 +24,13 @@ case (base)
   :lay_code(<tag>-content -> <tag>)
   Dockerfile.code, label spear.content;
 case (project)
-  if (<base>-content exists and --tree given?) then (no)
+  if (<base>-content exists and spear-private/client/knowledge found?) then (no)
     :die;
     stop
   endif
   :gen-registry, stage-index,
   read base projects.json;
-  :stage-content (--tree), stage-corpora
+  :stage-content (project knowledge), stage-corpora
   --inherit-registry, stage-standards;
   :docker build Dockerfile.project
   FROM <base>-content -> <tag>-content;

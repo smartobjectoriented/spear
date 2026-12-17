@@ -33,8 +33,10 @@ Rules and skills are files
 **************************
 
 Rules (``rules.d/*.md``) and skills (``skills/*.md``) are a deployment's
-content, not code: the repository ships the two directories with a README, and
-each deployment fills them. Typical fragments look like this:
+content, not code: they live in the knowledge layers — the harness's
+``client/knowledge/``, which ships them with a README only, a base's and a
+project's ``spear-private/client/knowledge/`` — and a file of a higher layer
+replaces the same-named one of a lower layer (:ref:`knowledge_layers`). Typical fragments look like this:
 
 .. list-table::
    :header-rows: 1
@@ -157,9 +159,8 @@ highest-leverage context the assistant has, and the one most easily wrong: a
 stale path in it sends the model looking for a script that no longer exists,
 while a stale *chunk* would merely be outranked.
 
-Maps live in ``$SPEAR_RULES_DIR/corpora/<corpus>.md`` (``client/rules.d/corpora/`` by
-default), **not** in the tree
-they describe.  Two reasons:
+Maps live in ``rules.d/corpora/<corpus>.md`` of a knowledge layer
+(:ref:`knowledge_layers`), **not** in the tree they describe.  Two reasons:
 
 * they say how the *assistant* should work, which is this repository's concern,
   not the product's — a prompt tweak should not go through a product's review;

@@ -72,7 +72,8 @@ in ``local.conf`` in the configuration directory (``~/.config/spear``,
    $ spear-image get base            # pull from the registry, else load the shared tarball
    $ spear-image run base --reds     # start a session against the model endpoint
    $ spear-image update base         # rebuild from local.conf, refresh the tarball, try to push
-   $ spear-image get project         # base + a deployment's spear-private
+   $ spear-image update base --private DIR   # the same, with a base spear-private's knowledge
+   $ spear-image get project         # base + a project's spear-private
    $ spear-image update project
    $ spear-image publish             # refresh code and publish both tiers
    $ spear-image pull project        # refresh an installed image
@@ -85,8 +86,11 @@ tree's parent), each named ``spear-<tier>-<version>.tar.zst``.
 ``update`` **rebuilds only** — from the contents ``local.conf`` names
 (``SPEAR_BASE_CORPORA``, the corpora baked into the base, which
 ``build-tiered.sh base --base-corpora a,b`` overrides for one build;
-``SPEAR_PROJECT_TREES`` and ``SPEAR_PROJECT_CORPORA`` for the project) — then refreshes that tarball and, if a registry is set, tries to
-push.  Re-indexing a corpus is a separate, deliberate step
+``SPEAR_PROJECT_CORPORA`` for the project, whose knowledge is the
+``spear-private/client/knowledge`` above the current directory) — then
+refreshes that tarball and, if a registry is set, tries to push. A base
+carries the harness's knowledge, and a base spear-private's only when
+``--private DIR`` names it (:ref:`knowledge_layers`).  Re-indexing a corpus is a separate, deliberate step
 (`Refreshing the index`_): it takes hours, and a rebuild is not the place for
 it.  ``update base`` builds the harness first if it is missing; ``update
 project`` needs the base present and says so if it is not.
@@ -169,15 +173,17 @@ project root, the maintainer runs:
    spear-init --refresh
 
 The alias ``spear-image init-project`` accepts the same options. The
-initializer creates ``spear-private`` with ``local.conf``, content
-directories, ``env.sh``, the standalone ``scripts/spear`` launcher, its
+initializer creates ``spear-private`` with ``local.conf``, the project's
+knowledge layer ``client/knowledge/`` (:ref:`knowledge_layers`), ``env.sh``, the standalone ``scripts/spear`` launcher, its
 ``scripts/spear-network-watch``, generated ``image.env``, and three scripts
 for the people of the project: ``spear-client-setup.sh`` (prepare a
 workstation), ``spear-knowledge-publish`` (share knowledge) and
 ``spear-project-image`` (rebuild and publish the image). Existing
 configuration and content are preserved. ``--refresh`` updates the
-generated launch files and migrates the former flat script layout;
-conflicting copies are refused. The environment entry point stays at
+generated launch files, migrates the former flat script layout and moves
+the former top-level ``rules.d``, ``skills``, ``benches``, ``projects.json``
+and ``knowledge.sqlite3`` under ``client/knowledge/``; conflicting copies are
+refused. ``spear-init --base DIR`` makes a base spear-private anywhere. The environment entry point stays at
 the project-private root; the registry reference and local tag follow the maintainer's
 configuration. No personal credentials are copied. Distribute those files
 with the project (only non-secret project settings).
@@ -204,16 +210,16 @@ image selection.
 Sharing what a project learned
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The rules, skills and benches of ``spear-private`` reach a colleague's
-container with the project checkout: it lays them over the image's at start.
-Workspace knowledge travels the same way, through
-``spear-private/knowledge.sqlite3``:
+The knowledge of ``spear-private/client/knowledge`` reaches a colleague's
+container with the project checkout: the session finds it above its
+directory and reads it over the image's. Workspace knowledge travels the
+same way, through ``spear-private/client/knowledge/rag/knowledge.sqlite3``:
 
 .. code-block:: sh
 
    spear-knowledge-publish            # what would be published
-   spear-knowledge-publish --apply    # merge it into spear-private/
-   git add spear-private/knowledge.sqlite3 && git commit
+   spear-knowledge-publish --apply    # merge it into spear-private/client/knowledge/rag/
+   git add spear-private/client/knowledge/rag/knowledge.sqlite3 && git commit
 
 Only the active records of the project's corpora (``SPEAR_PROJECT_CORPORA``) are
 merged, from the state directory the launcher mounts; proposals stay with
@@ -261,8 +267,8 @@ only the mounted project. The generated image reference points to the BASE
 image, not a project image that does not yet exist. Personal inference
 credentials remain in the host configuration. Register and index new
 corpora using the usual SPEAR commands; the initial directory is not
-itself a prebuilt index. Local rules, skills and benches overlay the
-image's resources at chat startup; restart spear-chat after changing them.
+itself a prebuilt index. The project's knowledge layer is read over the
+image's on every request.
 
 The same kit is carried by PROJECT images. For an existing project,
 distribute its actual ``spear-private`` directory alongside the matching
@@ -290,7 +296,9 @@ For example, OpenCN-NG can use:
    # Optional distinct project image identity:
    #export SPEAR_PROJECT_NAME=opencn-ng
 
-The base and project indexes are separate physical vector stores.
+The base and project indexes are separate physical vector stores, under the
+image's knowledge directory: ``/opt/spear/client/knowledge/index/base``
+(``SPEAR_SHIPPED_DB_PATH``) and ``index/project`` (``SPEAR_PROJECT_DB_PATH``).
 A project build exports only its own selected collections and inherits
 the base's registry and index. At runtime collection lookup prefers the
 personal store, then the project, then the base; the existing ranking
@@ -428,9 +436,9 @@ What is baked, and what is not
        the host indexed, several GB
      - re-indexing takes hours *and* needs every corpus tree present — the one
        thing a newcomer does not have
-   * - rules, skills, benches, notes corpus
+   * - knowledge (rules, skills, benches), notes corpus
      - image *if present*
-     - a deployment's own content; see below
+     - a deployment's own content; see below and :ref:`knowledge_layers`
    * - common corpora
      - image
      - the base's corpora, cross-cutting API references among them (such as
@@ -473,13 +481,14 @@ A bare ``docker build`` therefore fails on the missing ``--from=repo``.
 The optional inputs
 ===================
 
-Five of the things the image would like to carry are **not in the repository
-and cannot be**: the retrieval index is built on the host, in its state
-directory, and the rules, the skills, the benches and the shared notes corpus
-are a deployment's own content.  Each is a named context of its own, resolved
-by ``build.sh`` in three steps: the environment variable, else the default
-below, else an **empty directory** — so a clean clone builds an image that
-simply carries less.
+Three of the things the image would like to carry are **not in the
+repository, or not all of them**: the retrieval index is built on the host,
+in its state directory; the harness's knowledge (``client/knowledge``)
+ships with its READMEs alone; the shared notes corpus is a deployment's own.
+Each is a named context of its own, resolved by ``build.sh``: the
+environment variable when there is one, else the default below, else an
+**empty directory** — so a clean clone builds an image that simply carries
+less.
 
 .. list-table::
    :header-rows: 1
@@ -491,28 +500,19 @@ simply carries less.
    * - ``index``
      - ``SPEAR_INDEX_DIR``
      - ``SPEAR_DB_PATH``, else ``<state>/vector-store``
-   * - ``rules``
-     - ``SPEAR_RULES_DIR``
-     - ``client/rules.d``
-   * - ``skills``
-     - ``SPEAR_SKILLS_DIR``
-     - ``client/skills``
-   * - ``benches``
-     - ``SPEAR_BENCH_DIR``
-     - ``client/benches``
+   * - ``knowledge``
+     - —
+     - ``client/knowledge``
    * - ``notes``
      - ``SPEAR_NOTES_DIR``
      - ``claude/``
 
-``build.sh`` prints which of the five it found and which it did not, so an
+``build.sh`` prints which of the three it found and which it did not, so an
 image that carries less says so at build time rather than at the first
 question.  An empty context still creates the directory, so the harness finds
-an empty directory rather than no directory — which is the difference between
-"no rules" and a stack trace.
-
-``SPEAR_RULES_DIR``, ``SPEAR_SKILLS_DIR`` and ``SPEAR_BENCH_DIR`` are the
-variables the harness itself reads at runtime (:ref:`resource-directories`), so
-one setting covers both the native run and the image.
+an empty directory rather than no directory. A base spear-private's knowledge
+is the tiered build's (``build-tiered.sh base --private DIR``), not this
+one's.
 
 Two further contexts are **staged** rather than pointed at, because neither is
 a directory that happens to be in the right shape already: the normative store
@@ -541,8 +541,8 @@ to anyone.
    * - Profile
      - What it carries
    * - ``public``
-     - only normative documents that declare themselves ``PUBLIC``; of rules,
-       skills, benches and notes only the files the repository tracks; no
+     - only normative documents that declare themselves ``PUBLIC``; of the
+       knowledge and the notes only the files the repository tracks; no
        retrieval index (it holds chunks of every corpus on the host) and no
        baked tree or workspace knowledge (``--bake`` and ``--knowledge`` are
        refused). Anything withheld is printed as
@@ -550,14 +550,10 @@ to anyone.
    * - ``reds``
      - for the people of one institute, who have none of the trees: the
        corpora ``--bake`` names (required), of the index only their
-       collections, of rules, skills and benches only what their scopes admit
+       collections, of the harness's knowledge only what their scopes admit
        (a rule scoped to an absent corpus, a skill written for a customer,
        stay out), ``PUBLIC`` normative documents and those licensed to reds
        (without their PDF), no notes corpus. The
-       machine's own content tree is read first; ``SPEAR_CONTENT_TREES``, a
-       colon-separated list of further trees (a project checkout's
-       ``spear-private/`` with its ``rules.d/``, ``skills/``, ``benches/``),
-       is merged after it, each file by the same scope rule. The
        build prints ``LEFT OUT`` beside each thing it cut. Labelled
        ``redistributable=false``: it goes to the institute's registry, and
        ``push.sh`` refuses any other without ``--allow-push``.
@@ -703,12 +699,12 @@ Knowledge describes the building host's trees, customer code included, so
 A deployment's own content, and how it gets in
 ==============================================
 
-A deployment keeps what is specific to it **outside the checkout**: its rules,
-its skills, its benches, the trees it works on and the normative documents it
-answers from. ``local.conf``, in the configuration directory
-(``~/.config/spear``), is the one file that says where those live, and it is
-read by the launcher, by ``env.sh`` and — since it decides what an image
-carries — by ``scripts/docker/build.sh``.
+A deployment keeps what is specific to it **outside the checkout**: its
+knowledge in a spear-private tree (:ref:`knowledge_layers`), the trees it
+works on and the normative documents it answers from. ``local.conf``, in the
+configuration directory (``~/.config/spear``), says where the state, the
+index and the notes live, and it is read by the launcher, by ``env.sh`` and
+by the build scripts.
 
 Everything therefore reaches an image by one of three routes, and none of them
 is a second repository:
@@ -719,27 +715,16 @@ is a second repository:
 
    * - What
      - How it gets in
-   * - rules, skills, benches
-     - ``local.conf`` sets their variables (:ref:`resource-directories`);
-       ``build.sh`` resolves them as named contexts
-       (:ref:`optional-build-inputs`)
+   * - knowledge (rules, skills, benches)
+     - the harness's ``client/knowledge`` (:ref:`optional-build-inputs`); a
+       base spear-private's with ``build-tiered.sh base --private DIR``; a
+       project's from its tree (:ref:`knowledge_layers`)
    * - the normative store
      - staged per document by profile (:ref:`image-profiles`)
    * - the corpus trees
      - ``--bake``, once each is registered and indexed on the host
    * - workspace knowledge
      - ``--knowledge``, as the image's common state (:ref:`common-state`)
-
-.. important::
-
-   ``build.sh`` reads ``local.conf`` for exactly this reason. Without it the
-   three variables are unset, the table falls back to the in-tree directories
-   — a ``README`` in each — and the build reports them as *found*, because
-   they are directories and they exist. The image then ships a harness with no
-   rules and no skills and announces neither: the failure ``local.conf``
-   exists to prevent on a workstation, reproduced in the artefact handed to
-   someone else, where it is harder to notice and impossible to fix from
-   inside.
 
 There is no second image
 ------------------------
@@ -762,9 +747,7 @@ What the build reports is what the image carries:
 .. code-block:: text
 
    settings  ~/.config/spear/local.conf
-   rules     …/rules.d
-   skills    …/skills
-   benches   …/benches
+   knowledge …/client/knowledge
    standards <licensed document>  (LICENSED_STANDARD)
    standards bound on open: <licensed document>
    corpora   acme-firmware -> /corpora/…

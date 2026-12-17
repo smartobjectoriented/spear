@@ -44,9 +44,9 @@ Top level
        ``spear-embed-server`` (server) and ``spear-tools``.  Not tracked.
    * - ``client/``
      - Tracked content only: the launcher ``spear-chat.sh``, the data files
-       the programs read at run time (``rules.d/``, ``skills/``,
-       ``agent/tool_schemas.json``, ``eval/``,
-       ``benchmarks/``, ``tool-guide.md``), ``deploy/`` and the
+       the programs read at run time (``agent/tool_schemas.json``,
+       ``eval/``, ``tool-guide.md``), the harness's knowledge layer
+       ``knowledge/`` (:ref:`knowledge_layers`), ``deploy/`` and the
        templates of the configuration files (``local.conf.template``,
        ``*.example``).  No code, and
        nothing is written there: the machine's configuration and its state
@@ -439,7 +439,8 @@ An image sets ``SPEAR_CONFIG_DIR=/opt/spear/client``, so its registry and its
        ``spear-client-setup.sh``) is kept whole below the marker.
    * - ``projects.json``
      - The corpus registry: named workspaces the chat can open, mapping a
-       short name to an absolute path and a project kind.
+       short name to an absolute path and a project kind.  The knowledge
+       layers' ``rag/projects.json`` add the corpora it does not name.
    * - ``capabilities.json``
      - External capability providers registered per workspace (MCP servers
        over stdio).  ``SPEAR_CAPABILITIES_FILE`` overrides the path.
@@ -481,16 +482,14 @@ The tracked content the programs read sits in ``client/``:
      - Meaning
    * - ``tool-guide.md``
      - The tool usage guide handed to the model.
-   * - ``rules.d/``
-     - Prompt fragments.  Each one applies where the header it opens with
-       scopes it, and a rule without a header applies nowhere
-       (:doc:`/using/projects`).  ``rules.d/corpora/<name>.md`` holds a
-       corpus's orientation map (:ref:`orientation_maps`).  The directory
-       ships with only its ``README``.
-   * - ``skills/``
-     - Task recipes, each optionally opening with a ``SKILL.md`` frontmatter
-       block read by ``context/skill_library.cpp`` (:ref:`skill_library`).  The
-       directory ships with only its ``README``.
+   * - ``knowledge/``
+     - The harness's knowledge layer (:ref:`knowledge_layers`):
+       ``rules.d/`` (prompt fragments, each applied where its header scopes
+       it; ``rules.d/corpora/<name>.md`` a corpus's orientation map,
+       :ref:`orientation_maps`), ``skills/`` (task recipes,
+       :ref:`skill_library`), ``benches/``, ``rag/`` and ``index/``.  It
+       ships with only its READMEs; ``.gitignore`` keeps anything dropped
+       there out of commits.
 
 ``active-backend.conf`` is state, not configuration: see `Persistent state`_.
 
@@ -499,42 +498,18 @@ The tracked content the programs read sits in ``client/``:
 Content the deployment owns
 ===========================
 
-``rules.d/``, ``skills/`` and ``benches/`` are *content*, not code — and a
-deployment's own rules, its learned skills and the bench that rates it are
-exactly the material that does not belong in a public tree.  Each therefore
-answers to an environment variable:
+Rules, skills and benches are *content*, not code — and a deployment's own
+rules, its skills and the bench that rates it are exactly the material that
+does not belong in a public tree.  They live in knowledge layers of the same
+layout: the harness's ``client/knowledge/``, a base's and a project's
+``spear-private/client/knowledge/`` (:ref:`knowledge_layers`).  No variable
+relocates them, and none is read from the configuration directory: a
+session reads its install's layer and the project layer above its
+directory, and an image carries the layers it was built from.
 
-.. list-table::
-   :header-rows: 1
-   :widths: 26 30 44
-
-   * - Variable
-     - Default
-     - What it holds
-   * - ``SPEAR_RULES_DIR``
-     - ``client/rules.d``
-     - the rules, and ``corpora/<name>.md`` under it
-   * - ``SPEAR_SKILLS_DIR``
-     - ``client/skills``
-     - the skill library, read *and written* — ``save_skill`` lands here
-   * - ``SPEAR_BENCH_DIR``
-     - ``client/benches``
-     - the acceptance benches a project declares by bare name
-   * - ``SPEAR_CONTENT_TREES``
-     - unset
-     - further content trees, colon-separated, each holding ``rules.d/``,
-       ``skills/`` and ``benches/`` (a project checkout's ``spear-private/``);
-       read by ``build.sh`` for a ``reds`` image and merged after the three
-       above, same-named files replacing earlier ones
-
-The default is the in-tree directory; **no default points outside the
-checkout**, which is what keeps a private path out of public source.  An empty
-value counts as unset rather than naming the filesystem root.
-
-A directory that is not there reads as empty, without a warning: a variable
-that points at the wrong place gives a session with no rules and no skills.
-The same three variables are read by ``scripts/docker/build.sh`` when it bakes
-an image (:ref:`optional-build-inputs`), so one setting covers both.
+``SPEAR_RULES_DIR``, ``SPEAR_SKILLS_DIR``, ``SPEAR_BENCH_DIR``,
+``SPEAR_CONTENT_TREES`` and ``SPEAR_PROJECT_TREES`` are ignored with a
+one-line notice.
 
 .. _persistent-state:
 
@@ -559,7 +534,8 @@ alone.
      - The vector store (``retrieval/vector_store.cpp``, its own on-disk
        format).  ``SPEAR_DB_PATH`` (``--db-path``) moves it; in an image,
        ``SPEAR_SHIPPED_DB_PATH`` and ``SPEAR_PROJECT_DB_PATH`` name the
-       shipped indexes, read after the session's own.  Rebuildable from the
+       shipped indexes, ``knowledge/index/base`` and ``index/project`` of the
+       image's application directory, read after the session's own.  Rebuildable from the
        sources it indexes.  A tree indexed before the rename keeps
        ``chromadb/``, which is still used when it holds a native store; an
        index written by the former ChromaDB implementation is not read and
@@ -587,7 +563,7 @@ alone.
        (:doc:`/model/training`).  ``SPEAR_TRAINING_CAPTURE=0`` turns capture
        off.
    * - ``audit/benchmarks/<time>/``
-     - The runs of the benchmark runner (``client/benchmarks/README.md``).
+     - The runs of the benchmark runner (``client/knowledge/benches/README.md``).
    * - ``rules-learned.md``
      - Rules taught at runtime with ``/recall``.  They apply in every
        workspace, on every turn but a normative one.
@@ -625,7 +601,9 @@ otherwise only adds the settings ``local.conf`` lacks;
 the other configuration files go to the configuration directory,
 ``client/vector-store`` to ``<state>/vector-store``, and the session state
 to the state directory — or, when ``SPEAR_STATE_DIR`` was already set, to a
-backup.  Nothing is deleted: a file that cannot take its new place goes to
+backup.  What was dropped in the former ``client/rules.d``,
+``client/skills`` and ``client/benches`` moves to the same place under
+``client/knowledge/``.  Nothing is deleted: a file that cannot take its new place goes to
 ``<state>/migrated-from-client/<timestamp>/``.  A second run finds nothing to
 move.  The same script provides ``spear_config_dir`` and ``spear_state_dir``,
 the shell side of the two resolutions above.

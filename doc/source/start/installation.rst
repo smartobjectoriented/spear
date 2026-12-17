@@ -274,7 +274,8 @@ repository root:
 a complete example configuration; copied as ``local.conf``, it is the way to
 fill the file by hand.
 
-It finds the state directory, a ``spear-private/`` tree beside the checkout,
+It finds the state directory, a ``spear-private/`` tree beside the checkout
+(whose knowledge a base image carries with ``--private``),
 and the embedding host with the model revision both ends' caches agree on —
 refusing to pin one they disagree on. A differing file is shown as a diff and
 replaced only on confirmation, kept as ``local.conf.bak``; settings added

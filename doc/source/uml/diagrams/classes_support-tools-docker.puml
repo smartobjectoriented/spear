@@ -28,6 +28,7 @@ package "tools/docker" as docker {
   class "stage_content.h" as sct_h <<(H,#E8E8E8) header>> {
     +stage_content_header(text) : sp_val*
     +stage_content_stage_dir(src, dst, label, ...) : int
+    +stage_content_stage_layers(layers, out, corpora, families, named) : int
     +stage_content_main(argc, argv) : int
   }
   class "stage_index.h" as si_h <<(H,#E8E8E8) header>> {

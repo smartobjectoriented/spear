@@ -121,7 +121,8 @@ its mount point (:doc:`/start/container`).
      - further commands recognised as verification when the agent runs them
    * - ``bench``
      - an acceptance script the harness runs to rate a turn — a bare name is
-       looked up in the benches directory
+       looked up in ``benches/`` of the knowledge layers, the highest first
+       (:ref:`knowledge_layers`)
    * - ``public``
      - mark the corpus as allowed in a public container image
        (:ref:`image-profiles`)

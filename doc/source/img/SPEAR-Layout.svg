@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1216" height="856" viewBox="0 0 1216 856" role="img">
-<title>Source and state layout</title><desc>Separate source, installed image, runtime snapshot, configuration and state. Paths vary by deployment. client/ holds only tracked content. Source edits are not automatically installed in the image or an already-running session.</desc>
+<title>Source and state layout</title><desc>Separate source, installed image, runtime snapshot, configuration and state. Paths vary by deployment. client/ holds only tracked content; client/knowledge/ ships its READMEs only. Source edits are not automatically installed in the image or an already-running session.</desc>
 <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#64788D"/></marker></defs>
 <rect width="1216" height="856" rx="12" fill="#FFFFFF"/>
 <rect x="0" y="0" width="1216" height="6" rx="3" fill="#254C70"/>
@@ -13,6 +13,7 @@
 <path d="M161.00 402.00 L161.00 458.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <path d="M757.00 402.00 L757.00 458.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <path d="M358.51 630.00 L261.49 574.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M161.00 630.00 L161.00 574.00" fill="none" stroke="#64788D" stroke-width="2" marker-end="url(#arrow)"/>
 <rect x="34.0" y="114" width="254" height="116" rx="9" fill="#E8F0F9" stroke="#4875A5" stroke-width="1.5"/>
 <rect x="35.0" y="123" width="4" height="98" rx="2" fill="#4875A5"/>
 <text x="47.0" y="136" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#16395C" text-anchor="start">src/client/agent + task</text>
@@ -57,7 +58,8 @@
 <rect x="34.0" y="458" width="254" height="116" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
 <rect x="35.0" y="467" width="4" height="98" rx="2" fill="#45897E"/>
 <text x="47.0" y="480" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">/opt/spear (image)</text>
-<text x="47.0" y="503" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">bin/ programs; client/ content</text>
+<text x="47.0" y="503" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">bin/ programs; client/ content;</text>
+<text x="47.0" y="521" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">assembled knowledge/</text>
 <rect x="332.0" y="458" width="254" height="116" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
 <rect x="333.0" y="467" width="4" height="98" rx="2" fill="#45897E"/>
 <text x="345.0" y="480" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">/tmp/spear-app/&lt;hash&gt;</text>
@@ -81,6 +83,12 @@
 <text x="643.0" y="675" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">SPEAR_CONFIG_DIR or</text>
 <text x="643.0" y="693" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">~/.config/spear: local.conf,</text>
 <text x="643.0" y="711" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">projects.json</text>
+<rect x="34.0" y="630" width="254" height="116" rx="9" fill="#E8F4F2" stroke="#45897E" stroke-width="1.5"/>
+<rect x="35.0" y="639" width="4" height="98" rx="2" fill="#45897E"/>
+<text x="47.0" y="652" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">client/knowledge/ +</text>
+<text x="47.0" y="672" font-family="Arial, DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#1C5B52" text-anchor="start">spear-private/</text>
+<text x="47.0" y="695" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">Knowledge layers: harness &lt;</text>
+<text x="47.0" y="713" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#24364A" text-anchor="start">base &lt; project</text>
 <rect x="34" y="768" width="13" height="13" rx="3" fill="#E8F0F9" stroke="#4875A5"/>
 <text x="53" y="779" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Control / orchestration</text>
 <rect x="223.1" y="768" width="13" height="13" rx="3" fill="#F0EAF8" stroke="#8063AA"/>
@@ -92,6 +100,6 @@
 <rect x="686.0" y="768" width="13" height="13" rx="3" fill="#EDF3E4" stroke="#708B45"/>
 <text x="705.0" y="779" font-family="Arial, DejaVu Sans, sans-serif" font-size="12" font-weight="400" fill="#536579" text-anchor="start">Evidence / outcome</text>
 <line x1="34" x2="1182" y1="793" y2="793" stroke="#D7E0E8"/>
-<text x="34" y="812" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">Paths vary by deployment. client/ holds only tracked content. Source edits are not automatically installed in the image or an</text>
-<text x="34" y="831" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">already-running session.</text>
+<text x="34" y="812" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">Paths vary by deployment. client/ holds only tracked content; client/knowledge/ ships its READMEs only. Source edits are not</text>
+<text x="34" y="831" font-family="Arial, DejaVu Sans, sans-serif" font-size="14" font-weight="400" fill="#536579" text-anchor="start">automatically installed in the image or an already-running session.</text>
 </svg>

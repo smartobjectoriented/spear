@@ -62,13 +62,11 @@ tracked content; nothing is written there.
    * - ``<state>/active-backend.conf``
      - no
      - the backend chosen last (state, not configuration)
-   * - ``client/rules.d/``
-     - yes (a README)
-     - the rules, each applied where its header scopes it
-       (:ref:`context_selection`); ``SPEAR_RULES_DIR`` relocates it
-   * - ``client/skills/``
-     - yes (a README)
-     - the skill library; ``SPEAR_SKILLS_DIR`` relocates it
+   * - ``client/knowledge/``
+     - yes (its READMEs)
+     - the harness's knowledge layer: rules, skills, benches, corpus
+       declarations (:ref:`knowledge_layers`); a project's
+       ``spear-private/client/knowledge`` is read over it
    * - ``server/runtime/manifest.json``
      - yes
      - the pinned inference runtime

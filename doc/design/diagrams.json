@@ -1667,7 +1667,7 @@
         0,
         2,
         "/opt/spear (image)",
-        "bin/ programs; client/ content",
+        "bin/ programs; client/ content; assembled knowledge/",
         "data"
       ],
       [
@@ -1701,6 +1701,14 @@
         "Configuration directory",
         "SPEAR_CONFIG_DIR or ~/.config/spear: local.conf, projects.json",
         "control"
+      ],
+      [
+        "o",
+        0,
+        3,
+        "client/knowledge/ + spear-private/",
+        "Knowledge layers: harness < base < project",
+        "data"
       ]
     ],
     [
@@ -1735,9 +1743,13 @@
       [
         "m",
         "i"
+      ],
+      [
+        "o",
+        "i"
       ]
     ],
-    "Paths vary by deployment. client/ holds only tracked content. Source edits are not automatically installed in the image or an already-running session."
+    "Paths vary by deployment. client/ holds only tracked content; client/knowledge/ ships its READMEs only. Source edits are not automatically installed in the image or an already-running session."
   ],
   [
     "Testing",

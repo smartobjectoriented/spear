@@ -232,7 +232,7 @@ container reaches it through an SSH tunnel you open on your machine.
 
          * - What a SPEAR request starts from
            - How Claude Code gets it
-         * - the rules of ``rules.d`` that apply to the corpus, the rules
+         * - the rules of the knowledge layers that apply to the corpus, the rules
              learned with ``/recall``, the corpus's map, the project's
              identity and its build and test commands
            - rule files in ``~/.claude/rules``, loaded with every session

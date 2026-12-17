@@ -13,6 +13,7 @@ carried, and every setting that changes them.
 
    spear-chat <usage>
    projects
+   knowledge_layers
    retrieval
    context_selection
    context

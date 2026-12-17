@@ -23,10 +23,9 @@ Proj -> Docker : exec docker run --security-opt ... -v STATE:/state ... IMAGE
 Docker -> Entry : /opt/spear/entrypoint.sh
 opt SPEAR_PROJECT_PRIVATE is set
   Entry -> Content : . /opt/spear/project-content.sh
-  Content -> Content : _spear_merge rules.d / skills / benches\n(image copy, then project copy)
-  opt spear-private/knowledge.sqlite3 (not a symlink)
+  opt spear-private/client/knowledge/rag/knowledge.sqlite3 (not a symlink)
     Content -> Content : mktemp common dir; symlink the image's\n/opt/spear/common entries; copy knowledge.sqlite3
-    Content -> Cons : spear-chat setup consolidate --into <tmp>/knowledge.sqlite3\nspear-private/knowledge.sqlite3 --apply
+    Content -> Cons : spear-chat setup consolidate --into <tmp>/knowledge.sqlite3\n.../rag/knowledge.sqlite3 --apply
     Cons --> Content : status
     alt merged
       Content -> Content : export SPEAR_COMMON_STATE_DIR=<tmp>
@@ -38,4 +37,5 @@ end
 Entry -> Entry : spear-chat setup sandbox-probe;\nspear-chat corpus check; spear-chat standard check
 Entry -> Entry : . embed-endpoint.sh (SPEAR_EMBED_URL)
 Entry -> Chat : exec $BIN/spear-chat
+Chat -> Chat : knowledge layers: /opt/spear/client/knowledge,\nthen spear-private/client/knowledge above the session
 @enduml

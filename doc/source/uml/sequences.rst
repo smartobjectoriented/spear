@@ -270,7 +270,7 @@ The container start of a project image
 
 .. rst-class:: center
 
-*spear inside a project: hand-over to the project launcher, docker run, project content merged*
+*spear inside a project: hand-over to the project launcher, docker run, project knowledge merged*
 
 The general launcher (``scripts/docker/spear``, reached through
 ``scripts/spear``) walks up from the working directory. When it finds a
@@ -278,11 +278,13 @@ The general launcher (``scripts/docker/spear``, reached through
 same script installed by ``scripts/spear-init``. That launcher reads
 ``image.env`` and ``local.conf``, chooses the local image before the registry
 one, mounts the index volumes and passes ``SPEAR_PROJECT_PRIVATE`` when it is
-started inside the project. In the container, ``docker/entrypoint.sh`` sources
-``docker/project-content.sh``. That script overlays the project's rules,
-skills and benches, and merges ``spear-private/knowledge.sqlite3`` into a
-session-local copy of the common state with ``spear-chat setup consolidate``. The
-image is never written. See :ref:`container` and :ref:`projects`.
+started inside the project. The project tree is mounted, so the session
+reads its knowledge layer, ``spear-private/client/knowledge``, in place
+above its directory (:ref:`knowledge_layers`). In the container,
+``docker/entrypoint.sh`` sources ``docker/project-content.sh``, which merges
+``rag/knowledge.sqlite3`` of that layer into a session-local copy of the
+common state with ``spear-chat setup consolidate``. The image is never
+written. See :ref:`container` and :ref:`projects`.
 
 .. _uml_seq_knowledge_publish:
 
@@ -306,12 +308,12 @@ Publishing a project's knowledge
 
 .. rst-class:: center
 
-*spear-knowledge-publish merging a user's knowledge into spear-private/knowledge.sqlite3*
+*spear-knowledge-publish merging a user's knowledge into spear-private/client/knowledge/rag/knowledge.sqlite3*
 
 ``scripts/spear-knowledge-publish`` needs only docker: it runs the image's own
 ``spear-chat setup consolidate`` (``Consolidate::main()`` in
 ``src/client/cli/consolidate.cpp``) with the user's state mounted read-only
-and ``spear-private`` read-write. Without ``--apply`` the common store is an
+and ``spear-private/client/knowledge/rag`` read-write. Without ``--apply`` the common store is an
 in-memory copy, so the run only reports. ``workspace_knowledge_consolidate()``
 (``src/client/state/workspace_knowledge.cpp``) classifies each record of the
 project's workspaces (``WORKSPACE_KNOWLEDGE_ADDED`` … ``_CONFLICT``). Only

@@ -350,14 +350,12 @@ static const char *resolve_base_url(const AnthropicCredentials *self,
  * @brief Fills empty profile fields from the matching environment variables.
  *
  * @param config  The config dict.
- * @param auth    Its authentication dict.
  */
 
-static void fill_missing_from_env(sp_val *config, sp_val *auth)
+static void fill_missing_from_env(sp_val *config)
 {
 	static const char *const pairs[][2] = {
 		{ "base_url", "ANTHROPIC_BASE_URL" },
-		{ "organization_id", "ANTHROPIC_ORGANIZATION_ID" },
 		{ "workspace_id", "ANTHROPIC_WORKSPACE_ID" },
 	};
 	const char *value;
@@ -369,11 +367,6 @@ static void fill_missing_from_env(sp_val *config, sp_val *auth)
 		if (!spv_truthy(spv_get(config, pairs[i][0])) && value)
 			spv_set_str(config, pairs[i][0], value);
 	}
-
-	value = env_nonempty("ANTHROPIC_SCOPE");
-
-	if (!spv_truthy(spv_get(auth, "scope")) && value)
-		spv_set_str(auth, "scope", value);
 }
 
 /**
@@ -440,7 +433,7 @@ static sp_val *load_config(AnthropicCredentials *self)
 				"shape: {\"authentication\": {\"type\": \"%s\"|\"%s\", ...}, ...}",
 				self->config_path, AUTH_TYPE_OIDC_FEDERATION, AUTH_TYPE_USER_OAUTH));
 
-	fill_missing_from_env(config, auth);
+	fill_missing_from_env(config);
 	self->base_url = resolve_base_url(self, config);
 
 	if (require_https(self->base_url, sp_cat(self->config_path, ": base_url", NULL)) < 0)

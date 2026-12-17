@@ -336,9 +336,6 @@ else
         # 32k is what a laptop holds; the health check below waits on :8080.
         : "${SPEAR_SERVER_CTX:=${SPEAR_CTX:-32768}}"
         : "${SPEAR_SERVER_PORT:=8080}"
-        [ -n "${SPEAR_NCPUMOE:-}" ] && : "${SPEAR_SERVER_NCPUMOE:=$SPEAR_NCPUMOE}"
-        [ -n "${SPEAR_THREADS:-}" ] && : "${SPEAR_SERVER_THREADS:=$SPEAR_THREADS}"
-        [ -n "${SPEAR_NGL:-}" ] && : "${SPEAR_SERVER_NGL:=$SPEAR_NGL}"
         export SPEAR_SERVER_LLAMA_BIN SPEAR_SERVER_MODEL SPEAR_SERVER_CTX \
                SPEAR_SERVER_PORT
         [ -n "${SPEAR_SERVER_LORA:-}" ] && export SPEAR_SERVER_LORA

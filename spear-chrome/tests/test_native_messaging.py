@@ -136,9 +136,11 @@ class TestNativeRegistry(unittest.TestCase):
     def test_open_page_contains_only_public_request(self):
         route = "session-" + "a" * 32 + "." + PAIR
         with mock.patch.object(nm, "browser_process", return_value=(False, 101, "/opt/google/chrome/chrome", [], "123")), \
+                mock.patch.object(nm, "raise_request_window") as raised, \
                 mock.patch.object(nm.subprocess, "Popen") as popen:
             popen.return_value.wait.return_value = 0
             self.assertTrue(nm.open_request(route))
+            raised.assert_called_once()
             argv = popen.call_args.args[0]
             self.assertEqual(argv[-1], nm.ORIGIN + "connect.html?request=" + route)
             self.assertNotIn("ws://", " ".join(argv))

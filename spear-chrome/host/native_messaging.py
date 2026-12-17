@@ -28,6 +28,7 @@ PAIR = re.compile(r"pair-[a-z0-9_]{8}-[0-9a-f]{32}")
 CID = re.compile(r"[0-9a-f]{64}")
 ADDRESS = re.compile(r"ws://127\.0\.0\.1:([1-9][0-9]{0,4})/extension/[0-9a-f]{64}")
 HELPER = "/run/spear-browser/show_pairing.py"
+REQUEST_TITLE = "Connect to SPEAR"
 
 
 def private_dir(path):
@@ -246,7 +247,9 @@ def browser_process():
             if exe.name not in ("chrome", "chromium", "chromium-browser"):
                 continue
             argv = (proc / "cmdline").read_bytes().decode("utf-8", "replace").split("\0")
-            if any(arg.startswith("--type=") for arg in argv):
+            # Chrome rewrites the command line of its helper processes into
+            # one string: their --type= is then inside the first word.
+            if any(arg.startswith("--type=") or " --type=" in arg for arg in argv):
                 continue
             flags = [arg for arg in argv[1:] if arg.startswith(("--user-data-dir=", "--profile-directory="))]
             candidates.append((exe.name != "chrome", int(proc.name), str(exe), flags, proc_start(int(proc.name))))
@@ -339,13 +342,27 @@ def open_request(route):
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                  start_new_session=True)
         try:
-            return child.wait(timeout=4) == 0
+            opened = child.wait(timeout=4) == 0
         except subprocess.TimeoutExpired:
             # Don't kill a browser if the existing process took over the
             # launch. Leave manual pairing available.
             return False
     except OSError:
         return False
+    if opened:
+        raise_request_window()
+    return opened
+
+
+def raise_request_window():
+    # A running Chrome opens the request in a tab of its window without
+    # raising it, and the approval waits behind other windows. The title
+    # follows the new tab a moment after the launch.
+    for _ in range(10):
+        if focus_browser(REQUEST_TITLE):
+            return True
+        time.sleep(0.3)
+    return False
 
 
 def watch(root, folder):

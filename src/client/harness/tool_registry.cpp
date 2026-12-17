@@ -880,7 +880,9 @@ static bool add_spec(Vec *specs, const char *name, const char *description,
  *
  * In order: bash, edit_file, write_file, append_file, delete_file, remember,
  * plan_change, search_corpus, search_internet, fetch_url, gitlab_mr_status,
- * gitlab_mr_merge, github_mr_status and github_mr_merge.
+ * gitlab_mr_merge, gitlab_api, gitlab_graphql, gitlab_pipeline_status,
+ * gitlab_job_log, gitlab_pages_status, github_mr_status, github_mr_merge,
+ * browser_list and browser_call.
  *
  * @return A new vector of ToolSpec *; NULL with a pending error.
  */
@@ -1237,6 +1239,131 @@ Vec *ToolRegistry::native_tool_specs()
 		      TOOL_CATEGORY_WEB, TOOL_MUTABILITY_MUTATING,
 		      Strv::of("gitlab:merge", NULL),
 		      Strv::of("ask", "auto", NULL), &opts))
+		return NULL;
+
+	/* gitlab_api */
+
+	properties = spv_dict();
+	spv_set(properties, "method",
+		spv_dict_of("type", spv_str("string"), "enum",
+			    spv_from_strv(Strv::of("GET", "POST", "PUT", "PATCH", "DELETE", NULL)),
+			    "description", spv_str("HTTP method; GET by default"), NULL));
+	spv_set(properties, "path",
+		spv_dict_of("type", spv_str("string"), "description",
+			    spv_str("API path relative to /api/v4, with its query, e.g. "
+				    "\"projects/:id/pipelines?ref=main\"; :id is the configured "
+				    "project, :group its group"), NULL));
+	spv_set(properties, "body",
+		spv_dict_of("type", spv_str("object"), "description",
+			    spv_str("JSON body of a POST, PUT, PATCH or DELETE"), NULL));
+	spv_set(properties, "max_pages",
+		spv_dict_of("type", spv_str("integer"), "description",
+			    spv_str("pages of a list to follow, 1 to 10; 1 by default"), NULL));
+	required = spv_from_strv(Strv::of("path", NULL));
+	opts = (struct tool_spec_opts){ 0 };
+	opts.handler_key = "gitlab_api";
+
+	if (!add_spec(specs, "gitlab_api",
+		      "Call the GitLab REST API (v4) with the operator's token: ANY path, ANY "
+		      "method. Use it for everything hosted on GitLab -- Pages, pipelines, jobs, "
+		      "merge requests, issues, epics, branches, tags, releases, wikis, labels, "
+		      "milestones, variables -- instead of fetch_url, which cannot sign in. "
+		      "`path` is relative to /api/v4: \"projects/:id/pages\", "
+		      "\"projects/:id/pipelines?ref=main&per_page=5\", "
+		      "\"projects/:id/jobs?scope[]=failed\", \"projects/:id/merge_requests?state=opened\", "
+		      "\"projects/:id/issues?state=opened\", "
+		      "\"projects/:id/repository/files/README.md/raw?ref=main\", "
+		      "\"groups/:group/epics\". Another project is named by its URL-encoded path "
+		      "(projects/group%2Fproject/...). Writes: POST projects/:id/issues "
+		      "{title, description}; POST projects/:id/repository/branches {branch, ref}; "
+		      "POST groups/:group/epics {title}. A write is asked of the operator unless "
+		      "the session runs in auto mode. Lists come 20 per page: pass per_page and "
+		      "max_pages; the result names the next page. The output is compact JSON, cut "
+		      "at a size limit.",
+		      required_object(properties, required),
+		      TOOL_CATEGORY_WEB, TOOL_MUTABILITY_CONDITIONAL,
+		      NULL, NULL, &opts))
+		return NULL;
+
+	/* gitlab_graphql */
+
+	properties = spv_dict();
+	spv_set(properties, "query",
+		spv_dict_of("type", spv_str("string"), "description",
+			    spv_str("the GraphQL document"), NULL));
+	spv_set(properties, "variables",
+		spv_dict_of("type", spv_str("object"), "description",
+			    spv_str("its variables"), NULL));
+	required = spv_from_strv(Strv::of("query", NULL));
+	opts = (struct tool_spec_opts){ 0 };
+	opts.handler_key = "gitlab_graphql";
+
+	if (!add_spec(specs, "gitlab_graphql",
+		      "Send one GraphQL document to GitLab's /api/graphql with the operator's "
+		      "token. Use it for what REST lacks, such as work items and the new epics: "
+		      "mutation { workItemCreate(input: {namespacePath: \"group\", title: \"t\", "
+		      "workItemTypeId: \"gid://gitlab/WorkItems::Type/<id>\"}) { workItem { id "
+		      "webUrl } errors } }. A query only reads; a mutation is asked of the "
+		      "operator unless the session runs in auto mode.",
+		      required_object(properties, required),
+		      TOOL_CATEGORY_WEB, TOOL_MUTABILITY_CONDITIONAL,
+		      NULL, NULL, &opts))
+		return NULL;
+
+	/* gitlab_pipeline_status */
+
+	properties = spv_dict();
+	spv_set(properties, "ref",
+		spv_dict_of("type", spv_str("string"), "description",
+			    spv_str("branch or tag; the default branch when omitted"), NULL));
+	required = spv_list();
+	opts = (struct tool_spec_opts){ 0 };
+	opts.handler_key = "gitlab_pipeline_status";
+
+	if (!add_spec(specs, "gitlab_pipeline_status",
+		      "The latest GitLab pipeline of a branch or tag of the configured project, "
+		      "with every job's stage, status, id and duration. Read-only.",
+		      required_object(properties, required),
+		      TOOL_CATEGORY_WEB, TOOL_MUTABILITY_READ_ONLY,
+		      NULL, NULL, &opts))
+		return NULL;
+
+	/* gitlab_job_log */
+
+	properties = spv_dict();
+	spv_set(properties, "job_id",
+		spv_dict_of("type", spv_str("integer"), "description",
+			    spv_str("the job id"), NULL));
+	spv_set(properties, "tail_bytes",
+		spv_dict_of("type", spv_str("integer"), "description",
+			    spv_str("bytes of the end of the log, 8000 by default, 64000 at most"), NULL));
+	required = spv_from_strv(Strv::of("job_id", NULL));
+	opts = (struct tool_spec_opts){ 0 };
+	opts.handler_key = "gitlab_job_log";
+
+	if (!add_spec(specs, "gitlab_job_log",
+		      "The end of one GitLab CI job's log, cleaned of terminal sequences, with "
+		      "the job's name, stage, status and pipeline. Read-only.",
+		      required_object(properties, required),
+		      TOOL_CATEGORY_WEB, TOOL_MUTABILITY_READ_ONLY,
+		      NULL, NULL, &opts))
+		return NULL;
+
+	/* gitlab_pages_status */
+
+	properties = spv_dict();
+	required = spv_list();
+	opts = (struct tool_spec_opts){ 0 };
+	opts.handler_key = "gitlab_pages_status";
+
+	if (!add_spec(specs, "gitlab_pages_status",
+		      "Whether the configured project's GitLab Pages are generated: the Pages "
+		      "access level, the site URL and deployments, and the latest pages job "
+		      "with its status and date. Use it instead of fetching the site, which may "
+		      "need a login. Read-only.",
+		      required_object(properties, required),
+		      TOOL_CATEGORY_WEB, TOOL_MUTABILITY_READ_ONLY,
+		      NULL, NULL, &opts))
 		return NULL;
 
 	/* github_mr_status */

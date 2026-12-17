@@ -431,7 +431,65 @@ static char *print_handler(ToolHandlerResult *result)
 }
 
 /**
- * @brief The operator's `!gitlab status|checks|merge` commands.
+ * @brief The operator's general GitLab commands: an API call, GraphQL, the reports.
+ *
+ * `!gitlab <METHOD> <path> [json]` and `!gitlab graphql <document>` keep the
+ * text after the path or the word whole, so a JSON body or a document may
+ * hold spaces.
+ *
+ * @param arg    What follows `!gitlab`.
+ * @param words  @p arg split on blanks.
+ * @param done   Receives whether the command was one of these.
+ * @return What the handler answered; NULL when nothing ran, or with a pending error.
+ */
+
+static char *handle_gitlab_api_command(const char *arg, const Strv *words, bool *done)
+{
+	const char *action = words->items[0];
+	char *head, *rest, *path, *body;
+
+	*done = true;
+	sp_partition(sp_strip(arg), " ", &head, &rest);
+	rest = sp_strip(rest);
+
+	if (sp_streq(action, "pages") && words->len == 1)
+		return print_handler(tool_handlers_registered_gitlab_pages_status(NULL, spv_dict()));
+
+	if (sp_streq(action, "pipeline") && words->len <= 2)
+		return print_handler(tool_handlers_registered_gitlab_pipeline_status(
+			NULL, spv_dict_of("ref", spv_str(words->len == 2 ? words->items[1] : ""),
+					  NULL)));
+
+	if (sp_streq(action, "log") && (words->len == 2 || words->len == 3)) {
+		int64_t job, tail = 0;
+
+		if (gitlab_iid(words->items[1], &job) &&
+		    (words->len == 2 || gitlab_iid(words->items[2], &tail)))
+			return print_handler(tool_handlers_registered_gitlab_job_log(
+				NULL, spv_dict_of("job_id", spv_int(job), "tail_bytes",
+						  spv_int(tail), NULL)));
+	}
+
+	if (sp_streq(action, "graphql") && !sp_empty(rest))
+		return print_handler(tool_handlers_registered_gitlab_graphql(
+			NULL, spv_dict_of("query", spv_str(rest), NULL)));
+
+	if (Re::fullmatch_p("GET|POST|PUT|PATCH|DELETE", SP_RE_I, action) && words->len >= 2) {
+		sp_partition(rest, " ", &path, &body);
+
+		return print_handler(tool_handlers_registered_gitlab_api(
+			NULL, spv_dict_of("method", spv_str(sp_upper(action)), "path", spv_str(path),
+					  "body", spv_str(sp_strip(body)), "max_pages", spv_int(1),
+					  NULL)));
+	}
+
+	*done = false;
+
+	return NULL;
+}
+
+/**
+ * @brief The operator's `!gitlab` commands: merge requests, API calls and reports.
  *
  * The same handlers and gates as the model's tools: typing the command is a
  * request like any other, and ask mode still asks. `--skip-ci` is parsed here,
@@ -449,8 +507,15 @@ static char *handle_gitlab_command(const char *arg)
 	const char *usage = C_ERR "Usage: !gitlab status <iid>\n"
 			    "       !gitlab checks <iid>\n"
 			    "       !gitlab merge <iid> <full-40-hex-sha> [--skip-ci "
-			    "[--cancel-pending-ci=ID]]" C_RST;
+			    "[--cancel-pending-ci=ID]]\n"
+			    "       !gitlab pages\n"
+			    "       !gitlab pipeline [ref]\n"
+			    "       !gitlab log <job-id> [tail-bytes]\n"
+			    "       !gitlab GET|POST|PUT|PATCH|DELETE <path> [json body]\n"
+			    "       !gitlab graphql <document>" C_RST;
 	const char *action;
+	char *answer;
+	bool done;
 	int64_t iid;
 
 	if (!words->len) {
@@ -458,6 +523,11 @@ static char *handle_gitlab_command(const char *arg)
 
 		return NULL;
 	}
+
+	answer = handle_gitlab_api_command(arg, words, &done);
+
+	if (done && (answer || sp_err()))
+		return answer;
 
 	action = words->items[0];
 	rest = Strv::slice(words, 1, SP_END);
@@ -479,8 +549,6 @@ static char *handle_gitlab_command(const char *arg)
 			return NULL;
 		}
 
-		terminal_ui_tool_use("GitLab", sp_fmt("status !%lld", (long long)iid), C_TOOL);
-
 		return print_handler(tool_handlers_registered_gitlab_mr_status(
 			NULL, spv_dict_of("iid", spv_int(iid), NULL)));
 	}
@@ -488,7 +556,7 @@ static char *handle_gitlab_command(const char *arg)
 	if (sp_streq(action, "merge") && rest->len >= 2 && rest->len <= 4) {
 		bool skip_ci = false, has_cancel = false;
 		int64_t cancel_id = 0;
-		char *sha, *label;
+		char *sha;
 		sp_val *args;
 
 		if (sp_startswith(rest->items[rest->len - 1], "--cancel-pending-ci=")) {
@@ -531,15 +599,6 @@ static char *handle_gitlab_command(const char *arg)
 			return NULL;
 		}
 
-		label = sp_fmt("merge !%lld %s…", (long long)iid, sp_slice(sha, 0, 12));
-
-		if (skip_ci)
-			label = sp_cat(label, " --skip-ci", NULL);
-
-		if (has_cancel)
-			label = sp_fmt("%s --cancel-pending-ci=%lld", label, (long long)cancel_id);
-
-		terminal_ui_tool_use("GitLab", label, C_TOOL);
 		args = spv_dict_of("iid", spv_int(iid), "expected_sha", spv_str(sha), NULL);
 
 		/* The same handler, policy and authorisation: the command bypasses no gate. */

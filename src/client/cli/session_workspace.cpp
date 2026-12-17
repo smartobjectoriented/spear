@@ -732,22 +732,18 @@ const char *session_workspace_outside_read(const char *path)
 }
 
 /**
- * @brief Asks the operator to approve an action, as the execution mode allows.
+ * @brief Asks the operator, as the execution mode allows.
  *
- * Auto mode accepts and says so, safe mode refuses without asking. The answer
- * typed is kept out of the input history.
- *
- * @param prompt  The question.
+ * @param prompt     The question.
+ * @param safe_asks  Safe mode asks too, instead of refusing.
  * @return True when approved.
  */
 
-bool session_workspace_confirm(const char *prompt)
+static bool confirm(const char *prompt, bool safe_asks)
 {
 	const char *last;
 	char *answer;
 	int64_t n;
-
-	ensure_init();
 
 	if (st.execution_mode == EXECUTION_MODE_AUTO) {
 		printf("  %s " C_DIM "— auto-accepted (bypass permissions)" C_RST "\n", prompt);
@@ -755,7 +751,7 @@ bool session_workspace_confirm(const char *prompt)
 		return true;
 	}
 
-	if (st.execution_mode == EXECUTION_MODE_SAFE)
+	if (st.execution_mode == EXECUTION_MODE_SAFE && !safe_asks)
 		return false;
 
 	printf("  %s\n", prompt);
@@ -784,6 +780,40 @@ bool session_workspace_confirm(const char *prompt)
 	return sp_streq(answer, "") || sp_streq(answer, "1") || sp_streq(answer, "o") ||
 	       sp_streq(answer, "oui") || sp_streq(answer, "y") || sp_streq(answer, "yes");
 }
+
+/**
+ * @brief Asks the operator to approve an action, as the execution mode allows.
+ *
+ * Auto mode accepts and says so, safe mode refuses without asking. The answer
+ * typed is kept out of the input history.
+ *
+ * @param prompt  The question.
+ * @return True when approved.
+ */
+
+bool session_workspace_confirm(const char *prompt)
+{
+	ensure_init();
+
+	return confirm(prompt, false);
+}
+
+/**
+ * @brief Asks the operator to approve a write to a remote service.
+ *
+ * Auto mode accepts and says so; safe and ask mode both ask, once.
+ *
+ * @param prompt  The question.
+ * @return True when approved.
+ */
+
+bool session_workspace_confirm_remote_write(const char *prompt)
+{
+	ensure_init();
+
+	return confirm(prompt, true);
+}
+
 
 /**
  * @brief Approval callback the policies call in ask mode.
@@ -941,6 +971,29 @@ void session_workspace_audit_mutation_result(const char *action, const char *res
 	opts.command = command;
 
 	if (audit(action, st.execution_mode, spv_bool(true), result, &opts) < 0)
+		audit_lost(action);
+}
+
+/**
+ * @brief Records one call to a remote API, read or write, metadata only.
+ *
+ * @param action    Name of the action.
+ * @param summary   Method, path without query, status and byte counts.
+ * @param ok        Whether the call succeeded.
+ * @param approved  A bool when the operator was asked or the mode approved; NULL for a read.
+ * @param required  The capabilities the call needs: network, and remote:write for a write.
+ */
+
+void session_workspace_audit_remote_call(const char *action, const char *summary, bool ok,
+					 sp_val *approved, const Set *required)
+{
+	struct audit_logger_record_mutation_opts opts = { 0 };
+
+	ensure_init();
+	opts.required_capabilities = required;
+
+	if (audit(action, st.execution_mode, approved,
+		  ToolResult::create(ok ? "ok" : "failed", summary), &opts) < 0)
 		audit_lost(action);
 }
 

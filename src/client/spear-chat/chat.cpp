@@ -3008,6 +3008,10 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 		Set::has(session_workspace_capability_policy()->for_mode(
 					      session_workspace_execution_mode()),
 			 tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GITLAB_MERGE));
+	request_opts.gitlab_api_enabled =
+		tool_handlers_network_enabled() &&
+		(!sp_empty(sp_env_get("SPEAR_GITLAB_TOKEN", "")) ||
+		 !sp_empty(sp_env_get("SPEAR_GITLAB_TOKEN_FILE", "")));
 	request_opts.github_merge_enabled =
 		tool_handlers_network_enabled() &&
 		!sp_empty(sp_env_get("SPEAR_GITHUB_OWNER", "")) &&

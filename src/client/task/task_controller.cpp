@@ -117,6 +117,7 @@ TaskRequest *TaskRequest::create(const char *objective, AgentContext *context,
 	self->coding_core = opts->coding_core;
 	self->retrieval_available = opts->retrieval_available;
 	self->gitlab_merge_enabled = opts->gitlab_merge_enabled;
+	self->gitlab_api_enabled = opts->gitlab_api_enabled;
 	self->github_merge_enabled = opts->github_merge_enabled;
 	self->browser_enabled = opts->browser_enabled;
 	self->enable_review_repair = opts->enable_review_repair;
@@ -583,6 +584,9 @@ static ToolView *full_registry_view(TaskController *self,
 		if (!request->gitlab_merge_enabled && sp_streq(spec->name, "gitlab_mr_merge"))
 			continue;
 
+		if (!request->gitlab_api_enabled && tool_exposure_gitlab_api_tool(spec->name))
+			continue;
+
 		if (!request->github_merge_enabled && sp_streq(spec->name, "github_mr_merge"))
 			continue;
 
@@ -644,6 +648,7 @@ static ToolView *select_view(TaskController *self, TaskRequest *request)
 	opts.toolset = coding ? "coding" : NULL;
 	opts.retrieval_unavailable = !request->retrieval_available;
 	opts.gitlab_merge_enabled = request->gitlab_merge_enabled;
+	opts.gitlab_api_enabled = request->gitlab_api_enabled;
 	opts.github_merge_enabled = request->github_merge_enabled;
 	opts.browser_enabled = request->browser_enabled;
 

@@ -8,6 +8,7 @@
 
 #include <client/cli/chat_settings.h>
 #include <client/cli/corpus_registry.h>
+#include <client/cli/knowledge_layers.h>
 #include <client/cli/session_workspace.h>
 #include <client/context/skill_library.h>
 #include <client/context/workspace_context.h>
@@ -23,51 +24,59 @@
 static KnowledgeStore *opened_store;
 
 /**
- * @brief Directory of the shipped skills.
+ * @brief Skill directories of the knowledge layers, lowest first.
  *
- * @return SPEAR_SKILLS_DIR when set, else the install's skills directory.
+ * @return skills/ of each of the session's layers.
+ */
+
+Strv *knowledge_commands_skills_dirs(void)
+{
+	Strv *roots = knowledge_layers_roots();
+	Strv *dirs = Strv::create();
+	size_t i;
+
+	for (i = 0; i < roots->len; i++)
+		dirs->push(sp_path_join(roots->items[i], KNOWLEDGE_LAYERS_SKILLS, NULL));
+
+	return dirs;
+}
+
+/**
+ * @brief Skill directory of the highest knowledge layer, where skills are saved.
+ *
+ * @return skills/ of the project layer when the session has one, else of
+ *         the harness layer.
  */
 
 const char *knowledge_commands_skills_dir(void)
 {
-	static const char *dir;
+	Strv *dirs = knowledge_commands_skills_dirs();
 
-	if (!dir)
-		dir = chat_settings_resource_dir("SPEAR_SKILLS_DIR", "skills");
-
-	return dir;
+	return dirs->items[dirs->len - 1];
 }
 
 /**
- * @brief Directory skills are saved in when the shipped library is not the user's to write.
+ * @brief Directory skills are saved in when the highest layer is not the user's to write.
  *
- * @return The directory, under the state directory; NULL when the shipped
- *         library itself can be written.
+ * @return The directory, under the state directory; NULL when the highest
+ *         layer's library can be written.
  */
 
 const char *knowledge_commands_own_skills_dir(void)
 {
-	static const char *dir;
-	static bool settled;
-
-	if (!settled) {
-		dir = Skill::library_own_directory(knowledge_commands_skills_dir(),
-						  chat_settings_state_dir());
-		settled = true;
-	}
-
-	return dir;
+	return Skill::library_own_directory(knowledge_commands_skills_dir(),
+					   chat_settings_state_dir());
 }
 
 /**
- * @brief Loads the library a session works from: the shipped skills and the user's.
+ * @brief Loads the library a session works from: the layers' skills and the user's.
  *
  * @return The skills: Skill *.
  */
 
 Vec *knowledge_commands_load_skills(void)
 {
-	return Skill::library_load_layered(knowledge_commands_skills_dir(),
+	return Skill::library_load_layered(knowledge_commands_skills_dirs(),
 					  knowledge_commands_own_skills_dir());
 }
 
@@ -96,8 +105,10 @@ char *knowledge_commands_skill_save(const char *name, const char *content,
 	Vec *library;
 	const char *revised;
 
-	skill = Skill::library_save_layered(knowledge_commands_skills_dir(),
-					   knowledge_commands_own_skills_dir(), name, content, &opts);
+	skill = Skill::library_save_layered(knowledge_commands_skills_dirs(),
+					   sp_or(knowledge_commands_own_skills_dir(),
+						 knowledge_commands_skills_dir()),
+					   name, content, &opts);
 
 	if (!skill) {
 		char *msg;

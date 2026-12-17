@@ -12,6 +12,7 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 
+#include <client/cli/knowledge_layers.h>
 #include <common/sp_args.h>
 #include <common/sp_fs.h>
 #include <common/sp_proc.h>
@@ -89,18 +90,24 @@ static sp_val *read_json(const char *path)
 /**
  * @brief Reads the host registry and the image registry.
  *
- * @param host   Receives the host registry, projects.json of the
- *               configuration directory.
- * @param image  Receives docker/projects.docker.json.
+ * @param layers  The knowledge layers the image is built from, lowest
+ *                first, whose corpus declarations join the host registry
+ *                under its own entries.
+ * @param host    Receives the host registry, projects.json of the
+ *                configuration directory.
+ * @param image   Receives docker/projects.docker.json.
  * @return 0, or -1 with a pending error.
  * @exception OSError, JSONDecodeError when either cannot be read.
  */
 
-int stage_corpora_registries(sp_val **host, sp_val **image)
+int stage_corpora_registries(const Strv *layers, sp_val **host, sp_val **image)
 {
 	*host = read_json(sp_app_config_file("projects.json"));
 	if (!*host)
 		return -1;
+
+	if (spv_is_dict(*host))
+		knowledge_layers_add_declared(*host, layers);
 
 	*image = read_json(sp_path_div(sp_app_root(), "docker", "projects.docker.json", NULL));
 
@@ -638,6 +645,10 @@ int stage_corpora_main(int argc, char **argv)
 			    "nor carried by the repository itself" }));
 	ap->add("--inherit-registry", SP_TEMP(struct sp_args_opt, {
 		    .type = &sp_args_type_path, .help = "registry carried by the base image" }));
+	ap->add("--knowledge", SP_TEMP(struct sp_args_opt, { .action = SP_ARGS_APPEND,
+		    .dflt = spv_list(),
+		    .help = "a knowledge layer whose rag/projects.json declares corpora, "
+			    "lowest first; repeatable" }));
 	ap->add("out", NULL);
 	args = ap->parse_argv(argc, argv);
 	if (!args)
@@ -665,7 +676,7 @@ int stage_corpora_main(int argc, char **argv)
 		return 0;
 	}
 
-	if (stage_corpora_registries(&host, &image))
+	if (stage_corpora_registries(Args::get_strv(args, "knowledge"), &host, &image))
 		goto fail;
 
 	/*

@@ -119,14 +119,10 @@ COPY --chmod=0777 --from=index . $APP/vector-store/
 COPY --from=build /out/ /
 COPY *.md $APP/
 COPY agent/ $APP/agent/
-# rules.d/, skills/ and benches/ are CONTENT, and a deployment's own copy is
-# usually not in the repository -- see build.sh, which resolves each to the
-# in-tree directory, to its SPEAR_*_DIR, or to an empty one. An empty context
-# still creates the directory, so the harness finds a directory with nothing
-# in it rather than no directory at all.
-COPY --from=rules . $APP/rules.d/
-COPY --from=skills . $APP/skills/
-COPY --from=benches . $APP/benches/
+# The knowledge is CONTENT, staged by build.sh from the checkout's
+# client/knowledge: what git tracks of it for a public image, what the baked
+# corpora admit for a reds one, all of it for a private one.
+COPY --from=knowledge . $APP/knowledge/
 COPY eval/ $APP/eval/
 COPY deploy/ $APP/deploy/
 COPY --from=repo docker/projects.docker.json $APP/projects.json

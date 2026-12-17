@@ -1,8 +1,9 @@
 # A company's commons, built on the harness runtime.
 #
 # It carries what every project of the company needs: the shared build system
-# and corpora (its family included), the prebuilt index, the
-# common rules / skills / benches, the standards and the common knowledge seed.
+# and corpora (its family included), the prebuilt index, the knowledge (the
+# harness's and the base spear-private's), the standards and the common
+# knowledge seed.
 # It is private whenever it bakes a non-public tree -- which it does, so it is.
 # Dockerfile.project builds one project's delta on top of this.
 #
@@ -22,13 +23,13 @@ RUN test -x /opt/spear/llama/llama-server
 # The prebuilt index, cut to the commons corpora. The store opens its sqlite
 # files read-write even to query, so it must be writable by whichever uid runs.
 
-COPY --chmod=0777 --from=index . $APP/vector-store/
+COPY --chmod=0777 --from=index . $APP/knowledge/index/base/
+ENV SPEAR_SHIPPED_DB_PATH=$APP/knowledge/index/base
 
-# The common content, merged over the harness's empty directories.
+# The knowledge layers, harness and base spear-private, assembled by
+# spear-tools stage-content over the harness's empty directories.
 
-COPY --from=rules . $APP/rules.d/
-COPY --from=skills . $APP/skills/
-COPY --from=benches . $APP/benches/
+COPY --from=knowledge . $APP/knowledge/
 
 # The commons registry, and the shared notes. A bind mount on /corpora/spear
 # shadows them for a host that has the spear checkout.

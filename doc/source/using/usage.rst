@@ -183,7 +183,7 @@ A running container must be relaunched to add an import.
 Session commands:
 
    ``/search <q>`` ``/cd`` ``/reindex`` ``/corpus`` ``/history``
-   ``/skills`` ``/undo`` ``/clear`` (``/new``) ``/session`` ``/tools``
+   ``/skills`` ``/rules`` ``/undo`` ``/clear`` (``/new``) ``/session`` ``/tools``
    ``/model`` (``/switch``)
 
 ``/cd [DIR]``

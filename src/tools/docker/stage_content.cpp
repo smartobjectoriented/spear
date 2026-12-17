@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Stages the rules, skills and benches an image carries, judged by their
- * declared scope against the baked corpora and their families.
+ * Stages the knowledge an image carries, judged by the declared scope of
+ * its rules and skills against the baked corpora and their families.
  */
 
 #include <tools/docker/stage_content.h>
@@ -196,6 +196,18 @@ bool stage_content_skill_verdict(void *ctx, const char *text, const Set *corpora
 }
 
 /**
+ * @brief Tells whether a file is a README.
+ *
+ * @param path  The file.
+ * @return Whether its stem is README, in any case.
+ */
+
+static bool is_readme(const char *path)
+{
+	return sp_streq(sp_upper(sp_path_stem(path)), "README");
+}
+
+/**
  * @brief Copies a kept file into the staged tree and logs it.
  *
  * @param path   The source file.
@@ -223,8 +235,9 @@ int stage_content_place(const char *path, const char *dst, const char *label, co
 /**
  * @brief Stages the files of one content directory.
  *
- * Markdown files other than a README are judged by the verdict; every
- * other file travels as it is. Subdirectories are skipped.
+ * Markdown files are judged by the verdict; a README is left to
+ * stage_content_stage_layers(), and every other file travels as it is.
+ * Subdirectories are skipped.
  *
  * @param src          The content directory; nothing happens when it is
  *                     not a directory.
@@ -261,11 +274,10 @@ int stage_content_stage_dir(const char *src, const char *dst, const char *label,
 		const char *path = paths->items[i];
 		char *name = sp_path_name(path), *text, *why;
 
-		if (sp_fs_is_dir(path))
+		if (sp_fs_is_dir(path) || is_readme(path))
 			continue;
 
-		if (!sp_streq(sp_path_suffix(path), ".md") ||
-		    sp_streq(sp_upper(sp_path_stem(path)), "README")) {
+		if (!sp_streq(sp_path_suffix(path), ".md")) {
 			if (!sp_fs_copy2(path, sp_path_div(dst, name, NULL)))
 				return -1;
 
@@ -322,7 +334,220 @@ static int add_families(Set *families, const sp_val *spec)
 }
 
 /**
- * @brief Program entry: stages the content of an image into OUT.
+ * @brief Stages the rules of one knowledge layer, its corpus maps included.
+ *
+ * @param rules     The layer's rules.d.
+ * @param out       The staged knowledge directory.
+ * @param corpora   The baked corpora.
+ * @param families  The families they declare, casefolded.
+ * @return 0, or -1 with a pending OSError.
+ * @exception OSError when a file cannot be read or copied.
+ */
+
+static int stage_rules(const char *rules, const char *out, const Set *corpora,
+		       const Set *families)
+{
+	char *maps = sp_path_div(rules, "corpora", NULL);
+	char *staged_maps = sp_path_div(out, "rules.d", "corpora", NULL);
+	Strv *found;
+	size_t j;
+
+	if (stage_content_stage_dir(rules, sp_path_div(out, "rules.d", NULL), "rules",
+				    stage_content_rule_verdict, NULL, corpora, families))
+		return -1;
+
+	if (!sp_fs_is_dir(maps))
+		return 0;
+
+	if (sp_fs_mkdir(staged_maps, 0777, true, true))
+		return -1;
+
+	found = sp_fs_iterdir(maps);
+	if (!found)
+		return -1;
+
+	sp_path_sort(found);
+
+	for (j = 0; j < found->len; j++) {
+		const char *path = found->items[j];
+		char *stem = sp_path_stem(path);
+
+		if (sp_fs_is_dir(path) || is_readme(path))
+			continue;
+
+		if (!sp_streq(sp_path_suffix(path), ".md")) {
+			if (!sp_fs_copy2(path, sp_path_div(staged_maps, sp_path_name(path), NULL)))
+				return -1;
+		} else if (Set::has(corpora, stem)) {
+			if (stage_content_place(path, staged_maps, "rules",
+						sp_cat("corpora/ map of ", stem, NULL)))
+				return -1;
+		} else {
+			printf("   rules    corpora/%s  LEFT OUT \xe2\x80\x94 not a baked "
+			       "corpus\n", sp_path_name(path));
+		}
+	}
+
+	return 0;
+}
+
+/**
+ * @brief Stages the benches of one knowledge layer.
+ *
+ * @param benches  The layer's benches.
+ * @param out      The staged knowledge directory.
+ * @param named    Bench file name -> the baked corpus that names it.
+ * @return 0, or -1 with a pending OSError.
+ * @exception OSError when a file cannot be read or copied.
+ */
+
+static int stage_benches(const char *benches, const char *out, const Map *named)
+{
+	char *staged = sp_path_div(out, "benches", NULL);
+	Strv *paths;
+	size_t j;
+
+	if (!sp_fs_is_dir(benches))
+		return 0;
+
+	paths = sp_fs_iterdir(benches);
+	if (!paths)
+		return -1;
+
+	sp_path_sort(paths);
+
+	for (j = 0; j < paths->len; j++) {
+		const char *path = paths->items[j];
+		char *fname = sp_path_name(path), *suffix = sp_path_suffix(path);
+
+		if (sp_fs_is_dir(path) || is_readme(path))
+			continue;
+
+		if (named->has(fname)) {
+			if (stage_content_place(path, staged, "benches",
+						sp_cat("bench of ",
+						       (const char *)named->get(fname), NULL)))
+				return -1;
+		} else if (sp_streq(suffix, ".md") || sp_streq(suffix, ".txt") ||
+			   sp_streq(suffix, "")) {
+			if (!sp_fs_copy2(path, sp_path_div(staged, fname, NULL)))
+				return -1;
+		} else {
+			printf("   benches  %s  LEFT OUT \xe2\x80\x94 no baked corpus names it\n",
+			       fname);
+		}
+	}
+
+	return 0;
+}
+
+/**
+ * @brief Copies the README files of a layer's directory, nothing else.
+ *
+ * @param src  The layer's directory.
+ * @param dst  The staged directory, created.
+ * @return 0, or -1 with a pending OSError.
+ * @exception OSError when a file cannot be copied.
+ */
+
+static int stage_readmes(const char *src, const char *dst)
+{
+	Strv *paths;
+	size_t j;
+
+	if (sp_fs_mkdir(dst, 0777, true, true))
+		return -1;
+
+	if (!sp_fs_is_dir(src))
+		return 0;
+
+	paths = sp_fs_iterdir(src);
+	if (!paths)
+		return -1;
+
+	for (j = 0; j < paths->len; j++) {
+		const char *path = paths->items[j];
+
+		if (sp_fs_is_file(path) && is_readme(path) &&
+		    !sp_fs_copy2(path, sp_path_div(dst, sp_path_name(path), NULL)))
+			return -1;
+	}
+
+	return 0;
+}
+
+/**
+ * @brief Tells whether a knowledge layer belongs to a spear-private tree.
+ *
+ * @param root  The layer, a client/knowledge directory.
+ * @return Whether the directory holding its client/ is spear-private.
+ */
+
+static bool is_private_layer(const char *root)
+{
+	return sp_streq(sp_path_name(sp_path_parent(sp_path_parent(root))), "spear-private");
+}
+
+/**
+ * @brief Stages knowledge layers into one knowledge directory.
+ *
+ * The layers are laid in the order given; a file a later layer names again
+ * replaces the earlier one, and the log says so. The READMEs are the
+ * harness layer's. rag/ and index/ carry nothing else: an image's registry
+ * is generated, its common knowledge merged by the build and its index
+ * staged on its own.
+ *
+ * @param layers    The knowledge layers, lowest first.
+ * @param out       The staged knowledge directory.
+ * @param corpora   The baked corpora.
+ * @param families  The families they declare, casefolded.
+ * @param named     Bench file name -> the baked corpus that names it.
+ * @return 0, or -1 with a pending OSError.
+ * @exception OSError when a file cannot be read or copied.
+ */
+
+int stage_content_stage_layers(const Strv *layers, const char *out, const Set *corpora,
+			       const Set *families, const Map *named)
+{
+	const char *subs[] = { "", "rules.d", "rules.d/corpora", "skills", "benches", "rag",
+			       "index" };
+	size_t i, j;
+
+	for (i = 0; i < SP_ARRAY_LEN(subs); i++) {
+		if (sp_fs_mkdir(sp_path_div(out, subs[i], NULL), 0777, true, true))
+			return -1;
+	}
+
+	for (i = 0; layers && i < layers->len; i++) {
+		const char *root = sp_path_pure(layers->items[i]);
+
+		printf("   layer    %s\n", root);
+
+		/*
+		 * The READMEs explain the image's knowledge directory, and the
+		 * harness's are the ones written for that: a spear-private tree's
+		 * describe the tree.
+		 */
+
+		for (j = 0; j < SP_ARRAY_LEN(subs) && !is_private_layer(root); j++) {
+			if (stage_readmes(sp_path_div(root, subs[j], NULL),
+					  sp_path_div(out, subs[j], NULL)))
+				return -1;
+		}
+
+		if (stage_rules(sp_path_div(root, "rules.d", NULL), out, corpora, families) ||
+		    stage_content_stage_dir(sp_path_div(root, "skills", NULL),
+					    sp_path_div(out, "skills", NULL), "skills",
+					    stage_content_skill_verdict, NULL, corpora, families) ||
+		    stage_benches(sp_path_div(root, "benches", NULL), out, named))
+			return -1;
+	}
+
+	return 0;
+}
+
+/**
+ * @brief Program entry: stages the knowledge of an image into OUT.
  *
  * @param argc  Argument count.
  * @param argv  Arguments, as the file comment shows.
@@ -332,24 +557,22 @@ static int add_families(Set *families, const sp_val *spec)
 int stage_content_main(int argc, char **argv)
 {
 	Args *ap = Args::create(NULL);
-	Strv *bake, *trees, *rules_dirs, *skills_dirs, *benches_dirs, *maps_found;
+	Strv *bake;
 	Set *corpora = Set::create(), *families = Set::create();
 	Map *named = Map::create();
 	sp_val *args, *registry, *specs = spv_dict(), *spec;
-	const char *out, *name, *text, *subs[] = { "rules.d", "skills", "benches" };
-	size_t i, j;
+	const char *out, *name, *text;
+	size_t i;
 
 	ap->add("--bake", SP_TEMP(struct sp_args_opt, { .dflt = spv_str(""),
 		    .help = "comma-separated corpus names" }));
 	ap->add("--registry", SP_TEMP(struct sp_args_opt, {
 		    .dflt = spv_str(sp_path_div(sp_app_root(), "docker", "projects.docker.json",
 						NULL)) }));
-	ap->add("--rules", SP_TEMP(struct sp_args_opt, { .dflt = spv_str("") }));
-	ap->add("--skills", SP_TEMP(struct sp_args_opt, { .dflt = spv_str("") }));
-	ap->add("--benches", SP_TEMP(struct sp_args_opt, { .dflt = spv_str("") }));
-	ap->add("--tree", SP_TEMP(struct sp_args_opt, { .action = SP_ARGS_APPEND,
+	ap->add("--knowledge", SP_TEMP(struct sp_args_opt, { .action = SP_ARGS_APPEND,
 		    .dflt = spv_list(),
-		    .help = "a content tree holding rules.d/, skills/, benches/; repeatable" }));
+		    .help = "a knowledge layer (a client/knowledge directory), lowest first; "
+			    "repeatable" }));
 	ap->add("out", NULL);
 	args = ap->parse_argv(argc, argv);
 	if (!args)
@@ -382,126 +605,18 @@ int stage_content_main(int argc, char **argv)
 	}
 
 	SPV_DICT_FOREACH(specs, name, spec) {
+		sp_val *bench = spv_get(spec, "bench");
+
 		if (add_families(families, spec))
 			goto fail;
-	}
-
-	for (i = 0; i < SP_ARRAY_LEN(subs); i++) {
-		if (sp_fs_mkdir(sp_path_div(out, subs[i], NULL), 0777, true, true))
-			goto fail;
-	}
-
-	trees = Args::get_strv(args, "tree");
-	rules_dirs = Strv::create();
-	skills_dirs = Strv::create();
-	benches_dirs = Strv::create();
-
-	if (!sp_empty(Args::get_str(args, "rules")))
-		rules_dirs->push(sp_path_pure(Args::get_str(args, "rules")));
-	if (!sp_empty(Args::get_str(args, "skills")))
-		skills_dirs->push(sp_path_pure(Args::get_str(args, "skills")));
-	if (!sp_empty(Args::get_str(args, "benches")))
-		benches_dirs->push(sp_path_pure(Args::get_str(args, "benches")));
-
-	for (i = 0; i < trees->len; i++) {
-		rules_dirs->push(sp_path_div(trees->items[i], "rules.d", NULL));
-		skills_dirs->push(sp_path_div(trees->items[i], "skills", NULL));
-		benches_dirs->push(sp_path_div(trees->items[i], "benches", NULL));
-	}
-
-	for (i = 0; i < trees->len; i++)
-		printf("   content  %s\n", sp_path_pure(trees->items[i]));
-
-	for (i = 0; i < rules_dirs->len; i++) {
-		const char *rules = rules_dirs->items[i];
-		char *maps = sp_path_div(rules, "corpora", NULL);
-		char *staged_maps = sp_path_div(out, "rules.d", "corpora", NULL);
-
-		if (stage_content_stage_dir(rules, sp_path_div(out, "rules.d", NULL), "rules",
-					    stage_content_rule_verdict, NULL, corpora, families))
-			goto fail;
-
-		if (!sp_fs_is_dir(maps))
-			continue;
-
-		if (sp_fs_mkdir(staged_maps, 0777, true, true))
-			goto fail;
-
-		maps_found = sp_fs_glob(maps, "*.md");
-		if (!maps_found)
-			goto fail;
-
-		sp_path_sort(maps_found);
-
-		for (j = 0; j < maps_found->len; j++) {
-			const char *path = maps_found->items[j];
-			char *stem = sp_path_stem(path);
-
-			if (Set::has(corpora, stem)) {
-				if (stage_content_place(path, staged_maps, "rules",
-							sp_cat("corpora/ map of ", stem, NULL)))
-					goto fail;
-			} else {
-				printf("   rules    corpora/%s  LEFT OUT \xe2\x80\x94 not a baked "
-				       "corpus\n", sp_path_name(path));
-			}
-		}
-	}
-
-	for (i = 0; i < skills_dirs->len; i++) {
-		if (stage_content_stage_dir(skills_dirs->items[i], sp_path_div(out, "skills", NULL),
-					    "skills", stage_content_skill_verdict, NULL, corpora,
-					    families))
-			goto fail;
-	}
-
-	SPV_DICT_FOREACH(specs, name, spec) {
-		sp_val *bench = spv_get(spec, "bench");
 
 		if (spv_truthy(bench) && spv_is_str(bench))
 			named->set(spv_as_str(bench), (void *)name);
 	}
 
-	for (i = 0; i < benches_dirs->len; i++) {
-		const char *benches = benches_dirs->items[i];
-		char *staged = sp_path_div(out, "benches", NULL);
-		Strv *paths;
-
-		if (sp_fs_mkdir(staged, 0777, true, true))
-			goto fail;
-
-		if (!sp_fs_is_dir(benches))
-			continue;
-
-		paths = sp_fs_iterdir(benches);
-		if (!paths)
-			goto fail;
-
-		sp_path_sort(paths);
-
-		for (j = 0; j < paths->len; j++) {
-			const char *path = paths->items[j];
-			char *fname = sp_path_name(path), *suffix = sp_path_suffix(path);
-
-			if (sp_fs_is_dir(path))
-				continue;
-
-			if (named->has(fname)) {
-				if (stage_content_place(path, staged, "benches",
-							sp_cat("bench of ",
-							       (const char *)named->get(fname),
-							       NULL)))
-					goto fail;
-			} else if (sp_streq(suffix, ".md") || sp_streq(suffix, ".txt") ||
-				   sp_streq(suffix, "")) {
-				if (!sp_fs_copy2(path, sp_path_div(staged, fname, NULL)))
-					goto fail;
-			} else {
-				printf("   benches  %s  LEFT OUT \xe2\x80\x94 no baked corpus names it\n",
-				       fname);
-			}
-		}
-	}
+	if (stage_content_stage_layers(Args::get_strv(args, "knowledge"), out, corpora, families,
+				       named))
+		goto fail;
 
 	return 0;
 

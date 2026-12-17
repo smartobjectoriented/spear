@@ -11,6 +11,7 @@
 
 #include <client/cli/chat_settings.h>
 #include <client/cli/corpus_registry.h>
+#include <client/cli/knowledge_layers.h>
 #include <client/cli/corpus_search.h>
 #include <client/retrieval/vector_store.h>
 #include <common/sp_fs.h>
@@ -652,7 +653,8 @@ static int bake(const char *state, const char *home)
 	sp_print("   knowledge %lld active records", (long long)records);
 
 	skills = bake_state_bake_skills(sp_fmt("%s/skills", state),
-					chat_settings_resource_dir("SPEAR_SKILLS_DIR", "skills"));
+					sp_path_join(knowledge_layers_harness(),
+						     KNOWLEDGE_LAYERS_SKILLS, NULL));
 
 	if (!skills)
 		return -1;
@@ -661,7 +663,8 @@ static int bake(const char *state, const char *home)
 		 skills->len ? sp_cat(": ", sp_join(", ", skills), NULL) : "");
 
 	learned = bake_state_bake_learned_rules(sp_fmt("%s/rules-learned.md", state),
-						chat_settings_rules_dir());
+						sp_path_join(knowledge_layers_harness(),
+							     KNOWLEDGE_LAYERS_RULES, NULL));
 
 	if (learned < 0)
 		return -1;

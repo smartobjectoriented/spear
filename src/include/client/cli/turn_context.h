@@ -193,7 +193,8 @@ bool turn_context_rule_applies(const Strv *scope);
 /**
  * @brief Loads the rules that apply to this session.
  *
- * The *.md files of the rules directory in file-name order, each under a
+ * The *.md files of rules.d across the knowledge layers in file-name order,
+ * a higher layer's file replacing a lower one of the same name, each under a
  * "## Rule: <name>" title without its ordering prefix, then the learned
  * rules. Prints a warning when the result exceeds the rules budget.
  *
@@ -205,15 +206,14 @@ bool turn_context_rule_applies(const Strv *scope);
 char *turn_context_load_rules(void);
 
 /**
- * @brief Gives the directory of the shipped orientation maps, one per corpus name.
+ * @brief Finds the orientation map the knowledge layers hold for a corpus name.
  *
- * Derived from the rules directory: a deployment that relocates its rules
- * relocates the maps with them.
- *
- * @return "<rules directory>/corpora".
+ * @param name  The corpus name.
+ * @return rules.d/corpora/<name>.md of the highest layer that has one; NULL
+ *         when none has.
  */
 
-const char *turn_context_shipped_corpus_rules(void);
+char *turn_context_shipped_corpus_rule(const char *name);
 
 /**
  * @brief Loads the rules of the session's own corpus.

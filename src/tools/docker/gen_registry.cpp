@@ -7,6 +7,7 @@
 
 #include <tools/docker/gen_registry.h>
 
+#include <client/cli/knowledge_layers.h>
 #include <common/sp_fs.h>
 #include <common/sp_hash.h>
 
@@ -71,30 +72,49 @@ sp_val *gen_registry_collection_of(const sp_val *spec, const char *resolved)
  * have one -- and the example in client/ is a template full of `/path/to/...`
  * placeholders, which would bake fictional corpora into the image. An empty
  * registry is the honest answer: the image carries the harness and whatever
- * index the host had, and the operator registers their own trees.
+ * index the host had, and the operator registers their own trees. The
+ * corpora the image's knowledge layers declare (rag/projects.json) and the
+ * machine does not name are added.
  *
+ * @param layers  The knowledge layers the image is built from, lowest first.
  * @return The parsed projects.json of the configuration directory, or an
- *         empty dict when there is none; NULL with a pending error when
- *         it cannot be read or parsed.
+ *         empty dict when there is none, with the layers' declarations;
+ *         NULL with a pending error when it cannot be read or parsed.
  * @exception OSError, JSONDecodeError for an unreadable registry.
  */
 
-sp_val *gen_registry_host_registry(void)
+sp_val *gen_registry_host_registry(const Strv *layers)
 {
 	char *live = sp_app_config_file("projects.json");
+	sp_val *registry = spv_dict();
+	Strv *added;
 	char *text;
 
-	if (!sp_fs_is_file(live)) {
-		fprintf(stderr, "   registry: no %s \xe2\x80\x94 image ships no corpora\n", live);
+	if (sp_fs_is_file(live)) {
+		text = sp_fs_read_text(live);
+		if (!text)
+			return NULL;
 
-		return spv_dict();
+		registry = sp_json_loads(text);
+		if (!registry)
+			return NULL;
+	} else {
+		fprintf(stderr, "   registry: no %s\n", live);
 	}
 
-	text = sp_fs_read_text(live);
-	if (!text)
-		return NULL;
+	if (!spv_is_dict(registry))
+		return registry;
 
-	return sp_json_loads(text);
+	added = knowledge_layers_add_declared(registry, layers);
+
+	if (added->len)
+		fprintf(stderr, "   registry: declared by the knowledge layers: %s\n",
+			sp_join(", ", added));
+
+	if (!spv_len(registry))
+		fprintf(stderr, "   registry: empty \xe2\x80\x94 image ships no corpora\n");
+
+	return registry;
 }
 
 /**
@@ -108,32 +128,39 @@ sp_val *gen_registry_host_registry(void)
 int gen_registry_main(int argc, char **argv)
 {
 	const char *profile = "private", *name;
-	Strv *withheld = Strv::create(), *skipped = Strv::create();
+	const char *usage = "[--profile public|reds|private] [--knowledge DIR]...";
+	Strv *withheld = Strv::create(), *skipped = Strv::create(), *layers = Strv::create();
 	sp_val *src, *out, *spec;
 	char *target, *text;
 	int i;
 
 	if (sp_app_help(argc, argv,
-			"[--profile public|reds|private]\n"
-			"\n"
-			"Derives docker/projects.docker.json from the host registry."))
+			sp_cat(usage, "\n"
+			       "\n"
+			       "Derives docker/projects.docker.json from the host registry and the\n"
+			       "corpus declarations of the knowledge layers (--knowledge, lowest first).",
+			       NULL)))
 		return 0;
 
 	for (i = 0; i < argc; i++) {
-		if (sp_streq(argv[i], "--profile")) {
-			if (i + 1 >= argc) {
-				fprintf(stderr, "usage: %s [--profile public|reds|private]\n",
-					sp_app_prog());
+		if (!sp_streq(argv[i], "--profile") && !sp_streq(argv[i], "--knowledge"))
+			continue;
 
-				return 2;
-			}
+		if (i + 1 >= argc) {
+			fprintf(stderr, "usage: %s %s\n", sp_app_prog(), usage);
 
-			profile = argv[i + 1];
-			break;
+			return 2;
 		}
+
+		if (sp_streq(argv[i], "--profile"))
+			profile = argv[i + 1];
+		else
+			layers->push(argv[i + 1]);
+
+		i++;
 	}
 
-	src = gen_registry_host_registry();
+	src = gen_registry_host_registry(layers);
 	if (!src)
 		goto fail;
 

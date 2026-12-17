@@ -99,13 +99,16 @@ image_config_write() {
     mv "$tmp" "$file"
 }
 
-# The names spear-chat corpus knows: the machine registry and the project's own.
+# The names spear-chat corpus knows: the machine registry, and the corpus
+# declarations of the harness's knowledge and of the project's.
 
 image_config_corpora() {
     {
         jq -r 'keys[]' "$CONFIG_DIR/projects.json" 2>/dev/null
+        jq -r 'keys[]' "$HERE/../client/knowledge/rag/projects.json" 2>/dev/null
         [ -n "${SPEAR_PROJECT_ROOT:-}" ] \
-            && jq -r 'keys[]' "$SPEAR_PROJECT_ROOT/spear-private/projects.json" 2>/dev/null
+            && jq -r 'keys[]' "$SPEAR_PROJECT_ROOT/spear-private/client/knowledge/rag/projects.json" \
+                2>/dev/null
     } | sort -u
 }
 

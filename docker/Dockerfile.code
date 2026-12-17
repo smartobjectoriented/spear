@@ -14,7 +14,16 @@
 ARG CONTENT_IMAGE=scratch
 FROM ${CONTENT_IMAGE}
 COPY --from=tools / /
+
+# A content image of the former layout keeps its rules.d, skills and benches
+# beside the code: they move under knowledge/, where the harness reads them.
+
 RUN rm -rf /opt/spear/bin && cd /opt/spear/client && rm -rf agent cli context evidence harness models \
         normative retrieval runtime standard training eval deploy \
-        bridge supervisor task exploration learning completion state
+        bridge supervisor task exploration learning completion state \
+    && for dir in rules.d skills benches; do \
+        if [ -d "$dir" ] && [ ! -e "knowledge/$dir" ]; then \
+            mkdir -p knowledge && mv "$dir" knowledge/; \
+        fi; \
+    done
 COPY --from=code / /

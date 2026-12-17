@@ -24,7 +24,7 @@ static const struct sp_command commands[] = {
 	{ "gen-registry", gen_registry_main, "derive docker/projects.docker.json" },
 	{ "logo-proof", IdentityProof::main, "proof page of the identity" },
 	{ "render-illustration", RenderIllustration::main, "render the architecture illustration" },
-	{ "stage-content", stage_content_main, "stage the rules, skills and benches of an image" },
+	{ "stage-content", stage_content_main, "stage the knowledge layers of an image" },
 	{ "stage-corpora", stage_corpora_main, "copy the selected corpus trees into an image" },
 	{ "stage-index", stage_index_main, "export the selected index collections" },
 	{ "stage-knowledge", stage_knowledge_main, "select the workspace knowledge of an image" },

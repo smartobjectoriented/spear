@@ -123,7 +123,7 @@ Strv *chat_settings_apply_env_options(const Strv *argv);
 /**
  * @brief Gives the directory the application ships in.
  *
- * Rules, skills, prompts and schemas are read here, so that moving the tree
+ * Knowledge, prompts and schemas are read here, so that moving the tree
  * costs nothing. Nothing is written here: machine settings live in
  * sp_app_config_dir(), what a session accumulates in the state directory.
  *
@@ -158,31 +158,6 @@ const char *chat_settings_llama_server_url(void);
 const char *chat_settings_db_path(void);
 
 /**
- * @brief Locates a shipped resource directory, relocatable by environment.
- *
- * Rules, skills and benches are content, not code: a deployment's own must
- * be reachable outside the checkout. The default is the directory in the
- * tree, so a plain checkout never points outside it. An empty value counts
- * as unset.
- *
- * @param env_var  Variable that relocates the directory.
- * @param name     Its name under the application directory.
- * @return The variable's value when set and not empty, else
- *         "<application directory>/<name>".
- */
-
-char *chat_settings_resource_dir(const char *env_var, const char *name);
-
-/**
- * @brief Gives the directory of the shipped rules.
- *
- * @return SPEAR_RULES_DIR when set and not empty, else rules.d under the
- *         application directory.
- */
-
-const char *chat_settings_rules_dir(void);
-
-/**
  * @brief Gives the directory everything the session accumulates lives under.
  *
  * History, knowledge, trajectories, the audit trail and the input history,
@@ -214,8 +189,9 @@ const char *chat_settings_project_db_path(void);
 /**
  * @brief Gives the file of the rules the user taught.
  *
- * Under the state directory and not beside the shipped rules, which live in
- * the image. Loaded after them, so a later line can qualify an earlier one.
+ * Under the state directory and not beside the knowledge layers' rules,
+ * which live in the install or the image. Loaded after them, so a later
+ * line can qualify an earlier one.
  *
  * @return Path of rules-learned.md.
  */

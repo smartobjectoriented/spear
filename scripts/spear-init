@@ -1,7 +1,16 @@
 #!/bin/bash
 # Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
 #
-# Initialise or refresh the host-side SPEAR entry point of a trusted project.
+# Initialise or refresh the host-side SPEAR entry point of a trusted project,
+# or a base spear-private anywhere.
+#
+#     spear-init [--image IMAGE] [--project-corpora a,b] [--name NAME] [--refresh]
+#     spear-init --base DIR [--refresh]
+#
+# Either makes spear-private/client/knowledge/, the knowledge layer of the
+# project (at the project root) or of a base (DIR/spear-private, or DIR when
+# it is a spear-private itself). --refresh moves an old spear-private's
+# rules.d, skills, benches, projects.json and knowledge.sqlite3 into it.
 set -euo pipefail
 HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 REPO="$(dirname "$HERE")"
@@ -12,19 +21,178 @@ CORPORA=""
 NAME=""
 REFRESH=0
 IMAGE=""
+BASE=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --project-corpora|--bake) [ $# -ge 2 ] || die "$1 needs a corpus list"; CORPORA="$2"; shift 2 ;;
         --name) [ $# -ge 2 ] || die "--name needs a project name"; NAME="$2"; shift 2 ;;
         --refresh) REFRESH=1; shift ;;
         --image) [ $# -ge 2 ] || die "--image needs an image reference"; IMAGE="$2"; shift 2 ;;
+        --base) [ $# -ge 2 ] || die "--base needs a directory"; BASE="$2"; shift 2 ;;
         -h|--help)
-            echo "spear-init [--image IMAGE] [--project-corpora a,b] [--name NAME] [--refresh]"
+            sed -n '4,13p' "$0" | sed 's/^# \{0,1\}//'
             echo "Run at the project root. Existing local.conf and content are preserved."
             exit 0 ;;
         *) die "unknown option: $1" ;;
     esac
 done
+# The layout of a knowledge layer, each directory with a short README; the
+# harness's client/knowledge/README.md says the rest.
+
+knowledge_readme() {
+    local file="$1"
+    [ ! -L "$file" ] || die "unexpected symlink: $file"
+    [ -e "$file" ] && return 0
+    cat > "$file"
+    echo "created   $file"
+}
+
+knowledge_skeleton() {
+    local knowledge="$1" what="$2" dir
+    for dir in "" rules.d rules.d/corpora skills benches rag index; do
+        [ ! -L "$knowledge/$dir" ] || die "unexpected symlink: $knowledge/$dir"
+        mkdir -p "$knowledge/$dir"
+    done
+    knowledge_readme "$knowledge/README.md" <<EOF
+# Knowledge of $what
+
+A SPEAR knowledge layer, over the harness's: a file of the same relative
+name here replaces the harness's (and, for a project, the base's); the
+others add up. Commit it with the tree it describes.
+
+- rules.d/     rules on every request; rules.d/corpora/<name>.md maps a corpus
+- skills/      procedures, offered where their scope admits
+- benches/     acceptance benches a corpus names with "bench"
+- rag/         projects.json (corpus declarations, paths relative to the
+               directory holding spear-private) and knowledge.sqlite3
+               (spear-knowledge-publish)
+- index/       generated indexes, never committed
+
+SPEAR's own client/knowledge/README.md tells how the layers combine.
+EOF
+    knowledge_readme "$knowledge/rules.d/README.md" <<'EOF'
+# rules.d/
+
+Every *.md is injected on every request, in file-name order (10-, 20-).
+A `scope:` header (global, corpus a b, family x) says where it applies;
+corpora/<name>.md is read when <name> is the session's corpus.
+EOF
+    knowledge_readme "$knowledge/skills/README.md" <<'EOF'
+# skills/
+
+One Markdown file per procedure, with `scope:` front matter naming the
+corpora it serves ([any] for all). A skill saved in a session lands here.
+EOF
+    knowledge_readme "$knowledge/benches/README.md" <<'EOF'
+# benches/
+
+A corpus names its bench in its registry entry, "bench": "<file>"; the file
+of that name here judges a turn that changed the tree.
+EOF
+    knowledge_readme "$knowledge/rag/README.md" <<'EOF'
+# rag/
+
+projects.json declares corpora, as the corpus registry does; a relative
+path is resolved against the directory holding spear-private. The machine's
+registry wins on a name. knowledge.sqlite3 is what spear-knowledge-publish
+wrote: committed, it is merged over an image's knowledge.
+EOF
+    knowledge_readme "$knowledge/index/README.md" <<'EOF'
+# index/
+
+Generated vector indexes, filled on a build host or in an image. Never
+committed.
+EOF
+    knowledge_readme "$knowledge/index/.gitignore" <<'EOF'
+*
+!README.md
+!.gitignore
+EOF
+}
+
+# The former layout kept the knowledge at the top of spear-private. It moves
+# on --refresh only, and only when nothing it would replace differs; an empty
+# directory spear-init made there is just removed.
+
+OLD_LAYOUT=(rules.d:rules.d skills:skills benches:benches
+            projects.json:rag/projects.json knowledge.sqlite3:rag/knowledge.sqlite3)
+
+same_entry() {
+    if [ -f "$1" ] && [ -f "$2" ]; then
+        cmp -s "$1" "$2"
+    elif [ -d "$1" ] && [ -d "$2" ]; then
+        diff -rq "$1" "$2" >/dev/null 2>&1
+    else
+        return 1
+    fi
+}
+
+migrate_knowledge() {
+    local private="$1" knowledge="$1/client/knowledge" spec old new entry globbing
+    local moves=() conflicts=()
+    globbing="$(shopt -p nullglob dotglob || true)"
+    shopt -s nullglob dotglob
+    for spec in "${OLD_LAYOUT[@]}"; do
+        old="$private/${spec%%:*}"
+        new="$knowledge/${spec#*:}"
+        [ -e "$old" ] || [ -L "$old" ] || continue
+        [ ! -L "$old" ] || die "unexpected symlink: $old"
+        if [ -d "$old" ]; then
+            for entry in "$old"/*; do
+                moves+=("$entry:$new/${entry##*/}")
+            done
+            [ -n "$(ls -A "$old")" ] || rmdir "$old"
+        else
+            moves+=("$old:$new")
+        fi
+    done
+    eval "$globbing"
+    [ ${#moves[@]} -gt 0 ] || return 0
+    [ "$REFRESH" = 1 ] \
+        || die "$private keeps its knowledge in the former layout; run spear-init --refresh${BASE:+ --base $BASE} to move it to client/knowledge/"
+    for spec in "${moves[@]}"; do
+        old="${spec%%:*}"
+        new="${spec#*:}"
+        if [ -e "$new" ] || [ -L "$new" ]; then
+            same_entry "$old" "$new" || conflicts+=("$old -> $new")
+        fi
+    done
+    [ ${#conflicts[@]} -eq 0 ] \
+        || die "conflicting former and new knowledge, resolve by hand: ${conflicts[*]}"
+    for spec in "${moves[@]}"; do
+        old="${spec%%:*}"
+        new="${spec#*:}"
+        mkdir -p "$(dirname "$new")"
+        if [ -e "$new" ]; then
+            rm -rf -- "$old"
+        else
+            mv -- "$old" "$new"
+        fi
+        echo "migrated  $old -> $new"
+    done
+    for spec in "${OLD_LAYOUT[@]}"; do
+        old="$private/${spec%%:*}"
+        [ ! -d "$old" ] || rmdir "$old" 2>/dev/null || true
+    done
+}
+
+# A base spear-private: the knowledge layer alone, no launcher, no image.
+
+if [ -n "$BASE" ]; then
+    [ -z "$CORPORA$NAME$IMAGE" ] || die "--base takes only --refresh"
+    [ ! -L "$BASE" ] || die "--base must not be a symlink"
+    mkdir -p "$BASE"
+    BASE_DIR="$(cd "$BASE" && pwd -P)"
+    PRIVATE="$BASE_DIR/spear-private"
+    [ "${BASE_DIR##*/}" != spear-private ] || PRIVATE="$BASE_DIR"
+    [ ! -L "$PRIVATE" ] || die "spear-private must not be a symlink"
+    mkdir -p "$PRIVATE"
+    migrate_knowledge "$PRIVATE"
+    knowledge_skeleton "$PRIVATE/client/knowledge" "this base"
+    echo "Build a base with it: spear-image build base --private $PRIVATE"
+    exit 0
+fi
+
 [ "$ROOT" != "$REPO" ] || die "run from the project, not the SPEAR source checkout"
 # An extracted kit has no build host configuration. It must be told which
 # image supplied it, so a fresh project cannot accidentally select a
@@ -41,10 +209,10 @@ done
 PRIVATE="$ROOT/spear-private"
 [ ! -L "$PRIVATE" ] || die "spear-private must not be a symlink"
 mkdir -p "$PRIVATE"
-for dir in scripts rules.d skills benches; do
-    [ ! -L "$PRIVATE/$dir" ] || die "unexpected symlink: $PRIVATE/$dir"
-    mkdir -p "$PRIVATE/$dir"
-done
+[ ! -L "$PRIVATE/scripts" ] || die "unexpected symlink: $PRIVATE/scripts"
+mkdir -p "$PRIVATE/scripts"
+migrate_knowledge "$PRIVATE"
+knowledge_skeleton "$PRIVATE/client/knowledge" "this project"
 [ ! -L "$PRIVATE/local.conf" ] || die "unexpected local.conf symlink"
 if [ ! -e "$PRIVATE/local.conf" ]; then
     {

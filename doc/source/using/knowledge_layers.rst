@@ -1,0 +1,145 @@
+.. _knowledge_layers:
+
+Knowledge layers
+################
+
+Everything SPEAR uses at request time that a person writes and commits —
+rules, corpus maps, skills, acceptance benches, corpus declarations and
+published workspace knowledge — is **knowledge**, and it lives in one layout,
+``client/knowledge/``, found in three places:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 12 44 44
+
+   * - Layer
+     - Where
+     - Carried by
+   * - harness
+     - ``<spear checkout>/client/knowledge/``, committed upstream; always
+       used
+     - every install; an image as its assembled ``knowledge`` directory
+   * - base
+     - ``<any dir>/spear-private/client/knowledge/``
+     - a base image built with ``--private``
+   * - project
+     - ``<project root>/spear-private/client/knowledge/``
+     - the project tree, and its project image
+
+Generated data is not knowledge: history, learned rules, experience, the
+user's own skills and knowledge store stay in the state directory
+(:ref:`persistent-state`), and the machine's corpus registry,
+``~/.config/spear/projects.json``, stays in the configuration directory
+because its paths are this machine's.
+
+The layout
+**********
+
+Every layer has the same sub-directories, each with a README:
+
+``rules.d/``
+   Rules injected on every request, in file-name order (``10-``, ``20-``).
+   A ``scope:`` header (``global``, ``corpus a b``, ``family x``, ``path
+   /dir``) says where one applies. ``rules.d/corpora/<name>.md`` is the map
+   of the corpus ``<name>``, read when it is the session's.
+
+``skills/``
+   Procedures offered to a turn whose corpus their ``scope`` admits
+   (:ref:`context_selection`).
+
+``benches/``
+   Acceptance benches: a corpus names one with ``"bench": "<file>"`` in its
+   registry entry.
+
+``rag/``
+   What retrieval is built from and can be committed. ``projects.json``
+   declares the layer's corpora, in the registry's format; a relative
+   ``path`` is resolved against the directory that *contains*
+   ``spear-private`` (``{"my-project": {"path": "."}}`` declares the project
+   itself). ``knowledge.sqlite3`` is the consolidated workspace knowledge
+   ``spear-knowledge-publish`` writes (:ref:`knowledge`).
+
+``index/``
+   Generated vector indexes. Git-ignored but for its README: filled on a
+   build host or in an image, never committed. An image keeps the base's
+   index in ``index/base`` and the project's in ``index/project``.
+
+Precedence
+**********
+
+**harness < base < project.** Everything adds up; a file of the same
+relative name in a higher layer replaces the lower one — a rule, a corpus
+map, a skill, a bench. An entry of a higher layer's ``rag/projects.json``
+replaces the same-named entry of a lower one. The machine registry wins
+over every layer's declarations: the layers only add corpora it does not
+name.
+
+``/rules`` in a session lists the rules in effect and the file each comes
+from; the banner's ``knowledge:`` line names the layers and what each
+holds.
+
+Where each layer is read
+************************
+
+**On a workstation**, ``spear-chat`` always reads the harness layer of its
+install and the project layer: the nearest
+``spear-private/client/knowledge`` above the session's directory, else above
+its corpus root. No variable selects either. A base spear-private is not
+read by a workstation session unless it lies above the session's directory,
+where it is found as that session's project layer.
+
+**In an image**, the harness layer is the image's assembled
+``/opt/spear/client/knowledge``:
+
+- a base image carries the harness's knowledge and, with ``--private``, the
+  base spear-private's;
+- a project image lays its project's knowledge over its base's;
+- the launcher mounts a project tree, so its ``spear-private/client/knowledge``
+  is found above the session's directory and read on top, as on a
+  workstation. Its ``rag/knowledge.sqlite3`` is merged over the image's common
+  knowledge when the container starts.
+
+Only what a baked corpus admits travels into an image: a rule or a skill
+whose scope names a baked corpus, a family one declares, or everything
+(``global``, ``any``); the maps of baked corpora; the benches they name.
+The READMEs are the harness's.
+
+Creating a layer
+****************
+
+.. code-block:: sh
+
+   spear-init                              # at a project root: spear-private/client/knowledge
+   spear-init --base /srv/acme             # a base: /srv/acme/spear-private/client/knowledge
+   spear-image build base --private /srv/acme
+   cd ~/work/my-project && spear-image build project
+
+``--private`` takes the spear-private directory itself or the directory
+holding it. A base carrying a base spear-private's knowledge, or a file the
+harness's ``client/knowledge`` holds that git does not track, is labelled
+not redistributable.
+
+Migrating from the former layout
+********************************
+
+The variables ``SPEAR_RULES_DIR``, ``SPEAR_SKILLS_DIR``, ``SPEAR_BENCH_DIR``,
+``SPEAR_CONTENT_TREES`` and ``SPEAR_PROJECT_TREES`` and the
+``build-tiered.sh project --tree`` option are gone. Set anyway, in
+``local.conf`` or the environment, they are ignored with a one-line notice;
+remove them.
+
+- What they named — a deployment's ``spear-private/{rules.d,skills,benches}``
+  beside the checkout — is a base spear-private: ``spear-init --base DIR
+  --refresh`` moves it under ``client/knowledge/``, and ``spear-image build
+  base --private DIR`` (or ``update base --private DIR``) carries it.
+- A project's former ``spear-private/{rules.d,skills,benches,projects.json,
+  knowledge.sqlite3}``: ``spear-init --refresh`` at the project root moves
+  them to ``client/knowledge/{rules.d,skills,benches,rag/projects.json,
+  rag/knowledge.sqlite3}``, and refuses when a file it would replace
+  differs. The launcher warns while a project keeps the former layout.
+- A checkout's former ``client/rules.d``, ``client/skills`` and
+  ``client/benches``: what was dropped there moves to ``client/knowledge/``
+  the next time a script of the checkout runs.
+- A content image of the former layout gets its rules, skills and benches
+  moved under ``knowledge/`` when new code is laid on it
+  (``spear-image publish``); rebuild it to move its index.

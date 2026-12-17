@@ -155,7 +155,26 @@ if [ -n "$PROJECT_PRIVATE" ]; then
     PROJECT_TREE="${SPEAR_PROJECT_TREE:-${PROJECT_CORPORA%%,*}}"
     PROJECT_LOCAL_IMAGE="$SPEAR_PROJECT_LOCAL_IMAGE"
     PROJECT_REGISTRY_IMAGE="$SPEAR_PROJECT_REGISTRY_IMAGE"
+
+    # The container reads the project's knowledge in client/knowledge only.
+
+    for _old in rules.d skills benches projects.json knowledge.sqlite3; do
+        if [ -e "$PROJECT_PRIVATE/$_old" ] && [ -n "$(ls -A "$PROJECT_PRIVATE/$_old" 2>/dev/null || echo file)" ]; then
+            echo "spear: $PROJECT_PRIVATE keeps knowledge in the former layout ($_old): spear-init --refresh moves it to client/knowledge/" >&2
+            break
+        fi
+    done
+    unset _old
 fi
+
+# Variables that relocated knowledge are gone; the container never sees them.
+
+_set=""
+for _var in SPEAR_RULES_DIR SPEAR_SKILLS_DIR SPEAR_BENCH_DIR SPEAR_CONTENT_TREES SPEAR_PROJECT_TREES; do
+    [ -z "${!_var:-}" ] || _set="${_set:+$_set, }$_var"
+done
+[ -z "$_set" ] || echo "spear: $_set ignored: knowledge now lives in client/knowledge/ of the harness and of spear-private/" >&2
+unset _set _var
 
 VERSION="$("$HERE/../spearversion.sh" 2>/dev/null || echo 0.6.0)"
 # With no image configured, the base image of this release: from the registry
@@ -799,8 +818,8 @@ done
 
 ENVS=()
 
-# Local project resources are an overlay, not a replacement for the common
-# rules/skills/benches shipped in the selected image.
+# The project's knowledge layer is read in place, in the mounted tree; its
+# published knowledge is merged over the image's by the entrypoint.
 if [ -n "$PROJECT_PRIVATE" ] && [ -z "$CORPUS" ] && [ -z "$TREE" ] &&
         { [ "$PWD" = "$SPEAR_PROJECT_ROOT" ] ||
           [ "${PWD#"$SPEAR_PROJECT_ROOT"/}" != "$PWD" ]; }; then

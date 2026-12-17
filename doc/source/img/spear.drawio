@@ -581,7 +581,7 @@
         <mxCell id="subtitle" value="Separate source, installed image, runtime snapshot, configuration and state." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=15;fontColor=#16395C;">
           <mxGeometry x="34" y="50" width="1148" height="35" as="geometry" />
         </mxCell>
-        <mxCell id="note" value="Paths vary by deployment. client/ holds only tracked content. Source edits are not automatically installed in the image or an already-running session." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=14;fontColor=#16395C;">
+        <mxCell id="note" value="Paths vary by deployment. client/ holds only tracked content; client/knowledge/ ships its READMEs only. Source edits are not automatically installed in the image or an already-running session." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=14;fontColor=#16395C;">
           <mxGeometry x="34" y="786" width="1148" height="58" as="geometry" />
         </mxCell>
         <mxCell id="a" value="&lt;b&gt;src/client/agent + task&lt;/b&gt;&lt;br&gt;Coding core; task controller" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
@@ -608,7 +608,7 @@
         <mxCell id="h" value="&lt;b&gt;doc/ + tests/&lt;/b&gt;&lt;br&gt;Sphinx, diagrams, validation" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
           <mxGeometry x="928.0" y="286" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="i" value="&lt;b&gt;/opt/spear (image)&lt;/b&gt;&lt;br&gt;bin/ programs; client/ content" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
+        <mxCell id="i" value="&lt;b&gt;/opt/spear (image)&lt;/b&gt;&lt;br&gt;bin/ programs; client/ content; assembled knowledge/" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
           <mxGeometry x="34.0" y="458" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="j" value="&lt;b&gt;/tmp/spear-app/&amp;lt;hash&amp;gt;&lt;/b&gt;&lt;br&gt;Source-backed immutable session snapshot" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
@@ -622,6 +622,9 @@
         </mxCell>
         <mxCell id="n" value="&lt;b&gt;Configuration directory&lt;/b&gt;&lt;br&gt;SPEAR_CONFIG_DIR or ~/.config/spear: local.conf, projects.json" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
           <mxGeometry x="630.0" y="630" width="254" height="116" as="geometry" />
+        </mxCell>
+        <mxCell id="o" value="&lt;b&gt;client/knowledge/ + spear-private/&lt;/b&gt;&lt;br&gt;Knowledge layers: harness &amp;lt; base &amp;lt; project" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
+          <mxGeometry x="34.0" y="630" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="legend0" value="" vertex="1" parent="1" style="rounded=1;fillColor=#E8F0F9;strokeColor=#4875A5;">
           <mxGeometry x="34" y="768" width="13" height="13" as="geometry" />
@@ -675,6 +678,9 @@
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="edge7" edge="1" parent="1" source="m" target="i" style="endArrow=block;endFill=1;strokeColor=#64788D;strokeWidth=2;html=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge8" edge="1" parent="1" source="o" target="i" style="endArrow=block;endFill=1;strokeColor=#64788D;strokeWidth=2;html=1;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
       </root>

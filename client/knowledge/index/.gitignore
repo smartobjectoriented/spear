@@ -1,0 +1,5 @@
+# Generated indexes are never committed: only this README is tracked.
+
+*
+!README.md
+!.gitignore

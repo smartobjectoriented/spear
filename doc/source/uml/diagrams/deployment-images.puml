@@ -10,7 +10,7 @@ package "Dockerfile.harness" as dh {
     --
     system libraries, bubblewrap, slirp4netns
     llama-server, embedding models (GGUF)
-    empty /corpora, /opt/spear/state, rules.d, skills
+    empty /corpora, /opt/spear/state, knowledge/
   ]
   artifact tools [
     **spear:<v>-tools**
@@ -38,16 +38,16 @@ artifact "staged build contexts\n(spear-tools stage-index, stage-content,\nstage
 artifact basec [
   **spear:<v>-base-content** (Dockerfile.base)
   --
-  vector-store (index of the commons)
-  rules.d, skills, benches, projects.json
+  knowledge/: harness + base spear-private
+  (--private), index/base, projects.json
   baked /corpora, /opt/spear/common (standards, knowledge)
   base-manifest.json
 ]
 artifact projc [
   **spear:<v>-project[-<name>]-content** (Dockerfile.project)
   --
-  project rules.d, skills, benches
-  vector-store-project, project /corpora
+  knowledge/: + project spear-private
+  index/project, project /corpora
   appended standards, project-manifest.json
 ]
 artifact base [

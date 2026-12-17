@@ -12,6 +12,7 @@
 #include <client/cli/chat_settings.h>
 #include <client/cli/corpus_registry.h>
 #include <client/cli/knowledge_commands.h>
+#include <client/cli/knowledge_layers.h>
 #include <client/cli/model_io.h>
 #include <client/cli/session_workspace.h>
 #include <client/cli/terminal_ui.h>
@@ -369,7 +370,8 @@ bool turn_context_rule_applies(const Strv *scope)
 /**
  * @brief Loads the rules that apply to this session.
  *
- * The *.md files of the rules directory in file-name order, each under a
+ * The *.md files of rules.d across the knowledge layers in file-name order,
+ * a higher layer's file replacing a lower one of the same name, each under a
  * "## Rule: <name>" title without its ordering prefix, then the learned
  * rules. Prints a warning when the result exceeds the rules budget.
  *
@@ -380,32 +382,23 @@ bool turn_context_rule_applies(const Strv *scope)
 
 char *turn_context_load_rules(void)
 {
-	const char *rules_dir = chat_settings_rules_dir();
 	const char *learned_file = chat_settings_learned_rules_file();
 	Strv *parts = Strv::create();
-	Strv *names;
+	Strv *paths;
 	char *rules;
 	size_t i;
 
-	if (!sp_fs_is_dir(rules_dir))
-		return sp_strdup("");
+	paths = knowledge_layers_files(knowledge_layers_roots(), KNOWLEDGE_LAYERS_RULES, ".md");
 
-	names = sp_fs_listdir(rules_dir);
-
-	if (!names)
+	if (!paths)
 		return NULL;
 
-	names->sort();
-
-	for (i = 0; i < names->len; i++) {
-		const char *fname = names->items[i];
+	for (i = 0; i < paths->len; i++) {
+		const char *fname = sp_path_basename(paths->items[i]);
 		Strv *scope;
 		char *text, *content, *title, *ext;
 
-		if (!sp_endswith(fname, ".md"))
-			continue;
-
-		text = sp_fs_read_text(sp_path_join(rules_dir, fname, NULL));
+		text = sp_fs_read_text(paths->items[i]);
 
 		if (!text)
 			return NULL;
@@ -485,22 +478,17 @@ static char *to_sandbox_paths(const char *text, const char *root)
 }
 
 /**
- * @brief Gives the directory of the shipped orientation maps, one per corpus name.
+ * @brief Finds the orientation map the knowledge layers hold for a corpus name.
  *
- * Derived from the rules directory: a deployment that relocates its rules
- * relocates the maps with them.
- *
- * @return "<rules directory>/corpora".
+ * @param name  The corpus name.
+ * @return rules.d/corpora/<name>.md of the highest layer that has one; NULL
+ *         when none has.
  */
 
-const char *turn_context_shipped_corpus_rules(void)
+char *turn_context_shipped_corpus_rule(const char *name)
 {
-	static const char *shipped;
-
-	if (!shipped)
-		shipped = sp_fmt("%s/corpora", chat_settings_rules_dir());
-
-	return shipped;
+	return knowledge_layers_find(knowledge_layers_roots(),
+				     sp_fmt("%s/%s.md", KNOWLEDGE_LAYERS_CORPUS_RULES, name));
 }
 
 /**
@@ -560,19 +548,10 @@ char *turn_context_load_corpus_rules(void)
 		if (sp_startswith(project, "workspace:"))
 			candidates->push(strchr(project, ':') + 1);
 
-		for (i = 0; i < candidates->len && !shipped; i++) {
-			char *path = sp_path_join(turn_context_shipped_corpus_rules(),
-						  sp_fmt("%s.md", candidates->items[i]), NULL);
+		for (i = 0; i < candidates->len && !shipped; i++)
+			shipped = turn_context_shipped_corpus_rule(candidates->items[i]);
 
-			if (sp_fs_is_file(path))
-				shipped = path;
-		}
-
-		if (!shipped)
-			shipped = sp_path_join(turn_context_shipped_corpus_rules(),
-					       sp_fmt("%s.md", project), NULL);
-
-		if (sp_fs_is_file(shipped)) {
+		if (shipped) {
 			char *content = sp_fs_read_text(shipped);
 
 			if (!content)
@@ -690,11 +669,10 @@ static Vec *corpus_rule_parts(const WorkspaceContext *workspace)
 		names->push(strchr(project, ':') + 1);
 
 	for (i = 0; i < names->len; i++) {
-		char *path = sp_path_join(turn_context_shipped_corpus_rules(),
-					  sp_fmt("%s.md", names->items[i]), NULL);
+		char *path = turn_context_shipped_corpus_rule(names->items[i]);
 		char *content;
 
-		if (!sp_fs_is_file(path))
+		if (!path)
 			continue;
 
 		content = sp_fs_read_text(path);
@@ -969,6 +947,7 @@ shared_candidates(const struct turn_context_select_turn_context_opts *opts,
 	Vec *runtime = Vec::create();
 	Vec *skills = Vec::create();
 	Vec *parts, *records;
+	Strv *rule_files;
 	struct candidate *item;
 	size_t i;
 
@@ -983,7 +962,9 @@ shared_candidates(const struct turn_context_select_turn_context_opts *opts,
 		skills->push(entry);
 	}
 
-	if (extend(shared, context_sources_rule_candidates(chat_settings_rules_dir())) < 0)
+	rule_files = knowledge_layers_files(knowledge_layers_roots(), KNOWLEDGE_LAYERS_RULES, ".md");
+
+	if (!rule_files || extend(shared, context_sources_rule_candidates(rule_files)) < 0)
 		return NULL;
 
 	if (extend(shared, context_sources_learned_candidate(chat_settings_learned_rules_file())) <

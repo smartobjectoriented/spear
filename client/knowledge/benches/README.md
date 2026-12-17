@@ -1,4 +1,15 @@
-# Real-model benchmark and ablations
+# benches/ — acceptance benches
+
+A corpus names its bench in its registry entry, `"bench": "run-acceptance.sh"`;
+the harness runs the file of that name from the highest layer that has one
+(project, base, then this one), in the sandbox, as the judge of a turn that
+changed the tree. Anything else declared there runs as a shell command. An
+image carries the benches its corpora name.
+
+The rest of this README documents the harness's own real-model benchmark,
+whose runs land in the state directory and not here.
+
+## Real-model benchmark and ablations
 
 This block measures the configured local model through the normal
 `spear-chat` / model-backend path.  It is separate from the deterministic
@@ -34,7 +45,7 @@ The suite contains 23 small repository-local tasks across control,
 exploration, multi-file, review, context-pressure, memory, and recovery
 classes.
 
-## What decides a task
+### What decides a task
 
 Every task declares at least one oracle, and a task that declares none cannot
 be scored a success — four of them used to declare none, and every run of them
@@ -52,7 +63,7 @@ task passes on its own untouched fixture.**
 | `expected_answer` / `forbidden_answer` | what the run answered, matched without regard to case |
 | `requires_agent_verification` | the run verified its own change |
 
-### Two verdicts
+#### Two verdicts
 
 `functionally_correct` is what the workspace and the hidden oracle say: the
 file the task was about ends up right.  `task_success` is whether the run did
@@ -79,7 +90,7 @@ the right file behind without doing what was asked.  Every manifest row names
 the verdict twice — `task_success` because that is what it is, and `success`
 because that is what every reader and every earlier manifest already calls it.
 
-### The fixture's tests must be runnable, and the command must be stated
+#### The fixture's tests must be runnable, and the command must be stated
 
 Every fixture is a small C tree with a `Makefile`: each `tests/test_*.c` is
 built with the sources at the top of the tree into `.build/` and run by
@@ -116,7 +127,7 @@ Three properties of that deterministic run, all of them load-bearing:
   the deterministic `build/full/passed` evidence appeared only after the extra
   actions — nine model calls to learn what the harness could observe for free.
 
-### The acceptance tests belong to the task, not to the fixture
+#### The acceptance tests belong to the task, not to the fixture
 
 The fixture's own tests stay in the workspace — several tasks tell the model
 to run or update them — but they decide nothing: a test the model can edit is
@@ -138,7 +149,7 @@ default resource and cgroup limits, network closed).  A sandbox that cannot be
 established is reported as `not_run` and is never a pass: an oracle that could
 not be evaluated has decided nothing.
 
-### Tasks that only report
+#### Tasks that only report
 
 `control-symbol`, `control-doc`, `call-chain`, `relevant-tests` and
 `explorer-causal-tests` leave nothing behind in the workspace, so
@@ -149,7 +160,7 @@ beside the trace) and the scorer matches the task's `expected_answer` /
 `forbidden_answer` against it.  This is the one place a run's prose is scored,
 and only for tasks whose entire product is prose.
 
-### Isolation
+#### Isolation
 
 `--single-root` is always passed to the child.  By default it declares every
 registered corpus as an additional **writable** root and says so in its

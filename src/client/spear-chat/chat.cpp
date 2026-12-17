@@ -20,6 +20,7 @@
 #include <client/cli/cut_turn.h>
 #include <client/cli/finetune_commands.h>
 #include <client/cli/knowledge_commands.h>
+#include <client/cli/knowledge_layers.h>
 #include <client/cli/model_io.h>
 #include <client/cli/operator_input.h>
 #include <client/cli/project_checks.h>
@@ -1651,7 +1652,55 @@ static int skills_command(void)
 			sp_print("    %s%s%s", C_DIM, sp_cpslice(summary, 0, 100), C_RST);
 	}
 
-	sp_print("  (%zu skills in %s)\n", skills->len, knowledge_commands_skills_dir());
+	sp_print("  (%zu skills from %s)\n", skills->len,
+		 sp_join(", ", knowledge_commands_skills_dirs()));
+
+	return 0;
+}
+
+/**
+ * @brief Runs /rules: lists the rules of the knowledge layers and the file each comes from.
+ *
+ * A rule of the project layer replaces the harness's of the same file name,
+ * so the file shown is the one in effect.
+ *
+ * @return 0, or -1 with a pending error.
+ */
+
+static int rules_command(void)
+{
+	Strv *roots = knowledge_layers_roots();
+	Strv *paths = knowledge_layers_files(roots, KNOWLEDGE_LAYERS_RULES, ".md");
+	const char *learned = chat_settings_learned_rules_file();
+	size_t i;
+
+	if (!paths)
+		return -1;
+
+	for (i = 0; i < paths->len; i++) {
+		const char *text = sp_fs_read_text(paths->items[i]);
+		const char *state = "";
+		Strv *scope;
+		char *body;
+
+		if (!text)
+			return -1;
+
+		turn_context_rule_scope(sp_strip(text), &scope, &body);
+
+		if (sp_empty(body))
+			state = sp_fmt(" %sempty%s", C_DIM, C_RST);
+		else if (!turn_context_rule_applies(scope))
+			state = sp_fmt(" %sother corpus%s", C_DIM, C_RST);
+
+		sp_print("  - %s%s", sp_path_basename(paths->items[i]), state);
+		sp_print("    %s%s%s", C_DIM, paths->items[i], C_RST);
+	}
+
+	if (sp_fs_is_file(learned))
+		sp_print("  - learned\n    %s%s%s", C_DIM, learned, C_RST);
+
+	sp_print("  (layers: %s)\n", sp_join(", ", roots));
 
 	return 0;
 }
@@ -2175,6 +2224,9 @@ static enum step slash_command(struct session *s, const char **user_input, sp_va
 
 	if (sp_streq(line, "/skills"))
 		return skills_command() < 0 ? STEP_ERROR : STEP_NEXT;
+
+	if (sp_streq(line, "/rules"))
+		return rules_command() < 0 ? STEP_ERROR : STEP_NEXT;
 
 	if (sp_streq(line, "/trajectory") || sp_startswith(line, "/trajectory ")) {
 		trajectory_command(sp_strip(line + strlen("/trajectory")));

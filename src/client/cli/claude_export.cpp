@@ -12,6 +12,7 @@
 
 #include <client/cli/chat_settings.h>
 #include <client/cli/corpus_registry.h>
+#include <client/cli/knowledge_layers.h>
 #include <client/context/context_selection.h>
 #include <client/context/context_sources.h>
 #include <client/context/skill_library.h>
@@ -209,7 +210,8 @@ Map *claude_export_export_session(const Vec *candidates)
  * @param tree     The working directory; NULL or "" for none.
  * @param root     The corpus root; NULL or "" for none.
  * @param corpus   The corpus name; NULL or "" for none.
- * @param shipped  Directory of the shipped maps.
+ * @param roots    The knowledge layers, lowest first, whose rules.d/corpora
+ *                 hold the shipped maps.
  * @param label    Receives whose map it is; "" when there is none.
  * @param text     Receives the map; "" when there is none.
  * @return 0, or -1 with a pending error.
@@ -217,7 +219,7 @@ Map *claude_export_export_session(const Vec *candidates)
  */
 
 int claude_export_corpus_map(const char *tree, const char *root, const char *corpus,
-			     const char *shipped, const char **label, const char **text)
+			     const Strv *roots, const char **label, const char **text)
 {
 	const char *wheres[2] = { tree, root };
 	Set *seen = Set::create();
@@ -251,9 +253,12 @@ int claude_export_corpus_map(const char *tree, const char *root, const char *cor
 		}
 	}
 
-	path = !sp_empty(corpus) ? sp_path_join(shipped, sp_cat(corpus, ".md", NULL), NULL) : "";
+	path = !sp_empty(corpus) ?
+		       knowledge_layers_find(roots, sp_fmt("%s/%s.md", KNOWLEDGE_LAYERS_CORPUS_RULES,
+							   corpus)) :
+		       NULL;
 
-	if (*path && sp_fs_is_file(path)) {
+	if (path) {
 		content = sp_fs_read_text(path);
 		if (!content)
 			return -1;
@@ -521,16 +526,15 @@ static int option(const Strv *argv, const char *flag, const char **value)
 
 static int run(const Strv *argv)
 {
-	const char *corpus, *directory, *tree, *rules_dir, *state_dir, *label, *text, *root = "";
+	const char *corpus, *directory, *tree, *state_dir, *label, *text, *root = "";
 	Map *rules = Map::create(), *files;
 	Set *names = Set::create();
 	ProjectCommands *commands = NULL;
 	WorkspaceContext *here;
 	Vec *skills, *session, *parts = Vec::create();
 	struct claude_export_session_file *file;
-	Strv *listing;
+	Strv *listing, *roots, *starts, *layer_skills;
 	sp_val *projects, *spec;
-	char *shipped;
 	size_t i;
 
 	if (option(argv, "--corpus", &corpus) < 0 || option(argv, "--out", &directory) < 0 ||
@@ -571,32 +575,40 @@ static int run(const Strv *argv)
 			projects, corpus,
 			WorkspaceContext::get_project_families(spv_get(projects, corpus), NULL));
 
-	rules_dir = chat_settings_rules_dir();
+	/*
+	 * The knowledge layers seen from the tree, or from the corpus when the
+	 * tree has no project layer above it.
+	 */
 
-	if (sp_fs_is_dir(rules_dir)) {
-		listing = sp_fs_listdir(rules_dir);
-		if (!listing)
+	starts = Strv::of(tree, NULL);
+
+	if (!sp_empty(corpus))
+		starts->push(spv_str_or(spv_get(spv_get(projects, corpus), "path"), ""));
+
+	roots = knowledge_layers_roots_from(knowledge_layers_harness(), starts);
+	listing = knowledge_layers_files(roots, KNOWLEDGE_LAYERS_RULES, ".md");
+	if (!listing)
+		return -1;
+
+	for (i = 0; i < listing->len; i++) {
+		const char *content = sp_fs_read_text(listing->items[i]);
+
+		if (!content)
 			return -1;
 
-		for (i = 0; i < listing->len; i++) {
-			const char *path = sp_path_join(rules_dir, listing->items[i], NULL);
-			const char *content;
-
-			if (!sp_endswith(listing->items[i], ".md") || !sp_fs_is_file(path))
-				continue;
-
-			content = sp_fs_read_text(path);
-			if (!content)
-				return -1;
-
-			rules->set(listing->items[i], (void *)content);
-		}
+		rules->set(sp_path_basename(listing->items[i]), (void *)content);
 	}
 
 	state_dir = chat_settings_state_dir();
-	shipped = chat_settings_resource_dir("SPEAR_SKILLS_DIR", "skills");
-	skills = Skill::library_load_layered(shipped, Skill::library_own_directory(shipped,
-										 state_dir));
+	layer_skills = Strv::create();
+
+	for (i = 0; i < roots->len; i++)
+		layer_skills->push(sp_path_join(roots->items[i], KNOWLEDGE_LAYERS_SKILLS, NULL));
+
+	skills = Skill::library_load_layered(layer_skills,
+					    Skill::library_own_directory(
+						    layer_skills->items[layer_skills->len - 1],
+						    state_dir));
 	if (!skills)
 		return -1;
 
@@ -630,8 +642,7 @@ static int run(const Strv *argv)
 	if (!here)
 		return -1;
 
-	if (claude_export_corpus_map(tree, root, corpus, sp_path_join(rules_dir, "corpora", NULL),
-				     &label, &text) < 0)
+	if (claude_export_corpus_map(tree, root, corpus, roots, &label, &text) < 0)
 		return -1;
 
 	if (*text) {

@@ -10,10 +10,9 @@
 # root. That is not a preference: CMake caches, bitbake stamps and the
 # toolchain paths they record are absolute, so a tree mounted elsewhere builds
 # against compilers that are not there. ib.md states the same rule for
-# dbuild.sh -- "-v $(pwd):$(pwd), the SAME absolute path, not /src" -- and it
-# is also what the harness's own sandbox does (effective_mount_root binds each
-# tree at its host path). An identity mount keeps all three in agreement, and
-# makes the working directory need no translation at all.
+# dbuild.sh -- "-v $(pwd):$(pwd), the SAME absolute path, not /src". An
+# identity mount keeps the container and the host in agreement, and makes the
+# working directory need no translation at all.
 #
 # --mount adds a tree that is not a registered corpus but that a build needs;
 # ~/soo/so3/build/tmp/toolchains is the standard example.
@@ -274,35 +273,33 @@ if [ -t 0 ]; then
     done
 fi
 
-# --security-opt: bwrap must create a user namespace AND mount a fresh /proc
-# inside it. seccomp/apparmor cover the namespace; systempaths covers the mount
-# -- Docker masks paths under /proc and mounting proc over a masked proc fails
-# with EPERM. Measured: --cap-add SYS_ADMIN does NOT fix it.
-# --pids-limit/--cpus mirror DEFAULT_CGROUP_LIMITS. The harness cannot
-# build a systemd scope in here and is fail-closed about that; the flags below
-# are what make SPEAR_RESOURCE_CONTROL=delegated true rather than a claim.
-#
-# --memory cannot mirror it: the cgroup holds the harness too, and the harness
-# maps its vector index. A large corpus alone exceeds a per-command bound, and
-# the session is then killed before its first prompt. SPEAR_CONTAINER_MEMORY
-# sets it.
+# Docker, not the harness, confines and bounds the session and its commands:
+# no capability, no privilege gain, the user's own uid, and limits for the
+# whole container. --memory holds the harness too, which maps its vector
+# index: a large corpus alone exceeds a per-command bound. local.conf sets
+# SPEAR_DOCKER_MEMORY, SPEAR_DOCKER_PIDS, SPEAR_DOCKER_CPUS, SPEAR_DOCKER_NETWORK
+# (host by default: the tunnel listens on the host's loopback) and
+# SPEAR_DOCKER_ARGS, further docker run options split on blanks.
 
-MEMORY="${SPEAR_CONTAINER_MEMORY:-8g}"
+MEMORY="${SPEAR_DOCKER_MEMORY:-${SPEAR_CONTAINER_MEMORY:-8g}}"
+LIMITS=(--memory "$MEMORY" --memory-swap "$MEMORY" --pids-limit "${SPEAR_DOCKER_PIDS:-256}"
+        --cpus "${SPEAR_DOCKER_CPUS:-8}")
+# shellcheck disable=SC2206
+DOCKER_ARGS=(${SPEAR_DOCKER_ARGS:-})
 
-# slirp4netns, the sandbox's network for a command granted one, opens
-# /dev/net/tun; without the device every such command fails to start.
+# The image itself is read-only: what a session writes goes to its state, the
+# mounted trees, or the tmpfs below, which programs built there must be able
+# to run from. SPEAR_DOCKER_READ_ONLY=0 lifts it.
 
-TUN=(); [ -c /dev/net/tun ] && TUN=(--device /dev/net/tun)
+ROOTFS=()
+[ "${SPEAR_DOCKER_READ_ONLY:-1}" = 0 ] || ROOTFS=(--read-only --tmpfs /tmp:exec --tmpfs /var/tmp:exec
+    --tmpfs /run/spear-browser/requests:mode=1777)
 
 exec docker run --rm "${TTY[@]}" \
     "${TERMINAL_ENV[@]}" \
-    --security-opt seccomp=unconfined \
-    --security-opt apparmor=unconfined \
-    --security-opt systempaths=unconfined \
-    "${TUN[@]}" \
-    --memory "$MEMORY" --memory-swap "$MEMORY" --pids-limit 256 --cpus 8 \
-    -e SPEAR_RESOURCE_CONTROL=delegated \
-    --network host \
+    --cap-drop ALL --security-opt no-new-privileges \
+    "${ROOTFS[@]}" "${LIMITS[@]}" \
+    --network "${SPEAR_DOCKER_NETWORK:-host}" \
     --user "$(id -u):$(id -g)" \
     -e "SPEAR_API_BASE=$API_BASE" \
     -e "SPEAR_MODEL_NAME=$MODEL_NAME" \
@@ -312,4 +309,5 @@ exec docker run --rm "${TTY[@]}" \
     -v "$STATE:/state" \
     -w "$PWD" \
     "${MOUNTS[@]}" "${SSH_MOUNTS[@]}" \
+    "${DOCKER_ARGS[@]}" \
     "$IMAGE" "${ARGS[@]}"

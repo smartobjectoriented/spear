@@ -64,10 +64,8 @@ if command -v pkg-config >/dev/null; then
 fi
 
 echo "== tools =="
-for T in git curl wget rsync jq tar pdftotext bwrap; do
+for T in git curl wget rsync jq tar pdftotext; do
     if command -v $T >/dev/null; then ok "$T present"
-    elif [ "$T" = bwrap ]; then
-        bad "bwrap missing — the chat's bash tool cannot be sandboxed (blocking in --bypass mode)"
     elif [ "$T" = pdftotext ]; then
         bad "pdftotext missing (poppler-utils) — PDF documents cannot be read"
     else bad "$T missing"; fi

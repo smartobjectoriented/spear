@@ -155,6 +155,17 @@ container reaches it through an SSH tunnel you open on your machine.
    the other ``SPEAR_DOCKER_*`` variables change the rest
    (:doc:`/using/configuration`).
 
+   git works in the container as on the host, every command included
+   (:doc:`/harness/security_model`): when ``SSH_AUTH_SOCK`` names your
+   ssh-agent, the launcher binds its socket at ``/run/spear/ssh-agent.sock``
+   (no private key is ever mounted) and your ``~/.ssh/known_hosts`` read-only,
+   for ``GIT_SSH_COMMAND`` to trust; a host it does not know is accepted on
+   first use into the state's home.  Your ``git config --global`` ``user.name``
+   and ``user.email`` become ``GIT_AUTHOR_*`` and ``GIT_COMMITTER_*`` unless
+   your environment sets them.  ``SPEAR_DOCKER_SSH_AGENT=0`` keeps the agent
+   out.  With a GitLab token configured (``client/GITLAB.md``), git over HTTPS
+   to that GitLab authenticates with it.
+
    The paths under ``/corpora`` are those of the building machine, relative to
    its home: ``opencn/opencn-ng`` (and ``opencn/opencn-ng/linux/usr``),
    ``soo/so3/so3``, ``soo/so3/doc``, ``sye/sye_sol``,

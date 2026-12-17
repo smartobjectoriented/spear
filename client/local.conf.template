@@ -98,10 +98,15 @@ export SPEAR_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/spear"
 #export SPEAR_DOCKER_REGISTRY_MOUNTS=1
 # Further docker run options, split on blanks, e.g. a per-process limit:
 #export SPEAR_DOCKER_ARGS="--ulimit nofile=4096 --ulimit core=0"
+# git in the container uses your ssh-agent through its socket (no key is
+# mounted), your ~/.ssh/known_hosts read-only and your git user.name and
+# user.email; 0 keeps the agent out.
+#export SPEAR_DOCKER_SSH_AGENT=1
 
 # ========================  GitLab: the gitlab_* tools  ======================
-# The token's scope is the limit: read_api reads, api writes too. Keep it in
-# a chmod-600 file; under the state directory the launcher finds it alone and
+# The token's scope is the limit: read_api reads, api writes too; with
+# write_repository, git push over HTTPS to this GitLab uses it as well. Keep
+# it in a chmod-600 file; under the state directory the launcher finds it alone and
 # the container reads it at /state. See client/GITLAB.md.
 #export SPEAR_GITLAB_TOKEN_FILE="$SPEAR_STATE_DIR/connect/gitlab.token"
 # The default project (:id) and group (:group); a project's own

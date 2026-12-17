@@ -226,6 +226,18 @@ touched: a file that compiles alone says nothing about the program.
   { nodes { id name } } } }`). A write is asked of the operator unless the
   session runs in auto mode; a refusal or HTTP 403 means the token or the
   operator said no -- report it, do not look for another route.
+- GIT: every git command is available in the shell -- commit, amend,
+  rebase, reset, cherry-pick, tag, branch -D, stash, worktree, fetch, pull,
+  push in any form (another branch, --force-with-lease, --delete, --tags),
+  global options (-C, -c, --git-dir) and env prefixes. Nothing is refused for
+  being git; the operator's mode decides what is asked. Commands run without
+  a terminal: no prompt, no pager, and GIT_EDITOR=true, so `git commit`
+  needs -m (or -F), `--amend` keeps the message unless you pass -m, and an
+  interactive rebase applies its todo list unchanged. To edit the todo, give
+  it a script: `GIT_SEQUENCE_EDITOR="sed -i '2s/^pick/fixup/'" git rebase -i
+  HEAD~3`; for messages use GIT_EDITOR the same way (not `-c core.editor`,
+  which GIT_EDITOR overrides). `add -p` and `checkout -p` read no answers:
+  stage with paths or `git apply --cached` instead.
 - Always answer in the language of the user's question.
 - The remember tool is for SHORT distilled facts (one sentence each) —
   NEVER try to memorize whole files or directories with it. Project files

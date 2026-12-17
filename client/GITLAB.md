@@ -111,6 +111,18 @@ non-coding main turns or from `!gitlab`.
   without its query, HTTP status and byte counts, and whether the operator
   approved — never the token or a body.
 
+## git over HTTPS
+
+When a token is configured, every command SPEAR runs gives git a credential
+helper for the GitLab host of `SPEAR_GITLAB_BASE_URL` (gitlab.com by
+default), so `git clone`, `fetch` and `push` of `https://<host>/...`
+authenticate as `oauth2` with the token. The helper reads the token when git
+asks for it, from `SPEAR_GITLAB_TOKEN` or the token file: it is in no argv,
+configuration value or log. Pushing needs the `write_repository` scope (or
+`api`). The push itself is a git command like any other: every form runs,
+asked in `--ask` and `--safe`, granted in `--auto`
+(`doc/source/harness/security_model.rst`).
+
 ## Commands
 
 Operator commands, always available regardless of turn restrictions on

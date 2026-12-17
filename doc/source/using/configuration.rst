@@ -265,6 +265,9 @@ container's privileges and limits are Docker's (:ref:`isolation`).
      - ``0`` drops the read-only root filesystem; default ``1``
    * - ``SPEAR_DOCKER_ARGS``
      - further ``docker run`` arguments, split on blanks
+   * - ``SPEAR_DOCKER_SSH_AGENT``
+     - ``0`` keeps the host's ssh-agent out of the container; default ``1``,
+       its socket bound when ``SSH_AUTH_SOCK`` names one
 
 Session state and audit
 ***********************

@@ -1316,7 +1316,8 @@ fi
 
 # VS Code names files by their path on the host, so the project is bound there
 # too; and it lists Claude Code's past conversations from the host's home, so
-# the container keeps this project's there.
+# the container keeps this project's there. The memory beside them is not
+# shared: in the container Claude Code knows what SPEAR gives it.
 
 if [ "$EDITOR_MODE" = background ]; then
     if ! printf '%s\n' "${BINDS[@]}" | grep -qE "(^[^=]*:|target=)$(printf '%s' "$SPEAR_PROJECT_ROOT" | sed 's/[.[\*^$+?(){}|]/\\&/g')(:ro|:rw|,.*)?\$"; then
@@ -1324,9 +1325,11 @@ if [ "$EDITOR_MODE" = background ]; then
     fi
     _slug="$(printf '%s' "$SPEAR_PROJECT_ROOT" | sed 's/[^A-Za-z0-9]/-/g')"
     _talks="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/$_slug"
-    mkdir -p "$_talks" "$STATE/home/.claude/projects/$_slug"
-    BINDS+=(-v "$_talks:/state/home/.claude/projects/$_slug")
-    unset _slug _talks
+    _memory="$STATE/home/.claude/editor-memory/$_slug"
+    mkdir -p "$_talks/memory" "$_memory" "$STATE/home/.claude/projects/$_slug"
+    BINDS+=(-v "$_talks:/state/home/.claude/projects/$_slug"
+            -v "$_memory:/state/home/.claude/projects/$_slug/memory")
+    unset _slug _talks _memory
 fi
 
 ENVS=()

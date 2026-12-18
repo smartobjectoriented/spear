@@ -56,6 +56,19 @@ every window of the project.  It ends when the machine stops, or with:
 
 Stop it to take a new image of the project, after ``spear --pull``.
 
+What Claude Code knows there
+============================
+
+In the container, Claude Code starts from SPEAR's rules, skills and index, and
+from what the project's tree itself holds for it (``CLAUDE.md``, ``.claude/``,
+``.mcp.json``).  Your machine's ``~/.claude`` is not mounted: its rules,
+skills, settings and memory stay out, and only the project's conversations
+are shared.  The image also turns off the skills, plugins and connectors of
+your claude.ai account.  Claude Code's own general skills remain.
+
+Outside a project
+=================
+
 A folder that is in no project with a ``spear-private`` keeps the Claude Code
 of your machine, with your own login and settings.
 

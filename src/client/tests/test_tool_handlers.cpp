@@ -132,6 +132,25 @@ static void test_browser_error_note(void)
 }
 
 /**
+ * @brief A turn that must change nothing may open pages, not act on them.
+ */
+
+static void test_browser_allowed_read_only(void)
+{
+	sp_val *none = spv_dict();
+	sp_val *open = spv_dict_of("action", spv_str("open"), NULL);
+
+	SP_EXPECT(tool_handlers_browser_allowed_read_only("browser_navigate", none));
+	SP_EXPECT(tool_handlers_browser_allowed_read_only("browser_navigate_back", none));
+	SP_EXPECT(tool_handlers_browser_allowed_read_only("browser_snapshot", none));
+	SP_EXPECT(tool_handlers_browser_allowed_read_only("browser_chrome_tabs", none));
+	SP_EXPECT(!tool_handlers_browser_allowed_read_only("browser_chrome_tabs", open));
+	SP_EXPECT(!tool_handlers_browser_allowed_read_only("browser_click", none));
+	SP_EXPECT(!tool_handlers_browser_allowed_read_only("browser_type", none));
+	SP_EXPECT(!tool_handlers_browser_allowed_read_only("browser_clear_data", none));
+}
+
+/**
  * @brief Runs every test.
  *
  * @return 0 when every check passed, 1 otherwise.
@@ -145,6 +164,7 @@ int main(void)
 	SP_RUN(test_effect_metadata);
 	SP_RUN(test_content_reading_bins);
 	SP_RUN(test_browser_error_note);
+	SP_RUN(test_browser_allowed_read_only);
 
 	return sp_test_report();
 }

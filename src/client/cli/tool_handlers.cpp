@@ -3439,6 +3439,23 @@ static bool browser_call_reads(const char *name, const sp_val *arguments)
 }
 
 /**
+ * @brief Tells whether a browser call runs under a turn that must change nothing.
+ *
+ * Opening a page is how the model shows one, so it passes like a read; unlike
+ * a read, it is still confirmed in ASK and audited.
+ *
+ * @param name       The browser tool.
+ * @param arguments  Its arguments.
+ * @return true when the turn's restriction does not apply to the call.
+ */
+
+bool tool_handlers_browser_allowed_read_only(const char *name, const sp_val *arguments)
+{
+	return sp_streq(name, "browser_navigate") || sp_streq(name, "browser_navigate_back") ||
+	       browser_call_reads(name, arguments);
+}
+
+/**
  * @brief Gives the harness's note for a browser answer that is an HTTP error.
  *
  * Only the page header is read, not the snapshot: the page writes the latter.
@@ -3502,7 +3519,7 @@ ToolHandlerResult *tool_handlers_registered_browser_call(ToolExecutionContext *c
 	if (context && context->role && !sp_streq(context->role, "main"))
 		return classified_status("ERROR browser_call: restricted role",
 					 TOOL_RESULT_STATUS_DENIED);
-	if (write && context) {
+	if (context && !tool_handlers_browser_allowed_read_only(name, arguments)) {
 		if (tool_handlers_turn_restriction(context, &kind, &reason) < 0)
 			return NULL;
 		if (*kind)

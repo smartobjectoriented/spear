@@ -214,7 +214,8 @@ Limits
   confirmed (*Run browser tool …?*).  Reads are not: ``browser_snapshot``,
   ``browser_scroll_to``, ``browser_history``, ``browser_downloads``, and the ``list``, ``search`` or
   ``get`` actions of the browser-wide tools.  A turn that asks to change
-  nothing refuses the others.
+  nothing refuses the others, except ``browser_navigate`` and
+  ``browser_navigate_back``: a question may open a page.
 * **Role.**  Only the main role may call the browser.
 * **Time.**  Each action has 20 seconds, the cursor's pause included.  A click
   on an element that an open dialog covers fails at once and names the

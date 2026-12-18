@@ -481,6 +481,19 @@ ToolHandlerResult *tool_handlers_registered_browser_list(ToolExecutionContext *c
 							 const sp_val *args);
 
 /**
+ * @brief Tells whether a browser call runs under a turn that must change nothing.
+ *
+ * Opening a page is how the model shows one, so it passes like a read; unlike
+ * a read, it is still confirmed in ASK and audited.
+ *
+ * @param name       The browser tool.
+ * @param arguments  Its arguments.
+ * @return true when the turn's restriction does not apply to the call.
+ */
+
+bool tool_handlers_browser_allowed_read_only(const char *name, const sp_val *arguments);
+
+/**
  * @brief Gives the harness's note for a browser answer that is an HTTP error.
  *
  * Only the page header is read, not the snapshot: the page writes the latter.

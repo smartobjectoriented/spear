@@ -219,6 +219,8 @@ Limits
 * **Time.**  Each action has 20 seconds, the cursor's pause included.  A click
   on an element that an open dialog covers fails at once and names the
   dialog.
+* **Error pages.**  When an action lands on an HTTP error (4xx or 5xx), the
+  answer tells the model to go back rather than leave the user on it.
 * **Pages.**  ``chrome://`` pages cannot be navigated or read; the
   browser-wide tools reach what they show.
 

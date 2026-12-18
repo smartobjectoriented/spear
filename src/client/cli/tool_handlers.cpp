@@ -3439,6 +3439,41 @@ static bool browser_call_reads(const char *name, const sp_val *arguments)
 }
 
 /**
+ * @brief Gives the harness's note for a browser answer that is an HTTP error.
+ *
+ * Only the page header is read, not the snapshot: the page writes the latter.
+ *
+ * @param text  The browser's answer.
+ * @return The note, or "" when the page answered without an error.
+ */
+
+const char *tool_handlers_browser_error_note(const char *text)
+{
+	static const char STATUS[] = "- HTTP status: ";
+	Strv *lines = sp_splitlines(sp_or(text, ""), false);
+
+	for (size_t i = 0; i < lines->len; i++) {
+		const char *line = lines->items[i];
+
+		if (sp_startswith(line, "### Snapshot"))
+			break;
+		if (!sp_startswith(line, STATUS))
+			continue;
+
+		int status = atoi(line + sizeof(STATUS) - 1);
+		if (status < 400 || status > 599)
+			return "";
+
+		return sp_fmt("\n[harness] The user's Chrome now shows an HTTP %d error page. Unless "
+			      "they asked for this very page, do not finish here: call "
+			      "browser_navigate_back, then follow the links of the page.",
+			      status);
+	}
+
+	return "";
+}
+
+/**
  * @brief Handles browser_call: one admitted browser tool, with its arguments.
  *
  * Every gate stands before the relay is reached: the turn's restriction, the
@@ -3526,7 +3561,8 @@ ToolHandlerResult *tool_handlers_registered_browser_call(ToolExecutionContext *c
 					 TOOL_RESULT_STATUS_FAILED);
 	}
 
-	const char *text = capability_gateway_framed(item, result);
+	const char *text = sp_fmt("%s%s", capability_gateway_framed(item, result),
+				  write ? tool_handlers_browser_error_note(result->text) : "");
 	if (write)
 		session_workspace_audit_mutation_result("browser_call",
 			result->is_error ? "ERROR: browser reported failure" : "OK: browser tool called",

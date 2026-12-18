@@ -28,6 +28,8 @@
 
 const struct sp_exc_type TermiosError = { "termios.error", &Exception };
 
+static sp_term_input_fn input_hook;
+
 /** An inclusive range of code points. */
 
 struct cp_range {
@@ -2507,6 +2509,10 @@ char *sp_term_input(const char *prompt)
 	Strv *list;
 
 	prompt = sp_or(prompt, "");
+
+	if (input_hook)
+		return input_hook(prompt);
+
 	fflush(stderr);
 
 	if (!sp_term_isatty(STDIN_FILENO)) {
@@ -2534,6 +2540,17 @@ char *sp_term_input(const char *prompt)
 		sp_term_history_add(line);
 
 	return line;
+}
+
+/**
+ * @brief Has every later sp_term_input() answered by a function.
+ *
+ * @param fn  The function; NULL for the terminal again.
+ */
+
+void sp_term_set_input_hook(sp_term_input_fn fn)
+{
+	input_hook = fn;
 }
 
 /**

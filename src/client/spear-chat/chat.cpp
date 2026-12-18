@@ -18,6 +18,7 @@
 #include <client/cli/corpus_registry.h>
 #include <client/cli/corpus_search.h>
 #include <client/cli/cut_turn.h>
+#include <client/cli/event_stream.h>
 #include <client/cli/finetune_commands.h>
 #include <client/cli/knowledge_commands.h>
 #include <client/cli/knowledge_layers.h>
@@ -59,6 +60,7 @@
 #include <common/sp_proc.h>
 #include <common/sp_re.h>
 #include <common/sp_shlex.h>
+#include <common/sp_term.h>
 #include <common/sp_time.h>
 #include <client/standard/standard_commands.h>
 #include <client/state/session_replay.h>
@@ -1098,6 +1100,7 @@ struct session {
 	bool local_shell;
 	struct chat_corpus_prompt_result *prompt;
 	const char *base_prompt;
+	const char *model_name;
 	Vec *collection;
 	ModelBackend *backend;
 	const char *provider;
@@ -3359,6 +3362,8 @@ static int open_session(struct session *s)
 		sp_print("%ssession %s: %s%s", C_ERR,
 			 conversation_sessions_describe(session_workspace_conversation()),
 			 sp_err_msg(), C_RST);
+		event_stream_emit("error", spv_dict_of("code", spv_str("conversation_held"), "text",
+						       spv_str(sp_err_msg()), NULL));
 		sp_err_clear();
 
 		return 0;
@@ -3419,6 +3424,7 @@ static int open_session(struct session *s)
 		return -1;
 
 	model_name = discover_model_name(s);
+	s->model_name = model_name;
 	thinking = ModelBackend::get_attr(s->backend, "thinking_label");
 
 	if (startup_banner_banner(s->collection, s->history,
@@ -3437,6 +3443,167 @@ static int open_session(struct session *s)
 }
 
 /**
+ * @brief The conversation as the `session` event gives it.
+ *
+ * @param history  The conversation's messages.
+ * @return A list of {"role", "text"} dicts, the tool results a question
+ *         carries for the model left out.
+ */
+
+static sp_val *shown_history(const sp_val *history)
+{
+	sp_val *shown = spv_list(), *message;
+
+	SPV_LIST_FOREACH(history, message) {
+		const char *text = sp_or(spv_get_str(message, "content"), "");
+		ssize_t tools = sp_find(text, "\n\n[Tools executed during this turn");
+
+		if (tools >= 0 && sp_streq(spv_get_str(message, "role"), "user"))
+			text = sp_slice(text, 0, tools);
+
+		spv_append(shown, spv_dict_of("role", spv_copy(spv_get(message, "role")), "text",
+					      spv_str(text), NULL));
+	}
+
+	return shown;
+}
+
+/**
+ * @brief Sends what the session is: corpus, model, mode, conversation.
+ *
+ * @param s        The session.
+ * @param history  Whether the conversation's messages go with it.
+ */
+
+static void session_event(struct session *s, bool history)
+{
+	const char *name = session_workspace_conversation();
+	sp_val *event;
+
+	if (!event_stream_on())
+		return;
+
+	event = spv_dict_of(
+		"protocol", spv_int(EVENT_STREAM_PROTOCOL), "corpus",
+		spv_str(sp_or(session_workspace_project(), "")), "root",
+		spv_str(session_workspace_project_root()), "model",
+		spv_str(sp_term_strip_ansi(s->model_name)), "mode",
+		spv_str(execution_mode_str(session_workspace_execution_mode())),
+		"conversation", name ? spv_str(name) : NULL, NULL);
+
+	if (history)
+		spv_set(event, "history", shown_history(s->history));
+
+	event_stream_emit("session", event);
+}
+
+/**
+ * @brief Sends the list of the corpus's conversations.
+ *
+ * @return 0, or -1 with a pending error.
+ */
+
+static int conversations_event(void)
+{
+	const char *current = session_workspace_conversation();
+	Vec *found = conversation_sessions_list_conversations(
+		session_workspace_default_history_file());
+	sp_val *items = spv_list();
+
+	if (!found)
+		return -1;
+
+	for (size_t i = 0; i < found->len; i++) {
+		struct conversation_sessions_entry *entry =
+			static_cast<struct conversation_sessions_entry *>(found->items[i]);
+		bool open = sp_streq(sp_or(entry->name, ""), sp_or(current, ""));
+		bool held = !open && ConversationLock::held_elsewhere(entry->path);
+		double changed = sp_fs_is_file(entry->path) ? sp_fs_getmtime(entry->path) : 0;
+
+		SP_PROPAGATE(-1);
+		spv_append(items, spv_dict_of("name", entry->name ? spv_str(entry->name) : NULL,
+					      "current", spv_bool(open), "held", spv_bool(held),
+					      "changed", spv_int((int64_t)changed), NULL));
+	}
+
+	event_stream_emit("conversations", spv_dict_of("items", items, NULL));
+
+	return 0;
+}
+
+/**
+ * @brief Carries out a `mode` request.
+ *
+ * @param name  "safe", "ask" or "auto"; may be NULL.
+ * @return False when it is none of them.
+ */
+
+static bool mode_request(const char *name)
+{
+	static const enum execution_mode modes[] = { EXECUTION_MODE_SAFE, EXECUTION_MODE_ASK,
+						     EXECUTION_MODE_AUTO };
+
+	for (size_t i = 0; i < SP_ARRAY_LEN(modes); i++) {
+		if (!sp_streq(name, execution_mode_str(modes[i])))
+			continue;
+
+		session_workspace_set_execution_mode(modes[i]);
+
+		return true;
+	}
+
+	return false;
+}
+
+/**
+ * @brief Reads the operator's next line: a terminal's, or a `message` request.
+ *
+ * @param s  The session.
+ * @return The line, stripped; NULL with a pending error.
+ * @exception EOFError when the input ended.
+ * @exception KeyboardInterrupt when the operator interrupted the read.
+ */
+
+static char *next_line(struct session *s)
+{
+	if (!event_stream_on())
+		return terminal_ui_read_user_input(OPERATOR_INPUT_PROMPT);
+
+	/* An interrupt that came as the turn ended stops nothing any more. */
+
+	sp_sigint_clear();
+
+	for (;;) {
+		sp_val *request = event_stream_read();
+		const char *type;
+
+		if (!request)
+			return NULL;
+
+		type = sp_or(spv_get_str(request, "type"), "");
+
+		if (sp_streq(type, "message"))
+			return sp_strip(sp_or(spv_get_str(request, "text"), ""));
+
+		if (sp_streq(type, "conversations")) {
+			if (conversations_event() < 0)
+				return NULL;
+
+			continue;
+		}
+
+		if (sp_streq(type, "mode") && mode_request(spv_get_str(request, "mode"))) {
+			session_event(s, false);
+			continue;
+		}
+
+		event_stream_emit("error", spv_dict_of("code", spv_str("bad_request"), "text",
+						       spv_str(sp_fmt("unknown request: %s", type)),
+						       NULL));
+	}
+}
+
+/**
  * @brief Reads and runs the operator's lines until the session ends.
  *
  * @param s  The session.
@@ -3447,14 +3614,17 @@ static int chat_loop(struct session *s)
 {
 	StatusLine *status = terminal_ui_status();
 
+	session_event(s, true);
+
 	for (;;) {
 		const char *user_input, *root;
-		sp_val *turn_budget;
+		sp_val *turn_budget, *history = s->history;
 		enum step step;
 		char *line;
 
 		status->end_turn();
-		line = terminal_ui_read_user_input(OPERATOR_INPUT_PROMPT);
+		event_stream_state(false);
+		line = next_line(s);
 
 		if (!line) {
 			if (sp_err_is(&KeyboardInterrupt)) {
@@ -3490,6 +3660,7 @@ static int chat_loop(struct session *s)
 		}
 
 		terminal_ui_print_spear_heading();
+		event_stream_state(true);
 
 		/* The turn's clock runs until the answer; every activity reads it. */
 
@@ -3508,8 +3679,10 @@ static int chat_loop(struct session *s)
 		if (step == STEP_ERROR)
 			return -1;
 
-		if (step == STEP_NEXT)
+		if (step == STEP_NEXT) {
+			session_event(s, s->history != history);
 			continue;
+		}
 
 		root = sp_path_realpath(session_workspace_project_root());
 
@@ -3529,8 +3702,16 @@ static int chat_loop(struct session *s)
 			continue;
 		}
 
-		if (model_turn(s, user_input, turn_budget) < 0)
-			return -1;
+		/* An interrupt before the runtime starts ends the turn, not the session. */
+
+		if (model_turn(s, user_input, turn_budget) < 0) {
+			if (!sp_err_is(&KeyboardInterrupt))
+				return -1;
+
+			sp_err_clear();
+			sp_sigint_clear();
+			sp_print("\n%s⏺ Interrupted — back to the prompt.%s\n", C_DIM, C_RST);
+		}
 
 		tool_handlers_browser_release();
 	}
@@ -3572,13 +3753,23 @@ int chat_main(int argc, char **argv)
 	}
 
 	sp_sigint_install();
+
+	if (arguments->contains("--events") && event_stream_start() < 0) {
+		sp_eprint("%s", sp_err_msg());
+
+		return 1;
+	}
+
 	opened = open_session(s);
 
 	if (opened > 0)
 		opened = chat_loop(s);
 
-	if (opened >= 0)
+	if (opened >= 0) {
+		event_stream_emit("end", NULL);
+
 		return 0;
+	}
 
 	if (sp_err_is(&SystemExit)) {
 		sp_val *payload = sp_err_payload();
@@ -3593,6 +3784,8 @@ int chat_main(int argc, char **argv)
 	}
 
 	sp_eprint("%s", sp_err_format());
+	event_stream_emit("error", spv_dict_of("code", spv_str("failed"), "text",
+					       spv_str(sp_err_msg()), NULL));
 
 	return 1;
 }

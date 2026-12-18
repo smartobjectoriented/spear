@@ -56,10 +56,10 @@
 #               recorded become part of it, without the source trees. Someone
 #               who runs TAG from a checkout of the same tree picks the work
 #               up where it is.
-#   --vscode    set VS Code up, on this machine: its Claude Code panel and its
-#               spear-chat, claude and shell terminals then work in a container
-#               of the project the folder belongs to. Run it once, again to
-#               update Claude Code
+#   --vscode    set VS Code up, on this machine: the SPEAR extension of the
+#               image is installed, and its panel, Claude Code's and their
+#               terminals then work in a container of the project the folder
+#               belongs to. Run it once, again to update
 #   --attach [CMD...]  run CMD (default: the shell) in that container, started
 #               in the background when there is none
 #   --stop      end that container
@@ -137,8 +137,8 @@ if [ -z "$PROJECT_PRIVATE" ] && [ -z "${SPEAR_NO_PROJECT_LAUNCHER:-}" ]; then
     _copy="$_dir/spear-private/scripts/spear"
     _old_copy=0
     case "${1:-}" in
-        --vscode|--attach|--claude|--background|--stop)
-            [ ! -r "$_copy" ] || grep -q -- '--background)' "$_copy" || _old_copy=1 ;;
+        --vscode|--attach|--claude|--chat|--background|--stop)
+            [ ! -r "$_copy" ] || grep -q -- '--chat)' "$_copy" || _old_copy=1 ;;
     esac
     if [ "$_dir" != / ] && [ -x "$_copy" ] &&
             [ "$(readlink -f "$_copy")" != "$(readlink -f "$0")" ]; then
@@ -254,7 +254,7 @@ while [ $# -gt 0 ]; do
         --list)     LIST=1; shift ;;
         --install)  INSTALL=1; shift ;;
         --vscode|--background|--stop) EDITOR_MODE="${1#--}"; shift ;;
-        --attach|--claude) EDITOR_MODE="${1#--}"; shift; EDITOR_CMD=("$@"); break ;;
+        --attach|--claude|--chat) EDITOR_MODE="${1#--}"; shift; EDITOR_CMD=("$@"); break ;;
         --build)    BUILD="$2"; shift 2 ;;
         -h|--help)  usage ;;
         --)         shift; ARGS=("$@"); break ;;
@@ -327,7 +327,8 @@ fi
 # background and labelled with the project's root, serves all its windows:
 # closing a terminal does not end the others' sessions. Claude Code's
 # extension starts its program through claudeProcessWrapper, which is
-# `spear --claude` here; outside a project it runs the host's own copy.
+# `spear --claude` here; outside a project it runs the host's own copy. SPEAR's
+# extension starts `spear --chat`, spear-chat as a stream of events.
 
 EDITOR_LABEL=spear.editor
 CLAUDE_BIN=/opt/claude/.local/bin/claude
@@ -342,7 +343,8 @@ editor_container() {
 # ends with the launcher, not on a timer.
 
 editor_start() {
-    local key log pid
+    local key log pid image=()
+    [ "$IMAGE_EXPLICIT" = 0 ] || image=(--image "$IMAGE")
     key="$(printf '%s' "$SPEAR_PROJECT_ROOT" | cksum | cut -d' ' -f1)"
     log="$STATE/editor-$key.log"
     mkdir -p "$STATE"
@@ -351,7 +353,7 @@ editor_start() {
         [ -z "$(editor_container)" ] || exit 0
         echo "spear: starting the project's container in the background (log: $log)" >&2
         cd "$SPEAR_PROJECT_ROOT"
-        setsid nohup "$SELF" --background </dev/null >"$log" 2>&1 9>&- &
+        setsid nohup "$SELF" "${image[@]}" --background </dev/null >"$log" 2>&1 9>&- &
         pid=$!
         while [ -z "$(editor_container)" ]; do
             if ! kill -0 "$pid" 2>/dev/null; then
@@ -436,14 +438,16 @@ vscode_setup() {
     local data="${XDG_DATA_HOME:-$HOME/.local/share}/spear" launcher="$HOME/.local/bin/spear"
     local wrapper dir found=0
     mkdir -p "$data"
-    if [ ! -x "$launcher" ] || ! grep -q -- '--background)' "$launcher"; then
+    if [ ! -x "$launcher" ] || ! grep -q -- '--chat)' "$launcher"; then
         launcher="$data/spear"
         [ "$SELF" = "$launcher" ] || install -m 755 "$SELF" "$launcher"
     fi
     wrapper="$data/claude-wrapper"
     printf '#!/bin/sh\n# Written by spear --vscode: Claude Code of the VS Code panel.\n\nexec "%s" --claude "$@"\n' \
         "$launcher" > "$wrapper"
-    chmod 755 "$wrapper"
+    printf '#!/bin/sh\n# Written by spear --vscode: spear-chat of the SPEAR panel.\n\nexec "%s" --chat "$@"\n' \
+        "$launcher" > "$data/chat-wrapper"
+    chmod 755 "$wrapper" "$data/chat-wrapper"
 
     for dir in "$HOME/.config/Code/User" "$HOME/.config/Code - Insiders/User" \
                "$HOME/.vscode-server/data/Machine"; do
@@ -452,6 +456,28 @@ vscode_setup() {
         vscode_settings "$dir/settings.json" "$launcher" "$wrapper" || true
     done
     [ "$found" = 1 ] || die "no VS Code settings found: start VS Code once, then run this again"
+}
+
+# SPEAR's extension comes from the image, so that it and the spear-chat it
+# talks to are of one release. The file stays for a VS Code this machine's
+# `code` command does not reach.
+
+vscode_extension() {
+    local file="${XDG_DATA_HOME:-$HOME/.local/share}/spear/spear.vsix" cli done=0
+    if ! docker exec "$(editor_container)" cat /opt/spear/vscode/spear.vsix > "$file.new" 2>/dev/null; then
+        rm -f "$file.new"
+        echo "  this image has no SPEAR extension: take a newer one (spear --pull), then spear --stop and spear --vscode" >&2
+        return 0
+    fi
+    mv "$file.new" "$file"
+    for cli in code code-insiders; do
+        command -v "$cli" >/dev/null || continue
+        if "$cli" --install-extension "$file" --force >/dev/null 2>&1; then
+            echo "  installed the SPEAR extension ($cli)"
+            done=1
+        fi
+    done
+    [ "$done" = 1 ] || echo "  install $file in VS Code: Extensions: Install from VSIX..." >&2
 }
 
 case "$EDITOR_MODE" in
@@ -465,7 +491,7 @@ case "$EDITOR_MODE" in
             notice "this folder is in no project with a spear-private: a container of its own"
             EDITOR_MODE=""
         fi ;;
-    background|stop)
+    background|stop|chat)
         [ -n "$PROJECT_PRIVATE" ] || die "--$EDITOR_MODE works in a project with a spear-private" ;;
 esac
 
@@ -482,15 +508,16 @@ case "$EDITOR_MODE" in
         flush_notices
         vscode_setup
         if [ -z "$PROJECT_PRIVATE" ]; then
-            echo "Reload VS Code. In a project with a spear-private, its container starts by itself."
+            echo "Reload VS Code. Run this in a project with a spear-private for the SPEAR extension."
             exit 0
         fi
         if [ -n "$(editor_container)" ]; then
-            echo "The project's container runs already; to update its Claude Code: spear --stop, then spear --vscode"
+            echo "The project's container runs already; to update it: spear --stop, then spear --vscode"
         else
             export SPEAR_CLAUDE_REFRESH=1
             editor_start || die "the project's container did not start"
         fi
+        vscode_extension
         echo "Reload VS Code (Developer: Reload Window)."
         exit 0 ;;
 esac
@@ -1135,13 +1162,24 @@ backend() {
 # A shell needs no model to open; a session started at once does.
 ENTRY=()
 
-if [ "$EDITOR_MODE" = attach ]; then
+if [ "$EDITOR_MODE" = attach ] || [ "$EDITOR_MODE" = chat ]; then
+    [ "$EDITOR_MODE" != chat ] || EDITOR_CMD=(spear-chat --events "${EDITOR_CMD[@]}")
     [ ${#EDITOR_CMD[@]} -gt 0 ] || EDITOR_CMD=(spear-shell)
     [ "${EDITOR_CMD[0]}" = claude ] || backend || echo "spear: no model for spear-chat ($WHY)" >&2
     _id="$(editor_container)"
     if [ -z "$_id" ]; then
         editor_start || die "the project's container did not start"
         _id="$(editor_container)"
+    fi
+
+    # The panel opens the files it is told of, so it needs the host's paths.
+
+    if [ "$EDITOR_MODE" = chat ]; then
+        if ! docker exec "$_id" grep -qa -e --events /opt/spear/bin/spear-chat; then
+            echo '{"type": "error", "code": "old_image", "text": "The project container runs an image older than this panel. Take a newer one: spear --pull, then spear --stop."}'
+            exit 1
+        fi
+        exec docker exec -i -w "$PWD" "$_id" "${EDITOR_CMD[@]}"
     fi
 
     # Claude Code keeps its conversations by path: the host's, as the panel.

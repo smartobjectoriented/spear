@@ -50,6 +50,19 @@ if(SPEAR_BUILD_TESTS)
   add_test(NAME shell_editor_launcher
     COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/src/client/tests/test_editor_launcher.sh
             ${CMAKE_CURRENT_SOURCE_DIR})
+
+  # The VS Code extension, where this machine has a Node recent enough.
+
+  find_program(NODE_PROGRAM node)
+
+  if(NODE_PROGRAM)
+    execute_process(COMMAND ${NODE_PROGRAM} -p process.versions.node OUTPUT_VARIABLE NODE_VERSION)
+  endif()
+
+  if(NODE_VERSION AND NODE_VERSION VERSION_GREATER_EQUAL 20)
+    add_test(NAME node_vscode_extension
+      COMMAND ${NODE_PROGRAM} --test ${CMAKE_CURRENT_SOURCE_DIR}/client/extensions/vscode/test/test.js)
+  endif()
 endif()
 
 # Every program lands in bin/ at the top of the checkout, whatever the build

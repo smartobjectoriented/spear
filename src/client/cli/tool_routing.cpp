@@ -4,6 +4,7 @@
  * The tool registry, its routing, and the coding core's host ports.
  */
 
+#include <client/cli/event_stream.h>
 #include <client/cli/tool_routing.h>
 
 #include <common/sp_fs.h>
@@ -534,9 +535,11 @@ static const char *port_write(void *ctx, const char *resolved, const char *conte
 	if (sp_err())
 		goto out;
 
+	event_stream_propose(resolved, content);
 	blocked = session_workspace_authorize_mutation(
 		sp_fmt("Modify %s%s%s ?", C_BOLD, label, C_RST), action, Strv::of(resolved, NULL),
 		NULL);
+	event_stream_propose(NULL, NULL);
 
 	if (blocked) {
 		answer = blocked->to_legacy_text();

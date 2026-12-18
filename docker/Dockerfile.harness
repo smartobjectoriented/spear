@@ -199,6 +199,13 @@ RUN set -e; \
     test -f "$out/extension/connect.html"; \
     "$out/node" "$out/playwright-core/cli.js" mcp --help >/dev/null
 
+# The VS Code extension, which `spear --vscode` takes out of the image.
+
+FROM browser-build AS vscode-build
+COPY --from=repo client/extensions/vscode/ /vscode/
+COPY --from=repo scripts/spearversion.sh /spearversion.sh
+RUN mkdir -p /vsix && python3 /vscode/package.py "$(sh /spearversion.sh)" /vsix/spear.vsix
+
 FROM scratch AS tools
 COPY --from=tunnel-fetch /out/ /
 
@@ -254,6 +261,7 @@ COPY --chmod=0755 --from=repo docker/claude-launcher /usr/local/bin/claude
 
 FROM code-core AS code
 COPY --from=browser-build /out/ /
+COPY --from=vscode-build /vsix/ /opt/spear/vscode/
 COPY --chmod=0444 --from=repo spear-chrome/playwright/controller.py /run/spear-browser/controller.py
 COPY --chmod=0444 --from=repo spear-chrome/playwright/show_pairing.py /run/spear-browser/show_pairing.py
 COPY --chmod=0444 --from=repo spear-chrome/host/native_messaging.py /run/spear-browser/native_messaging.py

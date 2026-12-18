@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {csp}; script-src 'nonce-{nonce}';">
+<link rel="stylesheet" href="{css}">
+<title>SPEAR</title>
+</head>
+<body>
+<main id="log" aria-live="polite"></main>
+<footer>
+  <div id="status" hidden><span class="pulse" aria-hidden="true"></span><span id="status-text"></span></div>
+  <form id="form">
+    <textarea id="input" rows="1" placeholder="Ask SPEAR, or type / for a command" aria-label="Message to SPEAR"></textarea>
+    <div id="menu" role="listbox" hidden></div>
+    <div id="bar">
+      <button type="button" id="mode" title="What SPEAR may do to your files"></button>
+      <button type="button" id="place" hidden></button>
+      <span class="fill"></span>
+      <button type="submit" id="send">Send</button>
+      <button type="button" id="stop" hidden>Stop</button>
+    </div>
+  </form>
+</footer>
+<script nonce="{nonce}" src="{markdown}"></script>
+<script nonce="{nonce}" src="{js}"></script>
+</body>
+</html>

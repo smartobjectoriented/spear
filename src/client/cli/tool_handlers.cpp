@@ -4,6 +4,7 @@
  * The concrete tool handlers the registry routes to, and their bookkeeping.
  */
 
+#include <client/cli/event_stream.h>
 #include <client/cli/tool_handlers.h>
 
 #include <common/sp_fs.h>
@@ -2042,9 +2043,11 @@ tool_handlers_registered_write_file(ToolExecutionContext *context, const sp_val 
 		return classified(result);
 	}
 
+	event_stream_propose(fpath, sp_cat(content, "\n", NULL));
 	blocked = session_workspace_authorize_mutation(
 		sp_fmt("%s %s%s%s ?", verb, C_BOLD, path, C_RST), "write_file",
 		Strv::of(fpath, NULL), NULL);
+	event_stream_propose(NULL, NULL);
 
 	if (!blocked && sp_err())
 		return NULL;

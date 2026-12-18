@@ -517,6 +517,23 @@ public:
 char *sp_term_input(const char *prompt);
 
 /**
+ * @brief A function that answers sp_term_input() instead of the terminal.
+ *
+ * @param prompt  Prompt, never NULL.
+ * @return The line; NULL with a pending error, as sp_term_input().
+ */
+
+typedef char *(*sp_term_input_fn)(const char *prompt);
+
+/**
+ * @brief Has every later sp_term_input() answered by a function.
+ *
+ * @param fn  The function; NULL for the terminal again.
+ */
+
+void sp_term_set_input_hook(sp_term_input_fn fn);
+
+/**
  * @brief Appends a line to the history.
  *
  * @param line  Entry to add.

@@ -1,0 +1,76 @@
+{
+  "name": "spear-chat",
+  "displayName": "SPEAR",
+  "description": "SPEAR's chat in a panel of VS Code, run in the project's SPEAR container.",
+  "version": "0.0.0",
+  "publisher": "reds-heig-vd",
+  "license": "Apache-2.0",
+  "repository": { "type": "git", "url": "https://github.com/smartobjectoriented/spear" },
+  "engines": { "vscode": "^1.106.0" },
+  "categories": ["AI", "Chat"],
+  "extensionKind": ["workspace"],
+  "main": "./extension.js",
+  "activationEvents": [],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "SPEAR runs the project's own launcher and commands."
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "viewsContainers": {
+      "secondarySidebar": [
+        { "id": "spear", "title": "SPEAR", "icon": "media/spear.svg" }
+      ]
+    },
+    "views": {
+      "spear": [
+        { "id": "spear.chat", "name": "SPEAR", "type": "webview", "icon": "media/spear.svg" }
+      ]
+    },
+    "commands": [
+      { "command": "spear.focus", "title": "Open the Chat", "category": "SPEAR", "icon": "media/spear.svg" },
+      { "command": "spear.newConversation", "title": "New Conversation", "category": "SPEAR", "icon": "$(add)" },
+      { "command": "spear.conversations", "title": "Conversations…", "category": "SPEAR", "icon": "$(history)" },
+      { "command": "spear.mode", "title": "Permissions…", "category": "SPEAR", "icon": "$(shield)" },
+      { "command": "spear.restart", "title": "Restart the Session", "category": "SPEAR", "icon": "$(refresh)" },
+      { "command": "spear.interrupt", "title": "Stop the Turn", "category": "SPEAR" },
+      { "command": "spear.showLog", "title": "Show the Log", "category": "SPEAR" }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "spear.newConversation", "when": "view == spear.chat", "group": "navigation@1" },
+        { "command": "spear.conversations", "when": "view == spear.chat", "group": "navigation@2" },
+        { "command": "spear.mode", "when": "view == spear.chat", "group": "1_session@1" },
+        { "command": "spear.restart", "when": "view == spear.chat", "group": "1_session@2" },
+        { "command": "spear.showLog", "when": "view == spear.chat", "group": "1_session@3" }
+      ]
+    },
+    "keybindings": [
+      { "command": "spear.focus", "key": "ctrl+alt+s", "mac": "cmd+alt+s" }
+    ],
+    "configuration": {
+      "title": "SPEAR",
+      "properties": {
+        "spear.permissions": {
+          "type": "string",
+          "enum": ["safe", "ask", "auto"],
+          "enumDescriptions": [
+            "Read only: nothing is changed and the network is not used.",
+            "Each change and each command is shown first, and waits for your approval.",
+            "Changes and commands run without asking."
+          ],
+          "default": "ask",
+          "description": "What SPEAR may do to your files."
+        },
+        "spear.command": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "description": "Program that starts the session. Empty: the one `spear --vscode` installed."
+        }
+      }
+    }
+  }
+}

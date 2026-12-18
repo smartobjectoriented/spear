@@ -56,6 +56,13 @@
 #               recorded become part of it, without the source trees. Someone
 #               who runs TAG from a checkout of the same tree picks the work
 #               up where it is.
+#   --vscode    set VS Code up, on this machine: its Claude Code panel and its
+#               spear-chat, claude and shell terminals then work in a container
+#               of the project the folder belongs to. Run it once, again to
+#               update Claude Code
+#   --attach [CMD...]  run CMD (default: the shell) in that container, started
+#               in the background when there is none
+#   --stop      end that container
 #   --install   copy this script to ~/.local/bin and, when there is none yet,
 #               write the configuration file with the image named by --image;
 #               nothing is run
@@ -128,17 +135,25 @@ if [ -z "$PROJECT_PRIVATE" ] && [ -z "${SPEAR_NO_PROJECT_LAUNCHER:-}" ]; then
         _dir="$(dirname "$_dir")"
     done
     _copy="$_dir/spear-private/scripts/spear"
+    _old_copy=0
+    case "${1:-}" in
+        --vscode|--attach|--claude|--background|--stop)
+            [ ! -r "$_copy" ] || grep -q -- '--background)' "$_copy" || _old_copy=1 ;;
+    esac
     if [ "$_dir" != / ] && [ -x "$_copy" ] &&
             [ "$(readlink -f "$_copy")" != "$(readlink -f "$0")" ]; then
         if [ -x "$(dirname "$(readlink -f "$0")")/../spear-init" ] && [ -r "$_dir/spear-private/local.conf" ] &&
                 ! cmp -s "$_copy" "$(readlink -f "$0")"; then
             notice "$_copy is out of date (spear-init --refresh updates it); using $(readlink -f "$0")"
             PROJECT_PRIVATE="$_dir/spear-private"
+        elif [ "$_old_copy" = 1 ] && [ -r "$_dir/spear-private/local.conf" ]; then
+            notice "$_copy predates VS Code support (spear-init --refresh updates it); using $(readlink -f "$0")"
+            PROJECT_PRIVATE="$_dir/spear-private"
         else
             exec "$_copy" "$@"
         fi
     fi
-    unset _dir _copy
+    unset _dir _copy _old_copy
 fi
 
 # The configuration directory, resolved as the harness resolves it. This
@@ -208,12 +223,14 @@ PULL=0
 LIST=0
 INSTALL=0
 BUILD=""
+EDITOR_MODE=""
+EDITOR_CMD=()
 MOUNTS=()
 IMPORT_FILES=()
 TOOLCHAINS=()
 ARGS=()
 
-usage() { sed -n '2,92p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,99p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 die() { flush_notices; echo "spear: $*" >&2; exit 1; }
 
 while [ $# -gt 0 ]; do
@@ -236,6 +253,8 @@ while [ $# -gt 0 ]; do
         --state)    STATE="$2"; shift 2 ;;
         --list)     LIST=1; shift ;;
         --install)  INSTALL=1; shift ;;
+        --vscode|--background|--stop) EDITOR_MODE="${1#--}"; shift ;;
+        --attach|--claude) EDITOR_MODE="${1#--}"; shift; EDITOR_CMD=("$@"); break ;;
         --build)    BUILD="$2"; shift 2 ;;
         -h|--help)  usage ;;
         --)         shift; ARGS=("$@"); break ;;
@@ -302,7 +321,179 @@ EOF
     exit 0
 fi
 
+# ── VS Code ─────────────────────────────────────────────────────────────
+#
+# VS Code runs on the host. One container per project, started in the
+# background and labelled with the project's root, serves all its windows:
+# closing a terminal does not end the others' sessions. Claude Code's
+# extension starts its program through claudeProcessWrapper, which is
+# `spear --claude` here; outside a project it runs the host's own copy.
+
+EDITOR_LABEL=spear.editor
+CLAUDE_BIN=/opt/claude/.local/bin/claude
+SELF="$(readlink -f "$0")"
+
+editor_container() {
+    docker ps -q --filter "label=$EDITOR_LABEL=$SPEAR_PROJECT_ROOT" | head -1
+}
+
+# Windows opened together ask for the container together: a lock lets one
+# start it. The first start may pull the image and copy its index, so the wait
+# ends with the launcher, not on a timer.
+
+editor_start() {
+    local key log pid
+    key="$(printf '%s' "$SPEAR_PROJECT_ROOT" | cksum | cut -d' ' -f1)"
+    log="$STATE/editor-$key.log"
+    mkdir -p "$STATE"
+    (
+        flock 9
+        [ -z "$(editor_container)" ] || exit 0
+        echo "spear: starting the project's container in the background (log: $log)" >&2
+        cd "$SPEAR_PROJECT_ROOT"
+        setsid nohup "$SELF" --background </dev/null >"$log" 2>&1 9>&- &
+        pid=$!
+        while [ -z "$(editor_container)" ]; do
+            if ! kill -0 "$pid" 2>/dev/null; then
+                tail -5 "$log" >&2
+                exit 1
+            fi
+            sleep 0.5
+        done
+    ) 9>"$STATE/editor-$key.lock"
+}
+
+# Claude Code's own settings go in by name. What names a place or a port of
+# the host, and the host's credentials, stay out: the container has its own
+# login.
+
+claude_env_names() {
+    compgen -e | grep -E '^(CLAUDE_CODE_|CLAUDE_AGENT_SDK_|MCP_|DISABLE_|ENABLE_)' |
+        grep -vE '(TOKEN|KEY|SECRET|_DIR|TMPDIR|PATH|SHELL|SSE_PORT|_FD|FILE_DESCRIPTOR)' || true
+}
+
+# stdout belongs to the extension's protocol, and stdin to Claude Code: the
+# preparation reads and prints nothing. Only a session needs it, not the
+# extension's short queries.
+
+editor_claude() {
+    local id names=() name
+    [ "${1:-}" != "" ] && [ -x "$1" ] && shift
+    id="$(editor_container)"
+    if [ -z "$id" ]; then
+        editor_start || die "the project's container did not start"
+        id="$(editor_container)"
+    fi
+    for name in $(claude_env_names); do names+=(-e "$name"); done
+    exec docker exec -i "${names[@]}" -w "$PWD" "$id" bash -c '
+        bin=$1; shift
+        [ -x "$bin" ] || { echo "spear: this container has no Claude Code; see the log of spear --vscode" >&2; exit 1; }
+        case " $* " in
+            *stream-json*)
+                mkdir -p "$HOME/.claude"
+                flock "$HOME/.claude/.spear-setup.lock" spear-claude-setup </dev/null >/dev/null 2>&1 || true ;;
+        esac
+        exec "$bin" "$@"' claude "$CLAUDE_BIN" "$@"
+}
+
+# Settings are JSON with comments, so lines are added, never rewritten: a
+# file that already sets one of these keys is left as it is.
+
+vscode_settings() {
+    local file="$1" launcher="$2" wrapper="$3" add="" key
+    if [ ! -s "$file" ]; then printf '{\n}\n' > "$file"; fi
+    if ! grep -q '"claudeCode.claudeProcessWrapper"' "$file"; then
+        add+="    \"claudeCode.claudeProcessWrapper\": \"$wrapper\","$'\n'
+    elif ! grep -qF "\"$wrapper\"" "$file"; then
+        echo "  $file sets claudeCode.claudeProcessWrapper already: set it to $wrapper yourself" >&2
+    fi
+    if ! grep -q '"terminal.integrated.profiles.linux"' "$file"; then
+        add+="    \"terminal.integrated.profiles.linux\": {"$'\n'
+        add+="        \"spear-chat\": { \"path\": \"$launcher\", \"args\": [\"--attach\", \"spear-chat\", \"--ask\"], \"icon\": \"robot\" },"$'\n'
+        add+="        \"claude (SPEAR)\": { \"path\": \"$launcher\", \"args\": [\"--attach\", \"claude\"], \"icon\": \"sparkle\" },"$'\n'
+        add+="        \"SPEAR shell\": { \"path\": \"$launcher\", \"args\": [\"--attach\"], \"icon\": \"terminal\" }"$'\n'
+        add+="    },"$'\n'
+    elif ! grep -q -- '"--attach"' "$file"; then
+        echo "  $file has terminal profiles already: add one with path $launcher and args [\"--attach\", \"spear-chat\"]" >&2
+    fi
+    if [ -z "$add" ]; then echo "  kept    $file"; return 0; fi
+    if ! grep -qE '^[[:space:]]*\{' "$file"; then
+        echo "  $file is not a settings file this script can add to" >&2
+        return 1
+    fi
+    cp -p "$file" "$file.bak-spear"
+    ADD="$add" awk '!done && /^[[:space:]]*\{/ {
+        i = index($0, "{"); print substr($0, 1, i); printf "%s", ENVIRON["ADD"]
+        rest = substr($0, i + 1); if (rest != "") print rest; done = 1; next } { print }' \
+        "$file.bak-spear" > "$file"
+    echo "  updated $file (before: $file.bak-spear)"
+}
+
+# The launcher VS Code calls belongs to no project, so that it serves all of
+# them: the installed one when it knows these options, else a copy.
+
+vscode_setup() {
+    local data="${XDG_DATA_HOME:-$HOME/.local/share}/spear" launcher="$HOME/.local/bin/spear"
+    local wrapper dir found=0
+    mkdir -p "$data"
+    if [ ! -x "$launcher" ] || ! grep -q -- '--background)' "$launcher"; then
+        launcher="$data/spear"
+        [ "$SELF" = "$launcher" ] || install -m 755 "$SELF" "$launcher"
+    fi
+    wrapper="$data/claude-wrapper"
+    printf '#!/bin/sh\n# Written by spear --vscode: Claude Code of the VS Code panel.\n\nexec "%s" --claude "$@"\n' \
+        "$launcher" > "$wrapper"
+    chmod 755 "$wrapper"
+
+    for dir in "$HOME/.config/Code/User" "$HOME/.config/Code - Insiders/User" \
+               "$HOME/.vscode-server/data/Machine"; do
+        [ -d "$dir" ] || continue
+        found=1
+        vscode_settings "$dir/settings.json" "$launcher" "$wrapper" || true
+    done
+    [ "$found" = 1 ] || die "no VS Code settings found: start VS Code once, then run this again"
+}
+
+case "$EDITOR_MODE" in
+    claude)
+        if [ -z "$PROJECT_PRIVATE" ]; then
+            [ ${#EDITOR_CMD[@]} -gt 0 ] || die "--claude is for VS Code's extension"
+            exec "${EDITOR_CMD[@]}"
+        fi ;;
+    attach)
+        if [ -z "$PROJECT_PRIVATE" ]; then
+            notice "this folder is in no project with a spear-private: a container of its own"
+            EDITOR_MODE=""
+        fi ;;
+    background|stop)
+        [ -n "$PROJECT_PRIVATE" ] || die "--$EDITOR_MODE works in a project with a spear-private" ;;
+esac
+
 command -v docker >/dev/null || die "docker is not installed"
+
+case "$EDITOR_MODE" in
+    claude) editor_claude "${EDITOR_CMD[@]}" ;;
+    stop)
+        _id="$(editor_container)"
+        if [ -n "$_id" ]; then docker stop -t 5 "$_id" >/dev/null && echo "stopped"
+        else echo "no background container for $SPEAR_PROJECT_ROOT"; fi
+        exit 0 ;;
+    vscode)
+        flush_notices
+        vscode_setup
+        if [ -z "$PROJECT_PRIVATE" ]; then
+            echo "Reload VS Code. In a project with a spear-private, its container starts by itself."
+            exit 0
+        fi
+        if [ -n "$(editor_container)" ]; then
+            echo "The project's container runs already; to update its Claude Code: spear --stop, then spear --vscode"
+        else
+            export SPEAR_CLAUDE_REFRESH=1
+            editor_start || die "the project's container did not start"
+        fi
+        echo "Reload VS Code (Developer: Reload Window)."
+        exit 0 ;;
+esac
 
 # The SPEAR checkout: this script's own repository when it is one with the
 # bridge, through the link ~/.local/bin/spear may be. Resolved here, before
@@ -375,7 +566,7 @@ banner() {
 
 # The image is settled: the banner, then what waited for it.
 
-[ -t 1 ] && [ ${#ARGS[@]} = 0 ] && [ "$LIST" = 0 ] && [ -z "$BUILD" ] && banner
+[ -t 1 ] && [ -z "$EDITOR_MODE" ] && [ ${#ARGS[@]} = 0 ] && [ "$LIST" = 0 ] && [ -z "$BUILD" ] && banner
 flush_notices
 
 # A registry signed by a private authority, such as a lab's own CA, is
@@ -661,6 +852,39 @@ if [ -n "$BUILD" ]; then
     exit 0
 fi
 
+# Claude Code in the editor's container: the image's own, else a local layer
+# over it, tagged per project so that a new image replaces the former one.
+
+claude_layer() {
+    local base tag old
+    if docker run --rm --entrypoint test "$IMAGE" -x "$CLAUDE_BIN"; then return 0; fi
+    base="$(docker image inspect -f '{{.Id}}' "$IMAGE")"
+    tag="spear-claude:$(printf '%s' "$SPEAR_PROJECT_ROOT" | cksum | cut -d' ' -f1)"
+    old="$(docker image inspect -f '{{.Id}}' "$tag" 2>/dev/null || true)"
+    if [ -z "$old" ] || [ -n "${SPEAR_CLAUDE_REFRESH:-}" ] ||
+            [ "$(docker image inspect -f '{{index .Config.Labels "spear.claude.base"}}' "$tag")" != "$base" ]; then
+        echo "spear: adding Claude Code to $IMAGE, as $tag" >&2
+        if ! docker build --no-cache --build-arg "BASE=$IMAGE" --label "spear.claude.base=$base" \
+                -t "$tag" - >&2 <<'EOF'
+ARG BASE=scratch
+FROM ${BASE}
+USER root
+ENV DISABLE_AUTOUPDATER=1
+RUN HOME=/opt/claude bash -c 'curl -fsSL https://claude.ai/install.sh | bash' \
+    && chmod -R a+rX /opt/claude \
+    && /opt/claude/.local/bin/claude --version
+EOF
+        then
+            echo "spear: Claude Code could not be added (is claude.ai reachable?)" >&2
+            [ -n "$old" ] || return 0
+        elif [ -n "$old" ]; then
+            docker rmi "$old" >/dev/null 2>&1 || true
+        fi
+    fi
+    IMAGE="$tag"
+}
+[ "$EDITOR_MODE" != background ] || claude_layer
+
 # The image's corpora: a name and a path under /corpora on each line.
 REGISTRY="$(docker run --rm --entrypoint jq "$IMAGE" -r \
     'to_entries | sort_by(.key)[] | select(.value | type == "object") | "\(.key) \(.value.path)"' /opt/spear/client/projects.json)"
@@ -911,7 +1135,32 @@ backend() {
 # A shell needs no model to open; a session started at once does.
 ENTRY=()
 
-if [ ${#ARGS[@]} -eq 0 ]; then
+if [ "$EDITOR_MODE" = attach ]; then
+    [ ${#EDITOR_CMD[@]} -gt 0 ] || EDITOR_CMD=(spear-shell)
+    [ "${EDITOR_CMD[0]}" = claude ] || backend || echo "spear: no model for spear-chat ($WHY)" >&2
+    _id="$(editor_container)"
+    if [ -z "$_id" ]; then
+        editor_start || die "the project's container did not start"
+        _id="$(editor_container)"
+    fi
+
+    # Claude Code keeps its conversations by path: the host's, as the panel.
+
+    _at="$(docker inspect -f '{{.Config.WorkingDir}}' "$_id")${PWD#"$SPEAR_PROJECT_ROOT"}"
+    [ "${EDITOR_CMD[0]}" != claude ] || _at="$PWD"
+    _tty=(-i); [ ! -t 0 ] || _tty=(-i -t -e "TERM=${TERM:-xterm-256color}" -e "COLORTERM=${COLORTERM:-}")
+    exec docker exec "${_tty[@]}" -w "$_at" "$_id" "${EDITOR_CMD[@]}"
+elif [ "$EDITOR_MODE" = background ]; then
+    ENTRY=(--init --label "$EDITOR_LABEL=$SPEAR_PROJECT_ROOT" --entrypoint sleep)
+    ARGS=(infinity)
+
+    # It outlives a VPN drop: the endpoint is named even while it is away.
+
+    if ! backend; then
+        echo "spear: no model for spear-chat yet ($WHY)" >&2
+        [ -z "$ENDPOINT" ] || BACKEND=(-e "SPEAR_API_BASE=$ENDPOINT" -e "SPEAR_MODEL_NAME=$MODEL_NAME")
+    fi
+elif [ ${#ARGS[@]} -eq 0 ]; then
     ENTRY=(--entrypoint spear-shell)
     backend || echo "spear: no model for spear-chat ($WHY)" >&2
 else
@@ -1063,6 +1312,24 @@ if [ "${SPEAR_DOCKER_REGISTRY_MOUNTS:-1}" != 0 ]; then
 elif [ -n "$SOURCE" ] && [ -f "$REGISTRY_FILE" ]; then
     BINDS+=(-v "$REGISTRY_FILE:/opt/spear/source-registry.json:ro")
     SOURCE_REGISTRY=(-e SPEAR_SOURCE_REGISTRY=/opt/spear/source-registry.json)
+fi
+
+# VS Code names files by their path on the host, so the project is bound there
+# too; and it lists Claude Code's past conversations from the host's home, so
+# the container keeps this project's there. The memory beside them is not
+# shared: in the container Claude Code knows what SPEAR gives it.
+
+if [ "$EDITOR_MODE" = background ]; then
+    if ! printf '%s\n' "${BINDS[@]}" | grep -qE "(^[^=]*:|target=)$(printf '%s' "$SPEAR_PROJECT_ROOT" | sed 's/[.[\*^$+?(){}|]/\\&/g')(:ro|:rw|,.*)?\$"; then
+        BINDS+=(-v "$SPEAR_PROJECT_ROOT:$SPEAR_PROJECT_ROOT")
+    fi
+    _slug="$(printf '%s' "$SPEAR_PROJECT_ROOT" | sed 's/[^A-Za-z0-9]/-/g')"
+    _talks="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/$_slug"
+    _memory="$STATE/home/.claude/editor-memory/$_slug"
+    mkdir -p "$_talks/memory" "$_memory" "$STATE/home/.claude/projects/$_slug"
+    BINDS+=(-v "$_talks:/state/home/.claude/projects/$_slug"
+            -v "$_memory:/state/home/.claude/projects/$_slug/memory")
+    unset _slug _talks _memory
 fi
 
 ENVS=()

@@ -40,6 +40,7 @@ static void test_discovery(void)
 	SP_EXPECT_STR(corpus_registry_detect_project(p, "/w/a/b/c"), "ab");
 	SP_EXPECT_STR(corpus_registry_detect_project(p, "/w/a/z"), "a");
 	SP_EXPECT(corpus_registry_detect_project(p, "/q") == NULL);
+	SP_EXPECT(!sp_err());
 
 	below = corpus_registry_corpora_below(p, "/w");
 	SP_EXPECT_STR(sp_join(",", Map::keys(below)), "a,ab,x");

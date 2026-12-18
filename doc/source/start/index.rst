@@ -14,5 +14,6 @@ installs it natively or builds the images.
 
    getting_started
    container_run
+   vscode
    installation
    container

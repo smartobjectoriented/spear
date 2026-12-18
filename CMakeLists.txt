@@ -46,6 +46,10 @@ if(SPEAR_BUILD_TESTS)
   add_test(NAME shell_registry_mounts
     COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/src/client/tests/test_registry_mounts.sh
             ${CMAKE_CURRENT_SOURCE_DIR})
+
+  add_test(NAME shell_editor_launcher
+    COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/src/client/tests/test_editor_launcher.sh
+            ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 
 # Every program lands in bin/ at the top of the checkout, whatever the build

@@ -265,8 +265,10 @@ container reaches it through an SSH tunnel you open on your machine.
       is given at most what Claude Code reads in full, some 10 000
       characters: the knowledge, then as many passages as fit.
 
-      **From an editor.**  The container is named ``spear-<tree>-<n>``.
-      Attach VS Code to it (*Dev Containers: Attach to Running Container*),
+      **From an editor.**  ``spear --vscode`` sets up a VS Code that stays on
+      your machine (:ref:`vscode`).  To run VS Code's server in the container
+      instead, its name is ``spear-<tree>-<n>``:
+      attach to it (*Dev Containers: Attach to Running Container*),
       open the tree, and install the Claude Code extension in the container.
       The extension starts its own copy of the program, which reads the same
       home and the same image-wide hook, so its panel works from the same

@@ -11,7 +11,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const vscode = require('vscode');
-const { Session } = require('./session');
+const { Session, firstConversation, newName } = require('./session');
 
 const MODES = {
     safe: ['Read only', 'nothing is changed, no network'],
@@ -51,7 +51,7 @@ class Chat {
         // What the panel shows, kept here so that a hidden panel misses nothing.
 
         this.events = [];
-        this.conversation = context.workspaceState.get('conversation', null);
+        this.conversation = firstConversation(context.workspaceState.get('conversation'));
         this.mode = null;
     }
 
@@ -193,7 +193,7 @@ class Chat {
 
     remember(name) {
         this.conversation = name;
-        this.context.workspaceState.update('conversation', name || undefined);
+        this.context.workspaceState.update('conversation', name || '');
     }
 
     // The panel gets the lines that changed; the whole texts stay here.
@@ -362,10 +362,7 @@ class Chat {
     }
 
     async newConversation() {
-        const now = new Date();
-        const two = (n) => String(n).padStart(2, '0');
-        const name = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}-` +
-                     `${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`;
+        const name = newName();
 
         await this.focus();
         if (this.session && this.session.open) this.send({ type: 'message', text: '/session new ' + name });

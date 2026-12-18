@@ -1,3 +1,9 @@
+v0.6.3 (unreleased)
+
+	•	VS Code: the first SPEAR panel of a project starts a new
+		conversation instead of resuming the terminal's, which stays in the
+		list as default.
+
 v0.6.2 (18 dec 2026)
 
 SPEAR and Claude Code in VS Code, in the project's container.

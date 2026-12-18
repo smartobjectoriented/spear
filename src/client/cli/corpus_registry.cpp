@@ -760,6 +760,58 @@ static const char *real_cwd(const char *cwd)
 }
 
 /**
+ * @brief Names a directory by the registered path of the tree it is in.
+ *
+ * A container may bind one tree twice, where the image knows it and where the
+ * host has it, so that an editor's paths hold: both are the same directory.
+ *
+ * @param projects  The projects, {name: spec}.
+ * @param cwd       Resolved path of the directory.
+ * @return The path under a registered tree; cwd itself when it is already
+ *         under one, or under none.
+ */
+
+static const char *registered_path(const sp_val *projects, const char *cwd)
+{
+	const char *name, *dir, *up;
+	sp_val *spec;
+
+	SPV_DICT_FOREACH(projects, name, spec) {
+		const char *p = spv_str_or(spv_get(spec, "path"), "");
+
+		if (!*p)
+			continue;
+
+		p = sp_path_realpath(p);
+
+		if (sp_streq(cwd, p) || sp_startswith(cwd, sp_cat(p, "/", NULL)))
+			return cwd;
+	}
+
+	for (dir = cwd; !sp_streq(dir, "/"); dir = up) {
+		SPV_DICT_FOREACH(projects, name, spec) {
+			const char *p = spv_str_or(spv_get(spec, "path"), "");
+
+			(void)name;
+
+			if (*p && sp_fs_samefile(dir, p))
+				return sp_cat(sp_path_realpath(p), cwd + strlen(dir), NULL);
+
+			/* A tree this machine does not have. */
+
+			sp_err_clear();
+		}
+
+		up = sp_path_dirname(dir);
+
+		if (sp_streq(up, dir))
+			break;
+	}
+
+	return cwd;
+}
+
+/**
  * @brief Finds the project whose tree contains a directory.
  *
  * @param projects  The projects, {name: spec}.
@@ -778,6 +830,8 @@ const char *corpus_registry_detect_project(const sp_val *projects, const char *c
 
 	if (!cwd)
 		return NULL;
+
+	cwd = registered_path(projects, cwd);
 
 	SPV_DICT_FOREACH(projects, name, spec) {
 		const char *path = spec_path(spec), *p;
@@ -1241,7 +1295,7 @@ sp_val *corpus_registry_corpus_at(const char *path, const sp_val *projects)
 			return NULL;
 	}
 
-	path = sp_path_realpath(path);
+	path = registered_path(projects, sp_path_realpath(path));
 	found = corpus_registry_detect_project(projects, path);
 
 	if (sp_err())

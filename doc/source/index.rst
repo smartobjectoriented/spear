@@ -48,7 +48,7 @@ deterministically by workspace and request class.
 Getting started
 ***************
 
-- :ref:`Getting started <part_start>`: :ref:`Getting started <getting_started>`, :ref:`Running the images <container_run>`, :ref:`Installation <installation>`, :ref:`Containerised environment <container>`
+- :ref:`Getting started <part_start>`: :ref:`Getting started <getting_started>`, :ref:`Running the images <container_run>`, :ref:`Using VS Code <vscode>`, :ref:`Installation <installation>`, :ref:`Containerised environment <container>`
 
 .. rst-class:: left
 

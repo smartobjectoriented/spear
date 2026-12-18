@@ -148,7 +148,7 @@ nobody edits ``local.conf`` by hand:
    spear-image config base-corpora --add soo-ng-linux
    spear-image config registry reds-gitlab.heig-vd.ch:5050/reds-general/spear/spear
    spear-image config entity-registry reds-gitlab.heig-vd.ch:5050
-   spear-image config image spear:0.6.1-project   # what the spear launcher runs
+   spear-image config image spear:0.6.2-project   # what the spear launcher runs
    cd opencn-ng && spear-image config project-corpora opencn-ng,opencn-ng-linux,opencn-usr
 
 ``base-corpora``, ``knowledge``, ``entity``, ``registry``, ``entity-registry`` and

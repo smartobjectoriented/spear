@@ -20,6 +20,7 @@ carried, and every setting that changes them.
    knowledge
    capabilities
    mcp_server
+   events
    supervision
    web_research
    configuration

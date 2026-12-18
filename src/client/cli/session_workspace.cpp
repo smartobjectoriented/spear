@@ -9,6 +9,7 @@
  * the program binds another one.
  */
 
+#include <client/cli/event_stream.h>
 #include <client/cli/session_workspace.h>
 
 #include <stdio.h>
@@ -646,6 +647,19 @@ enum execution_mode session_workspace_execution_mode(void)
 }
 
 /**
+ * @brief Changes the execution mode between two turns, at the operator's request.
+ *
+ * @param mode  The mode.
+ */
+
+void session_workspace_set_execution_mode(enum execution_mode mode)
+{
+	ensure_init();
+	st.execution_mode = mode;
+	st.bypass_permissions = mode == EXECUTION_MODE_AUTO;
+}
+
+/**
  * @brief Capability policy of the session.
  *
  * @return The policy.
@@ -753,6 +767,9 @@ static bool confirm(const char *prompt, bool safe_asks)
 
 	if (st.execution_mode == EXECUTION_MODE_SAFE && !safe_asks)
 		return false;
+
+	if (event_stream_on())
+		return event_stream_confirm(prompt);
 
 	printf("  %s\n", prompt);
 	printf("  " C_ACCENT "❯" C_RST " 1. Yes " C_DIM "(Enter)" C_RST "\n");
@@ -2764,9 +2781,11 @@ char *session_workspace_edit_file(const char *path, const char *old_text, const 
 	}
 
 	relpath = sp_path_relpath(fpath, st.project_root);
+	event_stream_propose(fpath, new_content);
 	blocked = session_workspace_authorize_mutation(
 		sp_fmt("Modify " C_BOLD "%s" C_RST " ?", relpath), "edit_file",
 		Strv::of(fpath, NULL), NULL);
+	event_stream_propose(NULL, NULL);
 
 	if (blocked)
 		return blocked->to_legacy_text();
@@ -3443,9 +3462,12 @@ char *session_workspace_verify_write(ToolExecutionContext *context, const char *
 				     const char *verb, const char *success, bool *ok,
 				     MutationOutcome **outcome)
 {
-	return finish_write(context, action, path,
-			    mutation_boundary_write_and_verify(path, intended, raw_write, ctx, NULL),
-			    verb, success, ok, outcome);
+	char *before = event_stream_text_of(path);
+	MutationOutcome *o = mutation_boundary_write_and_verify(path, intended, raw_write, ctx, NULL);
+
+	event_stream_changed(path, before);
+
+	return finish_write(context, action, path, o, verb, success, ok, outcome);
 }
 
 /**
@@ -3472,9 +3494,12 @@ char *session_workspace_verify_write_bytes(ToolExecutionContext *context,
 					   const char *verb, const char *success, bool *ok,
 					   MutationOutcome **outcome)
 {
-	return finish_write(context, action, path,
-			    mutation_boundary_write_and_verify_bytes(path, intended, raw_write, ctx),
-			    verb, success, ok, outcome);
+	char *before = event_stream_text_of(path);
+	MutationOutcome *o = mutation_boundary_write_and_verify_bytes(path, intended, raw_write, ctx);
+
+	event_stream_changed(path, before);
+
+	return finish_write(context, action, path, o, verb, success, ok, outcome);
 }
 
 /**
@@ -3499,8 +3524,12 @@ char *session_workspace_verify_delete(ToolExecutionContext *context, const char 
 				      bool invalidate_only, bool *ok,
 				      MutationOutcome **outcome)
 {
+	char *before = event_stream_text_of(path);
 	MutationOutcome *o = mutation_boundary_delete_and_verify(path, raw_delete, ctx, tree);
 	bool dummy;
+
+	if (before)
+		event_stream_changed(path, before);
 
 	if (!ok)
 		ok = &dummy;
@@ -3567,9 +3596,12 @@ char *session_workspace_verify_change(ToolExecutionContext *context, const char 
 				      void *ctx, const char *verb, const char *success, bool *ok,
 				      MutationOutcome **outcome)
 {
+	char *before = event_stream_text_of(path);
 	MutationOutcome *o = mutation_boundary_observe_change(path, raw, ctx);
 	const char *line;
 	bool dummy;
+
+	event_stream_changed(path, before);
 
 	if (!ok)
 		ok = &dummy;

@@ -88,6 +88,8 @@ const char startup_banner_help_text[] =
 	"  /finetune              the fine-tuning control plane.\n"
 	"\n"
 	"OTHER\n"
+	"  --events               a stream of JSON events instead of a terminal's text,\n"
+	"                         for a program that shows the session (VS Code).\n"
 	"  --trace                record a runtime JSONL trace (SPEAR_TRACE).\n"
 	"  --record FILE          write down every model turn of this session.\n"
 	"  --replay FILE          answer from a recorded file instead of the model.\n"

@@ -13,6 +13,7 @@ and skills, the corpus index and the project's ``spear-private``.
    host                                       container of the project
    ────────────────────────────────           ───────────────────────────────
    VS Code
+     ├─ SPEAR panel ──────── spear --chat ────►  spear-chat
      ├─ Claude Code panel ── spear --claude ──►  claude   + rules, skills, index
      ├─ terminal "spear-chat" ─ spear --attach ► spear-chat
      └─ editor ── your checkout ◄── bind ────►  the same files, at the same path
@@ -20,15 +21,17 @@ and skills, the corpus index and the project's ``spear-private``.
 Setting it up
 =============
 
-You need Docker, VS Code with its *Claude Code* extension, and a project that
-has a ``spear-private`` directory.  From the project's tree, once per machine:
+You need Docker, VS Code 1.106 or later, and a project that has a
+``spear-private`` directory; for Claude Code, its extension too.  From the
+project's tree, once per machine:
 
 .. code-block:: console
 
    $ spear-private/scripts/spear --vscode
 
-It adds two settings to VS Code's user settings, keeping a copy of the file
-beside it, and starts the project's container.  Then reload the window
+It starts the project's container, installs the *SPEAR* extension the image
+carries, and adds two settings to VS Code's user settings, keeping a copy of
+the file beside it.  Then reload the window
 (*Developer: Reload Window*).
 
 Claude Code in the container has a login of its own.  Sign in once, from the
@@ -40,12 +43,36 @@ Working
 
 Open the project's folder as usual.
 
+* **The SPEAR panel**, in the side bar on the right (``Ctrl+Alt+S``), is
+  ``spear-chat``: see below.
 * **The Claude Code panel** runs ``claude`` in the container.  Diffs,
   selections and file links work as before, since the files have the same
   paths on both sides, and past conversations of the project stay listed.
 * **Terminals**: the arrow beside *New Terminal* offers ``spear-chat``,
   ``claude (SPEAR)`` and ``SPEAR shell``.  ``spear-chat`` opens with ``--ask``;
   change the profile's ``args`` for another mode (:ref:`usage`).
+
+The SPEAR panel
+---------------
+
+The first message can be typed at once; the session takes up to a minute to
+open, the time to check the image's index and standard.
+
+* **What it changes** is shown as a diff, which *Open diff* opens in the
+  editor.  When SPEAR asks first, the diff comes before the change, with *Allow*
+  and *Refuse*.
+* **Permissions**: the button under the message chooses between *Read only*,
+  *Ask* and *Automatic*, from the next turn on.  ``spear.permissions`` in the
+  settings is the one a window starts with, *Ask* unless you change it.
+* **The editor**: the name of the file you have open, and the lines you
+  selected, go with the question.  Click it to keep them out.  SPEAR reads the
+  file on disk: save it first.
+* **Commands**: ``/`` lists them, as in the terminal.  ``/undo`` takes back the
+  last turn's changes.
+* **Stop** lets the model finish the reply it is writing; a second click does
+  not wait.
+* **Conversations**: ``+`` starts one, the clock lists them.  They are the same
+  as in a terminal, and each is open in one place at a time.
 
 The container starts by itself with the first panel or terminal, and serves
 every window of the project.  It ends when the machine stops, or with:
@@ -75,16 +102,17 @@ of your machine, with your own login and settings.
 For the project's maintainer
 ============================
 
-``spear-private/scripts/spear`` must be recent enough to know ``--vscode``:
-``spear-init --refresh`` updates it, and you commit it.  Nothing else is needed
-from the project.  An image without Claude Code gains it on each machine, as a
+``spear-private/scripts/spear`` must be recent enough to know ``--chat``:
+``spear-init --refresh`` updates it, and you commit it.  The project's image
+must carry the extension, so be built with SPEAR 0.6.2 or later.  After a new
+image, ``spear --vscode`` installs the extension that goes with it.  An image without Claude Code gains it on each machine, as a
 local layer tagged ``spear-claude:<project>``, renewed when the image changes;
 ``spear --stop`` then ``spear --vscode`` updates Claude Code itself.
 
 Limits
 ======
 
-* Commands of the panel's Claude Code run in the container: it has the
+* Commands of both panels run in the container: it has the
   project, the registered corpora and the cross compilers, not the other
   programs or files of your machine.
 * The host's credentials are not passed on: neither an ``ANTHROPIC_API_KEY``
@@ -94,6 +122,13 @@ Limits
 
 Troubleshooting
 ===============
+
+*The SPEAR panel says that SPEAR did not start*
+   *Show the log* has the details.  ``spear --attach spear-chat`` in a terminal
+   shows the same start.
+
+*This conversation is open in another SPEAR session*
+   A terminal or another window has it: close it there, or open another one.
 
 *The panel says that Claude Code could not start*
    Run ``spear --attach`` in a terminal, in the project: it shows why the

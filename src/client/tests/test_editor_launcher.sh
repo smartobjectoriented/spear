@@ -22,12 +22,18 @@ cat > "$tmp/bin/docker" <<'SH'
 #!/bin/bash
 case "$1" in
     ps) echo cafe ;;
-    exec) printf '<%s>' "$@"; echo; cat ;;
+    exec)
+        case "$*" in
+            *"cat /opt/spear/vscode/spear.vsix") echo vsix; exit ;;
+            *"grep -qa"*) [ ! -e "$HOME/old-image" ]; exit ;;
+        esac
+        printf '<%s>' "$@"; echo; cat ;;
     stop) echo "$@" >> "$HOME/stopped" ;;
 esac
 SH
 printf '#!/bin/sh\necho "host claude: $*"\n' > "$tmp/bundled"
-chmod +x "$tmp/bin/docker" "$tmp/bundled"
+printf '#!/bin/sh\necho "$@" >> "$HOME/code-calls"\n' > "$tmp/bin/code"
+chmod +x "$tmp/bin/docker" "$tmp/bin/code" "$tmp/bundled"
 export PATH="$tmp/bin:$PATH"
 
 # In a project: the container, at the host's path, stdin and arguments whole,
@@ -44,6 +50,18 @@ case "$out" in *TOKEN*|*API_KEY*|*bundled*) fail "leaked: $out" ;; esac
 
 "$tmp/lib/spear" --stop >/dev/null
 grep -q cafe "$HOME/stopped" || fail "--stop stopped nothing"
+
+# The SPEAR panel: spear-chat's events, at the host's path, without a terminal;
+# an image that has none is said as an event.
+
+out="$(echo '{"type":"message"}' | SPEAR_API_BASE=http://127.0.0.1:9/v1 "$tmp/lib/spear" --chat --ask --session 'a b' 2>/dev/null)"
+case "$out" in
+    *"<exec><-i><-w><$tmp/proj/sub dir><cafe><spear-chat><--events><--ask><--session><a b>"*'{"type":"message"}') ;;
+    *) fail "chat: $out" ;;
+esac
+touch "$HOME/old-image"
+out="$(SPEAR_API_BASE=http://127.0.0.1:9/v1 "$tmp/lib/spear" --chat </dev/null 2>/dev/null)" && fail "an old image was accepted"
+[ "$(echo "$out" | jq -r .code)" = old_image ] || fail "old image: $out"
 
 # Elsewhere: the host's own program, untouched.
 
@@ -62,5 +80,13 @@ cp "$conf" "$tmp/once"
 "$tmp/lib/spear" --vscode >/dev/null
 cmp -s "$conf" "$tmp/once" || fail "a second run changed the settings"
 [ "$("$HOME/.local/share/spear/claude-wrapper" "$tmp/bundled" hi)" = "host claude: hi" ] || fail "the wrapper"
+
+[ -x "$HOME/.local/share/spear/chat-wrapper" ] || fail "no wrapper for the panel"
+
+# In a project, the image's extension is installed.
+
+(cd "$tmp/proj" && "$tmp/lib/spear" --vscode >/dev/null)
+[ "$(cat "$HOME/.local/share/spear/spear.vsix")" = vsix ] || fail "no extension file"
+grep -q -- "--install-extension $HOME/.local/share/spear/spear.vsix --force" "$HOME/code-calls" || fail "not installed"
 
 echo "editor launcher: ok"

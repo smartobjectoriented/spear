@@ -1,3 +1,29 @@
+v0.6.2 (unreleased)
+
+SPEAR and Claude Code in VS Code, in the project's container.
+
+	•	VS Code: spear --vscode, once per machine, installs the SPEAR
+		extension and sends the Claude Code panel and the terminals to the
+		project's container, with its rules, skills and index. One container
+		serves every window; spear --attach and --stop reach it.
+
+	•	The SPEAR extension: spear-chat in a panel, with diffs shown before
+		a change and opened in the editor, links to files, the editor's
+		selection, permissions changed between two turns, and the
+		conversations shared with the terminal. Every image carries it.
+
+	•	spear-chat --events: the session as JSON events, for a program that
+		shows it. An interrupt before the model is called ends the turn, no
+		longer the session.
+
+	•	Claude Code in the container uses SPEAR's knowledge only: not the
+		host's memory, nor the skills, plugins and connectors of the account.
+
+	•	A corpus bound at a second path is recognised there.
+
+	•	Browser Use: pages are opened in question turns without asking, and a
+		finished turn no longer leaves Chrome on an error page.
+
 v0.6.1 (17 dec 2026)
 
 Docker confines SPEAR, and SPEAR can do everything with git and GitLab.

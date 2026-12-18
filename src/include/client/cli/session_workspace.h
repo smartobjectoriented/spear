@@ -222,6 +222,14 @@ CapabilityPolicy *session_workspace_capability_policy_from_argv(const Strv *argv
 enum execution_mode session_workspace_execution_mode(void);
 
 /**
+ * @brief Changes the execution mode between two turns, at the operator's request.
+ *
+ * @param mode  The mode.
+ */
+
+void session_workspace_set_execution_mode(enum execution_mode mode);
+
+/**
  * @brief Capability policy of the session.
  *
  * @return The policy.

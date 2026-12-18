@@ -29,6 +29,7 @@
 
 #include <client/agent/integration/agent_context.h>
 #include <client/cli/chat_settings.h>
+#include <client/cli/event_stream.h>
 #include <client/runtime/cancellation.h>
 #include <client/state/tracing.h>
 #include <client/task/task_controller.h>
@@ -42,6 +43,10 @@
 #define C_BOLD TERMINAL_UI_C_BOLD
 #define C_ACCENT TERMINAL_UI_C_ACCENT
 #define C_CODE TERMINAL_UI_C_CODE
+
+/* Characters of a tool's result an event carries. */
+
+#define EVENT_RESULT_CHARS 40000
 
 /* Every terminal write that must survive the spinner's repaint takes it. */
 
@@ -155,7 +160,10 @@ static void init_once_fn(void)
 	int64_t n;
 
 	fflush(stdout);
-	stream = fopencookie(NULL, "w", io);
+
+	/* A stream of events has its own standard output, and no status line. */
+
+	stream = event_stream_on() ? NULL : fopencookie(NULL, "w", io);
 
 	if (stream) {
 		setvbuf(stream, NULL, isatty(real_stdout_fd) ? _IOLBF : _IOFBF, BUFSIZ);
@@ -708,6 +716,9 @@ double StatusLine::elapsed(double fallback) const
 
 void StatusLine::show(const char *text)
 {
+	if (event_stream_on())
+		return;
+
 	terminal_ui_terminal_output_enter();
 	flockfile(stdout);
 
@@ -804,6 +815,31 @@ static char *fmt_elapsed(double seconds)
 }
 
 /**
+ * @brief Reports the spinner's label and counters as events, when they change.
+ *
+ * @param self  The spinner.
+ */
+
+static void spinner_events(Spinner *self)
+{
+	const char *label = NULL;
+	int64_t second = -1;
+
+	do {
+		int64_t now = (int64_t)status_global.elapsed(self->state->t0);
+
+		if (now == second && label == self->label)
+			continue;
+
+		second = now;
+		label = self->label;
+		event_stream_emit("status", spv_dict_of("text", spv_str(label), "elapsed",
+							spv_int(second), "tokens",
+							spv_int(self->tokens), NULL));
+	} while (!Event::wait(self->state->stop, 0.2));
+}
+
+/**
  * @brief Body of the spinner's thread: repaints the status line every 0.12 s.
  *
  * @param ctx  The spinner.
@@ -814,6 +850,12 @@ static void spinner_run(void *ctx)
 	Spinner *self = static_cast<Spinner*>(ctx);
 	size_t nframes = sp_cplen(SPINNER_FRAMES);
 	int64_t i = 0;
+
+	if (event_stream_on()) {
+		spinner_events(self);
+
+		return;
+	}
 
 	while (!Event::is_set(self->state->stop)) {
 		char *frame = sp_cpslice(SPINNER_FRAMES, i % (int64_t)nframes,
@@ -1523,6 +1565,13 @@ void terminal_ui_print_assistant(const char *text)
 	char *rendered = terminal_ui_render_md(sp_strip(text));
 	Strv *lines;
 
+	if (event_stream_on()) {
+		if (*rendered)
+			event_stream_emit("assistant", spv_dict_of("text", spv_str(sp_strip(text)), NULL));
+
+		return;
+	}
+
 	terminal_ui_close_tool_block();
 
 	if (!*rendered) {
@@ -1562,7 +1611,7 @@ void terminal_ui_tool_step(const char *name, const char *arg, const char *color)
 {
 	ensure_init();
 
-	if (!tool_block_open)
+	if (!tool_block_open && !event_stream_on())
 		say("%s", "");
 
 	tool_block_open = true;
@@ -1591,7 +1640,9 @@ void terminal_ui_close_tool_block(void)
 
 	if (tool_block_open) {
 		tool_block_open = false;
-		say("%s", "");
+
+		if (!event_stream_on())
+			say("%s", "");
 	}
 }
 
@@ -1609,6 +1660,13 @@ void terminal_ui_tool_use(const char *name, const char *arg, const char *color)
 	char *line;
 
 	ensure_init();
+
+	if (event_stream_on()) {
+		event_stream_emit("tool", spv_dict_of("name", spv_str(name), "arg",
+						      spv_str(sp_term_strip_ansi(arg)), NULL));
+
+		return;
+	}
 
 	if (!color)
 		color = C_OK;
@@ -1645,6 +1703,15 @@ void terminal_ui_tool_result(const char *text, int64_t max_lines)
 	int64_t n;
 
 	ensure_init();
+
+	if (event_stream_on()) {
+		event_stream_emit("tool_result",
+				  spv_dict_of("text", spv_str(sp_cpslice(sp_term_strip_ansi(text), 0,
+									 EVENT_RESULT_CHARS)),
+					      NULL));
+
+		return;
+	}
 
 	/* An empty result is a result: "" split is [""], so test for that. */
 
@@ -1687,6 +1754,12 @@ void terminal_ui_show_web_sources(const char *result, int64_t max_sources)
 	bool first = true;
 
 	ensure_init();
+
+	if (event_stream_on()) {
+		terminal_ui_tool_result(result, max_sources);
+
+		return;
+	}
 
 	for (size_t i = 0; i < lines->len; i++) {
 		char *s = sp_strip(lines->items[i]);
@@ -1764,6 +1837,17 @@ void terminal_ui_show_diff(const char *old_text, const char *new_text, int64_t m
 
 	n = (int64_t)rows->len;
 
+	if (event_stream_on()) {
+		Buf *diff = Buf::create();
+
+		for (int64_t i = 0; i < n; i++)
+			diff->addf("%s%s\n", signs->items[i], rows->items[i]);
+
+		event_stream_emit("diff", spv_dict_of("text", spv_str(diff->str()), NULL));
+
+		return;
+	}
+
 	for (int64_t i = 0; i < n && i < max_lines; i++) {
 		const char *sign = signs->items[i];
 
@@ -1822,6 +1906,12 @@ void terminal_ui_render_diff(const char *diff_text, int64_t max_lines)
 	int64_t n = (int64_t)lines->len;
 
 	ensure_init();
+
+	if (event_stream_on()) {
+		event_stream_emit("diff", spv_dict_of("text", spv_str(diff_text), NULL));
+
+		return;
+	}
 
 	for (int64_t i = 0; i < n; i++) {
 		const char *ln = lines->items[i];

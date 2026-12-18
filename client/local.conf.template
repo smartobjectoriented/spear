@@ -212,6 +212,6 @@ export SPEAR_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/spear"
 #export SPEAR_REDS_REGISTRY=reds-gitlab.heig-vd.ch:5050
 #
 # The image the docker launchers run, and the inference host they tunnel to.
-#export SPEAR_IMAGE=spear:0.6.1-project
+#export SPEAR_IMAGE=spear:0.6.2-project
 #export REDS_HOST=redsroot@reds-ml-2.reds-heig-vd.in
 #export SPEAR_REDS_KEY=$HOME/.ssh/id_pod_gpu

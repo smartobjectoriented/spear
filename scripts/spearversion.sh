@@ -18,7 +18,7 @@
 #
 # Usage: spearversion.sh
 
-SPEAR_VERSION="0.6.1"
+SPEAR_VERSION="0.6.2"
 
 _tree=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 

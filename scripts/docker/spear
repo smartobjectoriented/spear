@@ -200,7 +200,7 @@ if [ -n "$PROJECT_PRIVATE" ]; then
     unset _old
 fi
 
-VERSION="$("$HERE/../spearversion.sh" 2>/dev/null || echo 0.6.1)"
+VERSION="$("$HERE/../spearversion.sh" 2>/dev/null || echo 0.6.2)"
 # With no image configured, the base image of this release: from the registry
 # the checkout publishes to, else as built locally.
 

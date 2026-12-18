@@ -8,7 +8,7 @@
 
 const assert = require('node:assert');
 const { test } = require('node:test');
-const { Session } = require('../session');
+const { Session, firstConversation, newName } = require('../session');
 const { parse, fileOf } = require('../media/markdown');
 
 // A program that speaks the protocol: it answers a message with its text.
@@ -107,4 +107,11 @@ test('long lines of delimiters stay fast', () => {
 
     ['*', '_', '`', '[', '|', '- ', '~~', '**a '].forEach((part) => parse(part.repeat(4000)));
     assert.ok(Date.now() - start < 2000, `${Date.now() - start} ms`);
+});
+
+test('the first panel of a project starts a conversation, the next ones resume', () => {
+    assert.match(firstConversation(undefined), /^\d{4}-\d\d-\d\d-\d{6}$/);
+    assert.strictEqual(firstConversation('mine'), 'mine');
+    assert.strictEqual(firstConversation(''), null);
+    assert.strictEqual(newName(new Date(2026, 0, 2, 3, 4, 5)), '2026-01-02-030405');
 });

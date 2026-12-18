@@ -105,4 +105,19 @@ class Session extends EventEmitter {
     }
 }
 
-module.exports = { Session, PROTOCOL };
+// The name of a conversation started now, as the terminal names one.
+
+function newName(now = new Date()) {
+    const two = (n) => String(n).padStart(2, '0');
+
+    return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}-` +
+           `${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`;
+}
+
+// What a window opens: the conversation it had last, '' being the project's
+// default one. The first time it is a new one, since the default holds what
+// was said in terminals.
+
+function firstConversation(last) { return last === undefined ? newName() : last || null; }
+
+module.exports = { Session, PROTOCOL, firstConversation, newName };

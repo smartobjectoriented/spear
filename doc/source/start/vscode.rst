@@ -72,7 +72,9 @@ open, the time to check the image's index and standard.
 * **Stop** lets the model finish the reply it is writing; a second click does
   not wait.
 * **Conversations**: ``+`` starts one, the clock lists them.  They are the same
-  as in a terminal, and each is open in one place at a time.
+  as in a terminal, and each is open in one place at a time.  The first panel
+  of a project starts a new one, and VS Code then reopens the last one used;
+  the terminal's is *default* in the list.
 
 The container starts by itself with the first panel or terminal, and serves
 every window of the project.  It ends when the machine stops, or with:

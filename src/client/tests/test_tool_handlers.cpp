@@ -111,6 +111,27 @@ static void test_content_reading_bins(void)
 }
 
 /**
+ * @brief An HTTP error page is noted from the header, never from page content.
+ */
+
+static void test_browser_error_note(void)
+{
+	const char *note = tool_handlers_browser_error_note(
+		"### Page\n- Page Title: Not Found\n- HTTP status: 404\n### Snapshot\nstale");
+
+	SP_EXPECT(sp_contains(note, "HTTP 404"));
+	SP_EXPECT(sp_contains(note, "browser_navigate_back"));
+	SP_EXPECT(sp_contains(tool_handlers_browser_error_note(
+				      "### Page\n- HTTP status: 503 Service Unavailable"),
+			      "HTTP 503"));
+	SP_EXPECT_STR(tool_handlers_browser_error_note("### Page\n- HTTP status: 204"), "");
+	SP_EXPECT_STR(tool_handlers_browser_error_note("### Page\n- Page Title: Home"), "");
+	SP_EXPECT_STR(tool_handlers_browser_error_note(
+			      "### Page\n### Snapshot\n- HTTP status: 404"), "");
+	SP_EXPECT_STR(tool_handlers_browser_error_note(NULL), "");
+}
+
+/**
  * @brief Runs every test.
  *
  * @return 0 when every check passed, 1 otherwise.
@@ -123,6 +144,7 @@ int main(void)
 	SP_RUN(test_classified_stated);
 	SP_RUN(test_effect_metadata);
 	SP_RUN(test_content_reading_bins);
+	SP_RUN(test_browser_error_note);
 
 	return sp_test_report();
 }

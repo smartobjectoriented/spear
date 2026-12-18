@@ -481,6 +481,17 @@ ToolHandlerResult *tool_handlers_registered_browser_list(ToolExecutionContext *c
 							 const sp_val *args);
 
 /**
+ * @brief Gives the harness's note for a browser answer that is an HTTP error.
+ *
+ * Only the page header is read, not the snapshot: the page writes the latter.
+ *
+ * @param text  The browser's answer.
+ * @return The note, or "" when the page answered without an error.
+ */
+
+const char *tool_handlers_browser_error_note(const char *text);
+
+/**
  * @brief Handles browser_call: one admitted browser tool, with its arguments.
  *
  * The name must be one the listing admits, the arguments are checked against

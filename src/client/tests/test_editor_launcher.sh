@@ -21,7 +21,8 @@ echo 'export SPEAR_PROJECT_CORPORA=p' > "$tmp/proj/spear-private/local.conf"
 cat > "$tmp/bin/docker" <<'SH'
 #!/bin/bash
 case "$1" in
-    ps) echo cafe ;;
+    ps) [ -e "$HOME/no-container" ] || echo cafe ;;
+    run) echo "$@" >> "$HOME/runs"; rm -f "$HOME/no-container" ;;
     exec)
         case "$*" in
             *"cat /opt/spear/vscode/spear.vsix") echo vsix; exit ;;
@@ -88,5 +89,11 @@ cmp -s "$conf" "$tmp/once" || fail "a second run changed the settings"
 (cd "$tmp/proj" && "$tmp/lib/spear" --vscode >/dev/null)
 [ "$(cat "$HOME/.local/share/spear/spear.vsix")" = vsix ] || fail "no extension file"
 grep -q -- "--install-extension $HOME/.local/share/spear/spear.vsix --force" "$HOME/code-calls" || fail "not installed"
+
+# The container started for the editor is of the image asked for.
+
+touch "$HOME/no-container"
+(cd "$tmp/proj" && "$tmp/lib/spear" --image spear:other --vscode >/dev/null 2>&1) || true
+grep -q "spear:other" "$HOME/runs" || fail "--image did not reach the container: $(cat "$HOME/runs")"
 
 echo "editor launcher: ok"

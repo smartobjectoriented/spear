@@ -343,7 +343,8 @@ editor_container() {
 # ends with the launcher, not on a timer.
 
 editor_start() {
-    local key log pid
+    local key log pid image=()
+    [ "$IMAGE_EXPLICIT" = 0 ] || image=(--image "$IMAGE")
     key="$(printf '%s' "$SPEAR_PROJECT_ROOT" | cksum | cut -d' ' -f1)"
     log="$STATE/editor-$key.log"
     mkdir -p "$STATE"
@@ -352,7 +353,7 @@ editor_start() {
         [ -z "$(editor_container)" ] || exit 0
         echo "spear: starting the project's container in the background (log: $log)" >&2
         cd "$SPEAR_PROJECT_ROOT"
-        setsid nohup "$SELF" --background </dev/null >"$log" 2>&1 9>&- &
+        setsid nohup "$SELF" "${image[@]}" --background </dev/null >"$log" 2>&1 9>&- &
         pid=$!
         while [ -z "$(editor_container)" ]; do
             if ! kill -0 "$pid" 2>/dev/null; then

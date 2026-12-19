@@ -9,13 +9,22 @@
 
 #include <client/harness/execution/session_scratch.h>
 
+#include <errno.h>
+#include <fcntl.h>
 #include <pthread.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include <common/sp_fs.h>
 #include <common/sp_proc.h>
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static const char *session_directory;
+
+/* Holds the lock on the session's directory for as long as the process lives. */
+
+static int session_fd = -1;
 
 /**
  * @brief Where sessions keep their scratch, as configured.
@@ -41,10 +50,37 @@ static char *parent(void)
 }
 
 /**
- * @brief Removes the scratch of sessions whose process is gone.
+ * @brief Opens a directory and takes the lock which says a session uses it.
  *
- * A crash or a kill skips the removal at exit. An entry is named after the
- * pid of its session, up to the first dash.
+ * @param path  The directory.
+ * @param op    LOCK_EX, optionally with LOCK_NB.
+ * @return The descriptor holding the lock, or -1 without a pending error.
+ */
+
+static int lock_directory(const char *path, int op)
+{
+	int fd = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+
+	if (fd < 0)
+		return -1;
+
+	while (flock(fd, op) < 0) {
+		if (errno == EINTR)
+			continue;
+
+		close(fd);
+		return -1;
+	}
+
+	return fd;
+}
+
+/**
+ * @brief Removes the scratch of sessions which are gone.
+ *
+ * A crash or a kill skips the removal at exit. The lock tells, not the pid in
+ * the name: containers share this directory, and none sees the processes of
+ * another.
  *
  * @param scratch_parent  Directory holding every session's scratch.
  * @return 0, or -1 with a pending error.
@@ -62,25 +98,20 @@ static int prune(const char *scratch_parent)
 	for (i = 0; i < entries->len; i++) {
 		const char *entry = entries->items[i];
 		char *pid_text;
-		int64_t pid;
+		int fd;
 
 		sp_partition(sp_path_name(entry), "-", &pid_text, NULL);
 
-		if (!sp_isdigit(pid_text) || !sp_parse_int(pid_text, &pid) ||
-		    pid != (int64_t)(pid_t)pid || pid == sp_os_getpid())
+		if (!sp_isdigit(pid_text))
 			continue;
 
-		if (sp_kill((pid_t)pid, 0) == 0)
+		fd = lock_directory(entry, LOCK_EX | LOCK_NB);
+
+		if (fd < 0)
 			continue;
 
-		if (sp_err_is(&ProcessLookupError)) {
-			sp_err_clear();
-			sp_fs_rmtree(entry, true);
-		} else if (sp_err_is(&OSError)) {
-			sp_err_clear();
-		} else {
-			return -1;
-		}
+		sp_fs_rmtree(entry, true);
+		close(fd);
 	}
 
 	return 0;
@@ -98,19 +129,16 @@ static void remove_at_exit(void *ctx)
 }
 
 /**
- * @brief Creates the session's scratch; the lock is held by the caller.
+ * @brief Makes the directory and locks it, its parent being locked.
  *
+ * @param scratch_parent  Directory holding every session's scratch.
  * @return The canonical directory; NULL with a pending error on failure.
- * @exception OSError when the parent or the directory cannot be made.
+ * @exception OSError when the directory cannot be made.
  */
 
-static const char *create_directory(void)
+static const char *make_locked(const char *scratch_parent)
 {
-	char *scratch_parent = parent();
 	char *made, *resolved;
-
-	if (sp_fs_mkdir(scratch_parent, 0700, true, true) < 0)
-		return NULL;
 
 	if (prune(scratch_parent) < 0)
 		return NULL;
@@ -125,16 +153,72 @@ static const char *create_directory(void)
 	if (!resolved)
 		return NULL;
 
-	sp_atexit(remove_at_exit, resolved);
+	session_fd = lock_directory(resolved, LOCK_EX | LOCK_NB);
 
 	return resolved;
 }
 
 /**
+ * @brief Creates the session's scratch; the mutex is held by the caller.
+ *
+ * The parent is locked meanwhile, so that no other session prunes the
+ * directory between its creation and its lock.
+ *
+ * @return The canonical directory; NULL with a pending error on failure.
+ * @exception OSError when the parent or the directory cannot be made.
+ */
+
+static const char *create_directory(void)
+{
+	char *scratch_parent = parent();
+	const char *made;
+	int parent_fd;
+
+	if (sp_fs_mkdir(scratch_parent, 0700, true, true) < 0)
+		return NULL;
+
+	parent_fd = lock_directory(scratch_parent, LOCK_EX);
+	made = make_locked(scratch_parent);
+
+	if (parent_fd >= 0)
+		close(parent_fd);
+
+	if (made)
+		sp_atexit(remove_at_exit, (void *)made);
+
+	return made;
+}
+
+/**
+ * @brief Makes the session's scratch again if something removed it.
+ *
+ * Its path is kept: the session's shell state and the model already hold it.
+ */
+
+static void restore_directory(void)
+{
+	struct stat st;
+
+	if (stat(session_directory, &st) == 0 || errno != ENOENT)
+		return;
+
+	if (sp_fs_mkdir(session_directory, 0700, true, true) < 0) {
+		sp_err_clear();
+		return;
+	}
+
+	if (session_fd >= 0)
+		close(session_fd);
+
+	session_fd = lock_directory(session_directory, LOCK_EX | LOCK_NB);
+}
+
+/**
  * @brief The session's scratch directory, created on first use.
  *
- * Creation also removes the scratch of sessions whose process is gone and
- * registers the removal of this one at exit. Safe to call from any thread.
+ * Creation also removes the scratch of sessions which are gone and registers
+ * the removal of this one at exit; one removed meanwhile is made again at the
+ * same path. Safe to call from any thread.
  *
  * @param create  Create the directory when the session has none yet (the
  *                default behaviour is true).
@@ -153,6 +237,8 @@ const char *session_scratch_directory(bool create)
 
 		if (!session_directory && sp_err_is(&OSError))
 			sp_err_clear();
+	} else if (create) {
+		restore_directory();
 	}
 
 	found = session_directory;

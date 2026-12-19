@@ -2,7 +2,10 @@
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /* Tests of the command runner and of the audit records. */
 
+#include <fcntl.h>
 #include <signal.h>
+#include <stdlib.h>
+#include <sys/file.h>
 #include <unistd.h>
 
 #include <client/harness/execution/session_scratch.h>
@@ -94,6 +97,37 @@ static void test_record_fields(void)
 static ToolResult *sh(ToolRuntimeCommandRunner *runner, Workspace *ws, const char *script)
 {
 	return runner->run(ws, Strv::of("/bin/sh", "-c", script, NULL), NULL);
+}
+
+/**
+ * @brief The scratch of a live session is kept, whatever its pid; a dead one's goes.
+ *
+ * Runs first: the session's own scratch must not exist yet.
+ */
+
+static void test_scratch_prune(void)
+{
+	const char *root = sp_fs_mkdtemp(NULL, NULL, NULL);
+	const char *live = sp_path_join(root, "999999998-live", NULL);
+	const char *dead = sp_path_join(root, "999999999-dead", NULL);
+	const char *own;
+	int fd;
+
+	setenv("SPEAR_SCRATCH_ROOT", root, 1);
+	SP_EXPECT(sp_fs_mkdir(live, 0700, true, true) == 0);
+	SP_EXPECT(sp_fs_mkdir(dead, 0700, true, true) == 0);
+	fd = open(live, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	SP_EXPECT(fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) == 0);
+
+	own = session_scratch_directory(true);
+	SP_EXPECT(own != NULL);
+	SP_EXPECT(access(live, F_OK) == 0);
+	SP_EXPECT(access(dead, F_OK) != 0);
+
+	SP_EXPECT(rmdir(own) == 0);
+	SP_EXPECT_STR(session_scratch_directory(true), own);
+	SP_EXPECT(access(own, F_OK) == 0);
+	close(fd);
 }
 
 /**
@@ -227,6 +261,7 @@ static void test_git_env(void)
 int main(void)
 {
 	sp_init();
+	SP_RUN(test_scratch_prune);
 	SP_RUN(test_run);
 	SP_RUN(test_process_group);
 	SP_RUN(test_git_env);

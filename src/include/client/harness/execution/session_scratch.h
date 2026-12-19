@@ -15,8 +15,9 @@
 /**
  * @brief The session's scratch directory, created on first use.
  *
- * Creation also removes the scratch of sessions whose process is gone and
- * registers the removal of this one at exit. Safe to call from any thread.
+ * Creation also removes the scratch of sessions which are gone and registers
+ * the removal of this one at exit; one removed meanwhile is made again at the
+ * same path. Safe to call from any thread.
  *
  * @param create  Create the directory when the session has none yet (the
  *                default behaviour is true).

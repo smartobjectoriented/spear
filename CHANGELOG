@@ -4,6 +4,9 @@ v0.6.3 (unreleased)
 		conversation instead of resuming the terminal's, which stays in the
 		list as default.
 
+	•	VS Code: the panel's marks are in the green of the terminal, no longer
+		in orange.
+
 v0.6.2 (18 dec 2026)
 
 SPEAR and Claude Code in VS Code, in the project's container.

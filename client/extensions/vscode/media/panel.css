@@ -11,7 +11,7 @@ body {
     --soft: var(--vscode-descriptionForeground);
     --plus: var(--vscode-gitDecoration-addedResourceForeground, #3a9a4a);
     --minus: var(--vscode-gitDecoration-deletedResourceForeground, #c74e39);
-    --mark: #d98a2b;
+    --mark: #5fd75f;
     margin: 0;
     padding: 0;
     display: flex;
@@ -19,6 +19,10 @@ body {
     color: var(--vscode-foreground);
     font: var(--vscode-font-size, 13px)/1.5 var(--vscode-font-family, sans-serif);
 }
+
+/* The terminal's green is too pale on white. */
+
+.vscode-light, .vscode-high-contrast-light { --mark: #2c8f3c; }
 
 code, pre, .arg, .name { font-family: var(--vscode-editor-font-family, monospace); font-size: .95em; }
 pre { margin: 0; white-space: pre; overflow-x: auto; tab-size: 4; }

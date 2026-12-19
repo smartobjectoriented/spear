@@ -85,6 +85,28 @@ sp_val *event_stream_read(void);
 bool event_stream_confirm(const char *prompt);
 
 /**
+ * @brief Tells whether the operator's program is an editor SPEAR may act in.
+ *
+ * @return True once the program said so.
+ */
+
+bool event_stream_has_editor(void);
+
+/**
+ * @brief Asks the operator's editor for one action and waits for its answer.
+ *
+ * The editor asks the operator to approve it when the session's mode says so:
+ * the question is theirs, not this side's.
+ *
+ * @param action     The action.
+ * @param arguments  Its arguments, a dict.
+ * @return The answer, a dict with `status` and `text`; NULL when the turn was
+ *         interrupted or the input ended.
+ */
+
+sp_val *event_stream_editor(const char *action, const sp_val *arguments);
+
+/**
  * @brief Attaches the change of a file to the next question.
  *
  * @param path   The file; NULL forgets the change attached before.

@@ -7,6 +7,11 @@ v0.6.3 (unreleased)
 	•	VS Code: the panel's marks are in the green of the terminal, no longer
 		in orange.
 
+	•	VS Code: SPEAR acts in the editor and on the machine: open a file at
+		a line, definitions, references, problems, rename, tasks, settings,
+		any VS Code command, and shell commands outside the container. Ask
+		asks each time, Automatic does not; spear.host turns the machine off.
+
 	•	A session opened while the model server was out of reach asks for its
 		context window again once it is back. It kept the assumed 32768
 		tokens, and every turn ended before its first tool call, as if a

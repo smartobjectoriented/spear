@@ -505,7 +505,8 @@ const char *SpearHost::browser_hook(const char *name, sp_val *arguments, const c
 {
 	const struct spear_host_opts *ports = &this->state->ports;
 	if (!ports->browser ||
-	    (!sp_streq(name, "browser_list") && !sp_streq(name, "browser_call"))) {
+	    (!sp_streq(name, "browser_list") && !sp_streq(name, "browser_call") &&
+	     !sp_streq(name, "editor"))) {
 		*status = "denied";
 		return "ERROR: browser access unavailable in this host";
 	}

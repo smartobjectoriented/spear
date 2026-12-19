@@ -120,6 +120,7 @@ TaskRequest *TaskRequest::create(const char *objective, AgentContext *context,
 	self->gitlab_api_enabled = opts->gitlab_api_enabled;
 	self->github_merge_enabled = opts->github_merge_enabled;
 	self->browser_enabled = opts->browser_enabled;
+	self->editor_enabled = opts->editor_enabled;
 	self->enable_review_repair = opts->enable_review_repair;
 	self->standard_binding = opts->standard_binding;
 
@@ -594,6 +595,9 @@ static ToolView *full_registry_view(TaskController *self,
 		    (sp_streq(spec->name, "browser_list") || sp_streq(spec->name, "browser_call")))
 			continue;
 
+		if (!request->editor_enabled && sp_streq(spec->name, "editor"))
+			continue;
+
 		definition = ToolDefinition::create(spec->name, spec->description,
 						 spv_copy(spec->input_schema));
 		definitions->push(definition);
@@ -651,6 +655,7 @@ static ToolView *select_view(TaskController *self, TaskRequest *request)
 	opts.gitlab_api_enabled = request->gitlab_api_enabled;
 	opts.github_merge_enabled = request->github_merge_enabled;
 	opts.browser_enabled = request->browser_enabled;
+	opts.editor_enabled = request->editor_enabled;
 
 	return self->tool_exposure_policy->select(self->registry,
 					   AGENT_ROLE_MAIN, NULL, &opts);

@@ -131,6 +131,43 @@ static void test_ask(void)
 }
 
 /**
+ * @brief The editor: announced, then an action answered, then one interrupted.
+ */
+
+static void test_editor(void)
+{
+	sp_val *got;
+
+	SP_EXPECT(!event_stream_has_editor());
+	request("{\"type\":\"editor\"}");
+	request("{\"type\":\"noise\"}");
+	SP_EXPECT_STR(spv_get_str(event_stream_read(), "type"), "noise");
+	SP_EXPECT(event_stream_has_editor());
+
+	if (!fork()) {
+		usleep(200000);
+		request("{\"type\":\"editor_result\",\"id\":4,\"status\":\"ok\",\"text\":\"done\"}");
+		usleep(200000);
+		request("{\"type\":\"interrupt\"}");
+		_exit(0);
+	}
+
+	got = event_stream_editor("open", spv_dict_of("path", spv_str("a.c"), NULL));
+	SP_EXPECT_STR(spv_get_str(got, "text"), "done");
+	got = event();
+	SP_EXPECT_STR(spv_get_str(got, "type"), "editor");
+	SP_EXPECT_STR(spv_get_str(got, "action"), "open");
+	SP_EXPECT_STR(spv_get_str(spv_get(got, "arguments"), "path"), "a.c");
+	SP_EXPECT(spv_truthy(spv_get(event(), "answered")));
+
+	SP_EXPECT(!event_stream_editor("state", spv_dict()));
+	event();
+	got = event();
+	SP_EXPECT_STR(spv_get_str(got, "type"), "editor_done");
+	SP_EXPECT(!spv_truthy(spv_get(got, "answered")));
+}
+
+/**
  * @brief A change of a file, and an interrupt, which only a running turn gets.
  */
 
@@ -200,6 +237,7 @@ int main(void)
 
 	SP_RUN(test_output);
 	SP_RUN(test_ask);
+	SP_RUN(test_editor);
 	SP_RUN(test_change_and_interrupt);
 
 	return sp_test_report();

@@ -11,12 +11,13 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const vscode = require('vscode');
+const { Editor } = require('./editor');
 const { Session, firstConversation, newName } = require('./session');
 
 const MODES = {
 	safe: ['Read only', 'nothing is changed, no network'],
 	ask: ['Ask', 'each change and each command waits for you'],
-	auto: ['Automatic', 'changes and commands run without asking']
+	auto: ['Automatic', 'changes and commands run without asking, on this machine too']
 };
 
 // The texts of the diffs: a change outlives the file's later states.
@@ -61,6 +62,8 @@ class Chat
 		this.session = null;
 		this.view = null;
 		this.starting = null;
+		this.editor = new Editor(vscode, this);
+		this.approvals = new Map();
 
 		// What the panel shows, kept here so that a hidden panel misses nothing.
 
@@ -134,6 +137,7 @@ class Chat
 		this.session = session;
 		this.held = false;
 		this.opened = false;
+		this.offered = false;
 		session.on('log', (line) => this.log.appendLine(line));
 		session.on('progress', (line) => this.add({ type: 'starting', text: line }));
 		session.on('event', (event) => this.receive(event));
@@ -143,6 +147,7 @@ class Chat
 				return;
 
 			this.session = null;
+			this.editor.running.forEach((control) => control.abort());
 			this.setBusy(false);
 			if (this.starting)
 				return;
@@ -206,6 +211,13 @@ class Chat
 			this.mode = event.mode;
 			this.remember(event.conversation);
 
+			// An older spear-chat does not know the request.
+
+			if (event.editor && !this.offered) {
+				this.offered = true;
+				this.session.send({ type: 'editor' });
+			}
+
 			// A conversation opened again, emptied or switched to starts afresh.
 
 			// What was typed while it started is still to be answered.
@@ -234,6 +246,15 @@ class Chat
 				event = {...event, change: this.change(event.change) };
 			this.attention(event);
 			break;
+		case 'editor':
+			this.act(event);
+
+			return;
+		case 'editor_done':
+			if (!event.answered)
+				this.editor.cancel(event.id);
+
+			return;
 		case 'conversations':
 			if (this.listed)
 				this.listed(event.items);
@@ -284,6 +305,41 @@ class Chat
 
 		return folder && file.startsWith(folder + path.sep) ? path.relative(folder, file)
 								    : file;
+	}
+
+	async act(event)
+	{
+		const session = this.session;
+		const result = await this.editor.act(event);
+
+		if (session)
+			session.send({ type: 'editor_result', id: event.id, ...result });
+	}
+
+	// A question of this side, answered in the panel like the session's own.
+
+	approve(prompt, signal)
+	{
+		const id = crypto.randomUUID();
+
+		if (signal.aborted)
+			return Promise.resolve(false);
+
+		return new Promise((resolve) => {
+			const event = { type: 'ask', id, kind: 'confirm', prompt };
+			const close = (approved, answered) => {
+				this.approvals.delete(id);
+				signal.removeEventListener('abort', interrupted);
+				this.add({ type: 'asked', id, answered });
+				resolve(approved);
+			};
+			const interrupted = () => close(false, false);
+
+			signal.addEventListener('abort', interrupted);
+			this.approvals.set(id, (approved) => close(approved, true));
+			this.attention(event);
+			this.add(event);
+		});
 	}
 
 	attention(event)
@@ -359,6 +415,10 @@ class Chat
 			break;
 		}
 		case 'answer':
+			if (this.approvals.has(message.id)) {
+				this.approvals.get(message.id)(message.approved === true);
+				break;
+			}
 			this.send({
 				type: 'answer',
 				id: message.id,

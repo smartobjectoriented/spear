@@ -231,6 +231,7 @@ struct tool_exposure_policy_select_opts {
 	bool gitlab_api_enabled;     /**< The operator configured a GitLab token. */
 	bool github_merge_enabled;   /**< The operator configured a GitHub repository. */
 	bool browser_enabled;        /**< The session may reach the controller's browser. */
+	bool editor_enabled;         /**< The operator's program is an editor. */
 };
 
 /**

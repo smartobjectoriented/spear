@@ -77,6 +77,7 @@ const Strv *ToolSelection::web_coding_tools()
 		built->push("fetch_url");
 		built->push("browser_list");
 		built->push("browser_call");
+		built->push("editor");
 		tools = built;
 	}
 

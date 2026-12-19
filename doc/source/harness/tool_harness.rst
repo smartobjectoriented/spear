@@ -143,6 +143,15 @@ wording of the request.  ``browser_call`` runs one tool that ``browser_list``
 listed, its arguments checked against that listing; a call that changes the
 browser is confirmed in ``ASK``.
 
+The editor
+==========
+
+``editor`` acts in the operator's VS Code (:ref:`vscode_acts`).  It is offered
+to the main role when the program that shows the session said that it is an
+editor (:ref:`events`).  Its actions on the machine leave the container, so the
+extension applies the permission mode, not ``spear-chat``; a turn that must
+change nothing is held to the actions that read or show.
+
 
 .. figure:: /img/SPEAR-Harness.svg
    :width: 100%

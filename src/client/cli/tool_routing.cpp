@@ -70,6 +70,7 @@ static const char *core_label(const char *name)
 		{ "patch", "Update" },		 { "write_file", "Write" },
 		{ "delete_file", "Delete" },	 { "terminal", "Terminal" },
 		{ "search_internet", "Web search" }, { "fetch_url", "Web read" },
+		{ "editor", "Editor" },
 	};
 	size_t i;
 
@@ -113,6 +114,29 @@ static const char *arg_text_or(const sp_val *arguments, const char *key, const c
 }
 
 /**
+ * @brief Summarises an editor call: its action and the arguments that name its target.
+ *
+ * @param arguments  The call's arguments.
+ * @return The summary.
+ */
+
+static const char *editor_summary(const sp_val *arguments)
+{
+	static const char *const keys[] = { "command", "key", "symbol", "query", "path",
+					    "name", "text" };
+	const char *text = arg_text_or(arguments, "action", "");
+
+	for (size_t i = 0; i < SP_ARRAY_LEN(keys); i++) {
+		const char *value = arg_text_or(arguments, keys[i], "");
+
+		if (*value)
+			text = sp_cat(text, " ", value, NULL);
+	}
+
+	return text;
+}
+
+/**
  * @brief Summarises a coding call for its terminal line.
  *
  * @param name       Tool name.
@@ -137,6 +161,9 @@ static const char *core_summary(const char *name, const sp_val *arguments)
 
 	if (sp_streq(name, "fetch_url"))
 		return arg_text_or(arguments, "url", "");
+
+	if (sp_streq(name, "editor"))
+		return editor_summary(arguments);
 
 	return arg_text_or(arguments, "path", "");
 }
@@ -919,6 +946,44 @@ static const char *port_web(void *ctx, const char *name, sp_val *arguments, cons
 }
 
 /**
+ * @brief Runs one action in the operator's editor.
+ *
+ * @param turn       The turn's state.
+ * @param arguments  The call's arguments.
+ * @param status     Receives the status of the operation.
+ * @return The text the model reads; NULL with a pending error.
+ */
+
+static const char *port_editor(struct coding_turn *turn, sp_val *arguments, const char **status)
+{
+	ToolExecutionContext *context = turn_context(turn);
+	ToolHandlerResult *result;
+	struct liveness_step *step;
+
+	if (!context)
+		return NULL;
+
+	/* The step ends when the operator has approved, however long they take. */
+
+	step = Liveness::harness_step_enter(terminal_ui_liveness(), "editor", spv_float(3600.0),
+					    turn->agent_context ? turn->agent_context->task_id() :
+								  NULL);
+
+	if (!step)
+		return NULL;
+
+	result = tool_handlers_registered_editor(context, arguments);
+	step_exit(step);
+
+	if (!result)
+		return NULL;
+
+	*status = tool_result_status_str(result->status);
+
+	return sp_or(result->text, "");
+}
+
+/**
  * @brief Executes browser calls through the registered controller handlers.
  * The coding core's normal authorization precedes this port; the handlers
  * retain their own browser grant, turn restrictions and ASK confirmation.
@@ -930,6 +995,9 @@ static const char *port_browser(void *ctx, const char *name, sp_val *arguments,
 	ToolExecutionContext *context;
 	ToolHandlerResult *result = NULL;
 	struct liveness_step *step;
+
+	if (sp_streq(name, "editor"))
+		return port_editor(turn, arguments, status);
 
 	if (!tool_handlers_browser_enabled() ||
 	    (!sp_streq(name, "browser_list") && !sp_streq(name, "browser_call"))) {
@@ -1210,6 +1278,7 @@ static void native_handler(const char *name, tool_registry_handler_fn *handler, 
 		{ "github_mr_merge", { tool_handlers_registered_github_mr_merge } },
 		{ "browser_list", { tool_handlers_registered_browser_list } },
 		{ "browser_call", { tool_handlers_registered_browser_call } },
+		{ "editor", { tool_handlers_registered_editor } },
 	};
 	size_t i;
 

@@ -35,6 +35,22 @@ typedef ToolHandlerResult *(*tool_registry_handler_fn)(
 	void *ctx, ToolExecutionContext *context, const sp_val *arguments);
 
 /**
+ * @brief Actions of the editor tool that only read or show, in any mode.
+ */
+
+#define TOOL_REGISTRY_EDITOR_READS                                                       \
+	"state", "problems", "symbols", "definition", "references", "implementations",   \
+	"hover", "commands", "tasks", "open", "diff", "close"
+
+/**
+ * @brief Every action of the editor tool.
+ */
+
+#define TOOL_REGISTRY_EDITOR_ACTIONS                                                     \
+	TOOL_REGISTRY_EDITOR_READS, "save", "format", "rename", "run", "command",        \
+	"terminal", "task", "debug", "setting"
+
+/**
  * @brief What kind of thing a tool does.
  */
 
@@ -272,7 +288,7 @@ public:
 	 * plan_change, search_corpus, search_internet, fetch_url, gitlab_mr_status,
 	 * gitlab_mr_merge, gitlab_api, gitlab_graphql, gitlab_pipeline_status,
 	 * gitlab_job_log, gitlab_pages_status, github_mr_status, github_mr_merge,
-	 * browser_list and browser_call.
+	 * browser_list, browser_call and editor.
 	 *
 	 * @return A new vector of ToolSpec *; NULL with a pending error.
 	 */

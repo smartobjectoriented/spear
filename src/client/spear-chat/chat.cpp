@@ -3024,6 +3024,7 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 					      session_workspace_execution_mode()),
 			 tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_GITHUB_MERGE));
 	request_opts.browser_enabled = tool_handlers_browser_enabled();
+	request_opts.editor_enabled = event_stream_has_editor();
 	request_opts.enable_explorer = benchmark_toggle("explorer", false);
 	request_opts.enable_reviewer = benchmark_toggle("reviewer", false);
 	request_opts.enable_planning = benchmark_toggle("planning", true);
@@ -3521,7 +3522,7 @@ static void session_event(struct session *s, bool history)
 		spv_str(session_workspace_project_root()), "model",
 		spv_str(sp_term_strip_ansi(s->model_name)), "mode",
 		spv_str(execution_mode_str(session_workspace_execution_mode())),
-		"conversation", name ? spv_str(name) : NULL, NULL);
+		"conversation", name ? spv_str(name) : NULL, "editor", spv_bool(true), NULL);
 
 	if (history)
 		spv_set(event, "history", shown_history(s->history));

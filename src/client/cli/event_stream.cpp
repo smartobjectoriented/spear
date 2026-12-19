@@ -46,6 +46,7 @@ static bool busy;
 static int64_t asked;
 static bool waiting;
 static sp_val *answer;
+static bool editor;
 
 static const char *proposed_path;
 static const char *proposed_after;
@@ -172,7 +173,9 @@ static void take(sp_val *request)
 
 	pthread_mutex_lock(&in_lock);
 
-	if (sp_streq(type, "answer")) {
+	if (sp_streq(type, "editor")) {
+		editor = true;
+	} else if (sp_streq(type, "answer") || sp_streq(type, "editor_result")) {
 		if (waiting && spv_as_int(spv_get(request, "id"), 0) == asked) {
 			answer = request;
 			waiting = false;
@@ -388,6 +391,42 @@ sp_val *event_stream_read(void)
 }
 
 /**
+ * @brief Sends an event that has an answer, and waits for it.
+ *
+ * @param type   Type of the event.
+ * @param after  Type of the event that closes it, answered or not.
+ * @param event  Its fields, which get the identifier.
+ * @return The answer, a dict; NULL when none came.
+ */
+
+static sp_val *exchange(const char *type, const char *after, sp_val *event)
+{
+	sp_val *given;
+
+	pthread_mutex_lock(&in_lock);
+	asked++;
+	answer = NULL;
+	waiting = !ended;
+	spv_set(event, "id", spv_int(asked));
+	pthread_mutex_unlock(&in_lock);
+	event_stream_emit(type, event);
+	pthread_mutex_lock(&in_lock);
+
+	while (waiting)
+		pthread_cond_wait(&in_cond, &in_lock);
+
+	given = answer;
+	pthread_mutex_unlock(&in_lock);
+
+	/* Whoever shows the question takes it down, also when nobody answered it. */
+
+	event_stream_emit(after, spv_dict_of("id", spv_int(asked), "answered",
+					     spv_bool(given != NULL), NULL));
+
+	return given;
+}
+
+/**
  * @brief Sends a question and waits for its answer.
  *
  * @param kind    "confirm" or "input".
@@ -399,7 +438,6 @@ static sp_val *ask(const char *kind, const char *prompt)
 {
 	sp_val *event = spv_dict_of("kind", spv_str(kind), "prompt",
 				    spv_str(sp_strip(sp_term_strip_ansi(prompt))), NULL);
-	sp_val *given;
 
 	if (proposed_path) {
 		char *before = event_stream_text_of(proposed_path);
@@ -411,27 +449,7 @@ static sp_val *ask(const char *kind, const char *prompt)
 		event_stream_propose(NULL, NULL);
 	}
 
-	pthread_mutex_lock(&in_lock);
-	asked++;
-	answer = NULL;
-	waiting = !ended;
-	spv_set(event, "id", spv_int(asked));
-	pthread_mutex_unlock(&in_lock);
-	event_stream_emit("ask", event);
-	pthread_mutex_lock(&in_lock);
-
-	while (waiting)
-		pthread_cond_wait(&in_cond, &in_lock);
-
-	given = answer;
-	pthread_mutex_unlock(&in_lock);
-
-	/* Whoever shows the question takes it down, also when nobody answered it. */
-
-	event_stream_emit("asked", spv_dict_of("id", spv_int(asked), "answered",
-					       spv_bool(given != NULL), NULL));
-
-	return given;
+	return exchange("ask", "asked", event);
 }
 
 /**
@@ -459,6 +477,39 @@ static char *asked_line(const char *prompt)
 		return static_cast<char*>(sp_raise(&EOFError, "no answer"));
 
 	return sp_strdup(text);
+}
+
+/**
+ * @brief Tells whether the operator's program is an editor SPEAR may act in.
+ *
+ * @return True once the program said so.
+ */
+
+bool event_stream_has_editor(void)
+{
+	bool has;
+
+	pthread_mutex_lock(&in_lock);
+	has = editor && !ended;
+	pthread_mutex_unlock(&in_lock);
+
+	return on && has;
+}
+
+/**
+ * @brief Asks the operator's editor for one action and waits for its answer.
+ *
+ * @param action     The action.
+ * @param arguments  Its arguments, a dict.
+ * @return The answer, a dict with `status` and `text`; NULL when the turn was
+ *         interrupted or the input ended.
+ */
+
+sp_val *event_stream_editor(const char *action, const sp_val *arguments)
+{
+	return exchange("editor", "editor_done",
+			spv_dict_of("action", spv_str(action), "arguments",
+				    spv_copy(arguments), NULL));
 }
 
 /**

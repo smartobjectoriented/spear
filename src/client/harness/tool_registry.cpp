@@ -747,7 +747,7 @@ Vec *ToolRegistry::coding_tool_specs()
 	};
 	static const char *const shared[] = {
 		"write_file", "delete_file", "search_internet", "fetch_url",
-		"browser_list", "browser_call",
+		"browser_list", "browser_call", "editor",
 	};
 	sp_val *schemas = ToolRegistry::coding_schemas();
 	Set *reading = Set::of("main", "explorer", "reviewer", "planning", NULL);
@@ -875,6 +875,29 @@ static bool add_spec(Vec *specs, const char *name, const char *description,
 	return true;
 }
 
+/* What an action of the editor tool may be given; the extension checks which. */
+
+static const struct {
+	const char *name;
+	const char *type;
+	const char *what;
+} editor_arguments[] = {
+	{ "path", "string", "file, of the project or of the user's machine" },
+	{ "line", "integer", "line, from 1" },
+	{ "end_line", "integer", "open: last line to select" },
+	{ "symbol", "string",
+	  "definition, references, implementations, hover, rename: the name on that line" },
+	{ "query", "string", "symbols, commands: what to search for" },
+	{ "other", "string", "diff: second file; without it, the last commit" },
+	{ "name", "string", "rename: the new name; task, debug: the configuration" },
+	{ "command", "string", "command: its id; run: the shell command line" },
+	{ "args", "array", "command: its arguments" },
+	{ "text", "string", "terminal: the command line" },
+	{ "timeout", "integer", "run: seconds, 120 by default" },
+	{ "key", "string", "setting: its full name" },
+	{ "value", "string", "setting: the new value as JSON; without it, it is read" },
+};
+
 /**
  * @brief Declares the production tool set, independently of provider syntax.
  *
@@ -882,7 +905,7 @@ static bool add_spec(Vec *specs, const char *name, const char *description,
  * plan_change, search_corpus, search_internet, fetch_url, gitlab_mr_status,
  * gitlab_mr_merge, gitlab_api, gitlab_graphql, gitlab_pipeline_status,
  * gitlab_job_log, gitlab_pages_status, github_mr_status, github_mr_merge,
- * browser_list and browser_call.
+ * browser_list, browser_call and editor.
  *
  * @return A new vector of ToolSpec *; NULL with a pending error.
  */
@@ -1459,6 +1482,41 @@ Vec *ToolRegistry::native_tool_specs()
 		      TOOL_CATEGORY_WEB, TOOL_MUTABILITY_CONDITIONAL,
 		      Strv::of("browser", NULL),
 		      Strv::of("ask", "auto", NULL), &opts))
+		return NULL;
+
+	/* editor */
+
+	properties = spv_dict();
+	spv_set(properties, "action",
+		spv_dict_of("type", spv_str("string"), "enum",
+			    spv_from_strv(Strv::of(TOOL_REGISTRY_EDITOR_ACTIONS, NULL)), NULL));
+
+	for (size_t i = 0; i < SP_ARRAY_LEN(editor_arguments); i++) {
+		sp_val *shape = spv_dict_of("type", spv_str(editor_arguments[i].type),
+					    "description", spv_str(editor_arguments[i].what),
+					    NULL);
+
+		if (sp_streq(editor_arguments[i].type, "array"))
+			spv_set(shape, "items", spv_dict());
+
+		spv_set(properties, editor_arguments[i].name, shape);
+	}
+
+	required = spv_from_strv(Strv::of("action", NULL));
+	opts = (struct tool_spec_opts){ 0 };
+	opts.handler_key = "editor";
+
+	if (!add_spec(specs, "editor",
+		      "Act in the user's VS Code. Reads: state (open files, selection), problems, "
+		      "symbols, definition, references, implementations, hover, commands (search "
+		      "command ids), tasks. Views: open a file at a line, diff, close. Changes: "
+		      "save, format, rename a symbol everywhere. On the user's machine, outside "
+		      "the container: run (a shell command, with its output), command (any VS "
+		      "Code command), terminal, task, debug, setting.",
+		      required_object(properties, required),
+		      TOOL_CATEGORY_WEB, TOOL_MUTABILITY_CONDITIONAL,
+		      Strv::of("editor", NULL),
+		      Strv::of("safe", "ask", "auto", NULL), &opts))
 		return NULL;
 
 	return specs;

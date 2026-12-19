@@ -1,5 +1,7 @@
 v0.6.3 (19 dec 2026)
 
+SPEAR acts in VS Code, and the container indexes on the GPU host.
+
 	•	Container: /reindex embeds on the GPU host the machine is configured
 		for, as outside the container; it used the processor.
 

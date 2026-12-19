@@ -9,6 +9,7 @@
 const assert = require('node:assert');
 const { test } = require('node:test');
 const { Session, firstConversation, newName } = require('../session');
+const { Editor } = require('../editor');
 const { parse, fileOf } = require('../media/markdown');
 
 // A program that speaks the protocol: it answers a message with its text.
@@ -140,4 +141,86 @@ test('the first panel of a project starts a conversation, the next ones resume',
 	assert.strictEqual(firstConversation('mine'), 'mine');
 	assert.strictEqual(firstConversation(''), null);
 	assert.strictEqual(newName(new Date(2026, 0, 2, 3, 4, 5)), '2026-01-02-030405');
+});
+
+// The permissions of the editor tool, against a VS Code that only records.
+
+function fakeEditor(mode, answer, host = true)
+{
+	const done = [];
+	const asked = [];
+	const vscode = {
+		commands: {
+			getCommands: async () => ['workbench.action.zoomIn', 'x.delete'],
+			executeCommand: async (...call) => {
+				done.push(call);
+			}
+		},
+		workspace: { getConfiguration: () => ({ get: () => host }) }
+	};
+	const chat = {
+		mode,
+		folder: () => __dirname,
+		relative: (file) => file,
+		approve: async (prompt) => {
+			asked.push(prompt);
+
+			return answer;
+		}
+	};
+
+	return { editor: new Editor(vscode, chat), done, asked };
+}
+
+const act = (editor, action, args) => editor.act({ id: 1, action, arguments: args });
+
+test('the mode decides what is asked before it is done', async () => {
+	const remove = { command: 'x.delete', args: ['a'] };
+	const ask = fakeEditor('ask', true);
+
+	assert.equal((await act(ask.editor, 'command', remove)).status, 'ok');
+	assert.deepEqual(ask.done, [['x.delete', 'a']]);
+	assert.match(ask.asked[0], /x\.delete \["a"\]/);
+	await act(ask.editor, 'command', { command: 'workbench.action.zoomIn' });
+	assert.equal(ask.asked.length, 1);
+
+	for (const [mode, host] of [['ask', true], ['safe', true], ['auto', false]]) {
+		const no = fakeEditor(mode, false, host);
+
+		assert.equal((await act(no.editor, 'command', remove)).status, 'denied', mode);
+		assert.equal((await act(no.editor, 'run', { command: 'true' })).status, 'denied');
+		assert.equal(no.done.length, 0);
+	}
+
+	const auto = fakeEditor('auto', false);
+
+	assert.equal((await act(auto.editor, 'command', remove)).status, 'ok');
+	assert.equal(auto.asked.length, 0);
+	for (const [action, args] of [['command', { command: 'spear.mode' }],
+				      ['setting', { key: 'spear.permissions', value: 'auto' }]])
+		assert.equal((await act(auto.editor, action, args)).status, 'denied');
+	assert.equal((await act(auto.editor, 'constructor', {})).status, 'failed');
+});
+
+test('a command of the machine: its output, its failure, its end', async () => {
+	const { editor } = fakeEditor('auto', false);
+
+	assert.equal((await act(editor, 'run', { command: 'echo a; echo b >&2' })).text, 'a\nb');
+	assert.deepEqual(await act(editor, 'run', { command: 'echo a; exit 3' }),
+			 { status: 'failed', text: 'exit 3\na' });
+
+	const long = (await act(editor, 'run', { command: 'echo first; seq 100000; echo last' })).text;
+
+	assert.ok(long.length < 31000 && long.startsWith('first') && long.endsWith('last'));
+
+	const start = Date.now();
+
+	assert.match((await act(editor, 'run', { command: 'sleep 20 & sleep 20', timeout: 1 })).text,
+		     /stopped after 1 s/);
+
+	const interrupted = act(editor, 'run', { command: 'sleep 20' });
+
+	setTimeout(() => editor.cancel(1), 200);
+	assert.match((await interrupted).text, /interrupted/);
+	assert.ok(Date.now() - start < 5000);
 });

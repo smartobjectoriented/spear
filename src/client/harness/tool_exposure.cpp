@@ -88,13 +88,15 @@ static const char *const coding_read[] = { "read_file", "search_files", "termina
 static const char *const coding_write[] = { "patch", "write_file", "delete_file" };
 
 /*
+ * The editor's tool reaches the operator's VS Code, through its panel.
+ *
  * The browser tools reach a controller-held browser, not the workspace or the
  * network's endpoints, so they belong to a coding turn too. Which of the two
  * a mutating call needs is decided by the handler at the call, never by a
  * keyword in the request.
  */
 
-static const char *const coding_browser[] = { "browser_list", "browser_call" };
+static const char *const coding_browser[] = { "browser_list", "browser_call", "editor" };
 
 /**
  * @brief Builds a view with its required fields.
@@ -343,6 +345,11 @@ static bool selects(const ToolSpec *tool, enum agent_role role,
 
 	if (sp_streq(tool->name, "plan_change") && !(opts->standard_bound && mutation))
 		return false;
+
+	/* The editor is local: it does not go with the network. */
+
+	if (sp_streq(tool->name, "editor"))
+		return opts->editor_enabled;
 
 	if (tool->category == TOOL_CATEGORY_WEB && !opts->web_enabled)
 		return false;

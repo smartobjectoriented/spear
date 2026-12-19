@@ -338,6 +338,16 @@ static void test_browser_dispatch(void)
 	SP_EXPECT(record->refused && !record->ok);
 	SP_EXPECT_INT(host->calls, 3);
 	SP_EXPECT_INT(f.records, 4);
+
+	host->deny = false;
+	available = Strv::of("editor", NULL);
+	dispatch_execute(host, state, "open", "editor",
+			 sp_json_loads("{\"action\":\"open\",\"path\":\"a.c\"}"), available, &record);
+	SP_EXPECT(record->ok);
+	SP_EXPECT_STR(host->last_name, "editor");
+	dispatch_execute(host, state, "empty", "editor", spv_dict(), available, &record);
+	SP_EXPECT(record->refused);
+	SP_EXPECT_INT(host->calls, 4);
 }
 
 /**

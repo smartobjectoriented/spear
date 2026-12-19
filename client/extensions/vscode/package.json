@@ -55,14 +55,21 @@
       "properties": {
         "spear.permissions": {
           "type": "string",
+          "scope": "machine",
           "enum": ["safe", "ask", "auto"],
           "enumDescriptions": [
             "Read only: nothing is changed and the network is not used.",
             "Each change and each command is shown first, and waits for your approval.",
-            "Changes and commands run without asking."
+            "Changes and commands run without asking, on this machine too."
           ],
           "default": "ask",
           "description": "What SPEAR may do to your files."
+        },
+        "spear.host": {
+          "type": "boolean",
+          "scope": "machine",
+          "default": true,
+          "description": "Let SPEAR act on this machine, outside the container: its commands, those of VS Code, terminals, tasks and settings. The permissions apply."
         },
         "spear.command": {
           "type": "string",

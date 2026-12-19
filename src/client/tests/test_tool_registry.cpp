@@ -125,13 +125,18 @@ static void test_browser_coding_contract(void)
 	/* This invokes dispatch_check_contract on every actually exposed schema. */
 	SP_EXPECT_INT(ToolSelection::check_contract(view->definitions, registry, true), 0);
 
+	SP_EXPECT(!view->names->contains("editor"));
+
 	opts.browser_enabled = false;
+	opts.web_enabled = false;
+	opts.editor_enabled = true;
 	view = policy->select(registry, AGENT_ROLE_MAIN, NULL, &opts);
 	SP_EXPECT(view != NULL);
 	if (!view)
 		return;
 	SP_EXPECT(!view->names->contains("browser_list"));
 	SP_EXPECT(!view->names->contains("browser_call"));
+	SP_EXPECT(view->names->contains("editor"));
 	SP_EXPECT_INT(ToolSelection::check_contract(view->definitions, registry, true), 0);
 }
 

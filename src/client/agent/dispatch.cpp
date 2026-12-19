@@ -674,11 +674,38 @@ static const char *dispatch_browser_call(Host *host, sp_val *state, const char *
 	return browser(host, call_id, "browser_call", args, record);
 }
 
+/*
+ * What an action needs is the extension's to judge, on the operator's side;
+ * here only the shape is.
+ */
+
+static const char *dispatch_editor(Host *host, sp_val *state, const char *call_id,
+				   sp_val *args, ToolRecord **record)
+{
+	const char *text, *status;
+
+	if (!spv_is_dict(args) || sp_empty(spv_get_str(args, "action")))
+		return refused("editor", args, call_id, "invalid editor arguments", record);
+
+	text = host->browser("editor", args, &status);
+
+	if (!text)
+		return NULL;
+
+	status = sp_or(status, "");
+	*record = ToolRecord::create(call_id, "editor", args, text, sp_streq(status, "ok"));
+	(*record)->refused = sp_streq(status, "denied");
+	(*record)->metadata = spv_dict_of("source", spv_str("editor"), NULL);
+
+	return text;
+}
+
 static const struct dispatch_handler handlers[] = {
 	{ "search_internet", dispatch_search_internet },
 	{ "fetch_url", dispatch_fetch_url },
 	{ "browser_list", dispatch_browser_list },
 	{ "browser_call", dispatch_browser_call },
+	{ "editor", dispatch_editor },
 	{ "read_file", dispatch_read_file },
 	{ "search_files", dispatch_search_files },
 	{ "patch", dispatch_patch },
@@ -729,6 +756,9 @@ static void arguments_init(void)
 	m->set("fetch_url", Set::of("url", "pages", NULL));
 	m->set("browser_list", Set::create());
 	m->set("browser_call", Set::of("name", "arguments", NULL));
+	m->set("editor", Set::of("action", "path", "line", "end_line", "symbol", "query",
+				 "other", "name", "command", "args", "text", "key", "value",
+				 "timeout", NULL));
 	arguments_map = m;
 }
 

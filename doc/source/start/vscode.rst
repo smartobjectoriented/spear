@@ -67,6 +67,8 @@ open, the time to check the image's index and standard.
 * **The editor**: the name of the file you have open, and the lines you
   selected, go with the question.  Click it to keep them out.  SPEAR reads the
   file on disk: save it first.
+* **VS Code itself**: ask SPEAR to open a file, show a definition, rename a
+  symbol, run a task or change a setting (:ref:`vscode_acts`).
 * **Commands**: ``/`` lists them, as in the terminal.  ``/undo`` takes back the
   last turn's changes.
 * **Stop** lets the model finish the reply it is writing; a second click does
@@ -84,6 +86,42 @@ every window of the project.  It ends when the machine stops, or with:
    $ spear --stop
 
 Stop it to take a new image of the project, after ``spear --pull``.
+
+.. _vscode_acts:
+
+What SPEAR does in VS Code
+==========================
+
+In the panel, SPEAR acts in the editor and on your machine, outside the
+container:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 60 20 20
+
+   * - Action
+     - *Ask*
+     - *Automatic*
+   * - Read and show: open files and selection, problems, symbols, definitions,
+       references, tasks, commands; open a file, a diff, close a tab
+     - done
+     - done
+   * - Change files: save, format, rename a symbol everywhere
+     - **asked**
+     - done
+   * - Your machine: a shell command and its output, any VS Code command, a
+       terminal, a task, a debug session, a setting
+     - **asked**
+     - done
+
+*Read only* has the first line alone.  ``/undo`` does not take back what was
+done through VS Code.  The actions refuse SPEAR's own commands and settings: its
+permissions are yours to choose.
+
+In *Automatic*, SPEAR therefore runs commands on your machine, with your
+rights, without asking; such a command can reach whatever you can.  To keep it inside the container, turn off
+``spear.host`` in VS Code's user settings: the last line of the table is then
+refused in every mode.
 
 What Claude Code knows there
 ============================
@@ -116,7 +154,8 @@ Limits
 
 * Commands of both panels run in the container: it has the
   project, the registered corpora and the cross compilers, not the other
-  programs or files of your machine.
+  programs or files of your machine, which SPEAR reaches through VS Code
+  (:ref:`vscode_acts`).
 * The host's credentials are not passed on: neither an ``ANTHROPIC_API_KEY``
   nor a token set for the host's Claude Code reaches the container.
 * The container reads your ssh agent's socket when it starts: after a new

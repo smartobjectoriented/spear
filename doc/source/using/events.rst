@@ -33,7 +33,8 @@ Events
      - Fields
    * - ``session``
      - ``protocol`` (1), ``corpus``, ``root``, ``model``, ``mode``,
-       ``conversation`` (null for the default one). ``history``, a list of
+       ``conversation`` (null for the default one), ``editor`` (true: the
+       ``editor`` request is known). ``history``, a list of
        ``role`` and ``text``, comes at the start and each time the conversation
        is another one: what was shown before it is to be cleared
    * - ``state``
@@ -57,6 +58,11 @@ Events
        the ``change`` it is about when it is the write of a file; then, always,
        ``asked`` with the same ``id``, ``answered`` being false when the turn
        was interrupted instead
+   * - ``editor``, ``editor_done``
+     - an action for the editor, ``id``, ``action`` and ``arguments``, only
+       after an ``editor`` request; then, always, ``editor_done`` with the same
+       ``id``, ``answered`` being false when the turn was interrupted: what
+       still runs for it is to be stopped
    * - ``text``
      - any other line the terminal would show, without its colours
    * - ``conversations``
@@ -82,6 +88,13 @@ Requests
        during a turn waits for its end
    * - ``answer``
      - ``id``, and ``approved`` (true or false) or ``text``
+   * - ``editor``
+     - none: this program is an editor, the model gets the ``editor`` tool from
+       the next turn on
+   * - ``editor_result``
+     - ``id``, ``status`` (``ok``, ``failed`` or ``denied``) and ``text``, what
+       the model reads. This program applies the permissions: it runs outside
+       the container
    * - ``interrupt``
      - stops the turn, as Ctrl+C does: the first lets the reply being written
        end, the second does not. A question that is open is refused

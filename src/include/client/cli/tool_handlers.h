@@ -575,6 +575,21 @@ tool_handlers_registered_fetch_url(ToolExecutionContext *context, const sp_val *
 bool tool_handlers_network_enabled(void);
 
 /**
+ * @brief Handles editor: one action in the VS Code the panel belongs to.
+ *
+ * A turn that must change nothing only reads and shows. Beyond that the
+ * extension applies the session's mode, outside the container: in ask mode
+ * the operator approves each change and each action on their machine.
+ *
+ * @param context  Execution context of the call; NULL outside a turn.
+ * @param args     action, and the arguments of that action.
+ * @return The result; NULL with a pending error.
+ */
+
+ToolHandlerResult *tool_handlers_registered_editor(ToolExecutionContext *context,
+						   const sp_val *args);
+
+/**
  * @brief Tells whether this session may drive the user's Chrome.
  *
  * The browser needs a mode that allows it, the network, the browser

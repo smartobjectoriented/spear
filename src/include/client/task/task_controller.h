@@ -163,6 +163,7 @@ public:
 	bool gitlab_api_enabled;	/**< the operator configured a GitLab token */
 	bool github_merge_enabled;	/**< the operator configured a GitHub repository */
 	bool browser_enabled;		/**< the session may reach the controller's browser */
+	bool editor_enabled;		/**< the operator's program is an editor */
 	bool enable_review_repair;
 	sp_val *standard_binding;	/**< dict, or NULL when the task binds none */
 
@@ -208,6 +209,7 @@ struct task_request_opts {
 	bool gitlab_api_enabled;
 	bool github_merge_enabled;
 	bool browser_enabled;
+	bool editor_enabled;
 	bool enable_review_repair;
 	sp_val *standard_binding;	/**< dict, or NULL */
 };

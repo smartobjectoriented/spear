@@ -3594,6 +3594,74 @@ ToolHandlerResult *tool_handlers_registered_browser_call(ToolExecutionContext *c
 	return tool_handlers_classified_handler_result(text, &opts);
 }
 
+ToolHandlerResult *tool_handlers_registered_editor(ToolExecutionContext *context,
+						   const sp_val *args)
+{
+	const Strv *shows = Strv::of(TOOL_REGISTRY_EDITOR_READS, NULL);
+	const char *action = arg_text(args, "action");
+	const char *kind = "", *reason = "";
+	struct tool_handlers_classified_opts opts = { 0 };
+	bool changes = !shows->contains(action);
+	const char *status, *text, *what;
+	sp_val *arguments, *given;
+
+	if (!event_stream_has_editor())
+		return classified_status("ERROR editor: this session is not in VS Code",
+					 TOOL_RESULT_STATUS_DENIED);
+
+	if (context && context->role && !sp_streq(context->role, "main"))
+		return classified_status("ERROR editor: restricted role",
+					 TOOL_RESULT_STATUS_DENIED);
+
+	if (changes && session_workspace_execution_mode() == EXECUTION_MODE_SAFE)
+		return classified_status("ERROR editor: refused: the session is read only",
+					 TOOL_RESULT_STATUS_DENIED);
+
+	if (changes && context) {
+		if (tool_handlers_turn_restriction(context, &kind, &reason) < 0)
+			return NULL;
+
+		if (*kind)
+			return classified_status(sp_fmt("ERROR editor: refused: %s", reason),
+						 TOOL_RESULT_STATUS_DENIED);
+	}
+
+	arguments = spv_copy(args);
+	spv_del(arguments, "action");
+	given = event_stream_editor(action, arguments);
+
+	if (!given)
+		return classified_status("CANCELLED: the turn was interrupted",
+					 TOOL_RESULT_STATUS_CANCELLED);
+
+	status = sp_or(spv_get_str(given, "status"), "");
+	text = sp_or(spv_get_str(given, "text"), "");
+	what = sp_cat(action, " ", sp_json_dumps(arguments), NULL);
+	opts.has_status = true;
+
+	if (sp_streq(status, "ok"))
+		opts.status = TOOL_RESULT_STATUS_OK;
+	else if (sp_streq(status, "denied"))
+		opts.status = TOOL_RESULT_STATUS_DENIED;
+	else
+		opts.status = TOOL_RESULT_STATUS_FAILED;
+
+	if (changes && opts.status == TOOL_RESULT_STATUS_DENIED)
+		session_workspace_audit_denied_mutation("editor", text, NULL);
+	else if (changes)
+		session_workspace_audit_mutation_result(
+			"editor",
+			sp_streq(status, "ok") ? "OK: editor action" : "ERROR: editor action",
+			NULL, what);
+
+	opts.mutation = changes && opts.status == TOOL_RESULT_STATUS_OK;
+
+	if (opts.status != TOOL_RESULT_STATUS_OK)
+		text = sp_cat("ERROR editor: ", text, NULL);
+
+	return tool_handlers_classified_handler_result(text, &opts);
+}
+
 /**
  * @brief Handles search_internet (and its web_search alias).
  *

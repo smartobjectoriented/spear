@@ -207,7 +207,7 @@ public:
 
 	const char *web(const char *name, sp_val *arguments, const char **status);
 
-	/** Browser calls cross a distinct host port, never the read-only web port. */
+	/** Browser and editor calls cross a distinct host port, never the read-only web port. */
 	const char *browser(const char *name, sp_val *arguments, const char **status);
 
 	/**

@@ -8,6 +8,8 @@ rules, skills and corpus index.
 * Each change as a diff, opened in the editor with one click, and shown before
   it is made when SPEAR asks first.
 * The file and the lines you have selected go with the question.
+* SPEAR opens files, finds definitions, renames, runs tasks and commands on your
+  machine, with your approval unless you chose *Automatic*.
 * The project's conversations, shared with `spear-chat` in a terminal.
 
 `spear --vscode`, run once in a project, installs it. See *Using VS Code* in
@@ -23,4 +25,4 @@ No dependency and no build step.
 
 `session.js` runs the process and reads its events (`spear-chat --events`,
 *The session as events* in the documentation), `extension.js` is the side of VS
-Code, and `media/` is the panel.
+Code, `editor.js` what SPEAR does in it and on the machine, and `media/` is the panel.

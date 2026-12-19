@@ -85,6 +85,10 @@ sp_val *model_io_sanitize_history(const sp_val *history);
 
 #define MODEL_IO_DEFAULT_CTX 32768
 
+/** @brief How the source of a window starts when the server was asked in vain. */
+
+#define MODEL_IO_CTX_UNREPORTED "default: server did not report a window"
+
 /**
  * @brief Gives the context window the session plans against, in tokens.
  *

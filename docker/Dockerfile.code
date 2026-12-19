@@ -13,6 +13,17 @@
 # Valid lint default; the build always supplies a runtime/content parent.
 ARG CONTENT_IMAGE=scratch
 FROM ${CONTENT_IMAGE}
+
+# A content image older than the runtime's QEMU libraries gets them here, below
+# the tools: one layer, which stays the same under every new code.
+
+RUN if ! { ldconfig -p | grep -q libepoxy && python3 -c "import elftools"; } 2>/dev/null; then \
+        apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            bubblewrap mtools procps python3-pyelftools \
+            libepoxy0 libsdl2-2.0-0 libglib2.0-0t64 libbpf1 libgbm1 libgtk-3-0t64 \
+            libasound2t64 libpulse0 libsndio7.0 \
+        && rm -rf /var/lib/apt/lists/*; \
+    fi
 COPY --from=tools / /
 
 # A content image of the former layout keeps its rules.d, skills and benches

@@ -14,6 +14,7 @@ attempts measured before this one was chosen.
 
    backends
    model_serving
+   model_layers
    inference_host
    runtime_bootstrap
    training
@@ -22,7 +23,8 @@ attempts measured before this one was chosen.
 :doc:`backends` is the client side: the endpoints and ports the client can
 talk to, how it is pointed at one, and what it sends. :doc:`model_serving`
 covers the serving side: the quantised weights, the GPU/CPU split and the
-flags that decide throughput. :doc:`inference_host` is the procedure: an
+flags that decide throughput. :doc:`model_layers` opens the model itself, from
+a token to a weight. :doc:`inference_host` is the procedure: an
 empty GPU machine to a supervised server with clients attached.
 :doc:`runtime_bootstrap` is what has to be true before the first token, and
 what the harness does when it is not.

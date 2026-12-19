@@ -1433,6 +1433,68 @@ if [ -r "$HOME/.ssh/known_hosts" ]; then
     GIT_SSH="$GIT_SSH -o GlobalKnownHostsFile=/run/spear/known_hosts"
 fi
 ENVS+=(-e "GIT_SSH_COMMAND=${GIT_SSH_COMMAND:-$GIT_SSH}")
+
+# The GPU host that embeds the corpora, as the host's own client has it: the
+# container does not see the configuration directory, and would embed on the
+# processor. The environment wins, an empty SPEAR_EMBED_REMOTE included.
+#
+# A key of the host is never bound. Its path becomes the one of the same file
+# in the container's home when the state has it, else its public half, with
+# which ssh asks the agent.
+
+embed_remote_args() {
+    local conf="$CONFIG_DIR/active-embed-remote.conf" target opts="" command word public
+    local words=() mapped=()
+
+    if [ -n "${SPEAR_EMBED_REMOTE+set}" ]; then
+        target="$SPEAR_EMBED_REMOTE"
+    else
+        target="$(sed -n 1p "$conf" 2>/dev/null)" || true
+    fi
+    target="${target//[[:space:]]/}"
+    if [ -z "$target" ]; then
+        [ -z "${SPEAR_EMBED_REMOTE+set}" ] || ENVS+=(-e "SPEAR_EMBED_REMOTE=")
+        return 0
+    fi
+
+    if [ -n "${SPEAR_EMBED_REMOTE_SSH_OPTS+set}" ]; then
+        opts="$SPEAR_EMBED_REMOTE_SSH_OPTS"
+    elif [ -r "$conf" ]; then
+        opts="$(sed 1d "$conf")"
+    fi
+    opts="${opts//\$\{HOME\}/$HOME}"
+    opts="${opts//\$HOME/$HOME}"
+    read -r -d '' -a words <<<"$opts" || true
+    for word in "${words[@]}"; do
+        case "$word" in
+            "~/"*) word="$HOME/${word#"~/"}" ;;
+        esac
+        case "$word" in
+            "$HOME"/*)
+                public="${word%.pub}.pub"
+                if [ -r "$STATE/home/${word#"$HOME"/}" ]; then
+                    word="/state/home/${word#"$HOME"/}"
+                elif [ -r "$public" ]; then
+                    BINDS+=(-v "$(readlink -f "$public"):/run/spear/embed-remote.pub:ro")
+                    word=/run/spear/embed-remote.pub
+                fi ;;
+        esac
+        mapped+=("$word")
+    done
+    [ ! -r "$HOME/.ssh/known_hosts" ] || mapped+=(-o GlobalKnownHostsFile=/run/spear/known_hosts)
+
+    command="${SPEAR_EMBED_REMOTE_CMD:-$(sed -E '/^[[:space:]]*(#|$)/d' \
+        "$CONFIG_DIR/active-embed-remote-cmd.conf" 2>/dev/null || true)}"
+    if [ -z "$command" ]; then
+        echo "spear: $target embeds the corpora, but active-embed-remote-cmd.conf names no command: embedding stays in the container" >&2
+        return 0
+    fi
+
+    ENVS+=(-e "SPEAR_EMBED_REMOTE=$target"
+           -e "SPEAR_EMBED_REMOTE_SSH_OPTS=${mapped[*]}"
+           -e "SPEAR_EMBED_REMOTE_CMD=$command")
+}
+embed_remote_args
 for field in name email; do
     value="$(git config --global --get "user.$field" 2>/dev/null || true)"
     for var in "GIT_AUTHOR_${field^^}" "GIT_COMMITTER_${field^^}"; do

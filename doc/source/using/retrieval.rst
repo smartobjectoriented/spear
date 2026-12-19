@@ -225,6 +225,13 @@ laptop sleeps mid-batch, the host drops the session, ssh notices within a
 minute of waking, and the batch is sent again, up to three times: the worker
 keeps no state, so the index loses nothing but that batch's time.
 
+The container follows the same configuration: the launcher passes it the host,
+the ssh options and the worker command of ``active-embed-remote.conf`` and
+``active-embed-remote-cmd.conf``.  No key of the host enters it; it uses its own
+of the same name under ``<state>/home``, else the ssh agent.  A host that does
+not answer fails the indexing and leaves the previous index in place;
+``SPEAR_EMBED_REMOTE= spear`` embeds in the container, on the processor.
+
 Queries are never offloaded: one sentence per turn embeds in 44 ms here
 against 58 ms there plus the round trip, so the laptop wins.
 

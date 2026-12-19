@@ -866,8 +866,8 @@ maps and every command — and ``--memory-swap`` equal to ``--memory`` leaves
 no escape into swap.
 
 QEMU runs in these bounds, by emulation.  ``bwrap`` does not: Docker's default
-profiles refuse the namespaces it creates, so a script that confines a program
-with it fails in the container.
+profiles refuse the namespaces it creates.  A script confines a program there
+with Landlock and seccomp, which need no privilege.
 
 ``spear-docker.sh`` reads ``SPEAR_DOCKER_MEMORY``,
 ``SPEAR_DOCKER_PIDS``, ``SPEAR_DOCKER_CPUS``, ``SPEAR_DOCKER_NETWORK`` and

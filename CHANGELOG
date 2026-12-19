@@ -1,3 +1,11 @@
+v0.6.4 (unreleased)
+
+	•	Container: a session runs the project's simulator. The image has the
+		libraries a QEMU built on the host links, mtools and bubblewrap.
+
+	•	The model starts a command longer than ten minutes detached and follows
+		its log, and no longer looks for a program through the whole disk.
+
 v0.6.3 (19 dec 2026)
 
 SPEAR acts in VS Code, and the container indexes on the GPU host.

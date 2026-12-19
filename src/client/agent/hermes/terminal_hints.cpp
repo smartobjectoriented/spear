@@ -217,7 +217,7 @@ static const struct exit_code_hint exit_code_hints[] = {
 	{ 137, "Exit 137: the process was SIGKILLed — usually out-of-memory or an external "
 	       "kill. Reduce memory use or check `dmesg | tail` before retrying." },
 	{ 124, "Exit 124: the command hit its timeout. Raise timeout= (foreground max 600s) "
-	       "or run it with background=true and notify_on_complete=true." },
+	       "or start it detached: setsid -f <command> > <log> 2>&1, then read the log." },
 };
 
 /*

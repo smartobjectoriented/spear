@@ -438,6 +438,11 @@ What is baked, and what is not
      - every image
      - built from the reviewed source tree; nothing is downloaded at launch,
        and ``spear`` extracts the extension for the user's Chrome
+   * - the libraries a QEMU built on the host links, ``mtools``,
+       ``bubblewrap``
+     - every image, 317 MB
+     - a session runs the project's simulator, not only its build; QEMU itself
+       is the project's, from its mounted tree
    * - vector index
      - ``private`` image *if the building host has one*; as large as what
        the host indexed, several GB
@@ -858,7 +863,13 @@ as the user, whose files keep their ownership in the mounted trees.
 
 The limits bound the container as a whole — the harness, the vector index it
 maps and every command — and ``--memory-swap`` equal to ``--memory`` leaves
-no escape into swap.  ``spear-docker.sh`` reads ``SPEAR_DOCKER_MEMORY``,
+no escape into swap.
+
+QEMU runs in these bounds, by emulation.  ``bwrap`` does not: Docker's default
+profiles refuse the namespaces it creates, so a script that confines a program
+with it fails in the container.
+
+``spear-docker.sh`` reads ``SPEAR_DOCKER_MEMORY``,
 ``SPEAR_DOCKER_PIDS``, ``SPEAR_DOCKER_CPUS``, ``SPEAR_DOCKER_NETWORK`` and
 ``SPEAR_DOCKER_ARGS`` like the ``spear`` launcher (:doc:`/using/configuration`).
 

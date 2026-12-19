@@ -81,6 +81,9 @@ ENV DEBIAN_FRONTEND=noninteractive
 #
 # The second block is bitbake's host prerequisites, taken from ib.md's list,
 # python3 and its modules included: they serve the user's builds, not SPEAR.
+# The last block serves the simulators those builds are run in: the libraries
+# a QEMU built on the host links, and the programs around it.
+#
 # They are not optional either: without a generated en_US.UTF-8 bitbake
 # refuses to start, and the message blames the host rather than the image.
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -92,6 +95,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         gawk diffstat chrpath socat zstd lz4 texinfo \
         python3 python3-pexpect python3-git python3-jinja2 \
         bison flex bc cpio unzip rsync device-tree-compiler u-boot-tools \
+        bubblewrap mtools procps \
+        libepoxy0 libsdl2-2.0-0 libglib2.0-0t64 libbpf1 libgbm1 libgtk-3-0t64 \
+        libasound2t64 libpulse0 libsndio7.0 \
     && sed -i "s/^# *en_US.UTF-8/en_US.UTF-8/" /etc/locale.gen \
     && locale-gen en_US.UTF-8 \
     && rm -rf /var/lib/apt/lists/*

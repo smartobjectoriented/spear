@@ -109,8 +109,8 @@ static void test_terminal_answers(void)
 						  &timed_out),
 		      "{\"output\": \"abc\\n[Command timed out after 5s]\", \"exit_code\": 124, "
 		      "\"error\": null, \"hint\": \"Exit 124: the command hit its timeout. Raise "
-		      "timeout= (foreground max 600s) or run it with background=true and "
-		      "notify_on_complete=true.\"}");
+		      "timeout= (foreground max 600s) or start it detached: setsid -f "
+		      "<command> > <log> 2>&1, then read the log.\"}");
 	SP_EXPECT_INT(code, 124);
 	SP_EXPECT(timed_out);
 	SP_EXPECT(spv_get(session, "last") == NULL);

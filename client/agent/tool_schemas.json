@@ -35,6 +35,11 @@
    "tool": "terminal",
    "removed": "Output is auto-truncated with the full text saved to a file — never pipe through tail/head to shorten it.",
    "replaced_by": "Output is auto-truncated (head and tail kept) — never pipe through tail/head to shorten it."
+  },
+  {
+   "tool": "terminal",
+   "removed": "",
+   "replaced_by": "The lines on commands longer than the maximum and on finding a program."
   }
  ],
  "read_file": {
@@ -157,7 +162,7 @@
  },
  "terminal": {
   "name": "terminal",
-  "description": "Execute shell commands. Filesystem, current working directory, and exported environment variables persist between calls.\n\nDo NOT use cat/head/tail (use read_file), grep/rg/find/ls (use search_files), sed/awk (use patch), or echo/heredoc file creation (use write_file). Reserve terminal for: builds, installs, git, processes, scripts, network, package managers — anything that needs a shell. Output is auto-truncated (head and tail kept) — never pipe through tail/head to shorten it.\nEnvironment state persists: activate a virtualenv or export variables once per session, not before every command.\n\nForeground (default): returns INSTANTLY when the command finishes, even with a high timeout — set timeout generously for long builds.\nWorking directory: use 'workdir' for per-command cwd; when a command changes the session cwd (cd, pushd), trust the result's \"cwd\" field instead of prefixing every command with 'cd'.\nCommands run in the project workspace; a write the command names outside the project is refused.\n",
+  "description": "Execute shell commands. Filesystem, current working directory, and exported environment variables persist between calls.\n\nDo NOT use cat/head/tail (use read_file), grep/rg/find/ls (use search_files), sed/awk (use patch), or echo/heredoc file creation (use write_file). Reserve terminal for: builds, installs, git, processes, scripts, network, package managers — anything that needs a shell. Output is auto-truncated (head and tail kept) — never pipe through tail/head to shorten it.\nEnvironment state persists: activate a virtualenv or export variables once per session, not before every command.\n\nForeground (default): returns INSTANTLY when the command finishes, even with a high timeout — set timeout generously for long builds.\nWorking directory: use 'workdir' for per-command cwd; when a command changes the session cwd (cd, pushd), trust the result's \"cwd\" field instead of prefixing every command with 'cd'.\nA command longer than the 600 s maximum, such as a simulation or a server: start it detached with `setsid -f <command> > <log> 2>&1`, then follow its log and its process with later calls.\nFind a program with `command -v`; never search from / (`find /`): the mounted trees make it take minutes. A program `command -v` does not find is not installed here: say so.\nCommands run in the project workspace; a write the command names outside the project is refused.\n",
   "parameters": {
    "type": "object",
    "properties": {

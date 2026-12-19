@@ -45,6 +45,10 @@ where breaking would cost more than it buys.
 Rationale: two files side by side on a laptop, and a diff in a terminal, both
 fit without wrapping. Wrapped diffs are where review stops being careful.
 
+JavaScript follows the same layout: tabs, a function's brace on its own line,
+one statement per line, one declaration per line, no braces around a single
+statement.  Names are in ``camelCase``, as in the interfaces it uses.
+
 Comments
 ********
 

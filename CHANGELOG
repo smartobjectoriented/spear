@@ -1,8 +1,8 @@
 v0.6.3 (unreleased)
 
-	•	VS Code: the first SPEAR panel of a project starts a new
-		conversation instead of resuming the terminal's, which stays in the
-		list as default.
+	•	VS Code: the SPEAR panel reopens the conversation it had last when its
+		last turn is less than four hours old, and starts a new one
+		otherwise. It no longer resumes the terminal's, default in the list.
 
 	•	VS Code: the panel's marks are in the green of the terminal, no longer
 		in orange.

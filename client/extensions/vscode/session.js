@@ -145,12 +145,17 @@ function newName(now = new Date())
 }
 
 // What a window opens: the conversation it had last, '' being the project's
-// default one. The first time it is a new one, since the default holds what
-// was said in terminals.
+// default one, while it is recent; otherwise a new one. `used` is the time of
+// its last turn.
 
-function firstConversation(last)
+const RECENT = 4 * 3600 * 1000;
+
+function firstConversation(last, used, now = Date.now())
 {
-	return last === undefined ? newName() : last || null;
+	if (last === undefined || !used || now - used > RECENT)
+		return newName(new Date(now));
+
+	return last || null;
 }
 
 module.exports = {

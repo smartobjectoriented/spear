@@ -608,7 +608,7 @@ int64_t model_io_resolve_context_window(const sp_val *env, const char *api_base,
 		return value;
 	}
 
-	*source = sp_fmt("default: server did not report a window — %s", where);
+	*source = sp_fmt(MODEL_IO_CTX_UNREPORTED " — %s", where);
 
 	return MODEL_IO_DEFAULT_CTX;
 }

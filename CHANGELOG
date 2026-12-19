@@ -7,6 +7,11 @@ v0.6.3 (unreleased)
 	•	VS Code: the panel's marks are in the green of the terminal, no longer
 		in orange.
 
+	•	A session opened while the model server was out of reach asks for its
+		context window again once it is back. It kept the assumed 32768
+		tokens, and every turn ended before its first tool call, as if a
+		budget were spent. A turn cut by the context window now says so.
+
 v0.6.2 (18 dec 2026)
 
 SPEAR and Claude Code in VS Code, in the project's container.

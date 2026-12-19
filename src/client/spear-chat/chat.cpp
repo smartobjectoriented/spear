@@ -1104,6 +1104,7 @@ struct session {
 	Vec *collection;
 	ModelBackend *backend;
 	const char *provider;
+	bool window_assumed;
 	sp_val *history;
 	const char *last_session_id;
 	int64_t turn_index;
@@ -3103,6 +3104,13 @@ static int model_turn(struct session *s, const char *user_input, sp_val *turn_bu
 		    !parts->contains(failed->error_category))
 			parts->push(failed->error_category);
 
+		if (!parts->len && sp_streq(sp_or(task_result->terminal_reason, ""),
+					    runtime_terminal_reason_str(
+						    RUNTIME_TERMINAL_REASON_BUDGET_EXHAUSTED)))
+			parts->push(sp_fmt("the prompt fills half of the context window, "
+					   "%lld tokens, %s", (long long)ctx_limit,
+					   sp_or(model_io_ctx_source(), "")));
+
 		message = parts->len ? sp_join(" · ", parts) : "no detail recorded";
 
 		/* A turn that answered before it ran out is not wreckage. */
@@ -3332,6 +3340,39 @@ static int64_t active_knowledge(void)
 }
 
 /**
+ * @brief Settles the context window the session plans against.
+ *
+ * @param s  The session; notes whether the window is only assumed.
+ * @return 0, or -1 with a pending error.
+ * @exception ValueError when SPEAR_CTX is not an integer.
+ */
+
+static int settle_window(struct session *s)
+{
+	const char *source = NULL;
+	int64_t window;
+
+	window = model_io_resolve_context_window(NULL, chat_settings_llama_server_url(),
+						 s->provider, NULL, NULL, &source);
+	SP_PROPAGATE(-1);
+
+	s->window_assumed = sp_startswith(source, MODEL_IO_CTX_UNREPORTED);
+	model_io_set_ctx_limit(window);
+	model_io_set_ctx_source(source);
+	note_recording_window(s->backend, window);
+
+	return 0;
+}
+
+/** @brief Prints the context window and where it came from. */
+
+static void print_window(void)
+{
+	sp_print("  context window: %lld (%s)", (long long)model_io_ctx_limit(),
+		 sp_or(model_io_ctx_source(), ""));
+}
+
+/**
  * @brief Opens the session: corpus, conversation, backend and banner.
  *
  * @param s  The session.
@@ -3341,10 +3382,8 @@ static int64_t active_knowledge(void)
 
 static int open_session(struct session *s)
 {
-	const char *ctx_source = NULL;
 	sp_val *spec, *thinking;
 	char *model_name, *legacy;
-	int64_t window;
 
 	startup_banner_banner_art();
 	spec = corpus_registry_resolve_project_at_startup();
@@ -3407,17 +3446,10 @@ static int open_session(struct session *s)
 	 * contacts no server: its conditions already set the window.
 	 */
 
-	if (!sp_strip(sp_env_get(SESSION_REPLAY_REPLAY_ENV, ""))[0]) {
-		window = model_io_resolve_context_window(NULL, chat_settings_llama_server_url(),
-							 s->provider, NULL, NULL, &ctx_source);
-		SP_PROPAGATE(-1);
-		model_io_set_ctx_limit(window);
-		model_io_set_ctx_source(ctx_source);
-		note_recording_window(s->backend, window);
-	}
+	if (!sp_strip(sp_env_get(SESSION_REPLAY_REPLAY_ENV, ""))[0] && settle_window(s) < 0)
+		return -1;
 
-	sp_print("  context window: %lld (%s)", (long long)model_io_ctx_limit(),
-		 sp_or(model_io_ctx_source(), ""));
+	print_window();
 	s->history = session_history_load_history();
 
 	if (!s->history)
@@ -3495,6 +3527,34 @@ static void session_event(struct session *s, bool history)
 		spv_set(event, "history", shown_history(s->history));
 
 	event_stream_emit("session", event);
+}
+
+/**
+ * @brief Asks again a server that did not state its window when last asked.
+ *
+ * A session opened while the server was out of reach would otherwise keep the
+ * assumed window, too small for its prompts, after the server is back.
+ *
+ * @param s  The session.
+ * @return 0, or -1 with a pending error.
+ */
+
+static int ask_window_again(struct session *s)
+{
+	if (!s->window_assumed)
+		return 0;
+
+	if (settle_window(s) < 0)
+		return -1;
+
+	if (s->window_assumed)
+		return 0;
+
+	s->model_name = discover_model_name(s);
+	print_window();
+	session_event(s, false);
+
+	return 0;
 }
 
 /**
@@ -3704,7 +3764,7 @@ static int chat_loop(struct session *s)
 
 		/* An interrupt before the runtime starts ends the turn, not the session. */
 
-		if (model_turn(s, user_input, turn_budget) < 0) {
+		if (ask_window_again(s) < 0 || model_turn(s, user_input, turn_budget) < 0) {
 			if (!sp_err_is(&KeyboardInterrupt))
 				return -1;
 

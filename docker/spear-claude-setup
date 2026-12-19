@@ -27,6 +27,12 @@ CONF="$HOME/.claude"
 LIST="$CONF/.spear-exported"
 mkdir -p "$CONF"
 
+# One at a time: the shell runs this in the background as `claude` starts. The
+# launcher holds .spear-setup.lock around this command, hence another name.
+
+exec 9> "$CONF/.spear-setup-run.lock"
+flock 9
+
 # What the previous run exported goes first: another corpus has other rules.
 
 if [ -f "$LIST" ]; then

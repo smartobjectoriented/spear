@@ -3,6 +3,9 @@ v0.6.4 (unreleased)
 	•	A session started in one container no longer removes the temporary
 		directory of those running in others, whose commands then all failed.
 
+	•	`claude` started while another was being prepared in the container no
+		longer fails.
+
 	•	Container: a session runs the project's simulator. The image has the
 		libraries a QEMU built on the host links, mtools and bubblewrap.
 

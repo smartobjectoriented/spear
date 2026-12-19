@@ -136,10 +136,16 @@ test('long lines of delimiters stay fast', () => {
 	assert.ok(Date.now() - start < 2000, `${Date.now() - start} ms`);
 });
 
-test('the first panel of a project starts a conversation, the next ones resume', () => {
-	assert.match(firstConversation(undefined), /^\d{4}-\d\d-\d\d-\d{6}$/);
-	assert.strictEqual(firstConversation('mine'), 'mine');
-	assert.strictEqual(firstConversation(''), null);
+test('a panel resumes a recent conversation, and starts one otherwise', () => {
+	const now = Date.now();
+	const hours = (n) => now - n * 3600 * 1000;
+	const fresh = /^\d{4}-\d\d-\d\d-\d{6}$/;
+
+	assert.match(firstConversation(undefined, undefined, now), fresh);
+	assert.strictEqual(firstConversation('mine', hours(3), now), 'mine');
+	assert.strictEqual(firstConversation('', hours(3), now), null);
+	assert.match(firstConversation('mine', hours(5), now), fresh);
+	assert.match(firstConversation('mine', undefined, now), fresh);
 	assert.strictEqual(newName(new Date(2026, 0, 2, 3, 4, 5)), '2026-01-02-030405');
 });
 

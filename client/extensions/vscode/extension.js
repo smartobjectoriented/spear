@@ -68,7 +68,8 @@ class Chat
 		// What the panel shows, kept here so that a hidden panel misses nothing.
 
 		this.events = [];
-		this.conversation = firstConversation(context.workspaceState.get('conversation'));
+		this.conversation = firstConversation(context.workspaceState.get('conversation'),
+						      context.workspaceState.get('used'));
 		this.mode = null;
 	}
 
@@ -237,6 +238,11 @@ class Chat
 			break;
 		case 'state':
 			this.setBusy(event.state === 'busy');
+			if (event.state === 'busy')
+				this.used();
+			break;
+		case 'assistant':
+			this.used();
 			break;
 		case 'change':
 			event = this.change(event);
@@ -276,8 +282,17 @@ class Chat
 
 	remember(name)
 	{
+		// One picked in the list is in use, however old its last turn.
+
+		if (this.opened && name !== this.conversation)
+			this.used();
 		this.conversation = name;
 		this.context.workspaceState.update('conversation', name || '');
+	}
+
+	used()
+	{
+		this.context.workspaceState.update('used', Date.now());
 	}
 
 	// The panel gets the lines that changed; the whole texts stay here.

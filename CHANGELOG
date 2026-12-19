@@ -1,5 +1,8 @@
 v0.6.3 (unreleased)
 
+	•	Container: /reindex embeds on the GPU host the machine is configured
+		for, as outside the container; it used the processor.
+
 	•	Documentation: the architecture overview shows the VS Code panel, and
 		a new page opens the served model, from a token to a weight.
 

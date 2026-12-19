@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="2160" height="1260" viewBox="0 0 2160 1260"><defs><marker id="a" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3 0 6Z" fill="#092e59"/></marker></defs>
+<svg xmlns="http://www.w3.org/2000/svg" width="2160" height="1260" viewBox="0 0 2160 1260"><defs><marker id="a" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3 0 6Z" fill="#092e59"/></marker><marker id="a-start" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto-start-reverse"><path d="M0 0L6 3 0 6Z" fill="#092e59"/></marker></defs>
 <rect x="0" y="0" width="2160" height="1260" rx="12" fill="white" stroke="none" stroke-width="1.6"/>
 <g transform="translate(20 8) scale(.84)"><g transform="translate(8 5.6) scale(1.45)">
     <!-- 1. the specification: the authoritative source -->
@@ -20,7 +20,7 @@
       <path d="M5.5 80 V10 H25 A16 16 0 0 1 25 42 H5.5 M24 42 L41 80" transform="translate(234 0)"/>
   </g>
 </g>
-<text x="319" y="66" font-family="Arial, Liberation Sans, sans-serif" text-anchor="start" font-size="40" font-weight="700" fill="#092e59">0.6.0</text>
+<text x="319" y="66" font-family="Arial, Liberation Sans, sans-serif" text-anchor="start" font-size="40" font-weight="700" fill="#092e59">0.6.3</text>
 <path d="M435 22V78" fill="none" stroke="#415876" stroke-width="2.5" />
 <text x="467" y="62" font-family="Arial, Liberation Sans, sans-serif" text-anchor="start" font-size="37" font-weight="700" fill="#092e59">Specification-driven Platform for Embedded Agentic Reasoning</text>
 <text x="1945" y="42" font-family="Arial, Liberation Sans, sans-serif" text-anchor="start" font-size="24" font-weight="700" fill="#092e59">Daniel Rossier</text>
@@ -43,46 +43,52 @@
 <rect x="1690" y="674" width="446" height="60" rx="16" fill="#092e59" stroke="none" stroke-width="1.6"/>
 <rect x="1690" y="704" width="446" height="30" rx="0" fill="#092e59" stroke="none" stroke-width="1.6"/>
 <text x="1712" y="713" font-family="Arial, Liberation Sans, sans-serif" text-anchor="start" font-size="26" font-weight="700" fill="white">Knowledge layers</text>
-<rect x="44" y="187" width="330" height="92" rx="12" fill="#eaf0f7" stroke="#9bacc0" stroke-width="1.6"/>
-<circle cx="84" cy="217" r="12" fill="none" stroke="#092e59" stroke-width="4"/>
-<path d="M62 254c0-29 44-29 44 0Z" fill="none" stroke="#092e59" stroke-width="4" />
-<text x="124" y="226" font-family="Arial, Liberation Sans, sans-serif" text-anchor="start" font-size="24" font-weight="700" fill="#092e59">Human operator</text>
-<text x="124" y="255" font-family="Arial, Liberation Sans, sans-serif" text-anchor="start" font-size="19" font-weight="400" fill="#092e59">Goals, review, approval</text>
-<path d="M209 280v29" fill="none" stroke="#092e59" stroke-width="2.5" marker-end="url(#a)" />
-<rect x="44" y="312" width="330" height="121" rx="12" fill="#e6f2ff" stroke="#1463ac" stroke-width="1.6"/>
-<text x="209.0" y="345" font-family="Arial, Liberation Sans, sans-serif" text-anchor="middle" font-size="23" font-weight="700" fill="#092e59">spear launcher</text>
-<text x="209.0" y="373" font-family="Arial, Liberation Sans, sans-serif" text-anchor="middle" font-size="19" font-weight="400" fill="#415876">Start the project container</text>
-<rect x="54" y="389" width="310" height="34" rx="6" fill="#1463ac" stroke="none" stroke-width="1.6"/>
-<path transform="translate(66 399)" fill="none" stroke="white" stroke-width="1.6" d="M0 0h7l3 3h9v12H0ZM0 6h19"/>
-<text x="95" y="412" font-family="Liberation Mono, monospace" text-anchor="start" font-size="19" font-weight="700" fill="white">scripts/docker/</text>
-<rect x="44" y="463" width="330" height="121" rx="12" fill="#eaf0f7" stroke="#415876" stroke-width="1.6"/>
-<text x="209.0" y="496" font-family="Arial, Liberation Sans, sans-serif" text-anchor="middle" font-size="23" font-weight="700" fill="#092e59">Tunnel watcher</text>
-<text x="209.0" y="524" font-family="Arial, Liberation Sans, sans-serif" text-anchor="middle" font-size="19" font-weight="400" fill="#415876">Monitor SSH connectivity</text>
-<rect x="54" y="540" width="310" height="34" rx="6" fill="#415876" stroke="none" stroke-width="1.6"/>
-<path transform="translate(66 550)" fill="none" stroke="white" stroke-width="1.6" d="M0 0h7l3 3h9v12H0ZM0 6h19"/>
-<text x="95" y="563" font-family="Liberation Mono, monospace" text-anchor="start" font-size="13.691612903225806" font-weight="700" fill="white">src/client/spear-network-watch/</text>
-<path d="M209 434v27" fill="none" stroke="#092e59" stroke-width="2.5" marker-end="url(#a)" />
-<text x="45" y="635" font-family="Arial, Liberation Sans, sans-serif" text-anchor="start" font-size="27" font-weight="700" fill="#092e59">SPEAR Chrome</text>
-<text x="45" y="667" font-family="monospace" text-anchor="start" font-size="18" font-weight="700" fill="#415876">~/.local/share/spear-chrome/</text>
-<rect x="44" y="697" width="330" height="121" rx="12" fill="#def7f1" stroke="#007768" stroke-width="1.6"/>
-<text x="209.0" y="730" font-family="Arial, Liberation Sans, sans-serif" text-anchor="middle" font-size="23" font-weight="700" fill="#092e59">Native Messaging</text>
-<text x="209.0" y="758" font-family="Arial, Liberation Sans, sans-serif" text-anchor="middle" font-size="19" font-weight="400" fill="#415876">Automatic pairing</text>
-<rect x="54" y="774" width="310" height="34" rx="6" fill="#007768" stroke="none" stroke-width="1.6"/>
-<path transform="translate(66 784)" fill="none" stroke="white" stroke-width="1.6" d="M0 0h7l3 3h9v12H0ZM0 6h19"/>
-<text x="95" y="797" font-family="Liberation Mono, monospace" text-anchor="start" font-size="19" font-weight="700" fill="white">spear-chrome/host/</text>
-<path d="M209 819v32" fill="none" stroke="#092e59" stroke-width="2.5" marker-end="url(#a)" />
-<rect x="44" y="854" width="330" height="121" rx="12" fill="#e6f2ff" stroke="#1463ac" stroke-width="1.6"/>
-<text x="209.0" y="887" font-family="Arial, Liberation Sans, sans-serif" text-anchor="middle" font-size="23" font-weight="700" fill="#092e59">Chrome extension</text>
-<text x="209.0" y="915" font-family="Arial, Liberation Sans, sans-serif" text-anchor="middle" font-size="19" font-weight="400" fill="#415876">Tabs, history and site settings</text>
-<rect x="54" y="931" width="310" height="34" rx="6" fill="#1463ac" stroke="none" stroke-width="1.6"/>
-<path transform="translate(66 941)" fill="none" stroke="white" stroke-width="1.6" d="M0 0h7l3 3h9v12H0ZM0 6h19"/>
-<text x="95" y="954" font-family="Liberation Mono, monospace" text-anchor="start" font-size="13.263750000000002" font-weight="700" fill="white">spear-chrome/playwright/overlay/</text>
-<path d="M209 976v33" fill="none" stroke="#092e59" stroke-width="2.5" marker-end="url(#a)" />
-<rect x="44" y="1012" width="330" height="156" rx="12" fill="white" stroke="#93abc4" stroke-width="1.6"/>
-<g transform="translate(103 1089) scale(.83)"><circle r="48" fill="#ea4335"/><path d="M0 0H48A48 48 0 0 1 -24 41.57Z" fill="#fbbc04" transform="rotate(-30)"/><path d="M0 0H48A48 48 0 0 1 -24 41.57Z" fill="#34a853" transform="rotate(90)"/><path d="M0-22H42L38 0H0Z" fill="#fbbc04"/><circle r="22" fill="#4285f4" stroke="white" stroke-width="5"/></g>
-<text x="165" y="1072" font-family="Arial, Liberation Sans, sans-serif" text-anchor="start" font-size="24" font-weight="700" fill="#092e59">User’s Chrome</text>
-<text x="165" y="1104" font-family="Arial, Liberation Sans, sans-serif" text-anchor="start" font-size="20" font-weight="400" fill="#092e59">Local profile</text>
-<text x="165" y="1132" font-family="Arial, Liberation Sans, sans-serif" text-anchor="start" font-size="18" font-weight="400" fill="#092e59">Operator selects tabs</text>
+<rect x="44" y="187" width="330" height="80" rx="12" fill="#eaf0f7" stroke="#9bacc0" stroke-width="1.6"/>
+<circle cx="84" cy="211" r="12" fill="none" stroke="#092e59" stroke-width="4"/>
+<path d="M62 248c0-29 44-29 44 0Z" fill="none" stroke="#092e59" stroke-width="4" />
+<text x="124" y="220" font-family="Arial, Liberation Sans, sans-serif" text-anchor="start" font-size="24" font-weight="700" fill="#092e59">Human operator</text>
+<text x="124" y="249" font-family="Arial, Liberation Sans, sans-serif" text-anchor="start" font-size="19" font-weight="400" fill="#092e59">Goals, review, approval</text>
+<path d="M209 267V289.5" fill="none" stroke="#092e59" stroke-width="2.5" marker-end="url(#a)" />
+<rect x="44" y="292" width="330" height="110" rx="12" fill="#e6f2ff" stroke="#1463ac" stroke-width="1.6"/>
+<text x="209.0" y="321" font-family="Arial, Liberation Sans, sans-serif" text-anchor="middle" font-size="23" font-weight="700" fill="#092e59">spear launcher</text>
+<text x="209.0" y="345" font-family="Arial, Liberation Sans, sans-serif" text-anchor="middle" font-size="19" font-weight="400" fill="#415876">Start the project container</text>
+<rect x="54" y="359" width="310" height="34" rx="6" fill="#1463ac" stroke="none" stroke-width="1.6"/>
+<path transform="translate(66 369)" fill="none" stroke="white" stroke-width="1.6" d="M0 0h7l3 3h9v12H0ZM0 6h19"/>
+<text x="95" y="382" font-family="Liberation Mono, monospace" text-anchor="start" font-size="19" font-weight="700" fill="white">scripts/docker/</text>
+<rect x="44" y="427" width="330" height="110" rx="12" fill="#e6f2ff" stroke="#1463ac" stroke-width="1.6"/>
+<text x="209.0" y="456" font-family="Arial, Liberation Sans, sans-serif" text-anchor="middle" font-size="23" font-weight="700" fill="#092e59">VS Code panel</text>
+<text x="209.0" y="480" font-family="Arial, Liberation Sans, sans-serif" text-anchor="middle" font-size="19" font-weight="400" fill="#415876">Chat, editor and host actions</text>
+<rect x="54" y="494" width="310" height="34" rx="6" fill="#1463ac" stroke="none" stroke-width="1.6"/>
+<path transform="translate(66 504)" fill="none" stroke="white" stroke-width="1.6" d="M0 0h7l3 3h9v12H0ZM0 6h19"/>
+<text x="95" y="517" font-family="Liberation Mono, monospace" text-anchor="start" font-size="17" font-weight="700" fill="white">client/extensions/vscode/</text>
+<rect x="44" y="562" width="330" height="110" rx="12" fill="#eaf0f7" stroke="#415876" stroke-width="1.6"/>
+<text x="209.0" y="591" font-family="Arial, Liberation Sans, sans-serif" text-anchor="middle" font-size="23" font-weight="700" fill="#092e59">Tunnel watcher</text>
+<text x="209.0" y="615" font-family="Arial, Liberation Sans, sans-serif" text-anchor="middle" font-size="19" font-weight="400" fill="#415876">Monitor SSH connectivity</text>
+<rect x="54" y="629" width="310" height="34" rx="6" fill="#415876" stroke="none" stroke-width="1.6"/>
+<path transform="translate(66 639)" fill="none" stroke="white" stroke-width="1.6" d="M0 0h7l3 3h9v12H0ZM0 6h19"/>
+<text x="95" y="652" font-family="Liberation Mono, monospace" text-anchor="start" font-size="13.691612903225806" font-weight="700" fill="white">src/client/spear-network-watch/</text>
+<path d="M44 347H34V617H41.5" fill="none" stroke="#092e59" stroke-width="2.5" marker-end="url(#a)" />
+<text x="45" y="708" font-family="Arial, Liberation Sans, sans-serif" text-anchor="start" font-size="27" font-weight="700" fill="#092e59">SPEAR Chrome</text>
+<text x="45" y="735" font-family="monospace" text-anchor="start" font-size="18" font-weight="700" fill="#415876">~/.local/share/spear-chrome/</text>
+<rect x="44" y="753" width="330" height="110" rx="12" fill="#def7f1" stroke="#007768" stroke-width="1.6"/>
+<text x="209.0" y="782" font-family="Arial, Liberation Sans, sans-serif" text-anchor="middle" font-size="23" font-weight="700" fill="#092e59">Native Messaging</text>
+<text x="209.0" y="806" font-family="Arial, Liberation Sans, sans-serif" text-anchor="middle" font-size="19" font-weight="400" fill="#415876">Automatic pairing</text>
+<rect x="54" y="820" width="310" height="34" rx="6" fill="#007768" stroke="none" stroke-width="1.6"/>
+<path transform="translate(66 830)" fill="none" stroke="white" stroke-width="1.6" d="M0 0h7l3 3h9v12H0ZM0 6h19"/>
+<text x="95" y="843" font-family="Liberation Mono, monospace" text-anchor="start" font-size="19" font-weight="700" fill="white">spear-chrome/host/</text>
+<path d="M209 863V885.5" fill="none" stroke="#092e59" stroke-width="2.5" marker-end="url(#a)" />
+<rect x="44" y="888" width="330" height="110" rx="12" fill="#e6f2ff" stroke="#1463ac" stroke-width="1.6"/>
+<text x="209.0" y="917" font-family="Arial, Liberation Sans, sans-serif" text-anchor="middle" font-size="23" font-weight="700" fill="#092e59">Chrome extension</text>
+<text x="209.0" y="941" font-family="Arial, Liberation Sans, sans-serif" text-anchor="middle" font-size="19" font-weight="400" fill="#415876">Tabs, history and site settings</text>
+<rect x="54" y="955" width="310" height="34" rx="6" fill="#1463ac" stroke="none" stroke-width="1.6"/>
+<path transform="translate(66 965)" fill="none" stroke="white" stroke-width="1.6" d="M0 0h7l3 3h9v12H0ZM0 6h19"/>
+<text x="95" y="978" font-family="Liberation Mono, monospace" text-anchor="start" font-size="13.263750000000002" font-weight="700" fill="white">spear-chrome/playwright/overlay/</text>
+<path d="M209 998V1020.5" fill="none" stroke="#092e59" stroke-width="2.5" marker-end="url(#a)" />
+<rect x="44" y="1023" width="330" height="145" rx="12" fill="white" stroke="#93abc4" stroke-width="1.6"/>
+<g transform="translate(103 1095) scale(.83)"><circle r="48" fill="#ea4335"/><path d="M0 0H48A48 48 0 0 1 -24 41.57Z" fill="#fbbc04" transform="rotate(-30)"/><path d="M0 0H48A48 48 0 0 1 -24 41.57Z" fill="#34a853" transform="rotate(90)"/><path d="M0-22H42L38 0H0Z" fill="#fbbc04"/><circle r="22" fill="#4285f4" stroke="white" stroke-width="5"/></g>
+<text x="165" y="1078" font-family="Arial, Liberation Sans, sans-serif" text-anchor="start" font-size="24" font-weight="700" fill="#092e59">User’s Chrome</text>
+<text x="165" y="1110" font-family="Arial, Liberation Sans, sans-serif" text-anchor="start" font-size="20" font-weight="400" fill="#092e59">Local profile</text>
+<text x="165" y="1138" font-family="Arial, Liberation Sans, sans-serif" text-anchor="start" font-size="18" font-weight="400" fill="#092e59">Operator selects tabs</text>
 <rect x="469" y="181" width="260" height="84" rx="12" fill="#e3f1ff" stroke="#1463ac" stroke-width="1.6"/>
 <text x="599.0" y="211" font-family="Arial, Liberation Sans, sans-serif" text-anchor="middle" font-size="23" font-weight="700" fill="#092e59">spear-chat</text>
 <rect x="478" y="222" width="242" height="34" rx="6" fill="#1463ac" stroke="none" stroke-width="1.6"/>
@@ -100,7 +106,9 @@
 <text x="1107" y="245" font-family="Liberation Mono, monospace" text-anchor="start" font-size="19" font-weight="700" fill="white">bridge/</text>
 <path d="M730 223h30" fill="none" stroke="#092e59" stroke-width="2.5" marker-end="url(#a)" />
 <path d="M1056 223h-30" fill="none" stroke="#092e59" stroke-width="2.5" marker-end="url(#a)" />
-<path d="M374 372H423V223H466" fill="none" stroke="#092e59" stroke-width="2.5" marker-end="url(#a)" />
+<path d="M374 347H423V223H466.5" fill="none" stroke="#092e59" stroke-width="2.5" marker-end="url(#a)" />
+<path d="M376.5 482H438V248H466.5" fill="none" stroke="#092e59" stroke-width="2.5" marker-start="url(#a-start)" marker-end="url(#a)" />
+<text x="425" y="421" transform="rotate(-90 425 421)" font-family="Arial, Liberation Sans, sans-serif" text-anchor="middle" font-size="16" font-weight="400" fill="#415876">JSON events</text>
 <rect x="469" y="291" width="848" height="65" rx="12" fill="#d6ebff" stroke="#1463ac" stroke-width="1.6"/>
 <text x="489" y="332" font-family="Arial, Liberation Sans, sans-serif" text-anchor="start" font-size="24" font-weight="700" fill="#092e59">Local Supervisor</text>
 <rect x="1034" y="306" width="266" height="34" rx="6" fill="#1463ac" stroke="none" stroke-width="1.6"/>
@@ -178,7 +186,7 @@
 <rect x="478" y="852" width="213" height="34" rx="6" fill="#1463ac" stroke="none" stroke-width="1.6"/>
 <path transform="translate(490 862)" fill="none" stroke="white" stroke-width="1.6" d="M0 0h7l3 3h9v12H0ZM0 6h19"/>
 <text x="519" y="875" font-family="Liberation Mono, monospace" text-anchor="start" font-size="19" font-weight="700" fill="white">browser/</text>
-<path d="M469 825H411V915H377" fill="none" stroke="#092e59" stroke-width="2.5" marker-end="url(#a)" />
+<path d="M469 825H411V943H376.5" fill="none" stroke="#092e59" stroke-width="2.5" marker-end="url(#a)" />
 <rect x="729" y="731" width="886" height="202" rx="12" fill="#d6eaff" stroke="#1463ac" stroke-width="1.6"/>
 <text x="750" y="769" font-family="Arial, Liberation Sans, sans-serif" text-anchor="start" font-size="25" font-weight="700" fill="#092e59">SpearHost   /   Tool execution</text>
 <text x="1207" y="768" font-family="Arial, Liberation Sans, sans-serif" text-anchor="middle" font-size="19" font-weight="400" fill="#415876">Direct command runner</text>

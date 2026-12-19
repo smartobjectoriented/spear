@@ -131,7 +131,7 @@ runtime components, harness, security, network, source
 layout, testing, bound workflow, evidence, MIXED, exploration and supervision.
 
 The Architecture chapter opens with the editable overview
-``doc/source/img/SPEAR-Architecture-Overview.svg``. Keep the 32 functional
+``doc/source/img/SPEAR-Architecture-Overview.svg``. Keep the functional
 directory labels in sync with ``doc/design/illustration_spec.json`` and
 check the knowledge layers against ``client/knowledge/README.md``.
 The ``spear-tools render-illustration`` command generates the separate

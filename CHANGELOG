@@ -1,5 +1,8 @@
 v0.6.3 (unreleased)
 
+	•	Documentation: the architecture overview shows the VS Code panel, and
+		a new page opens the served model, from a token to a weight.
+
 	•	VS Code: the SPEAR panel reopens the conversation it had last when its
 		last turn is less than four hours old, and starts a new one
 		otherwise. It no longer resumes the terminal's, default in the list.

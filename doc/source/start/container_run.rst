@@ -31,7 +31,7 @@ package's tags say which releases have one:
 
 .. code-block:: console
 
-   $ docker pull ghcr.io/smartobjectoriented/spear:<version>-public
+   $ docker pull ghcr.io/spearka/spearka:<version>-public
 
 ``<version>`` is the release you want.  The image is labelled
 ``redistributable=true``: you may pass it on.
@@ -412,7 +412,7 @@ To see the list an image expects, ask it:
 
 .. code-block:: console
 
-   $ docker run --rm --entrypoint cat ghcr.io/smartobjectoriented/spear:<version>-public \
+   $ docker run --rm --entrypoint cat ghcr.io/spearka/spearka:<version>-public \
          /opt/spear/client/projects.json
 
 Running it
@@ -432,7 +432,7 @@ Running it
          -v ~/.local/state/spear:/state \
          -v ~/soo:/corpora/soo \
          -w /corpora/soo/so3/so3 \
-         ghcr.io/smartobjectoriented/spear:<version>-public
+         ghcr.io/spearka/spearka:<version>-public
 
 Each line has a reason:
 

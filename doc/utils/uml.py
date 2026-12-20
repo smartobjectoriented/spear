@@ -25,7 +25,7 @@ SOURCES = DOC / 'source' / 'uml' / 'diagrams'
 OUTPUT = DOC / 'source' / 'uml' / 'svg'
 MANIFEST = OUTPUT / 'sources.sha256'
 JAR = DOC / 'utils' / 'plantuml.jar'
-API = 'https://smartobjectoriented.github.io/spear/api/'
+API = 'https://spearka.org/api/'
 
 ELEMENT = re.compile(r'^\s*(?:abstract class|abstract|class|struct|enum|interface|'
                      r'entity|participant|component)\s+("[^"]*"|[\w.:~]+)'

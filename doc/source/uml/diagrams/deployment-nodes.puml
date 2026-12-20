@@ -36,10 +36,10 @@ node "Inference host (GPU)" as gpu {
 }
 
 node "Image registries" as reg {
-  artifact "ghcr.io/smartobjectoriented\n(public images)" as ghcr
+  artifact "ghcr.io/spearka\n(public images)" as ghcr
   artifact "reds-gitlab.heig-vd.ch:5050\n(base, project)" as gitlab
 }
-node "GitHub\nsmartobjectoriented/spear" as github
+node "GitHub\nspearka/spearka" as github
 cloud "ChatGPT" as chatgpt
 
 op --> term

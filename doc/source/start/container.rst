@@ -780,8 +780,8 @@ Publishing, and not publishing
 
 .. code-block:: console
 
-   $ docker tag spear:<version>-public ghcr.io/smartobjectoriented/spear:<version>-public
-   $ scripts/docker/push.sh ghcr.io/smartobjectoriented/spear:<version>-public
+   $ docker tag spear:<version>-public ghcr.io/spearka/spearka:<version>-public
+   $ scripts/docker/push.sh ghcr.io/spearka/spearka:<version>-public
    $ scripts/docker/push.sh reds-gitlab.heig-vd.ch:5050/<group>/spear:<version>-reds
    $ scripts/docker/push.sh ghcr.io/someone/spear:<version>-reds                  # refused
    $ scripts/docker/push.sh <private-registry>/spear:<version>-private            # refused

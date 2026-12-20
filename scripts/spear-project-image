@@ -49,7 +49,7 @@ if [ -z "$SOURCE" ] && command -v spear-image >/dev/null; then
     SOURCE="$(cd "$(dirname "$(readlink -f "$(command -v spear-image)")")/.." && pwd)"
 fi
 [ -n "$SOURCE" ] && [ -x "$SOURCE/scripts/spear-image" ] || die \
-    "no SPEAR checkout: set SPEAR_SOURCE to one (git clone github.com/smartobjectoriented/spear, then build it). To only refresh the image here, run: spear --pull"
+    "no SPEAR checkout: set SPEAR_SOURCE to one (git clone github.com/spearka/spearka, then build it). To only refresh the image here, run: spear --pull"
 
 cd "$ROOT"
 CORPORA="$(. spear-private/local.conf >/dev/null 2>&1; printf '%s' "${SPEAR_PROJECT_CORPORA:-}")"

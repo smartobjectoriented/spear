@@ -11,7 +11,7 @@ Branches
 ********
 
 * The **current** state is ``main``, on
-  `github.com/smartobjectoriented/spear <https://github.com/smartobjectoriented/spear>`_.
+  `github.com/spearka/spearka <https://github.com/spearka/spearka>`_.
 * Work happens on a branch, never directly on ``main``.
 * A finished change becomes a pull request. It is reviewed, then merged into
   ``main``.

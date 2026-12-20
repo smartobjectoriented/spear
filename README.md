@@ -1,8 +1,8 @@
 # SPEAR — Specification-driven Platform for Embedded Agentic Reasoning
 
-[![Documentation](https://img.shields.io/badge/documentation-spear-blue)](https://smartobjectoriented.github.io/spear/)
+[![Documentation](https://img.shields.io/badge/documentation-spear-blue)](https://spearka.org/)
 
-**📖 Full documentation: <https://smartobjectoriented.github.io/spear/>**
+**📖 Full documentation: <https://spearka.org/>**
 
 HEIG-VD/REDS. SPEAR is an engineering agent for **specified systems** — code
 that has to do what a standard, a specification or a datasheet requires.
@@ -59,13 +59,13 @@ explicitly granted network access.
 With Docker and an OpenAI-compatible model endpoint:
 
 ```sh
-git clone https://github.com/smartobjectoriented/spear ~/spear
+git clone https://github.com/spearka/spearka ~/spear
 cd ~/spear
 scripts/docker/build.sh          # spear:<version>-public: the harness, llama.cpp, the embedding model
 ```
 
 Then run the image against your endpoint and your checkouts as
-[Running the images](https://smartobjectoriented.github.io/spear/start/container_run.html)
+[Running the images](https://spearka.org/start/container_run.html)
 shows: its `docker run` line drops every capability and bounds memory and
 processes — the assistant's commands run directly in that container, which is
 what confines them.
@@ -83,23 +83,23 @@ make test                        # every test program, through ctest
 `make install` copies the programs to `/usr/local/bin` (`PREFIX`), and
 `make CMAKE_ARGS="..."` passes CMake options: `SPEAR_GC` (Boehm garbage
 collector, on), `SPEAR_BUILD_TESTS` (on), `SPEAR_WERROR` (off).
-[Installation](https://smartobjectoriented.github.io/spear/start/installation.html)
+[Installation](https://spearka.org/start/installation.html)
 lists the packages and the rest.
 
 ## Where to read what
 
 | If you want to | Read |
 |---|---|
-| run it | [Getting started](https://smartobjectoriented.github.io/spear/start/getting_started.html) |
-| understand the design | [Architecture](https://smartobjectoriented.github.io/spear/overview/architecture.html) |
-| change code with it | [Implementation mode](https://smartobjectoriented.github.io/spear/reasoning/implementation.html) |
-| bind a standard and ask about it | [Normative mode](https://smartobjectoriented.github.io/spear/reasoning/standards.html) |
-| make a change a standard governs | [Mixed mode](https://smartobjectoriented.github.io/spear/reasoning/mixed.html) |
-| read a verdict | [Evidence and verdicts](https://smartobjectoriented.github.io/spear/reasoning/evidence.html) |
-| configure a project and its conformance checks | [Projects](https://smartobjectoriented.github.io/spear/using/projects.html) |
-| use it day to day | [spear-chat](https://smartobjectoriented.github.io/spear/using/usage.html) |
-| understand the confinement | [Security model](https://smartobjectoriented.github.io/spear/harness/security_model.html) |
-| serve or fine-tune a model | [The model](https://smartobjectoriented.github.io/spear/model/model.html) |
+| run it | [Getting started](https://spearka.org/start/getting_started.html) |
+| understand the design | [Architecture](https://spearka.org/overview/architecture.html) |
+| change code with it | [Implementation mode](https://spearka.org/reasoning/implementation.html) |
+| bind a standard and ask about it | [Normative mode](https://spearka.org/reasoning/standards.html) |
+| make a change a standard governs | [Mixed mode](https://spearka.org/reasoning/mixed.html) |
+| read a verdict | [Evidence and verdicts](https://spearka.org/reasoning/evidence.html) |
+| configure a project and its conformance checks | [Projects](https://spearka.org/using/projects.html) |
+| use it day to day | [spear-chat](https://spearka.org/using/usage.html) |
+| understand the confinement | [Security model](https://spearka.org/harness/security_model.html) |
+| serve or fine-tune a model | [The model](https://spearka.org/model/model.html) |
 
 The documentation builds locally too:
 
@@ -124,15 +124,15 @@ SPEAR is research software from the [REDS institute](https://reds.heig-vd.ch)
 of HEIG-VD, in active development.
 Development happens on `main`; every minor version gets a long-lived
 `release/vX.Y` branch on which patch releases are tagged — see
-[Release process](https://smartobjectoriented.github.io/spear/contributing/release_process.html)
-and the [Releases page](https://github.com/smartobjectoriented/spear/releases).
+[Release process](https://spearka.org/contributing/release_process.html)
+and the [Releases page](https://github.com/spearka/spearka/releases).
 
 | Line | Branch | Latest release | Status |
 |------|--------|----------------|--------|
-| 0.6  | [`release/v0.6`](https://github.com/smartobjectoriented/spear/tree/release/v0.6) | [v0.6.4](https://github.com/smartobjectoriented/spear/releases/tag/v0.6.4) | Current stable |
-| 0.5  | [`release/v0.5`](https://github.com/smartobjectoriented/spear/tree/release/v0.5) | [v0.5.1](https://github.com/smartobjectoriented/spear/releases/tag/v0.5.1) | Superseded |
+| 0.6  | [`release/v0.6`](https://github.com/spearka/spearka/tree/release/v0.6) | [v0.6.4](https://github.com/spearka/spearka/releases/tag/v0.6.4) | Current stable |
+| 0.5  | [`release/v0.5`](https://github.com/spearka/spearka/tree/release/v0.5) | [v0.5.1](https://github.com/spearka/spearka/releases/tag/v0.5.1) | Superseded |
 | 0.4  | not published here | v0.4.0 | Superseded |
-| 0.3  | [`release/v0.3`](https://github.com/smartobjectoriented/spear/tree/release/v0.3) | [v0.3.0](https://github.com/smartobjectoriented/spear/releases/tag/v0.3.0) | Superseded |
+| 0.3  | [`release/v0.3`](https://github.com/spearka/spearka/tree/release/v0.3) | [v0.3.0](https://github.com/spearka/spearka/releases/tag/v0.3.0) | Superseded |
 | 0.2  | not published here | v0.2.0 | Superseded |
 
 ## License and provenance

@@ -5,7 +5,7 @@
   "version": "0.0.0",
   "publisher": "reds-heig-vd",
   "license": "Apache-2.0",
-  "repository": { "type": "git", "url": "https://github.com/smartobjectoriented/spear" },
+  "repository": { "type": "git", "url": "https://github.com/spearka/spearka" },
   "engines": { "vscode": "^1.106.0" },
   "categories": ["AI", "Chat"],
   "extensionKind": ["workspace"],

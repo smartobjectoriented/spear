@@ -46,7 +46,7 @@ register a project.
 
 .. code-block:: console
 
-   $ git clone https://github.com/smartobjectoriented/spear ~/spear
+   $ git clone https://github.com/spearka/spearka ~/spear
    $ cd ~/spear
    $ client/deploy/install.sh
 
@@ -182,7 +182,7 @@ If you have an inference endpoint and only want to use SPEAR, Docker is enough:
 
 .. code-block:: console
 
-   $ git clone https://github.com/smartobjectoriented/spear ~/spear
+   $ git clone https://github.com/spearka/spearka ~/spear
    $ cd ~/spear
    $ scripts/docker/build.sh        # spear:<version>-public
 

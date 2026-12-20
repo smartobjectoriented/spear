@@ -38,7 +38,7 @@ only prerequisite:
 
 .. code-block:: console
 
-   $ git clone https://github.com/smartobjectoriented/spear ~/spear
+   $ git clone https://github.com/spearka/spearka ~/spear
    $ cd ~/spear
    $ scripts/docker/build.sh        # spear:<version>-public: builds the harness and llama.cpp, fetches the embedding model
 

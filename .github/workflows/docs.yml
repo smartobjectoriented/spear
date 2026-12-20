@@ -2,7 +2,7 @@
 #
 # Enable once under Settings → Pages → Build and deployment → Source:
 # "GitHub Actions".  Every push to main then republishes
-# https://smartobjectoriented.github.io/spear/
+# https://spearka.org/
 name: documentation
 
 on:

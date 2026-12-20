@@ -49,7 +49,7 @@
 
 [Unit]
 Description=SPEAR inference server (llama.cpp)
-Documentation=https://github.com/smartobjectoriented/spear
+Documentation=https://github.com/spearka/spearka
 After=network-online.target
 Wants=network-online.target
 

@@ -104,7 +104,7 @@ Check:
 
 .. code-block:: console
 
-   $ git clone https://github.com/smartobjectoriented/spear.git ~/spear
+   $ git clone https://github.com/spearka/spearka.git ~/spear
    $ cd ~/spear && git checkout <release>
 
 Deploy a **release**, not whatever ``main`` holds (:ref:`release_process`).

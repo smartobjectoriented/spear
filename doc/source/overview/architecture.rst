@@ -6,10 +6,10 @@ Architecture
 
 .. figure:: /img/SPEAR-Architecture-Overview.svg
    :width: 100%
-   :alt: SPEAR 0.6.3 architecture showing the operator workstation, VS Code, Chrome,
+   :alt: SPEAR 0.6.4 architecture showing the operator workstation, VS Code, Chrome,
          the containerized client, the GPU server and the knowledge layers
 
-   SPEAR 0.6.3. Each of the 33 functional blocks maps to a source
+   SPEAR 0.6.4. Each of the 33 functional blocks maps to a source
    directory. Client paths are relative to ``src/client/``. The VS Code
    panel is a ``spear-chat`` session shown in the editor (:ref:`vscode`).
    The Coding Core includes ``agent/integration/`` and ``agent/hermes/``.

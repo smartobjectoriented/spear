@@ -3,7 +3,7 @@
 /*
  * The control plane's door to external capabilities.
  *
- * A turn reaches its capabilities with one terminal command that SPEAR
+ * A turn reaches its capabilities with one terminal command that SPEARKA
  * answers itself. Every call is judged against this turn's own decision,
  * never against what a provider or a result claims.
  */

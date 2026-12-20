@@ -84,7 +84,7 @@ static const char *core_label(const char *name)
 /**
  * @brief Tells whether a tool's calls stay off the terminal.
  *
- * The user watches a browser call happen in Chrome, under SPEAR's cursor:
+ * The user watches a browser call happen in Chrome, under SPEARKA's cursor:
  * a line per call, and a "failed" for each stale ref the model then
  * recovers from, only clutter the chat. The audit log keeps them all.
  *
@@ -205,7 +205,7 @@ struct coding_turn {
 	int64_t executed;
 	Ledger *ledger;
 	sp_val *observing; /**< Keys the current call would observe, or NULL. */
-	SpearHost *host;
+	SpearkaHost *host;
 	RuntimeStatusDoor *status_door;
 };
 
@@ -1047,7 +1047,7 @@ static sp_val *authorization_state(void *ctx)
 }
 
 /**
- * @brief Gives what spear-status states of this session: no key, no token.
+ * @brief Gives what spearka-status states of this session: no key, no token.
  *
  * @param ctx  The turn's state.
  * @return The facts as a dict; NULL with a pending error.
@@ -1092,7 +1092,7 @@ static sp_val *runtime_facts(void *ctx)
 		endpoint = ((AnthropicClient *)spv_as_ptr(client))->base_url;
 
 	if (sp_empty(endpoint))
-		endpoint = sp_env_get("SPEAR_API_BASE", "");
+		endpoint = sp_env_get("SPEARKA_API_BASE", "");
 
 	thinking = ModelBackend::get_attr(backend, "thinking_label");
 	facts = spv_dict_of("code", spv_str(code), "mode", spv_str(mode), "model", spv_str(model),
@@ -1122,11 +1122,11 @@ static sp_val *runtime_facts(void *ctx)
  * @return The host; NULL with a pending error.
  */
 
-SpearHost *tool_routing_coding_host(AgentContext *agent_context, sp_val *cache,
+SpearkaHost *tool_routing_coding_host(AgentContext *agent_context, sp_val *cache,
 					    tool_routing_record_fn record, void *record_ctx)
 {
 	struct coding_turn *turn = SP_NEW(struct coding_turn);
-	struct spear_host_opts opts = { 0 };
+	struct spearka_host_opts opts = { 0 };
 	Workspace *workspace;
 	Gateway *gateway;
 
@@ -1156,7 +1156,7 @@ SpearHost *tool_routing_coding_host(AgentContext *agent_context, sp_val *cache,
 	workspace = session_workspace_workspace();
 
 	if (!workspace)
-		return static_cast<SpearHost*>(sp_raise(&AttributeError, "'NoneType' object has no attribute 'root'"));
+		return static_cast<SpearkaHost*>(sp_raise(&AttributeError, "'NoneType' object has no attribute 'root'"));
 
 	opts.workspace_root = workspace->root;
 	opts.authorize = port_authorize;
@@ -1186,7 +1186,7 @@ SpearHost *tool_routing_coding_host(AgentContext *agent_context, sp_val *cache,
 
 	opts.authorization_state = authorization_state;
 	opts.authorization_state_ctx = turn;
-	turn->host = SpearHost::create(&opts);
+	turn->host = SpearkaHost::create(&opts);
 
 	if (!turn->host)
 		return NULL;

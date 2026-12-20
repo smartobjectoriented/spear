@@ -172,10 +172,10 @@ static void test_client(void)
 static void test_base_url(void)
 {
 	static const char *const cases[][2] = {
-		{ "http://x/api", "SPEAR_GITLAB_BASE_URL must use the https scheme" },
-		{ "https://u:p@x/api", "SPEAR_GITLAB_BASE_URL must be a bare HTTPS host with a path" },
-		{ "https://x/", "SPEAR_GITLAB_BASE_URL must include an API path such as /api/v4" },
-		{ "https://x/api?q=1", "SPEAR_GITLAB_BASE_URL must not carry a query or fragment" },
+		{ "http://x/api", "SPEARKA_GITLAB_BASE_URL must use the https scheme" },
+		{ "https://u:p@x/api", "SPEARKA_GITLAB_BASE_URL must be a bare HTTPS host with a path" },
+		{ "https://x/", "SPEARKA_GITLAB_BASE_URL must include an API path such as /api/v4" },
+		{ "https://x/api?q=1", "SPEARKA_GITLAB_BASE_URL must not carry a query or fragment" },
 	};
 	size_t i;
 

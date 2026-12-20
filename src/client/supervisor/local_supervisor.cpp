@@ -2,7 +2,7 @@
 /* Copyright (C) 2026 heig-vd */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * A local supervisor over a SPEAR session the bridge drives.
+ * A local supervisor over a SPEARKA session the bridge drives.
  *
  * An operator-controlled process that drives an explicit, finite plan one
  * item at a time through the authenticated loopback bridge, with a small
@@ -125,12 +125,12 @@ const Set *local_supervisor_command_tools(void)
 }
 
 /**
- * @brief Where the per-worker leases live: $SPEAR_STATE_DIR/supervisor-leases.
+ * @brief Where the per-worker leases live: $SPEARKA_STATE_DIR/supervisor-leases.
  *
  * One location for the machine, not the controller's own state directory.
  * The environment is read once, at the first call.
  *
- * @return The directory, under /state when SPEAR_STATE_DIR is unset.
+ * @return The directory, under /state when SPEARKA_STATE_DIR is unset.
  */
 
 const char *local_supervisor_lease_root(void)
@@ -138,7 +138,7 @@ const char *local_supervisor_lease_root(void)
 	static const char *root;
 
 	if (!root)
-		root = sp_path_div(sp_env_get("SPEAR_STATE_DIR", "/state"), "supervisor-leases",
+		root = sp_path_div(sp_env_get("SPEARKA_STATE_DIR", "/state"), "supervisor-leases",
 				   NULL);
 
 	return root;
@@ -3353,7 +3353,7 @@ const char *Supervisor::review(bool accept)
 }
 
 /**
- * @brief Makes the tools/call exchange for "send" and "wait", as spear-supervisor.
+ * @brief Makes the tools/call exchange for "send" and "wait", as spearka-supervisor.
  *
  * Every other tool goes to the watch client's own exchange.
  *
@@ -3390,7 +3390,7 @@ BridgeClient *BridgeClient::create(const char *url, const char *token)
 /**
  * @brief Calls one bridge tool.
  *
- * @param name       The tool; "send" and "wait" are sent as spear-supervisor.
+ * @param name       The tool; "send" and "wait" are sent as spearka-supervisor.
  * @param arguments  Its arguments, a dict.
  * @return The tool's decoded JSON answer; NULL with a pending error.
  * @exception BridgeUnreachable when there is no answer or a server error.
@@ -3417,7 +3417,7 @@ sp_val *BridgeClient::call(const char *name, const sp_val *arguments)
 				"io.modelcontextprotocol/protocolVersion",
 				spv_str(LOCAL_SUPERVISOR_PROTOCOL),
 				"io.modelcontextprotocol/clientInfo",
-				spv_dict_of("name", spv_str("spear-supervisor"),
+				spv_dict_of("name", spv_str("spearka-supervisor"),
 					    "version", spv_str("1"), NULL),
 				"io.modelcontextprotocol/clientCapabilities", spv_dict(), NULL),
 			NULL), NULL);
@@ -3451,7 +3451,7 @@ sp_val *BridgeClient::call(const char *name, const sp_val *arguments)
 		why = sp_strdup(sp_err_msg());
 		sp_err_clear();
 
-		return static_cast<sp_val*>(sp_raise(&BridgeUnreachable, "no bridge at %s (%s): spear-connect status",
+		return static_cast<sp_val*>(sp_raise(&BridgeUnreachable, "no bridge at %s (%s): spearka-connect status",
 				this->client->url, why));
 	}
 
@@ -3575,7 +3575,7 @@ static int print_persisted(Journal *journal)
 		return -1;
 
 	if (!persisted) {
-		sp_eprint("spear-chat supervisor: no state yet; run --step or --run");
+		sp_eprint("spearka-chat supervisor: no state yet; run --step or --run");
 
 		return 1;
 	}
@@ -3656,7 +3656,7 @@ static int wire_judges(const sp_val *args, Reviewer **reviewer,
 	const char *repair = Args::get_str(args, "repair");
 	const char *api_base = Args::get_str(args, "api_base");
 	const char *model = Args::get_str(args, "model");
-	const char *key = sp_env_get("SPEAR_SUPERVISOR_OPENAI_API_KEY", "");
+	const char *key = sp_env_get("SPEARKA_SUPERVISOR_OPENAI_API_KEY", "");
 	local_supervisor_review_evaluate_fn evaluate;
 	void *ctx;
 
@@ -3752,7 +3752,7 @@ static int run_action(Args *parser, const sp_val *args, Journal *journal,
 		if (!sp_err_is(&SupervisorLockError))
 			return -1;
 
-		sp_eprint("spear-chat supervisor: %s", sp_err_msg());
+		sp_eprint("spearka-chat supervisor: %s", sp_err_msg());
 		sp_err_clear();
 
 		return 3;
@@ -3783,7 +3783,7 @@ static int run_action(Args *parser, const sp_val *args, Journal *journal,
 			if (!sp_err_is(&SupervisorError))
 				return -1;
 
-			sp_eprint("spear-chat supervisor: %s", sp_err_msg());
+			sp_eprint("spearka-chat supervisor: %s", sp_err_msg());
 			sp_err_clear();
 
 			return 1;
@@ -3848,25 +3848,25 @@ static int run_action(Args *parser, const sp_val *args, Journal *journal,
 
 static Args *build_parser(void)
 {
-	const char *model = sp_env_get("SPEAR_MODEL_NAME", NULL);
+	const char *model = sp_env_get("SPEARKA_MODEL_NAME", NULL);
 	Args *parser;
 
 	if (!model || !*model) {
-		const char *fallback = sp_env_get("SPEAR_SUPERVISOR_OPENAI_MODEL", NULL);
+		const char *fallback = sp_env_get("SPEARKA_SUPERVISOR_OPENAI_MODEL", NULL);
 
 		model = fallback;
 	}
 
 	parser = Args::create(SP_TEMP(struct sp_args_parser_opt, {
 		.prog = sp_app_prog(),
-		.description = "Drive an operator-authored plan over a bridge-driven SPEAR "
+		.description = "Drive an operator-authored plan over a bridge-driven SPEARKA "
 			       "session, one authorized item at a time." }));
 	parser->add("plan", SP_TEMP(struct sp_args_opt, {
 		.help = "the operator's plan JSON document" }));
 	parser->add("--state-dir", SP_TEMP(struct sp_args_opt, {
-		.dflt = spv_str(sp_env_get("SPEAR_STATE_DIR", "/state")) }));
+		.dflt = spv_str(sp_env_get("SPEARKA_STATE_DIR", "/state")) }));
 	parser->add("--url", SP_TEMP(struct sp_args_opt, {
-		.dflt = spv_str(sp_env_get("SPEAR_BRIDGE_URL", bridge_watch_default_url())) }));
+		.dflt = spv_str(sp_env_get("SPEARKA_BRIDGE_URL", bridge_watch_default_url())) }));
 	parser->add("--interval", SP_TEMP(struct sp_args_opt, { .dflt = spv_float(5.0),
 		.type = &sp_args_type_float,
 		.help = "seconds between polls in --run" }));
@@ -3887,31 +3887,31 @@ static Args *build_parser(void)
 		.dflt = spv_str("predicate"),
 		.choices = Args::choices("predicate", "local", "openai", NULL),
 		.help = "who judges a finished turn: the plan's own predicate (default), the "
-			"local model at --api-base (SPEAR_API_BASE), or the OpenAI API with an "
-			"operator-configured key (SPEAR_SUPERVISOR_OPENAI_API_KEY -- transmits "
+			"local model at --api-base (SPEARKA_API_BASE), or the OpenAI API with an "
+			"operator-configured key (SPEARKA_SUPERVISOR_OPENAI_API_KEY -- transmits "
 			"the selected evidence to OpenAI, separate API usage); an unavailable "
 			"review parks the item for the operator" }));
 	parser->add("--api-base", SP_TEMP(struct sp_args_opt, {
-		.dflt = spv_str(sp_env_get("SPEAR_API_BASE", NULL)), .dflt_set = true,
+		.dflt = spv_str(sp_env_get("SPEARKA_API_BASE", NULL)), .dflt_set = true,
 		.help = "the local OpenAI-compatible endpoint for --reviewer local (default "
-			"SPEAR_API_BASE)" }));
+			"SPEARKA_API_BASE)" }));
 	parser->add("--repair", SP_TEMP(struct sp_args_opt, {
 		.choices = Args::choices("local", "openai", NULL),
 		.help = "the bounded-recovery repair architect for opt-in items "
 			"(max_attempts > 1): 'local' asks the operator's own loopback endpoint "
-			"(--api-base / SPEAR_API_BASE, --model) for one scoped corrective "
+			"(--api-base / SPEARKA_API_BASE, --model) for one scoped corrective "
 			"instruction per eligible failure -- no credential, no cloud, same "
 			"explicit-model rules as --reviewer local. 'openai' asks the explicitly "
-			"selected API provider (SPEAR_SUPERVISOR_OPENAI_API_KEY in the "
+			"selected API provider (SPEARKA_SUPERVISOR_OPENAI_API_KEY in the "
 			"controller's environment, model via --model or "
-			"SPEAR_SUPERVISOR_OPENAI_MODEL; a minimal redacted projection of the "
+			"SPEARKA_SUPERVISOR_OPENAI_MODEL; a minimal redacted projection of the "
 			"failed turn's evidence is transmitted off the machine, with separate "
 			"API usage). Without it, or for any item that did not opt in, no retry "
 			"is ever requested." }));
 	parser->add("--model", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_str(model), .dflt_set = true,
 		.help = "the model the endpoint serves (--reviewer local) or the model called "
-			"against the API (--reviewer openai: SPEAR_SUPERVISOR_OPENAI_MODEL when "
+			"against the API (--reviewer openai: SPEARKA_SUPERVISOR_OPENAI_MODEL when "
 			"not given)" }));
 	parser->add("--stop", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE, .help = "record an explicit operator stop" }));
@@ -3936,17 +3936,17 @@ static int report_error(void)
 	if (sp_err_is(&ReviewConfigError)) {
 		/* Refused before any call, by name. */
 
-		sp_eprint("spear-chat supervisor: %s", sp_err_msg());
+		sp_eprint("spearka-chat supervisor: %s", sp_err_msg());
 		code = 2;
 	} else if (sp_err_is(&SupervisorError)) {
-		sp_eprint("spear-chat supervisor: %s", sp_err_msg());
+		sp_eprint("spearka-chat supervisor: %s", sp_err_msg());
 	} else if (sp_err_is(&BridgeUnreachable)) {
-		sp_eprint("spear-chat supervisor: %s", sp_err_msg());
+		sp_eprint("spearka-chat supervisor: %s", sp_err_msg());
 		code = 4;
 	} else if (sp_err_is(&WatchError)) {
-		sp_eprint("spear-chat supervisor: %s", sp_err_msg());
+		sp_eprint("spearka-chat supervisor: %s", sp_err_msg());
 	} else if (sp_err_is(&KeyboardInterrupt)) {
-		sp_eprint("spear-chat supervisor: interrupted (the run is durable; resume with --run)");
+		sp_eprint("spearka-chat supervisor: interrupted (the run is durable; resume with --run)");
 		code = 130;
 	} else {
 		sp_eprint("%s", sp_err_format());
@@ -3958,7 +3958,7 @@ static int report_error(void)
 }
 
 /**
- * @brief Entry point of spear-chat supervisor local.
+ * @brief Entry point of spearka-chat supervisor local.
  *
  * A SIGTERM during --run is recorded as an explicit operator stop; an
  * interrupt leaves the durable run resumable.
@@ -4012,7 +4012,7 @@ int local_supervisor_main(int argc, char **argv)
 		if (!sp_err_is(&PlanError))
 			return report_error();
 
-		sp_eprint("spear-chat supervisor: %s", sp_err_msg());
+		sp_eprint("spearka-chat supervisor: %s", sp_err_msg());
 		sp_err_clear();
 
 		return 2;
@@ -4022,7 +4022,7 @@ int local_supervisor_main(int argc, char **argv)
 		if (!sp_err_is(&SupervisorLockError))
 			return report_error();
 
-		sp_eprint("spear-chat supervisor: %s", sp_err_msg());
+		sp_eprint("spearka-chat supervisor: %s", sp_err_msg());
 		sp_err_clear();
 
 		return 3;

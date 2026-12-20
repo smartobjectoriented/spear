@@ -2,42 +2,42 @@
 !include style.iuml
 autonumber
 actor Operator
-participant "spear\n(scripts/docker/spear,\ngeneral launcher)" as Gen
-participant "spear-private/scripts/spear\n(project launcher)" as Proj
+participant "spearka\n(scripts/docker/spearka,\ngeneral launcher)" as Gen
+participant "spear-private/scripts/spearka\n(project launcher)" as Proj
 participant "docker" as Docker
 participant "entrypoint.sh" as Entry
 participant "project-content.sh" as Content
-participant "spear-chat setup consolidate" as Cons
-participant "spear-chat\n(/opt/spear/bin)" as Chat
+participant "spearka-chat setup consolidate" as Cons
+participant "spearka-chat\n(/opt/spear/bin)" as Chat
 
-Operator -> Gen : spear (inside a project tree)
+Operator -> Gen : spearka (inside a project tree)
 Gen -> Gen : walk up to a spear-private/image.env
-Gen -> Proj : exec spear-private/scripts/spear "$@"
-Proj -> Proj : PROJECT_PRIVATE set: source image.env\nand local.conf (SPEAR_PROJECT_ROOT)
-Proj -> Docker : docker image inspect SPEAR_PROJECT_LOCAL_IMAGE
-note right : else SPEAR_PROJECT_REGISTRY_IMAGE;\n--pull pulls and re-tags the local alias
+Gen -> Proj : exec spear-private/scripts/spearka "$@"
+Proj -> Proj : PROJECT_PRIVATE set: source image.env\nand local.conf (SPEARKA_PROJECT_ROOT)
+Proj -> Docker : docker image inspect SPEARKA_PROJECT_LOCAL_IMAGE
+note right : else SPEARKA_PROJECT_REGISTRY_IMAGE;\n--pull pulls and re-tags the local alias
 Proj -> Docker : docker run --entrypoint jq ... projects.json
-Proj -> Proj : mount_index() per SPEAR_SHIPPED_DB_PATH /\nSPEAR_PROJECT_DB_PATH (volume per spear.content)
-Proj -> Proj : PWD inside SPEAR_PROJECT_ROOT:\n-e SPEAR_PROJECT_PRIVATE=.../spear-private
+Proj -> Proj : mount_index() per SPEARKA_SHIPPED_DB_PATH /\nSPEARKA_PROJECT_DB_PATH (volume per spear.content)
+Proj -> Proj : PWD inside SPEARKA_PROJECT_ROOT:\n-e SPEARKA_PROJECT_PRIVATE=.../spear-private
 Proj -> Proj : migrate_state_registry: <state>/projects.json\ninto <config>/projects.json, once
-Proj -> Proj : registry_binds: each tree of <config>/projects.json\nat its own path; the file at\n/opt/spear/machine-registry.json (SPEAR_MACHINE_REGISTRY)
+Proj -> Proj : registry_binds: each tree of <config>/projects.json\nat its own path; the file at\n/opt/spear/machine-registry.json (SPEARKA_MACHINE_REGISTRY)
 Proj -> Docker : exec docker run --security-opt ... -v STATE:/state ... IMAGE
 Docker -> Entry : /opt/spear/entrypoint.sh
-opt SPEAR_PROJECT_PRIVATE is set
+opt SPEARKA_PROJECT_PRIVATE is set
   Entry -> Content : . /opt/spear/project-content.sh
   opt spear-private/client/knowledge/rag/knowledge.sqlite3 (not a symlink)
     Content -> Content : mktemp common dir; symlink the image's\n/opt/spear/common entries; copy knowledge.sqlite3
-    Content -> Cons : spear-chat setup consolidate --into <tmp>/knowledge.sqlite3\n.../rag/knowledge.sqlite3 --apply
+    Content -> Cons : spearka-chat setup consolidate --into <tmp>/knowledge.sqlite3\n.../rag/knowledge.sqlite3 --apply
     Cons --> Content : status
     alt merged
-      Content -> Content : export SPEAR_COMMON_STATE_DIR=<tmp>
+      Content -> Content : export SPEARKA_COMMON_STATE_DIR=<tmp>
     else merge failed
       Content -> Content : "the image's knowledge only"
     end
   end
 end
-Entry -> Entry : spear-chat corpus check; spear-chat standard check
-Entry -> Entry : . embed-endpoint.sh (SPEAR_EMBED_URL)
-Entry -> Chat : exec $BIN/spear-chat
+Entry -> Entry : spearka-chat corpus check; spearka-chat standard check
+Entry -> Entry : . embed-endpoint.sh (SPEARKA_EMBED_URL)
+Entry -> Chat : exec $BIN/spearka-chat
 Chat -> Chat : knowledge layers: /opt/spear/client/knowledge,\nthen spear-private/client/knowledge above the session
 @enduml

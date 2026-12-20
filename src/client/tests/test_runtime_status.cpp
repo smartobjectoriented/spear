@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
-/* Checks of spear-status, answered from scripted facts and a scratch state directory. */
+/* Checks of spearka-status, answered from scripted facts and a scratch state directory. */
 
 #include <common/sp_test.h>
 
@@ -31,20 +31,20 @@ static void test_door(void)
 	RuntimeStatusDoor *door = RuntimeStatusDoor::create(facts, (void *)state);
 	const char *text = NULL;
 
-	sp_env_unset("SPEAR_STATE_DIR");
-	sp_env_unset("SPEAR_BRIDGE_SESSION");
-	sp_env_set("SPEAR_CONNECT_RUN", state);
-	sp_env_set("SPEAR_SUPERVISOR_RUN", state);
-	SP_EXPECT_INT(door->run("spear-status now", &text), 2);
-	SP_EXPECT_STR(text, "spear-status takes no arguments.");
+	sp_env_unset("SPEARKA_STATE_DIR");
+	sp_env_unset("SPEARKA_BRIDGE_SESSION");
+	sp_env_set("SPEARKA_CONNECT_RUN", state);
+	sp_env_set("SPEARKA_SUPERVISOR_RUN", state);
+	SP_EXPECT_INT(door->run("spearka-status now", &text), 2);
+	SP_EXPECT_STR(text, "spearka-status takes no arguments.");
 
 	sp_fs_mkdir(sp_path_join(state, "supervisor", NULL), 0755, true, true);
 	sp_fs_write_text(sp_path_join(state, "supervisor", "state.json", NULL),
 			 "{\"controller\":\"c\",\"session\":\"w\",\"items\":[{\"id\":\"a\","
 			 "\"state\":\"passed\"},{\"id\":\"b\",\"state\":\"failed\",\"reason\":\"r\"}]}");
-	SP_EXPECT_INT(door->run("spear-status", &text), 0);
+	SP_EXPECT_INT(door->run("spearka-status", &text), 0);
 	SP_EXPECT_STR(text, sp_fmt(
-		"SPEAR runtime\n  mode          auto\n  model         m1\n  state         %s\n"
+		"SPEARKA runtime\n  mode          auto\n  model         m1\n  state         %s\n"
 		"  bridge        not seen from here; sessions mode unset, thinking unset\n"
 		"  this session  not started by the bridge\n"
 		"  on record     0 bridge sessions under %s/bridge/sessions\n"
@@ -57,7 +57,7 @@ static void test_door(void)
 	/* Fixed: a record that is not an object was a crash. */
 
 	sp_fs_write_text(sp_path_join(state, "supervisor", "state.json", NULL), "[1]");
-	SP_EXPECT_INT(door->run("spear-status", &text), 0);
+	SP_EXPECT_INT(door->run("spearka-status", &text), 0);
 	SP_EXPECT(sp_contains(text, "                no plan recorded\n"));
 	sp_fs_rmtree(state, true);
 }

@@ -9,7 +9,7 @@ prints:
 
 .. code-block:: console
 
-   $ spear-chat --help
+   $ spearka-chat --help
 
 This page groups the same settings by what they govern, and records the files
 they live in.
@@ -17,8 +17,8 @@ they live in.
 Files
 *****
 
-``<config>`` is the configuration directory (``SPEAR_CONFIG_DIR``, else
-``$XDG_CONFIG_HOME/spear``, else ``~/.config/spear``) and ``<state>`` the
+``<config>`` is the configuration directory (``SPEARKA_CONFIG_DIR``, else
+``$XDG_CONFIG_HOME/spearka``, else ``~/.config/spearka``) and ``<state>`` the
 state directory below (:ref:`directory_layout`).  ``client/`` holds only
 tracked content; nothing is written there.
 
@@ -31,7 +31,7 @@ tracked content; nothing is written there.
      - Holds
    * - ``<config>/projects.json``
      - no
-     - the corpus registry for this machine; ``spear`` binds its trees and
+     - the corpus registry for this machine; ``spearka`` binds its trees and
        the file itself into the container
    * - ``client/projects.example.json``
      - yes
@@ -41,11 +41,11 @@ tracked content; nothing is written there.
      - the machine configuration: the one file that names what this
        deployment keeps outside the checkout. Read by the launchers, by
        ``env.sh`` and by the image scripts (``scripts/docker/build.sh``,
-       ``spear-image``). Written by ``spear-chat setup machine-config``
-       (``scripts/spear-configure``), which keeps what follows its
+       ``spearka-image``). Written by ``spearka-chat setup machine-config``
+       (``scripts/spearka-configure``), which keeps what follows its
        local-additions marker.  It also names the pod of ``--remote``
        (``POD_*``) and the inference host of ``--reds`` (``REDS_*``,
-       ``SPEAR_REDS_KEY``)
+       ``SPEARKA_REDS_KEY``)
    * - ``client/local.conf.template``
      - yes
      - its shape, every setting commented, and a full example configuration
@@ -57,24 +57,24 @@ tracked content; nothing is written there.
    * - ``<config>/capabilities.json``
      - no
      - the external capability providers (:ref:`capabilities`);
-       ``SPEAR_CAPABILITIES_FILE`` names another file
+       ``SPEARKA_CAPABILITIES_FILE`` names another file
    * - ``<state>/active-backend.conf``
      - no
      - the backend chosen last (state, not configuration)
    * - ``<project>/spear-private/local.conf``
      - yes, in the project
      - the project's settings, read after ``<config>/local.conf``: its
-       corpora (``SPEAR_PROJECT_CORPORA``), the inference host the project
-       uses (``REDS_HOST``, a default ``SPEAR_REDS_KEY``), an optional
-       ``SPEAR_IMAGE``. A base spear-private has one too, sourced from
+       corpora (``SPEARKA_PROJECT_CORPORA``), the inference host the project
+       uses (``REDS_HOST``, a default ``SPEARKA_REDS_KEY``), an optional
+       ``SPEARKA_IMAGE``. A base spear-private has one too, sourced from
        ``<config>/local.conf``
    * - ``<project>/spear-private/image.env``
      - yes, in the project
-     - the project's image names, written by ``spear-init``
+     - the project's image names, written by ``spearka-init``
    * - ``<project>/spear-private/registry-ca.crt``
      - yes, in the project
      - the registry's certificate when it is a site's own, trusted by
-       ``spear-client-setup.sh``
+       ``spearka-client-setup.sh``
    * - ``client/knowledge/``
      - yes
      - the harness's knowledge layer: rules, skills, benches, corpus
@@ -100,26 +100,26 @@ Endpoint and model
 
    * - Flag / variable
      - Meaning
-   * - ``--api-base`` · ``SPEAR_API_BASE``
+   * - ``--api-base`` · ``SPEARKA_API_BASE``
      - OpenAI-compatible endpoint URL
    * - ``--provider``
      - ``openai-compatible`` (default) or ``anthropic``
    * - ``--model``
      - model id
-   * - ``--ctx`` · ``SPEAR_CTX``
+   * - ``--ctx`` · ``SPEARKA_CTX``
      - context window in tokens (default: asked of the server, else 32768)
-   * - ``--temp`` · ``SPEAR_TEMP``
+   * - ``--temp`` · ``SPEARKA_TEMP``
      - sampling temperature (default 0.25)
-   * - ``--max-tokens`` · ``SPEAR_MAX_TOKENS``
+   * - ``--max-tokens`` · ``SPEARKA_MAX_TOKENS``
      - cap on one reply
-   * - ``--thinking`` · ``SPEAR_THINKING``
+   * - ``--thinking`` · ``SPEARKA_THINKING``
      - ``unrestricted`` (default), ``off`` or ``bounded``: the model's
        reasoning in coding-core calls (:doc:`/model/backends`)
-   * - ``--thinking-budget`` · ``SPEAR_THINKING_BUDGET``
+   * - ``--thinking-budget`` · ``SPEARKA_THINKING_BUDGET``
      - reasoning tokens per model call, with ``bounded`` only; no default
-   * - ``SPEAR_TOKEN_TIMINGS``
+   * - ``SPEARKA_TOKEN_TIMINGS``
      - ``0`` stops asking llama.cpp for per-token counts (default: asked)
-   * - ``SPEAR_RESPONSE_MAX_TOKENS``
+   * - ``SPEARKA_RESPONSE_MAX_TOKENS``
      - cap on one model response of a coding turn, reasoning included
        (default 49152); a response cut there is retried and then reported as
        truncated, never as complete
@@ -142,11 +142,11 @@ Corpora and retrieval
      - treat the current directory as an ad-hoc corpus
    * - ``--with`` / ``--without``
      - federate or drop a corpus, for one session
-   * - ``--corpus-root`` · ``SPEAR_CORPUS_ROOT``
+   * - ``--corpus-root`` · ``SPEARKA_CORPUS_ROOT``
      - prefix for relative corpus paths
-   * - ``--db-path`` · ``SPEAR_DB_PATH``
+   * - ``--db-path`` · ``SPEARKA_DB_PATH``
      - the vector store directory
-   * - ``--embed-remote`` · ``SPEAR_EMBED_REMOTE``
+   * - ``--embed-remote`` · ``SPEARKA_EMBED_REMOTE``
      - ssh host that embeds the corpora
 
 Authoritative standards
@@ -158,16 +158,16 @@ Authoritative standards
 
    * - Flag / variable
      - Meaning
-   * - ``--standard-embed-model`` · ``SPEAR_STANDARD_EMBED_MODEL``
+   * - ``--standard-embed-model`` · ``SPEARKA_STANDARD_EMBED_MODEL``
      - embedding model for ``/standard`` indexes (default ``BAAI/bge-m3``;
        ``--embed-model`` on the command wins)
-   * - ``--standard-embed-revision`` · ``SPEAR_STANDARD_EMBED_REVISION``
+   * - ``--standard-embed-revision`` · ``SPEARKA_STANDARD_EMBED_REVISION``
      - its revision (default: the cached one; ``--embed-revision`` wins)
-   * - ``--standard-embed-device`` · ``SPEAR_STANDARD_EMBED_DEVICE``
+   * - ``--standard-embed-device`` · ``SPEARKA_STANDARD_EMBED_DEVICE``
      - ``cpu`` (default) or ``cuda``, for a local build
-   * - ``--standard-embed-remote`` · ``SPEAR_STANDARD_EMBED_REMOTE``
+   * - ``--standard-embed-remote`` · ``SPEARKA_STANDARD_EMBED_REMOTE``
      - ssh host allowed to embed a **public** standard
-   * - ``SPEAR_STANDARDS_ROOT``
+   * - ``SPEARKA_STANDARDS_ROOT``
      - the normative store
 
 None of these is needed: ``/standard ingest`` and ``/standard rebuild`` take
@@ -176,7 +176,7 @@ None of these is needed: ``/standard ingest`` and ``/standard rebuild`` take
 
 .. warning::
 
-   ``--offload`` and ``SPEAR_STANDARD_EMBED_REMOTE`` send document text to
+   ``--offload`` and ``SPEARKA_STANDARD_EMBED_REMOTE`` send document text to
    another host.  A licensed document goes there only with ``--offload`` on
    the command.
 
@@ -198,50 +198,50 @@ Permissions and execution
    * - ``--no-network``
      - no network in any mode: commands classified as needing it and the
        Web tools are refused; a command's own sockets are cut only by
-       ``SPEAR_DOCKER_NETWORK=none``
+       ``SPEARKA_DOCKER_NETWORK=none``
    * - ``--single-root``
      - restrict writes to the launch directory
-   * - ``--max-commands`` · ``SPEAR_MAX_COMMANDS``
+   * - ``--max-commands`` · ``SPEARKA_MAX_COMMANDS``
      - tool calls per task (default 500, doubled for a change request unless
-       set; ``SPEAR_QUESTION_COMMANDS`` overrides it for a question). A call
+       set; ``SPEARKA_QUESTION_COMMANDS`` overrides it for a question). A call
        past it is refused before it runs, and the turn ends on
        ``tool_budget_exhausted`` with a handoff, never as a success
    * - ``/budget N`` · ``/budget N <request>`` · ``/budget off``
      - lower that limit to N for every following turn, or for one request
        only (the local supervisor's ``max_tool_calls``)
-   * - ``SPEAR_CAUSAL_REVIEW``
+   * - ``SPEARKA_CAUSAL_REVIEW``
      - experimental reasoning guidance and bounded comparisons of observed
        command exit results in live coding turns (default 1, 0 disables).
        Advisory only; does not change permissions or verification.
-   * - ``SPEAR_EVIDENCE_REDIRECTS``
+   * - ``SPEARKA_EVIDENCE_REDIRECTS``
      - number of advisory reminders about repeated unchanged observations
        per turn (default 2, 0 disables). Repeated reads and searches still
        execute.
-   * - ``--max-tool-rounds`` · ``SPEAR_MAX_TOOL_ROUNDS``
+   * - ``--max-tool-rounds`` · ``SPEARKA_MAX_TOOL_ROUNDS``
      - model rounds per task (default 250, doubled for a change request unless
-       set; ``SPEAR_QUESTION_ROUNDS`` overrides it for a question)
-   * - ``SPEAR_MAX_TURN_SECONDS``
+       set; ``SPEARKA_QUESTION_ROUNDS`` overrides it for a question)
+   * - ``SPEARKA_MAX_TURN_SECONDS``
      - wall-clock limit of one turn (default 14400)
-   * - ``SPEAR_TURN_LIVENESS``
+   * - ``SPEARKA_TURN_LIVENESS``
      - seconds a turn may show no sign of life before it is cancelled
        (default 900); a running command is judged by its own timeout
-   * - ``SPEAR_HARNESS_STEP_ALLOWANCE``
+   * - ``SPEARKA_HARNESS_STEP_ALLOWANCE``
      - seconds one harness step (authorization, a write) may take (default 300)
-   * - ``SPEAR_STALL_THRESHOLD``
+   * - ``SPEARKA_STALL_THRESHOLD``
      - actions without progress before the progress monitor gives advisory
        guidance (default 8); not a hard limit on tool calls
-   * - ``SPEAR_OBSERVE_COMMANDS``
+   * - ``SPEARKA_OBSERVE_COMMANDS``
      - programs the deployment declares as observers (names separated by
        spaces or commas): they read the workspace and write only under
        ``$TMPDIR``, so they run as read-only commands, in SAFE too
-   * - ``SPEAR_REFUSAL_REPEATS``
+   * - ``SPEARKA_REFUSAL_REPEATS``
      - how many times a turn may repeat an operation already refused before
        it is stopped (default 5)
 
 Container
 *********
 
-Read by the ``spear`` launcher from ``<config>/local.conf``, then from the
+Read by the ``spearka`` launcher from ``<config>/local.conf``, then from the
 project's ``spear-private/local.conf`` when it runs in a project. The
 container's privileges and limits are Docker's (:ref:`isolation`).
 
@@ -251,21 +251,21 @@ container's privileges and limits are Docker's (:ref:`isolation`).
 
    * - Variable
      - Meaning
-   * - ``SPEAR_DOCKER_NETWORK``
+   * - ``SPEARKA_DOCKER_NETWORK``
      - ``docker run --network``; default ``host``, which the localhost
        tunnel to the inference host needs
-   * - ``SPEAR_DOCKER_MEMORY``
+   * - ``SPEARKA_DOCKER_MEMORY``
      - memory bound of the container, swap included; default three
        quarters of the machine's memory
-   * - ``SPEAR_DOCKER_PIDS``
+   * - ``SPEARKA_DOCKER_PIDS``
      - ``--pids-limit``; default 4096
-   * - ``SPEAR_DOCKER_CPUS``
+   * - ``SPEARKA_DOCKER_CPUS``
      - ``--cpus``; unset by default
-   * - ``SPEAR_DOCKER_READ_ONLY``
+   * - ``SPEARKA_DOCKER_READ_ONLY``
      - ``0`` drops the read-only root filesystem; default ``1``
-   * - ``SPEAR_DOCKER_ARGS``
+   * - ``SPEARKA_DOCKER_ARGS``
      - further ``docker run`` arguments, split on blanks
-   * - ``SPEAR_DOCKER_SSH_AGENT``
+   * - ``SPEARKA_DOCKER_SSH_AGENT``
      - ``0`` keeps the host's ssh-agent out of the container; default ``1``,
        its socket bound when ``SSH_AUTH_SOCK`` names one
 
@@ -278,27 +278,27 @@ Session state and audit
 
    * - Flag / variable
      - Meaning
-   * - ``--state-dir`` · ``SPEAR_STATE_DIR``
+   * - ``--state-dir`` · ``SPEARKA_STATE_DIR``
      - where the session accumulates; unset or empty,
-       ``$XDG_STATE_HOME/spear``, else ``~/.local/state/spear``
-   * - ``SPEAR_COMMON_STATE_DIR``
+       ``$XDG_STATE_HOME/spearka``, else ``~/.local/state/spearka``
+   * - ``SPEARKA_COMMON_STATE_DIR``
      - common state, read under the user's own and never written; unset by
        default, set by the image (:ref:`common-state`)
-   * - ``--operator`` · ``SPEAR_OPERATOR``
+   * - ``--operator`` · ``SPEARKA_OPERATOR``
      - operator name recorded in the audit trail
-   * - ``--fresh`` · ``SPEAR_FRESH=1``
+   * - ``--fresh`` · ``SPEARKA_FRESH=1``
      - start without the corpus's stored conversation, and leave it as it is;
        workspace knowledge, rules and configuration still apply
-   * - ``SPEAR_KNOWLEDGE_DB``
+   * - ``SPEARKA_KNOWLEDGE_DB``
      - the workspace knowledge store (default ``knowledge.sqlite3`` under
        the state directory; :ref:`knowledge`)
-   * - ``--trace`` · ``SPEAR_TRACE``
+   * - ``--trace`` · ``SPEARKA_TRACE``
      - record a runtime JSONL trace
-   * - ``--trace-file`` · ``SPEAR_TRACE_FILE``
+   * - ``--trace-file`` · ``SPEARKA_TRACE_FILE``
      - trace destination
-   * - ``--record`` · ``SPEAR_RECORD_TURNS``
+   * - ``--record`` · ``SPEARKA_RECORD_TURNS``
      - record this session's model turns to a file
-   * - ``--replay`` · ``SPEAR_REPLAY_TURNS``
+   * - ``--replay`` · ``SPEARKA_REPLAY_TURNS``
      - replay a recorded file instead of calling the model
 
 The state directory
@@ -307,7 +307,7 @@ The state directory
 .. code-block:: text
 
    <state>/
-     vector-store/                     the retrieval index (SPEAR_DB_PATH moves it)
+     vector-store/                     the retrieval index (SPEARKA_DB_PATH moves it)
      audit/
        sessions/<id>/events.jsonl      the turn-by-turn event stream
        sessions/<id>/snapshot.json     the conversation it ran on
@@ -320,7 +320,7 @@ The state directory
      history-adhoc-<tag>.json          per-corpus conversation history
      trajectories.jsonl                rated trajectories, for fine-tuning
      active-backend.conf               the backend chosen last
-     llama-server.log                  the local server spear-chat --local starts
+     llama-server.log                  the local server spearka-chat --local starts
 
 ``<tag>`` is derived from the corpus root, so history follows the tree rather
 than the directory you happened to launch from. A session resumes
@@ -328,14 +328,14 @@ the stored conversation of its corpus unless it is started with ``--fresh``.
 
 .. note::
 
-   Pointing ``SPEAR_STATE_DIR`` at a fresh directory gives a session that
+   Pointing ``SPEARKA_STATE_DIR`` at a fresh directory gives a session that
    carries nothing: no history, no workspace knowledge, no audit. That is the supported
    way to get a clean run.
 
 Not configuration
 *****************
 
-Many other ``SPEAR_*`` variables exist in the source. They are internal
+Many other ``SPEARKA_*`` variables exist in the source. They are internal
 thresholds and test hooks, not a user-facing interface, and they are
 deliberately absent from ``--help``. Treat what ``--help`` prints as the
 supported surface; anything else may change without notice.
@@ -355,11 +355,11 @@ Web search and source-backed sessions
 
    * - Setting
      - Effect
-   * - ``SPEAR_BRAVE_API_KEY``
+   * - ``SPEARKA_BRAVE_API_KEY``
      - Optional controller-side credential selecting the official Brave
        Search API instead of keyless DDGS. Never put the key in a prompt,
        command argument or project document.
-   * - ``SPEAR_SOURCE``
+   * - ``SPEARKA_SOURCE``
      - Source checkout for the source-backed launcher (default
        ``/opt/llm/spear`` in the container); changes apply to new snapshots.
 

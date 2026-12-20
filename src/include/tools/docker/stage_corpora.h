@@ -14,10 +14,10 @@
  * /corpora still shadows whatever was baked, so the workstation keeps
  * behaving exactly as it did.
  *
- *     spear-tools stage-corpora --bake so3,so3-doc,u-boot  OUT
+ *     spearka-tools stage-corpora --bake so3,so3-doc,u-boot  OUT
  *
  * Where each tree lands is not decided here: it is read from the registry
- * spear-tools gen-registry has just written, which is the same mapping the
+ * spearka-tools gen-registry has just written, which is the same mapping the
  * container resolves paths through. Deriving it a second time is how the two
  * would come to disagree.
  *

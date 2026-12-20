@@ -16,7 +16,7 @@
 extern const char startup_banner_help_text[];
 
 /**
- * @brief Prints the usage text, the answer to `spear-chat --help`.
+ * @brief Prints the usage text, the answer to `spearka-chat --help`.
  *
  * The settings table in it is rendered from the flags the settings parser
  * knows, so the two cannot drift apart.
@@ -29,7 +29,7 @@ void startup_banner_print_help(void);
  *
  * @param provider  The model provider; "anthropic" names the Anthropic API.
  * @param api_base  Endpoint of an OpenAI-compatible backend.
- * @return "anthropic API"; else SPEAR_BACKEND_LABEL when the launcher set
+ * @return "anthropic API"; else SPEARKA_BACKEND_LABEL when the launcher set
  *         it; else a name derived from the port of the endpoint.
  */
 

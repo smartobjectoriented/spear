@@ -2,16 +2,16 @@
 !include style.iuml
 autonumber
 actor Operator
-participant "spear-knowledge-publish" as Pub
+participant "spearka-knowledge-publish" as Pub
 participant "docker" as Docker
-participant "Consolidate::main\n(spear-chat setup consolidate)" as Cons
+participant "Consolidate::main\n(spearka-chat setup consolidate)" as Cons
 participant "workspace_knowledge" as WK
 participant "common KnowledgeStore\n(/rag/knowledge.sqlite3)" as Common
 participant "local KnowledgeStore\n(/state/knowledge.sqlite3)" as Local
 
-Operator -> Pub : spear-knowledge-publish [--apply]
-Pub -> Pub : find spear-private/{local.conf,image.env} upwards;\nSTATE from ~/.config/spear/local.conf;\nIMAGE = SPEAR_PROJECT_LOCAL_IMAGE;\nWORKSPACES = SPEAR_PROJECT_CORPORA
-Pub -> Docker : docker run -v STATE:/state:ro -v spear-private/client/knowledge/rag:/rag\n--entrypoint spear-chat IMAGE setup consolidate\n--into /rag/knowledge.sqlite3 --workspaces W
+Operator -> Pub : spearka-knowledge-publish [--apply]
+Pub -> Pub : find spear-private/{local.conf,image.env} upwards;\nSTATE from ~/.config/spearka/local.conf;\nIMAGE = SPEARKA_PROJECT_LOCAL_IMAGE;\nWORKSPACES = SPEARKA_PROJECT_CORPORA
+Pub -> Docker : docker run -v STATE:/state:ro -v spear-private/client/knowledge/rag:/rag\n--entrypoint spearka-chat IMAGE setup consolidate\n--into /rag/knowledge.sqlite3 --workspaces W
 Docker -> Cons : main(argc, argv)
 alt called with apply
   Cons -> Common : KnowledgeStore::create(into)

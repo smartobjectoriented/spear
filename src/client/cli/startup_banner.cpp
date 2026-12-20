@@ -26,10 +26,10 @@
 #define C_WARN TERMINAL_UI_C_WARN
 
 const char startup_banner_help_text[] =
-	"spear-chat — HEIG-VD/REDS AI coding assistant\n"
+	"spearka-chat — HEIG-VD/REDS AI coding assistant\n"
 	"\n"
 	"USAGE\n"
-	"  spear-chat [options]\n"
+	"  spearka-chat [options]\n"
 	"\n"
 	"PERMISSIONS  (what the assistant may do to your files)\n"
 	"  --safe                 read-only, and the default when no mode is given.\n"
@@ -90,7 +90,7 @@ const char startup_banner_help_text[] =
 	"OTHER\n"
 	"  --events               a stream of JSON events instead of a terminal's text,\n"
 	"                         for a program that shows the session (VS Code).\n"
-	"  --trace                record a runtime JSONL trace (SPEAR_TRACE).\n"
+	"  --trace                record a runtime JSONL trace (SPEARKA_TRACE).\n"
 	"  --record FILE          write down every model turn of this session.\n"
 	"  --replay FILE          answer from a recorded file instead of the model.\n"
 	"                         The tools, the files and the gates all run for real;\n"
@@ -110,9 +110,9 @@ const char startup_banner_help_text[] =
 	"ENVIRONMENT  (machine-wide defaults; local.conf in the configuration directory)\n"
 	"  ANTHROPIC_API_KEY   Anthropic credential; an `ant auth login` session is\n"
 	"                      used when it is unset.\n"
-	"  SPEAR_API_BASE      OpenAI-compatible endpoint (default 127.0.0.1:8080/v1).\n"
-	"  SPEAR_MODEL         GGUF path served by spear-server, overriding\n"
-	"                      active-model.conf. SPEAR_LORA likewise for the adapter.\n"
+	"  SPEARKA_API_BASE      OpenAI-compatible endpoint (default 127.0.0.1:8080/v1).\n"
+	"  SPEARKA_MODEL         GGUF path served by spearka-server, overriding\n"
+	"                      active-model.conf. SPEARKA_LORA likewise for the adapter.\n"
 	;
 
 /**
@@ -206,7 +206,7 @@ static char *env_option_lines(void)
 }
 
 /**
- * @brief Prints the usage text, the answer to `spear-chat --help`.
+ * @brief Prints the usage text, the answer to `spearka-chat --help`.
  *
  * The settings table in it is rendered from the flags the settings parser
  * knows, so the two cannot drift apart.
@@ -222,7 +222,7 @@ void startup_banner_print_help(void)
  *
  * @param provider  The model provider; "anthropic" names the Anthropic API.
  * @param api_base  Endpoint of an OpenAI-compatible backend.
- * @return "anthropic API"; else SPEAR_BACKEND_LABEL when the launcher set
+ * @return "anthropic API"; else SPEARKA_BACKEND_LABEL when the launcher set
  *         it; else a name derived from the port of the endpoint.
  */
 
@@ -238,7 +238,7 @@ const char *startup_banner_backend_label(const char *provider, const char *api_b
 	 * not.
 	 */
 
-	label = sp_strip(sp_env_get("SPEAR_BACKEND_LABEL", ""));
+	label = sp_strip(sp_env_get("SPEARKA_BACKEND_LABEL", ""));
 
 	if (!sp_empty(label))
 		return label;
@@ -478,12 +478,12 @@ char *startup_banner_knowledge_row(const Strv *roots)
 void startup_banner_banner_art(void)
 {
 	static const char *const art[] = {
-		"  ███████╗██████╗ ███████╗ █████╗ ██████╗ ",
-		"  ██╔════╝██╔══██╗██╔════╝██╔══██╗██╔══██╗",
-		"  ███████╗██████╔╝█████╗  ███████║██████╔╝",
-		"  ╚════██║██╔═══╝ ██╔══╝  ██╔══██║██╔══██╗",
-		"  ███████║██║     ███████╗██║  ██║██║  ██║",
-		"  ╚══════╝╚═╝     ╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝",
+		"  ███████╗██████╗ ███████╗ █████╗ ██████╗ ██╗  ██╗ █████╗ ",
+		"  ██╔════╝██╔══██╗██╔════╝██╔══██╗██╔══██╗██║ ██╔╝██╔══██╗",
+		"  ███████╗██████╔╝█████╗  ███████║██████╔╝█████╔╝ ███████║",
+		"  ╚════██║██╔═══╝ ██╔══╝  ██╔══██║██╔══██╗██╔═██╗ ██╔══██║",
+		"  ███████║██║     ███████╗██║  ██║██║  ██║██║  ██╗██║  ██║",
+		"  ╚══════╝╚═╝     ╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝",
 	};
 	static const char *const grad[] = {
 		"112;196;78", "112;196;78", "94;182;66", "78;168;56", "62;154;48", "56;150;46",
@@ -497,7 +497,7 @@ void startup_banner_banner_art(void)
 
 	sp_print("\033[38;2;112;196;78m  HEIG-VD/REDS — \033[1;38;2;56;150;46m"
 		 "Specification-driven Platform for Embedded "
-		 "Agentic Reasoning%s\n",
+		 "Agentic Reasoning with Knowledge and Adaptation%s\n",
 		 C_RST);
 }
 

@@ -47,13 +47,13 @@ Tool Execution Host: the control plane
 
 .. rst-class:: center
 
-*SpearHost and the control-plane doors (harness/control_plane.h, runtime_status.h)*
+*SpearkaHost and the control-plane doors (harness/control_plane.h, runtime_status.h)*
 
-``SpearHost`` (``control_plane.h``) is the coding core's ``Host``: it
+``SpearkaHost`` (``control_plane.h``) is the coding core's ``Host``: it
 overrides the protected ``*_hook`` operations of ``agent/host.h`` so that
 every read, write, delete, command, web and browser call of the core crosses
-SPEAR's authorization and workspace resolution (:ref:`control_plane`).  Its
-behaviour is injected through ``spear_host_opts``, a set of function
+SPEARKA's authorization and workspace resolution (:ref:`control_plane`).  Its
+behaviour is injected through ``spearka_host_opts``, a set of function
 pointers, which keeps the harness free of a dependency on the task layer.
 Commands the host answers itself go through ``ControlPlaneDoor``, an abstract
 ``run()``; the three doors are the capability ``Gateway`` (detailed under

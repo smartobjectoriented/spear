@@ -6,19 +6,19 @@
 # temporary fixtures: no docker, no image.
 
 set -e
-repo=$(cd "${1:?usage: $0 /path/to/spear-checkout}" && pwd)
+repo=$(cd "${1:?usage: $0 /path/to/spearka-checkout}" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 for fn in host_jq path_within registry_refusal migrate_state_registry registry_binds; do
-    eval "$(sed -n "/^$fn() {/,/^}/p" "$repo/scripts/docker/spear")"
+    eval "$(sed -n "/^$fn() {/,/^}/p" "$repo/scripts/docker/spearka")"
     declare -F "$fn" >/dev/null || fail "no function $fn in the launcher"
 done
 
 HOME="$tmp/home"
-CONFIG_DIR="$HOME/.config/spear"
+CONFIG_DIR="$HOME/.config/spearka"
 STATE="$tmp/state"
 SOURCE=""
 mkdir -p "$STATE/sub" "$HOME/work/a/inner" "$HOME/work/b" "$HOME/proj" "$CONFIG_DIR" "$STATE" "$tmp/srcroot/rel"
@@ -58,7 +58,7 @@ cat > "$CONFIG_DIR/projects.json" <<EOF
 EOF
 BINDS=(-v "$HOME/proj:$HOME/proj" -v "$tmp/srcroot:/opt/llm/spear")
 HOST_TREES=()
-SPEAR_CORPUS_ROOT="$tmp/srcroot"
+SPEARKA_CORPUS_ROOT="$tmp/srcroot"
 err="$(registry_binds 2>&1 >/dev/null)"
 registry_binds 2>/dev/null
 

@@ -61,9 +61,9 @@ static bool nested(const char *path, const Strv *trees)
 }
 
 /**
- * @brief Entry point of spear-chat corpus mount.
+ * @brief Entry point of spearka-chat corpus mount.
  *
- *     spear-chat corpus mount CWD
+ *     spearka-chat corpus mount CWD
  *
  * Prints one directory per line, in code-point order: the real paths of the
  * corpora, of the repository and of CWD that exist, a tree lying inside
@@ -90,7 +90,7 @@ int MountTrees::main(int argc, char **argv)
 		return 0;
 
 	if (argc != 2) {
-		fprintf(stderr, "usage: spear-chat corpus mount CWD\n");
+		fprintf(stderr, "usage: spearka-chat corpus mount CWD\n");
 
 		return 2;
 	}

@@ -12,21 +12,21 @@ Corpus
 ======
 
 The vector store lives in ``vector-store/`` under the state directory
-(``~/.local/state/spear/vector-store`` by default, :ref:`persistent-state`).
+(``~/.local/state/spearka/vector-store`` by default, :ref:`persistent-state`).
 It is entirely
 rebuildable: nothing in it is authoritative, it is a derived index of source
 trees that live elsewhere.
 
 Two ingestion entry points:
 
-``spear-chat corpus index`` (``retrieval/index_corpus.cpp``)
+``spearka-chat corpus index`` (``retrieval/index_corpus.cpp``)
    Full corpus build across the configured project set.
 
-``spear-chat corpus index-dir`` (``retrieval/index_dir.cpp``)
+``spearka-chat corpus index-dir`` (``retrieval/index_dir.cpp``)
    Incremental ingestion of a single directory, for when one tree has moved on
    and a full rebuild would be wasteful.
 
-Both honour ``SPEAR_DB_PATH`` (``--db-path``), so a test — or a container —
+Both honour ``SPEARKA_DB_PATH`` (``--db-path``), so a test — or a container —
 indexes into its own store rather than the one the assistant queries.  Both
 answer ``--help`` with their usage and index nothing.
 
@@ -42,14 +42,14 @@ elsewhere.
 
 The registry itself is one implementation with two front doors: ``/corpus``
 (``list``/``add``/``rm``/``scan``) inside a session and
-``spear-chat corpus`` at the shell, both calling
+``spearka-chat corpus`` at the shell, both calling
 ``corpus_registry_handle_corpus_command()``.
 
 A truncated index is a refusal, not a warning
 ---------------------------------------------
 
-``spear-chat corpus index-dir`` walks until it hits ``--max-files`` (60000 by default,
-``SPEAR_INDEX_MAX_FILES``).
+``spearka-chat corpus index-dir`` walks until it hits ``--max-files`` (60000 by default,
+``SPEARKA_INDEX_MAX_FILES``).
 Reaching that cap is an **error**: exit 2, nothing embedded, nothing committed,
 and the previous index left intact — the staged collection is only swapped in
 at the very end.
@@ -75,7 +75,7 @@ Which trees are corpora, and how a path resolves, is the registry's business
 The vector store
 ================
 
-The store is SPEAR's own (``src/client/retrieval/vector_store.cpp``): a directory
+The store is SPEARKA's own (``src/client/retrieval/vector_store.cpp``): a directory
 holding a SQLite catalogue of the collections and, per collection, the
 records in SQLite and the vectors and their HNSW graph in memory-mapped files.
 Any number of processes may read it while one writes a collection.  The
@@ -86,10 +86,10 @@ it on purpose:
 
 * **Its own format.**  A ChromaDB index is not read.  A tree indexed before
   the port must be indexed again (``/reindex`` in a session, or
-  ``spear-chat corpus reindex [NAME]...`` for registered corpora, all of them when
+  ``spearka-chat corpus reindex [NAME]...`` for registered corpora, all of them when
   none is named).  A directory still named ``chromadb/`` is used only
   when it already holds a native store (``vector-store.sqlite3``); otherwise
-  the store is ``vector-store/``, and ``spear-chat`` indexes the corpus on the
+  the store is ``vector-store/``, and ``spearka-chat`` indexes the corpus on the
   first launch that finds none.
 * **No embeddings in query results.**  A query returns ids, documents,
   metadata and distances; asking it for the embeddings is an error.  Reading
@@ -194,16 +194,16 @@ Embedding on another machine
 ============================
 
 Embeddings are computed by an OpenAI-compatible ``/v1/embeddings`` endpoint,
-named by ``SPEAR_EMBED_URL`` or ``active-embed-url.conf`` in the configuration
+named by ``SPEARKA_EMBED_URL`` or ``active-embed-url.conf`` in the configuration
 directory.  Without
-one, ``spear-chat`` starts ``llama-server`` in router mode on loopback
+one, ``spearka-chat`` starts ``llama-server`` in router mode on loopback
 (``server/scripts/serve-embed.sh``, port 8011) when the GGUF models are
 installed, and later sessions reuse it.  That server lists the models of the
 registry under their names — ``BAAI/bge-m3`` and
 ``intfloat/multilingual-e5-large`` — and loads each on first use;
 ``client/deploy/install.sh`` fetches the active one
 (``server/scripts/fetch-embed-models.sh``).  The active embedder is
-``SPEAR_EMBED_MODEL``, else ``active-embedder.conf`` in the configuration
+``SPEARKA_EMBED_MODEL``, else ``active-embedder.conf`` in the configuration
 directory; when neither names a model of the registry it is ``BAAI/bge-m3``,
 which is also the store's own model (``store-default`` and ``chroma-default``
 are former names of it).  The history search index uses the active embedder
@@ -211,7 +211,7 @@ too, and is rebuilt from the archive when the embedder changes.
 A client refuses an endpoint that does not list the model a collection was
 indexed with.  A corpus indexed with a model no longer served, such as
 ``all-MiniLM-L6-v2``, is reported at session start and by
-``spear-chat corpus status``: run ``/reindex``.
+``spearka-chat corpus status``: run ``/reindex``.
 
 Corpus embedding is the one stage worth moving.  Measured on identical real
 chunks (median 1533 characters): 28 chunks/s on the laptop's RTX 4060 against
@@ -230,7 +230,7 @@ the ssh options and the worker command of ``active-embed-remote.conf`` and
 ``active-embed-remote-cmd.conf``.  No key of the host enters it; it uses its own
 of the same name under ``<state>/home``, else the ssh agent.  A host that does
 not answer fails the indexing and leaves the previous index in place;
-``SPEAR_EMBED_REMOTE= spear`` embeds in the container, on the processor.
+``SPEARKA_EMBED_REMOTE= spearka`` embeds in the container, on the processor.
 
 Queries are never offloaded: one sentence per turn embeds in 44 ms here
 against 58 ms there plus the round trip, so the laptop wins.

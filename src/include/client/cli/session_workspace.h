@@ -29,14 +29,14 @@ class Workspace;
 /**
  * @brief Binds the state of the session, once.
  *
- * Validates SPEAR_SESSION, binds the current directory as an ad hoc project,
+ * Validates SPEARKA_SESSION, binds the current directory as an ad hoc project,
  * derives the execution mode and the capability policy from the program's
  * arguments, and creates the command policy and the command runner. Every
  * function of the module calls it on first use; a program calls it at start
  * to fail before anything else runs.
  *
  * @return 0, or -1 with a pending error.
- * @exception SystemExit when SPEAR_SESSION does not name a conversation.
+ * @exception SystemExit when SPEARKA_SESSION does not name a conversation.
  */
 
 int session_workspace_init(void);
@@ -172,7 +172,7 @@ const char *session_workspace_default_history_file(void);
 /**
  * @brief File the bound corpus keeps its memories in.
  *
- * @return Its path; the one SPEAR_MEMORIES_FILE names when it is set.
+ * @return Its path; the one SPEARKA_MEMORIES_FILE names when it is set.
  */
 
 const char *session_workspace_memories_file(void);
@@ -520,7 +520,7 @@ char *session_workspace_edit_file(const char *path, const char *old_text, const 
 /**
  * @brief Whose copyright headers this deployment may rewrite.
  *
- * @return Names and mail domains from SPEAR_COPYRIGHT_OWNERS, lower case;
+ * @return Names and mail domains from SPEARKA_COPYRIGHT_OWNERS, lower case;
  *         empty when unset, which treats every existing header as third-party.
  */
 

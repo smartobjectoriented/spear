@@ -22,9 +22,9 @@ class IndexStatus;
 class IndexStatus {
 public:
 	/**
-	 * @brief Entry point of spear-chat corpus status.
+	 * @brief Entry point of spearka-chat corpus status.
 	 *
-	 *     spear-chat corpus status [STORE]
+	 *     spearka-chat corpus status [STORE]
 	 *
 	 * STORE defaults to the vector-store directory of the state directory.
 	 * The store is only read; benchmark collections (bench_*) are left out.

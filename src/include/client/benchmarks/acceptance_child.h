@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Child runner of a task's acceptance tests: spear-chat acceptance-child.
+ * Child runner of a task's acceptance tests: spearka-chat acceptance-child.
  *
  * A task's oracle tests are C files held by the task definition and written
  * at run time into a throwaway duplicate of the finished workspace. They are
@@ -59,7 +59,7 @@
  * path of every test file it compiles.
  */
 
-#define ACCEPTANCE_CHILD_HEADER "spear_acceptance.h"
+#define ACCEPTANCE_CHILD_HEADER "spearka_acceptance.h"
 
 /**
  * @brief Compiles and runs one test file against the workspace.
@@ -73,7 +73,7 @@
 sp_val *acceptance_child_run_file(const char *relative, int64_t index);
 
 /**
- * @brief Entry point of spear-chat acceptance-child.
+ * @brief Entry point of spearka-chat acceptance-child.
  *
  * @param argc  Number of arguments, program name included.
  * @param argv  The program name, then the test files.

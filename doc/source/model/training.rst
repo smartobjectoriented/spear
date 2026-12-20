@@ -129,13 +129,13 @@ The frozen bundle
 
 .. code-block:: console
 
-   $ store=~/.local/state/spear/audit/training-data
-   $ spear-chat training readiness --source $store
-   $ spear-chat training freeze --source $store --output /tmp/out
-   $ spear-chat training validate-bundle /tmp/out/bundles/<id>
+   $ store=~/.local/state/spearka/audit/training-data
+   $ spearka-chat training readiness --source $store
+   $ spearka-chat training freeze --source $store --output /tmp/out
+   $ spearka-chat training validate-bundle /tmp/out/bundles/<id>
 
 ``--source`` is the episode store, ``audit/training-data`` under the state
-directory (``$SPEAR_STATE_DIR``, else ``~/.local/state/spear``).
+directory (``$SPEARKA_STATE_DIR``, else ``~/.local/state/spearka``).
 It is required rather than defaulted: freezing the wrong store is not a mistake
 worth making convenient.
 
@@ -220,7 +220,7 @@ quantizes them at load: 4-bit does not reduce the disk a run needs.
    The remote stack is pinned by Axolotl, not by us: installing
    ``axolotl 0.18.0`` on that host moved ``transformers`` to 5.14.1, ``peft``
    to 0.19.1 and ``bitsandbytes`` to 0.49.1.  Axolotl lives in its own
-   environment on the training host, apart from SPEAR:
+   environment on the training host, apart from SPEARKA:
    record that environment's package list before installing it, so its previous state can be
    restored.
 
@@ -232,7 +232,7 @@ Preparing the training host
 ``client/training-execution.json.example``) describes the host.  The launcher
 reaches it with ``ssh`` in batch mode, as ``host`` and the optional
 ``ssh_identity_file`` name it: ``ssh <host> true`` must already succeed
-without a prompt from the account that runs SPEAR.  SPEAR stores no password
+without a prompt from the account that runs SPEARKA.  SPEARKA stores no password
 and does not touch the SSH configuration.
 
 On the host, Axolotl gets an environment of its own under ``remote_root``,

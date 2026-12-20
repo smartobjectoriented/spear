@@ -1,7 +1,7 @@
 {
-  "name": "spear-chat",
-  "displayName": "SPEAR",
-  "description": "SPEAR's chat in a panel of VS Code, run in the project's SPEAR container.",
+  "name": "spearka-chat",
+  "displayName": "SPEARKA",
+  "description": "SPEARKA's chat in a panel of VS Code, run in the project's SPEARKA container.",
   "version": "0.0.0",
   "publisher": "reds-heig-vd",
   "license": "Apache-2.0",
@@ -14,46 +14,46 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false,
-      "description": "SPEAR runs the project's own launcher and commands."
+      "description": "SPEARKA runs the project's own launcher and commands."
     },
     "virtualWorkspaces": false
   },
   "contributes": {
     "viewsContainers": {
       "secondarySidebar": [
-        { "id": "spear", "title": "SPEAR", "icon": "media/spear.svg" }
+        { "id": "spearka", "title": "SPEARKA", "icon": "media/spearka.svg" }
       ]
     },
     "views": {
-      "spear": [
-        { "id": "spear.chat", "name": "SPEAR", "type": "webview", "icon": "media/spear.svg" }
+      "spearka": [
+        { "id": "spearka.chat", "name": "SPEARKA", "type": "webview", "icon": "media/spearka.svg" }
       ]
     },
     "commands": [
-      { "command": "spear.focus", "title": "Open the Chat", "category": "SPEAR", "icon": "media/spear.svg" },
-      { "command": "spear.newConversation", "title": "New Conversation", "category": "SPEAR", "icon": "$(add)" },
-      { "command": "spear.conversations", "title": "Conversations…", "category": "SPEAR", "icon": "$(history)" },
-      { "command": "spear.mode", "title": "Permissions…", "category": "SPEAR", "icon": "$(shield)" },
-      { "command": "spear.restart", "title": "Restart the Session", "category": "SPEAR", "icon": "$(refresh)" },
-      { "command": "spear.interrupt", "title": "Stop the Turn", "category": "SPEAR" },
-      { "command": "spear.showLog", "title": "Show the Log", "category": "SPEAR" }
+      { "command": "spearka.focus", "title": "Open the Chat", "category": "SPEARKA", "icon": "media/spearka.svg" },
+      { "command": "spearka.newConversation", "title": "New Conversation", "category": "SPEARKA", "icon": "$(add)" },
+      { "command": "spearka.conversations", "title": "Conversations…", "category": "SPEARKA", "icon": "$(history)" },
+      { "command": "spearka.mode", "title": "Permissions…", "category": "SPEARKA", "icon": "$(shield)" },
+      { "command": "spearka.restart", "title": "Restart the Session", "category": "SPEARKA", "icon": "$(refresh)" },
+      { "command": "spearka.interrupt", "title": "Stop the Turn", "category": "SPEARKA" },
+      { "command": "spearka.showLog", "title": "Show the Log", "category": "SPEARKA" }
     ],
     "menus": {
       "view/title": [
-        { "command": "spear.newConversation", "when": "view == spear.chat", "group": "navigation@1" },
-        { "command": "spear.conversations", "when": "view == spear.chat", "group": "navigation@2" },
-        { "command": "spear.mode", "when": "view == spear.chat", "group": "1_session@1" },
-        { "command": "spear.restart", "when": "view == spear.chat", "group": "1_session@2" },
-        { "command": "spear.showLog", "when": "view == spear.chat", "group": "1_session@3" }
+        { "command": "spearka.newConversation", "when": "view == spearka.chat", "group": "navigation@1" },
+        { "command": "spearka.conversations", "when": "view == spearka.chat", "group": "navigation@2" },
+        { "command": "spearka.mode", "when": "view == spearka.chat", "group": "1_session@1" },
+        { "command": "spearka.restart", "when": "view == spearka.chat", "group": "1_session@2" },
+        { "command": "spearka.showLog", "when": "view == spearka.chat", "group": "1_session@3" }
       ]
     },
     "keybindings": [
-      { "command": "spear.focus", "key": "ctrl+alt+s", "mac": "cmd+alt+s" }
+      { "command": "spearka.focus", "key": "ctrl+alt+s", "mac": "cmd+alt+s" }
     ],
     "configuration": {
-      "title": "SPEAR",
+      "title": "SPEARKA",
       "properties": {
-        "spear.permissions": {
+        "spearka.permissions": {
           "type": "string",
           "scope": "machine",
           "enum": ["safe", "ask", "auto"],
@@ -63,19 +63,19 @@
             "Changes and commands run without asking, on this machine too."
           ],
           "default": "ask",
-          "description": "What SPEAR may do to your files."
+          "description": "What SPEARKA may do to your files."
         },
-        "spear.host": {
+        "spearka.host": {
           "type": "boolean",
           "scope": "machine",
           "default": true,
-          "description": "Let SPEAR act on this machine, outside the container: its commands, those of VS Code, terminals, tasks and settings. The permissions apply."
+          "description": "Let SPEARKA act on this machine, outside the container: its commands, those of VS Code, terminals, tasks and settings. The permissions apply."
         },
-        "spear.command": {
+        "spearka.command": {
           "type": "string",
           "scope": "machine",
           "default": "",
-          "description": "Program that starts the session. Empty: the one `spear --vscode` installed."
+          "description": "Program that starts the session. Empty: the one `spearka --vscode` installed."
         }
       }
     }

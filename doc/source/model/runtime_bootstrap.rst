@@ -3,14 +3,14 @@
 Rebuilding the runtime
 ======================
 
-The server side of a SPEAR deployment is a directory, not a package:
+The server side of a SPEARKA deployment is a directory, not a package:
 
 .. code-block:: text
 
    <runtime>/
      llama.cpp/        a pinned revision of llama.cpp, built
      models/gguf/      the served weights
-     embed/            the embedding worker (spear-embed-server), built, and its launcher
+     embed/            the embedding worker (spearka-embed-server), built, and its launcher
      models/embed/     the embedding models, GGUF
      config/           server.conf and gpu.conf
      log/              empty; whatever supervises the server owns the output
@@ -56,7 +56,7 @@ or a filesystem path.  Those arrive as arguments:
    ./scripts/bootstrap-runtime.sh --root /srv/spear-runtime \
        --gpu GPU-00000000-0000-0000-0000-000000000000
 
-``--gpu`` (or ``SPEAR_GPU_UUID``) is written into ``config/gpu.conf`` on the
+``--gpu`` (or ``SPEARKA_GPU_UUID``) is written into ``config/gpu.conf`` on the
 machine that owns the card.  A card is an allocation, granted and revoked by
 whoever administers the host; it is not a property of the project.
 
@@ -111,7 +111,7 @@ llama.cpp            HEAD equals the pinned commit, **and** the built binary
                      reports that build number — the only evidence the checkout
                      was not moved after the build
 model shards         each present at exactly the manifest's byte size
-embedding worker     ``spear-embed-server`` built, the
+embedding worker     ``spearka-embed-server`` built, the
                      checkout's protocol version the manifest's, and every
                      default embedding model present at its byte size
 configuration        present — and then left alone entirely

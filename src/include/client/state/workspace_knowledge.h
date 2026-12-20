@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Workspace knowledge: what SPEAR has been told, or has verified, about a
+ * Workspace knowledge: what SPEARKA has been told, or has verified, about a
  * workspace, kept across sessions.
  *
  * It is descriptive and nothing more. A record says what is the case in one
@@ -20,7 +20,7 @@
  * A record bound to a file goes STALE when the file no longer reads as it
  * did. Two active records that disagree about one subject are a conflict,
  * shown as one; the newer never silently wins. Storage is SQLite under
- * SPEAR's state root.
+ * SPEARKA's state root.
  */
 
 #ifndef STATE_WORKSPACE_KNOWLEDGE_H
@@ -874,10 +874,10 @@ Selection *workspace_knowledge_select(const Vec *records, const char *request);
 
 /** @brief Name of the command a turn reads knowledge through. */
 
-#define WORKSPACE_KNOWLEDGE_COMMAND "spear-knowledge"
+#define WORKSPACE_KNOWLEDGE_COMMAND "spearka-knowledge"
 
 /**
- * @brief `spear-knowledge list | show <id> | propose '<json>'` for one turn.
+ * @brief `spearka-knowledge list | show <id> | propose '<json>'` for one turn.
  *
  * Read-only on what exists. A proposal is stored proposed and model-derived:
  * never shown to a turn, never acted on, until the operator accepts it.
@@ -900,7 +900,7 @@ public:
 						       const char *workspace_id);
 
 	/**
-	 * @brief Runs one `spear-knowledge` command line.
+	 * @brief Runs one `spearka-knowledge` command line.
 	 *
 	 * @param command  The command line as the model wrote it.
 	 * @param output   Receives the text the model reads.
@@ -921,11 +921,11 @@ SP_EXC_DECLARE(RealStateInTest);
 /**
  * @brief Where the knowledge database is.
  *
- * SPEAR_KNOWLEDGE_DB, else knowledge.sqlite3 under the state root.
+ * SPEARKA_KNOWLEDGE_DB, else knowledge.sqlite3 under the state root.
  *
  * @return The file name; NULL with a pending error.
  * @exception RealStateInTest for a test run that names neither
- *            SPEAR_KNOWLEDGE_DB nor SPEAR_STATE_DIR: the default is a
+ *            SPEARKA_KNOWLEDGE_DB nor SPEARKA_STATE_DIR: the default is a
  *            person's own knowledge, and no test may open it.
  */
 

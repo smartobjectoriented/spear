@@ -57,7 +57,7 @@ static void test_find_project(void)
 static void test_roots(void)
 {
 	const char *d = sp_path_realpath(sp_fs_mkdtemp(NULL, NULL, NULL));
-	const char *harness = sp_path_join(d, "spear", "client", "knowledge", NULL);
+	const char *harness = sp_path_join(d, "spearka", "client", "knowledge", NULL);
 	const char *project = sp_path_join(d, "p", "spear-private", "client", "knowledge", NULL);
 	Strv *roots;
 
@@ -150,12 +150,12 @@ static void test_skills(void)
 static void test_registry(void)
 {
 	const char *d = sp_path_realpath(sp_fs_mkdtemp(NULL, NULL, NULL));
-	const char *harness = sp_path_join(d, "spear", "client", "knowledge", NULL);
+	const char *harness = sp_path_join(d, "spearka", "client", "knowledge", NULL);
 	const char *project = sp_path_join(d, "p", "spear-private", "client", "knowledge", NULL);
 	sp_val *merged, *machine;
 
 	put(sp_path_join(harness, "rag", "projects.json", NULL),
-	    "{\"tools\": {\"path\": \"spear/tools\"}, \"shared\": \"/abs/shared\", "
+	    "{\"tools\": {\"path\": \"spearka/tools\"}, \"shared\": \"/abs/shared\", "
 	    "\"x\": {\"path\": \"x\", \"bench\": \"low\"}}");
 	put(sp_path_join(project, "rag", "projects.json", NULL),
 	    "{\"proj\": {\"path\": \".\", \"kind\": \"c\"}, \"x\": {\"path\": \"x\"}}");
@@ -166,7 +166,7 @@ static void test_registry(void)
 	merged = knowledge_layers_registry(Strv::of(harness, project, NULL));
 	SP_EXPECT_INT(spv_len(merged), 4);
 	SP_EXPECT_STR(spv_get_str(spv_get(merged, "tools"), "path"),
-		      sp_path_join(d, "spear", "tools", NULL));
+		      sp_path_join(d, "spearka", "tools", NULL));
 	SP_EXPECT_STR(spv_as_str(spv_get(merged, "shared")), "/abs/shared");
 	SP_EXPECT_STR(spv_get_str(spv_get(merged, "proj"), "path"), sp_path_join(d, "p", NULL));
 	SP_EXPECT_STR(spv_get_str(spv_get(merged, "proj"), "kind"), "c");

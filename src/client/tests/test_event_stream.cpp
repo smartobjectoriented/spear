@@ -173,7 +173,7 @@ static void test_editor(void)
 
 static void test_change_and_interrupt(void)
 {
-	char path[] = "/tmp/spear-events-XXXXXX";
+	char path[] = "/tmp/spearka-events-XXXXXX";
 	int fd = mkstemp(path);
 	sp_val *got;
 	char *before;

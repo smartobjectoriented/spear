@@ -6,37 +6,37 @@ artifact "ubuntu:24.04" as ubuntu
 
 package "Dockerfile.harness" as dh {
   artifact runtime [
-    **spear:<v>-runtime**
+    **spearka:<v>-runtime**
     --
     system libraries
     llama-server, embedding models (GGUF)
     empty /corpora, /opt/spear/state, knowledge/
   ]
   artifact tools [
-    **spear:<v>-tools**
+    **spearka:<v>-tools**
     --
     tunnel-client, cloudflared
   ]
   artifact code [
-    **spear:<v>-code**
+    **spearka:<v>-code**
     --
-    /opt/spear/bin (spear-chat, ...)
+    /opt/spear/bin (spearka-chat, ...)
     client data files, entrypoint.sh
     /run/spear-browser (Playwright MCP, node,
-    SPEAR Chrome extension, controller.py)
-    spear-chat, spear-connect, ... launcher spear
+    SPEARKA Chrome extension, controller.py)
+    spearka-chat, spearka-connect, ... launcher spearka
   ]
   artifact harness [
-    **spear:<v>-harness**
+    **spearka:<v>-harness**
     --
     runtime + tools + code, redistributable
   ]
 }
 
-artifact "staged build contexts\n(spear-tools stage-index, stage-content,\nstage-corpora, stage-standards,\nstage-knowledge, gen-registry)" as stage
+artifact "staged build contexts\n(spearka-tools stage-index, stage-content,\nstage-corpora, stage-standards,\nstage-knowledge, gen-registry)" as stage
 
 artifact basec [
-  **spear:<v>-base-content** (Dockerfile.base)
+  **spearka:<v>-base-content** (Dockerfile.base)
   --
   knowledge/: harness + base spear-private
   (--private), index/base, projects.json
@@ -44,19 +44,19 @@ artifact basec [
   base-manifest.json
 ]
 artifact projc [
-  **spear:<v>-project[-<name>]-content** (Dockerfile.project)
+  **spearka:<v>-project[-<name>]-content** (Dockerfile.project)
   --
   knowledge/: + project spear-private
   index/project, project /corpora
   appended standards, project-manifest.json
 ]
 artifact base [
-  **spear:<v>-base** (Dockerfile.code)
+  **spearka:<v>-base** (Dockerfile.code)
   --
   base content + tools + code
 ]
 artifact project [
-  **spear:<v>-project[-<name>]** (Dockerfile.code)
+  **spearka:<v>-project[-<name>]** (Dockerfile.code)
   --
   project content + tools + code
 ]

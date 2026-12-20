@@ -73,7 +73,7 @@ typedef Strv *(*web_fetch_resolve_fn)(void *ctx, const char *host);
 
 /** Named honestly: a fetch that pretends to be a browser cannot explain its refusals. */
 
-#define WEB_FETCH_USER_AGENT "spear/1.0 (RAG assistant; +https://reds.heig-vd.ch)"
+#define WEB_FETCH_USER_AGENT "spearka/1.0 (RAG assistant; +https://reds.heig-vd.ch)"
 
 /** Refused by this module's own boundary, before or during the request. */
 

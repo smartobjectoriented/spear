@@ -3,8 +3,8 @@
 /*
  * The corpus index as an MCP server: the stdio transport, tools only.
  *
- * SPEAR's retrieval is reachable here by any MCP client, so an assistant that
- * is not SPEAR searches the same index SPEAR does. stdio is the only
+ * SPEARKA's retrieval is reachable here by any MCP client, so an assistant that
+ * is not SPEARKA searches the same index SPEARKA does. stdio is the only
  * transport, on purpose: the server holds private source, and the client
  * starts it through whatever already carries authentication and encryption,
  * ssh included. The one exception is local: with --context the server also
@@ -29,7 +29,7 @@ class LayeredIndex;
  * @brief Name the server announces in its initialize answer.
  */
 
-#define CORPUS_MCP_SERVER_NAME "spear-corpus"
+#define CORPUS_MCP_SERVER_NAME "spearka-corpus"
 
 /**
  * @brief Default breadth of a search.
@@ -137,7 +137,7 @@ public:
 	char *search(const char *query, const char *corpus, int64_t top_k);
 
 	/**
-	 * @brief Retrieves what a SPEAR turn retrieves for a request, unasked.
+	 * @brief Retrieves what a SPEARKA turn retrieves for a request, unasked.
 	 *
 	 * The corpus and the ones attached to it, at the breadth a turn uses.
 	 *
@@ -215,9 +215,9 @@ sp_val *corpus_mcp_handle(CorpusIndex *index, const sp_val *message);
 int corpus_mcp_serve(CorpusIndex *index, FILE *lines, FILE *out);
 
 /**
- * @brief Entry point of the spear-mcp program.
+ * @brief Entry point of the spearka-mcp program.
  *
- * `--corpus NAME` (or SPEAR_MCP_CORPUS) sets the default corpus; without one
+ * `--corpus NAME` (or SPEARKA_MCP_CORPUS) sets the default corpus; without one
  * it is the corpus the server was started in, if indexed. `--context` also
  * answers the prompt hook on the user's socket. The standard output carries
  * the protocol alone: everything else printed by the process goes to the

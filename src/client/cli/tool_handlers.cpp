@@ -179,7 +179,7 @@ static McpProvider *browser_provider_for(void)
 	 */
 
 	if (terminal_ui_interactive_chat())
-		spv_append(config->env, spv_list_of(2, spv_str("SPEAR_CHROME_OPERATOR_TTY"),
+		spv_append(config->env, spv_list_of(2, spv_str("SPEARKA_CHROME_OPERATOR_TTY"),
 						    spv_str("1")));
 
 	config->read = Set::of("browser_snapshot", "browser_scroll_to", "browser_history",

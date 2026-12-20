@@ -4,12 +4,12 @@
  * Renders the opening architecture illustration from its tracked spec.
  *
  * doc/design/illustration_spec.json is the canonical, editable source of
- * SPEAR-Architecture-Illustration-01.svg; the committed PNG of the same name
+ * SPEARKA-Architecture-Illustration-01.svg; the committed PNG of the same name
  * stays the approved raster, as no SVG-to-PNG converter is used. No GUI,
  * network or font installation is required. Re-run after editing the spec:
  *
- *     $ spear-tools render-illustration
- *     $ spear-tools render-illustration --check
+ *     $ spearka-tools render-illustration
+ *     $ spearka-tools render-illustration --check
  */
 
 #ifndef DOC_DESIGN_RENDER_ILLUSTRATION_H

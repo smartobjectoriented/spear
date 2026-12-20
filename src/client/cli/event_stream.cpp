@@ -480,7 +480,7 @@ static char *asked_line(const char *prompt)
 }
 
 /**
- * @brief Tells whether the operator's program is an editor SPEAR may act in.
+ * @brief Tells whether the operator's program is an editor SPEARKA may act in.
  *
  * @return True once the program said so.
  */

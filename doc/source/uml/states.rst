@@ -197,7 +197,7 @@ The image build pipeline
 
 .. rst-class:: center
 
-*build-tiered.sh tiers (harness, base, project, code) and spear-image publish with push.sh*
+*build-tiered.sh tiers (harness, base, project, code) and spearka-image publish with push.sh*
 
 ``scripts/docker/build-tiered.sh`` builds each tier as a content image,
 ``<tag>-content``. ``lay_code()`` then lays the harness code on it with
@@ -205,7 +205,7 @@ The image build pipeline
 the content. The ``spear.content`` label keeps the launcher's index volume
 across code updates. The base derives from the harness runtime
 (``Dockerfile.base``), a project from the base's content image
-(``Dockerfile.project``). ``spear-image publish`` (``scripts/spear-image``) is
+(``Dockerfile.project``). ``spearka-image publish`` (``scripts/spearka-image``) is
 a code-only rebuild followed by ``scripts/docker/push.sh``. That script
 decides from the image's labels, not its tag: a private image goes only to
 its entity's registry unless ``--allow-push`` is given. See

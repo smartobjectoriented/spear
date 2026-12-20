@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Commands SPEAR answers itself, from the coding core's terminal.
+ * Commands SPEARKA answers itself, from the coding core's terminal.
  *
  * The core's surface is six tools and stays six. What a turn may reach beyond
  * them (external capabilities, the workspace's recorded knowledge) it reaches
@@ -10,7 +10,7 @@
  * A name is recognised lexically, without parsing the shell: where a shell
  * would run it, that is as the command's first word, or as the first word
  * after a control operator, a newline, an opening parenthesis, a backquote or
- * "$(". Anywhere else (an argument to grep, a path such as ./spear-knowledge)
+ * "$(". Anywhere else (an argument to grep, a path such as ./spearka-knowledge)
  * it is ordinary text and the command an ordinary one. Once recognised, the
  * command is answered, with a result or a refusal, whatever is wrong with it:
  * it must stand alone on one line under a size bound, and its words are split
@@ -27,7 +27,7 @@ class CommandOutcome;
 /**
  * @brief Gives the names of the host commands.
  *
- * "spear-capability", "spear-knowledge" and "spear-status".
+ * "spearka-capability", "spearka-knowledge" and "spearka-status".
  *
  * @return The shared list: do not modify it.
  */

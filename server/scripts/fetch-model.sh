@@ -5,8 +5,8 @@
 #
 #     fetch-model.sh [repo] [file] [dest]
 #
-# with each argument falling back to SPEAR_SERVER_MODEL_REPO,
-# SPEAR_SERVER_MODEL_FILE and SPEAR_SERVER_MODELS_DIR.
+# with each argument falling back to SPEARKA_SERVER_MODEL_REPO,
+# SPEARKA_SERVER_MODEL_FILE and SPEARKA_SERVER_MODELS_DIR.
 #
 # Name any member of a shard set, or the first one, and all of them are
 # fetched: llama.cpp opens the first and expects its siblings beside it, under
@@ -21,18 +21,18 @@
 # -c so an interrupted fetch resumes instead of starting over.
 set -euo pipefail
 
-# The release this is: "[spear vX.Y.Z] <script> <args>" on stderr, once.
+# The release this is: "[spearka vX.Y.Z] <script> <args>" on stderr, once.
 _banner="$(dirname "$(readlink -f "$0")")/../../scripts/common/banner.sh"
 [ -r "$_banner" ] && . "$_banner"
 
-REPO="${1:-${SPEAR_SERVER_MODEL_REPO:-}}"
-FILE="${2:-${SPEAR_SERVER_MODEL_FILE:-}}"
-DEST="${3:-${SPEAR_SERVER_MODELS_DIR:-}}"
+REPO="${1:-${SPEARKA_SERVER_MODEL_REPO:-}}"
+FILE="${2:-${SPEARKA_SERVER_MODEL_FILE:-}}"
+DEST="${3:-${SPEARKA_SERVER_MODELS_DIR:-}}"
 
 missing=()
-[ -n "$REPO" ] || missing+=("repo  (argument 1, or SPEAR_SERVER_MODEL_REPO)   e.g. owner/Model-GGUF")
-[ -n "$FILE" ] || missing+=("file  (argument 2, or SPEAR_SERVER_MODEL_FILE)   e.g. Model-Q8_0-00001-of-00004.gguf")
-[ -n "$DEST" ] || missing+=("dest  (argument 3, or SPEAR_SERVER_MODELS_DIR)   where the weights go")
+[ -n "$REPO" ] || missing+=("repo  (argument 1, or SPEARKA_SERVER_MODEL_REPO)   e.g. owner/Model-GGUF")
+[ -n "$FILE" ] || missing+=("file  (argument 2, or SPEARKA_SERVER_MODEL_FILE)   e.g. Model-Q8_0-00001-of-00004.gguf")
+[ -n "$DEST" ] || missing+=("dest  (argument 3, or SPEARKA_SERVER_MODELS_DIR)   where the weights go")
 
 if [ "${#missing[@]}" -gt 0 ]; then
     {
@@ -44,7 +44,7 @@ fi
 
 # A pinned revision when the manifest names one: a moving "main" is not the
 # file that was measured.
-BASE="${SPEAR_SERVER_HF_ENDPOINT:-https://huggingface.co}/$REPO/resolve/${SPEAR_SERVER_MODEL_REVISION:-main}"
+BASE="${SPEARKA_SERVER_HF_ENDPOINT:-https://huggingface.co}/$REPO/resolve/${SPEARKA_SERVER_MODEL_REVISION:-main}"
 
 # <stem>-00001-of-000NN.gguf -> every member. Anything else is one file.
 name="$(basename "$FILE")"

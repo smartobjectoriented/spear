@@ -3,7 +3,7 @@
 skinparam linetype polyline
 left to right direction
 
-frame "spear-chat" as chat {
+frame "spearka-chat" as chat {
   component "chat" as c_chat
   component "corpus" as c_corpus
   component "setup" as c_setup
@@ -15,9 +15,9 @@ frame "spear-chat" as chat {
   component "eval" as c_evl
   component "acceptance-child" as c_acc
 }
-component "spear-network-watch" as netw
-component "spear-embed-server" as emb
-component "spear-tools" as tls
+component "spearka-network-watch" as netw
+component "spearka-embed-server" as emb
+component "spearka-tools" as tls
 
 package "src/client" {
   package "cli" as p_cli {

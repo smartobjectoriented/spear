@@ -1,0 +1,16 @@
+#!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
+# The corpus index of this image as an MCP server on stdio:
+#
+#     docker run --rm -i --entrypoint spearka-mcp IMAGE [--corpus NAME]
+#
+# It bypasses the entrypoint, which checks the mounted trees that a search
+# server does not need.
+
+# Its searches embed the query: the endpoint is started first when the
+# operator named none.
+
+. /opt/spear/embed-endpoint.sh
+
+exec /opt/spear/bin/spearka-chat corpus mcp "$@"

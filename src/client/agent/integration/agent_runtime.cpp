@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Reusable provider-neutral execution core for one SPEAR agent task.
+ * Reusable provider-neutral execution core for one SPEARKA agent task.
  *
  * The runtime owns model/tool iteration and task-scoped context state. It
  * knows nothing about terminal rendering, project selection, persistence or
@@ -73,7 +73,7 @@ static int64_t env_limit(const char *name, const char *dflt, int64_t *cache, boo
 /**
  * @brief How many times a turn may be sent back to an unfinished work order.
  *
- * Read once from SPEAR_ORDER_REDIRECTS, 4 when unset. Bounded because a
+ * Read once from SPEARKA_ORDER_REDIRECTS, 4 when unset. Bounded because a
  * redirect costs a round; more than one because a multi-section order is
  * never finished by a single extra one.
  *
@@ -85,13 +85,13 @@ int64_t AgentRuntime::order_redirect_limit()
 	static int64_t value;
 	static bool loaded;
 
-	return env_limit("SPEAR_ORDER_REDIRECTS", "4", &value, &loaded);
+	return env_limit("SPEARKA_ORDER_REDIRECTS", "4", &value, &loaded);
 }
 
 /**
  * @brief How many times a turn may be sent back to a build it broke.
  *
- * Read once from SPEAR_BUILD_RETRIES, 3 when unset. A build failure is
+ * Read once from SPEARKA_BUILD_RETRIES, 3 when unset. A build failure is
  * concrete and usually one edit away, but a model that cannot fix it in a
  * few rounds will not fix it in many.
  *
@@ -103,13 +103,13 @@ int64_t AgentRuntime::build_reprompt_limit()
 	static int64_t value;
 	static bool loaded;
 
-	return env_limit("SPEAR_BUILD_RETRIES", "3", &value, &loaded);
+	return env_limit("SPEARKA_BUILD_RETRIES", "3", &value, &loaded);
 }
 
 /**
  * @brief How many times a turn may be sent back to a change it has not made.
  *
- * Read once from SPEAR_WRITE_REDIRECTS, 3 when unset.
+ * Read once from SPEARKA_WRITE_REDIRECTS, 3 when unset.
  *
  * @return The limit. A value that is not an integer is fatal.
  */
@@ -119,13 +119,13 @@ int64_t AgentRuntime::write_redirect_limit()
 	static int64_t value;
 	static bool loaded;
 
-	return env_limit("SPEAR_WRITE_REDIRECTS", "3", &value, &loaded);
+	return env_limit("SPEARKA_WRITE_REDIRECTS", "3", &value, &loaded);
 }
 
 /**
  * @brief Rounds a turn gets to itself between two write redirects.
  *
- * Read once from SPEAR_WRITE_REDIRECT_SPACING, 6 when unset. Asking again
+ * Read once from SPEARKA_WRITE_REDIRECT_SPACING, 6 when unset. Asking again
  * is only useful after the turn has had room to act on the last ask.
  *
  * @return The spacing. A value that is not an integer is fatal.
@@ -136,14 +136,14 @@ int64_t AgentRuntime::write_redirect_spacing()
 	static int64_t value;
 	static bool loaded;
 
-	return env_limit("SPEAR_WRITE_REDIRECT_SPACING", "6", &value, &loaded);
+	return env_limit("SPEARKA_WRITE_REDIRECT_SPACING", "6", &value, &loaded);
 }
 
 /**
  * @brief How many times a turn may be sent back to clauses its diff ignores.
  *
  * The clauses are those its own session established. Read once from
- * SPEAR_CLAUSE_REDIRECTS, 3 when unset.
+ * SPEARKA_CLAUSE_REDIRECTS, 3 when unset.
  *
  * @return The limit. A value that is not an integer is fatal.
  */
@@ -153,13 +153,13 @@ int64_t AgentRuntime::clause_redirect_limit()
 	static int64_t value;
 	static bool loaded;
 
-	return env_limit("SPEAR_CLAUSE_REDIRECTS", "3", &value, &loaded);
+	return env_limit("SPEARKA_CLAUSE_REDIRECTS", "3", &value, &loaded);
 }
 
 /**
  * @brief How many times a turn that stalls having only searched is sent to the files.
  *
- * Read once from SPEAR_READ_REDIRECTS, 1 when unset.
+ * Read once from SPEARKA_READ_REDIRECTS, 1 when unset.
  *
  * @return The limit. A value that is not an integer is fatal.
  */
@@ -169,7 +169,7 @@ int64_t AgentRuntime::read_redirect_limit()
 	static int64_t value;
 	static bool loaded;
 
-	return env_limit("SPEAR_READ_REDIRECTS", "1", &value, &loaded);
+	return env_limit("SPEARKA_READ_REDIRECTS", "1", &value, &loaded);
 }
 
 /**

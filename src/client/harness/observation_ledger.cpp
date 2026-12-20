@@ -22,7 +22,7 @@
 /**
  * @brief How many times one turn may be sent back to the evidence it already holds.
  *
- * Read once from SPEAR_EVIDENCE_REDIRECTS, 2 by default; 0 disables the
+ * Read once from SPEARKA_EVIDENCE_REDIRECTS, 2 by default; 0 disables the
  * redirect. Any integer is a valid result: test sp_err() after the first
  * call.
  *
@@ -39,7 +39,7 @@ int64_t observation_ledger_redirects(void)
 	if (known)
 		return redirects;
 
-	value = sp_to_int(sp_env_get("SPEAR_EVIDENCE_REDIRECTS", "2"));
+	value = sp_to_int(sp_env_get("SPEARKA_EVIDENCE_REDIRECTS", "2"));
 
 	if (sp_err())
 		return -1;

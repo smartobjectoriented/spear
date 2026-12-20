@@ -1,7 +1,7 @@
 # The embedding worker command, as run ON the remote host.
 #
 # Copy this file to active-embed-remote-cmd.conf in the configuration directory
-# ($SPEAR_CONFIG_DIR, else ~/.config/spear) and fill in the path for your
+# ($SPEARKA_CONFIG_DIR, else ~/.config/spearka) and fill in the path for your
 # deployment. It stays out of the repository on purpose: it is the remote
 # account's directory layout, which belongs to the host and not to the
 # project. The code ships no default -- one would be somebody's private
@@ -18,7 +18,7 @@
 # the two produce different vectors, and a collection filled from both is
 # wrong in a way no later query reports.
 #
-# SPEAR_EMBED_REMOTE_CMD in the environment takes precedence over this file.
+# SPEARKA_EMBED_REMOTE_CMD in the environment takes precedence over this file.
 # An explicitly empty variable means "unset", not "use the file".
 #
 # One command line. Arguments are split as a shell would split them, so a path

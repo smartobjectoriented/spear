@@ -1,1 +1,1 @@
-spear_tests(client spearclient)
+spearka_tests(client spearkaclient)

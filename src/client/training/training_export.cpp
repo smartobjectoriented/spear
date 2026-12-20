@@ -23,7 +23,7 @@
 static Args *make_parser(void)
 {
 	struct sp_args_parser_opt popts = {
-		.description = "Curate canonical SPEAR episodes into OpenAI-message SFT data.",
+		.description = "Curate canonical SPEARKA episodes into OpenAI-message SFT data.",
 	};
 	Args *parser = Args::create(&popts);
 

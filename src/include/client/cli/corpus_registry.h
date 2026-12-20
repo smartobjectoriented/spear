@@ -27,7 +27,7 @@
  * @brief Usage text of the corpus commands.
  *
  * It carries no "/corpus" prefix: the same text answers the slash command and
- * the spear-chat corpus program.
+ * the spearka-chat corpus program.
  */
 
 #define CORPUS_REGISTRY_CORPUS_USAGE                                        \
@@ -73,7 +73,7 @@ void corpus_registry_set_projects_file(const char *path);
 /**
  * @brief Directory a relative corpus path is rooted at.
  *
- * SPEAR_CORPUS_ROOT when set, else the repository root. It is a fixed prefix
+ * SPEARKA_CORPUS_ROOT when set, else the repository root. It is a fixed prefix
  * for the registry, distinct from the root of the session's current corpus.
  *
  * @return The directory; "" when there is none.
@@ -95,7 +95,7 @@ const char *corpus_registry_resolve_corpus_path(const char *path);
  * @brief The machine's registry, when a container reads it beside the image's.
  *
  * The launcher mounts the host's projects.json and names it in
- * SPEAR_MACHINE_REGISTRY; the trees it declares are mounted at their own
+ * SPEARKA_MACHINE_REGISTRY; the trees it declares are mounted at their own
  * paths, so its paths hold inside as on the host.
  *
  * @return The file's path; NULL when none is named or it is the registry itself.
@@ -111,9 +111,9 @@ const char *corpus_registry_machine_file(void);
  * one (corpus_registry_machine_file()) on a name, and both over the corpus
  * declarations of the knowledge layers (rag/projects.json), which only add
  * names. A relative path of the machine's registry is rooted at
- * SPEAR_MACHINE_CORPUS_ROOT, the host's corpora root. Reserved names and
+ * SPEARKA_MACHINE_CORPUS_ROOT, the host's corpora root. Reserved names and
  * unusable families are reported once on the standard error stream and
- * ignored. When SPEAR_SOURCE_REGISTRY names
+ * ignored. When SPEARKA_SOURCE_REGISTRY names
  * the registry of a mounted source checkout's host, its declared standards
  * and corpus relationships are overlaid. Every path is returned resolved.
  *

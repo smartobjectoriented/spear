@@ -30,7 +30,7 @@
 #define DESCRIPTION                                                                    \
 	"CLI runner for real local-model trials and deterministic manifest output.\n" \
 	"\n"                                                                           \
-	"The ``--real`` path launches the normal ``spear-chat`` CLI in an isolated\n" \
+	"The ``--real`` path launches the normal ``spearka-chat`` CLI in an isolated\n" \
 	"fixture.  It therefore exercises the configured ModelBackend and security\n"  \
 	"boundary; it never imports a fake provider.  ``--smoke`` only validates\n"    \
 	"fixture/manifest/report plumbing and is not a quality measurement.\n"
@@ -59,8 +59,8 @@ static int env_int(const char *name, const char *dflt, int64_t *out)
 /**
  * @brief Describes the model a campaign runs against, for the manifest.
  *
- * Read from SPEAR_API_BASE, SPEAR_MODEL_NAME, SPEAR_TEMP, SPEAR_MAX_TOKENS
- * and SPEAR_CTX, with the chat program's defaults. Credential-like variables
+ * Read from SPEARKA_API_BASE, SPEARKA_MODEL_NAME, SPEARKA_TEMP, SPEARKA_MAX_TOKENS
+ * and SPEARKA_CTX, with the chat program's defaults. Credential-like variables
  * and the rest of the environment are deliberately left out.
  *
  * @return The description dict; NULL with a pending error on failure.
@@ -69,7 +69,7 @@ static int env_int(const char *name, const char *dflt, int64_t *out)
 
 sp_val *runner_model_config(void)
 {
-	const char *temp = sp_env_get("SPEAR_TEMP", "0.25");
+	const char *temp = sp_env_get("SPEARKA_TEMP", "0.25");
 	int64_t max_tokens, context;
 	double temperature;
 
@@ -79,14 +79,14 @@ sp_val *runner_model_config(void)
 		return static_cast<sp_val*>(sp_raise(&ValueError, "could not convert string to float: %s",
 				sp_repr(temp)));
 
-	if (env_int("SPEAR_MAX_TOKENS", "8192", &max_tokens) < 0 ||
-	    env_int("SPEAR_CTX", "32768", &context) < 0)
+	if (env_int("SPEARKA_MAX_TOKENS", "8192", &max_tokens) < 0 ||
+	    env_int("SPEARKA_CTX", "32768", &context) < 0)
 		return NULL;
 
 	return spv_dict_of(
 		"backend", spv_str("openai-compatible"), "api_base",
-		spv_str(sp_env_get("SPEAR_API_BASE", "http://127.0.0.1:8080/v1")), "model",
-		spv_str(sp_env_get("SPEAR_MODEL_NAME", "qwen4")), "temperature",
+		spv_str(sp_env_get("SPEARKA_API_BASE", "http://127.0.0.1:8080/v1")), "model",
+		spv_str(sp_env_get("SPEARKA_MODEL_NAME", "qwen4")), "temperature",
 		spv_float(temperature), "top_p", spv_float(0.8), "top_k", spv_int(20),
 		"max_output_tokens", spv_int(max_tokens), "context_limit", spv_int(context),
 		"thinking_disabled", spv_bool(true), NULL);
@@ -201,7 +201,7 @@ static char *launch(const BenchmarkTask *task, const AblationConfig *configurati
 
 	SPV_DICT_FOREACH(configuration->to_val(), key, value) {
 		if (!sp_streq(key, "name"))
-			spv_set_str(env, sp_cat("SPEAR_BENCH_", sp_upper(key), NULL),
+			spv_set_str(env, sp_cat("SPEARKA_BENCH_", sp_upper(key), NULL),
 				    spv_truthy(value) ? "1" : "0");
 	}
 
@@ -211,7 +211,7 @@ static char *launch(const BenchmarkTask *task, const AblationConfig *configurati
 	 */
 
 	if (task->tags->contains("compaction"))
-		spv_set_str(env, "SPEAR_BENCH_CONTEXT_TURNS", "38");
+		spv_set_str(env, "SPEARKA_BENCH_CONTEXT_TURNS", "38");
 
 	/*
 	 * --single-root, always: without it the child declares every registered
@@ -219,7 +219,7 @@ static char *launch(const BenchmarkTask *task, const AblationConfig *configurati
 	 * and nowhere else.
 	 */
 
-	command = Strv::of(sp_app_program("spear-chat"), "--auto", "--here", "--single-root",
+	command = Strv::of(sp_app_program("spearka-chat"), "--auto", "--here", "--single-root",
 			     NULL);
 	process = sp_proc_run(command, SP_TEMP(struct sp_proc_opts, {
 					       .cwd = root,
@@ -300,19 +300,19 @@ static TaskScore *run_fixture(const BenchmarkTask *task,
 			return NULL;
 
 		env = sp_environ();
-		spv_set_str(env, "SPEAR_TRACE", "1");
-		spv_set_str(env, "SPEAR_TRACE_FILE", trace_path);
-		spv_set_str(env, "SPEAR_TRAINING_DATA_ORIGIN", "BENCHMARK");
-		spv_set_str(env, "SPEAR_STATE_DIR", spv_get_str(paths, "state"));
-		spv_set_str(env, "SPEAR_DB_PATH", spv_get_str(paths, "db"));
-		spv_set_str(env, "SPEAR_BENCH_ANSWER_FILE", answer_path);
+		spv_set_str(env, "SPEARKA_TRACE", "1");
+		spv_set_str(env, "SPEARKA_TRACE_FILE", trace_path);
+		spv_set_str(env, "SPEARKA_TRAINING_DATA_ORIGIN", "BENCHMARK");
+		spv_set_str(env, "SPEARKA_STATE_DIR", spv_get_str(paths, "state"));
+		spv_set_str(env, "SPEARKA_DB_PATH", spv_get_str(paths, "db"));
+		spv_set_str(env, "SPEARKA_BENCH_ANSWER_FILE", answer_path);
 
 		/*
 		 * The fixtures are small projects with no owner to ask how they
 		 * are tested, so the harness is allowed to infer it here.
 		 */
 
-		spv_set_str(env, "SPEAR_INFER_TEST_COMMAND", "1");
+		spv_set_str(env, "SPEARKA_INFER_TEST_COMMAND", "1");
 
 		/*
 		 * A memory task's memories live beside the trace, not in the
@@ -324,7 +324,7 @@ static TaskScore *run_fixture(const BenchmarkTask *task,
 			if (tasks_create_memory_fixture(task, memories_path) < 0)
 				return NULL;
 
-			spv_set_str(env, "SPEAR_MEMORIES_FILE", memories_path);
+			spv_set_str(env, "SPEARKA_MEMORIES_FILE", memories_path);
 		}
 
 		*failure = launch(task, configuration, root, env, timeout);
@@ -351,7 +351,7 @@ static TaskScore *run_fixture(const BenchmarkTask *task,
  * final answer, the task's memories, everything it accumulates and the
  * campaign's vector database all live under `output`, never in the fixture
  * and never in the operator's own state. The ablation switches reach the
- * child as SPEAR_BENCH_* variables. A child that cannot be started, times
+ * child as SPEARKA_BENCH_* variables. A child that cannot be started, times
  * out or exits with a failure status is recorded in the row, not raised.
  *
  * Without `real`, nothing is launched and the untouched fixture is scored.
@@ -413,7 +413,7 @@ sp_val *runner_run_one(const BenchmarkTask *task,
 			    spv_str(answer_path), "state", spv_str(state_dir), "db",
 			    spv_str(db_path), NULL);
 	start = sp_time_monotonic();
-	directory = sp_fs_mkdtemp(sp_fmt("spear-bench-%s-", task->task_id), NULL, NULL);
+	directory = sp_fs_mkdtemp(sp_fmt("spearka-bench-%s-", task->task_id), NULL, NULL);
 
 	if (!directory)
 		return NULL;

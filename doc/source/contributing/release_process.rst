@@ -3,7 +3,7 @@
 Release process
 ###############
 
-SPEAR follows the branch-per-release model of its sibling projects, SO3 first
+SPEARKA follows the branch-per-release model of its sibling projects, SO3 first
 among them: development happens on ``main``, and every minor version gets a
 long-lived maintenance branch on which patch releases are tagged. A deployment
 — a workstation, a GPU host, a container image — pins a line, not a commit,
@@ -34,7 +34,7 @@ Three git objects work together, and GitHub surfaces them in different places:
      - Immutable point marking a delivered version. Release candidates use the
        ``-rcN`` suffix (``v0.3.0-rc1``).
    * - GitHub Release
-     - "SPEAR v0.2.0"
+     - "SPEARKA v0.2.0"
      - The release page (notes + assets), attached to a tag. Exactly one is
        flagged *Latest*; ``-rcN`` tags are published as *pre-release*.
 
@@ -42,7 +42,7 @@ Versioning
 **********
 
 Versions follow semantic versioning ``vMAJOR.MINOR.PATCH``. What a deployment
-relies on is SPEAR's operator interface — the command line of ``spear-chat``
+relies on is SPEARKA's operator interface — the command line of ``spearka-chat``
 and the other entry points, the ``projects.json`` registry, ``local.conf``
 and the other configuration files, the layout of the state directory, and the
 format of the standard store — so that is what the numbers are about:
@@ -56,10 +56,10 @@ format of the standard store — so that is what the numbers are about:
 * **PATCH** — bug fixes only, cut *on* an existing ``release/vX.Y`` branch.
 
 The served model is not part of the version: it is chosen per deployment —
-``SPEAR_SERVER_MODEL`` in the inference host's ``server.conf``
+``SPEARKA_SERVER_MODEL`` in the inference host's ``server.conf``
 (:doc:`/model/model_serving`), or ``active-model.conf`` in the
 configuration directory for
-``spear-chat --local`` — and changes without a release.
+``spearka-chat --local`` — and changes without a release.
 
 Release candidates append ``-rcN``, numbered from 1 for each version, e.g.
 ``v0.3.0-rc1`` then ``v0.3.0-rc2``.
@@ -68,19 +68,19 @@ Which release is running?
 *************************
 
 Every entry point prints the release it belongs to when it starts, on stderr,
-once per invocation — also when it runs another one (``spear-image`` runs the
+once per invocation — also when it runs another one (``spearka-image`` runs the
 scripts under ``scripts/docker``)::
 
-   [spear v0.3.0-rc1] spear-chat --reds --auto
+   [spearka v0.3.0-rc1] spearka-chat --reds --auto
 
-The version comes from ``scripts/spearversion.sh``. Its ``SPEAR_VERSION``
+The version comes from ``scripts/spearkaversion.sh``. Its ``SPEARKA_VERSION``
 constant is the version the tree is released as, set by the release commit
 before the tag is cut. The latest ``v*`` release tag (``git describe``) wins
 when it is at least as recent, with only its base version kept: a tagged commit
 and development on top of ``v0.3.0-rc1`` both report ``0.3.0-rc1``; the
 ``-rcN`` suffix is kept. A tree without git metadata — a tarball, a container
 image — reports the constant.
-``spearversion.sh`` can also be run on its own. The documentation derives its
+``spearkaversion.sh`` can also be run on its own. The documentation derives its
 version from the same helper.
 
 Branch layout
@@ -132,18 +132,18 @@ fast-forwarding.
 
    git checkout release/v0.2
    git cherry-pick <sha>          # or commit the fix directly
-   # bump SPEAR_VERSION in scripts/spearversion.sh to 0.2.1
+   # bump SPEARKA_VERSION in scripts/spearkaversion.sh to 0.2.1
 
    # optional: publish a candidate first
-   git tag -a v0.2.1-rc1 -m "spear v0.2.1-rc1"
+   git tag -a v0.2.1-rc1 -m "spearka v0.2.1-rc1"
    git push origin release/v0.2 v0.2.1-rc1
-   gh release create v0.2.1-rc1 --title "SPEAR v0.2.1-rc1" \
+   gh release create v0.2.1-rc1 --title "SPEARKA v0.2.1-rc1" \
        --target release/v0.2 --prerelease --notes-file <notes>
 
    # final release
-   git tag -a v0.2.1 -m "spear v0.2.1"
+   git tag -a v0.2.1 -m "spearka v0.2.1"
    git push origin release/v0.2 v0.2.1
-   gh release create v0.2.1 --title "SPEAR v0.2.1" \
+   gh release create v0.2.1 --title "SPEARKA v0.2.1" \
        --target release/v0.2 --latest --notes-file <notes>
 
 Cutting a new minor release (``vX.Y.0``)
@@ -151,7 +151,7 @@ Cutting a new minor release (``vX.Y.0``)
 
 When ``main`` is ready for a new minor version, prepare it on ``main`` first (a
 commit carrying the ``CHANGELOG`` entry, the *Maintained versions* table and
-``SPEAR_VERSION`` set to the version being cut), then branch off and
+``SPEARKA_VERSION`` set to the version being cut), then branch off and
 tag:
 
 .. code-block:: sh
@@ -160,24 +160,24 @@ tag:
    git checkout -b release/v0.3
    git push -u origin release/v0.3
 
-   git tag -a v0.3.0 -m "spear v0.3.0"
+   git tag -a v0.3.0 -m "spearka v0.3.0"
    git push origin v0.3.0
-   gh release create v0.3.0 --title "SPEAR v0.3.0" \
+   gh release create v0.3.0 --title "SPEARKA v0.3.0" \
        --target release/v0.3 --latest --notes-file <notes>
 
 The release notes are the version's ``CHANGELOG`` entry.
 
 A minor line may open with release candidates, as ``v0.3.0-rc1`` did. The
-release commit on ``main`` then sets ``SPEAR_VERSION`` to the
+release commit on ``main`` then sets ``SPEARKA_VERSION`` to the
 candidate (``0.3.0-rc1``) and its *Maintained versions* row to *Release
 candidate*; the branch is created the same way, and the tag and Release carry
 the candidate name, published as a pre-release:
 
 .. code-block:: sh
 
-   git tag -a v0.3.0-rc1 -m "spear v0.3.0-rc1"
+   git tag -a v0.3.0-rc1 -m "spearka v0.3.0-rc1"
    git push origin release/v0.3 v0.3.0-rc1
-   gh release create v0.3.0-rc1 --title "SPEAR v0.3.0-rc1" \
+   gh release create v0.3.0-rc1 --title "SPEARKA v0.3.0-rc1" \
        --target release/v0.3 --prerelease --notes-file <notes>
 
 A later candidate, and the final ``vX.Y.0``, are tagged on ``release/vX.Y``
@@ -194,12 +194,12 @@ drift silently otherwise):
   column of the line, and the *Status* column when a new minor line starts);
 * a ``CHANGELOG`` entry summarizing the release (same content as the GitHub
   Release notes, kept in the repository for offline reference);
-* ``SPEAR_VERSION`` in ``scripts/spearversion.sh``, the version the tree
+* ``SPEARKA_VERSION`` in ``scripts/spearkaversion.sh``, the version the tree
   reports until a tag at least as recent is cut.
 
 Two version strings need **no** action: the entry points' release banner and
 the documentation version both come from
-``scripts/spearversion.sh``, reused by ``doc/source/conf.py``.
+``scripts/spearkaversion.sh``, reused by ``doc/source/conf.py``.
 
 Before tagging: check the tree
 ******************************
@@ -209,14 +209,14 @@ requests, and must be green on the commit the tag will point at::
 
    gh run list --workflow documentation --branch main
 
-SPEAR has no test workflow of its own — the suite needs the project's virtual
+SPEARKA has no test workflow of its own — the suite needs the project's virtual
 environment and live hosts — so it is run by hand, on the commit being tagged, with the commands
 of :ref:`testing <testing>`.  It must pass in full; a test that only fails
 because an optional host (the remote embedding server) is unreachable is
 re-run once that host is back, not waved through.  The strict documentation
 build must be clean as well (:ref:`documentation`).
 
-Check ``SPEAR_VERSION`` too: it must already read the version being
+Check ``SPEARKA_VERSION`` too: it must already read the version being
 tagged, since the tagged tree is what a gitless copy reports. It appears twice
 in this page on purpose — bump it **in the release commit set** so the tag is
 right, and again when propagating to ``main`` so the next release does not

@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="2300" height="1705" viewBox="0 0 2300 1705"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#536b81"/></marker><marker id="back" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0L0 5L10 10Z" fill="#536b81"/></marker></defs>
 <rect x="0" y="0" width="2300" height="1705" rx="0" fill="#ffffff" stroke="none" stroke-width="0"/>
 <rect x="34" y="30" width="10" height="85" rx="5" fill="#2378c4" stroke="none" stroke-width="0"/>
-<text x="62" y="70" font-family="DejaVu Sans, sans-serif" font-size="42" font-weight="700" fill="#112c47" text-anchor="start">SPEAR — Source architecture</text>
+<text x="62" y="70" font-family="DejaVu Sans, sans-serif" font-size="42" font-weight="700" fill="#112c47" text-anchor="start">SPEARKA — Source architecture</text>
 <text x="62" y="108" font-family="DejaVu Sans, sans-serif" font-size="23" font-weight="400" fill="#536b81" text-anchor="start">ARCHITECTURE-01  |  Implemented package layout • 32 functional blocks</text>
 <rect x="320" y="145" width="1590" height="1485" rx="18" fill="#f8fafc" stroke="#9fb5ca" stroke-width="2"/>
-<text x="345" y="178" font-family="DejaVu Sans, sans-serif" font-size="26" font-weight="700" fill="#182d42" text-anchor="start">SPEAR Client</text>
+<text x="345" y="178" font-family="DejaVu Sans, sans-serif" font-size="26" font-weight="700" fill="#182d42" text-anchor="start">SPEARKA Client</text>
 <text x="635" y="178" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="500" fill="#526b81" text-anchor="start">C++ source root: src/client/</text>
 <rect x="1940" y="145" width="325" height="730" rx="16" fill="#faf7ff" stroke="#c5b6e0" stroke-width="2"/>
-<text x="1960" y="178" font-family="DejaVu Sans, sans-serif" font-size="22" font-weight="700" fill="#584383" text-anchor="start">SPEAR Server</text>
+<text x="1960" y="178" font-family="DejaVu Sans, sans-serif" font-size="22" font-weight="700" fill="#584383" text-anchor="start">SPEARKA Server</text>
 <text x="1960" y="202" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#8264bd" text-anchor="start">server/</text>
 <text x="35" y="160" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#61758a" text-anchor="start">CONTROL CLIENTS</text>
 <text x="350" y="214" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#61758a" text-anchor="start">INTERACTION &amp; CONTROL</text>
@@ -17,8 +17,8 @@
 <text x="1510" y="936" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#61758a" text-anchor="start">EVIDENCE &amp; STATE</text>
 <rect x="35" y="182" width="250" height="108" rx="12" fill="#f4f6f9" stroke="#8192a4" stroke-width="1.6" stroke-dasharray="7 5"/>
 <text x="51" y="211" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="700" fill="#182d42" text-anchor="start">Operator terminal</text>
-<text x="51" y="238" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">spear → container shell</text>
-<text x="51" y="260" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">then run spear-chat</text>
+<text x="51" y="238" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">spearka → container shell</text>
+<text x="51" y="260" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">then run spearka-chat</text>
 <rect x="35" y="335" width="250" height="104" rx="12" fill="#f4f6f9" stroke="#8192a4" stroke-width="1.6" stroke-dasharray="7 5"/>
 <text x="51" y="364" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="700" fill="#182d42" text-anchor="start">ChatGPT / MCP</text>
 <text x="51" y="391" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Remote session control</text>
@@ -40,7 +40,7 @@
 <text x="370" y="366" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Session Bridge</text>
 <text x="370" y="392" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#4279b7" text-anchor="start">bridge/</text>
 <text x="370" y="418" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">MCP session control</text>
-<text x="370" y="440" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Launches spear-chat</text>
+<text x="370" y="440" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Launches spearka-chat</text>
 <rect x="350" y="490" width="315" height="112" rx="12" fill="#edf5ff" stroke="#4279b7" stroke-width="2"/>
 <rect x="351" y="491" width="7" height="110" rx="3.5" fill="#4279b7"/>
 <text x="370" y="521" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Local Supervisor</text>
@@ -145,7 +145,7 @@
 <rect x="710" y="960" width="735" height="366" rx="14" fill="#eaf3ff" stroke="#4279b7" stroke-width="2"/>
 <text x="730" y="991" font-family="DejaVu Sans, sans-serif" font-size="23" font-weight="700" fill="#182d42" text-anchor="start">Tool Execution Host</text>
 <text x="730" y="1018" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#4279b7" text-anchor="start">harness/</text>
-<text x="730" y="1043" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">SpearHost, ToolRouter, capability gateway and tool exposure.</text>
+<text x="730" y="1043" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">SpearkaHost, ToolRouter, capability gateway and tool exposure.</text>
 <rect x="730" y="1070" width="335" height="112" rx="12" fill="#edf5ff" stroke="#4279b7" stroke-width="2"/>
 <rect x="731" y="1071" width="7" height="110" rx="3.5" fill="#4279b7"/>
 <text x="750" y="1101" font-family="DejaVu Sans, sans-serif" font-size="19" font-weight="700" fill="#182d42" text-anchor="start">Workspace &amp; Execution</text>
@@ -241,13 +241,13 @@
 <rect x="350" y="232" width="315" height="94" rx="12" fill="#edf5ff" stroke="#4279b7" stroke-width="2"/>
 <rect x="351" y="233" width="7" height="92" rx="3.5" fill="#4279b7"/>
 <text x="370" y="262" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Client Program</text>
-<text x="370" y="288" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#4279b7" text-anchor="start">spear-chat/</text>
+<text x="370" y="288" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#4279b7" text-anchor="start">spearka-chat/</text>
 <text x="370" y="314" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">One program: chat + commands</text>
 <polyline points="665,262 710,262" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
 <rect x="1960" y="495" width="285" height="145" rx="12" fill="#f4efff" stroke="#8264bd" stroke-width="2"/>
 <rect x="1961" y="496" width="7" height="143" rx="3.5" fill="#8264bd"/>
 <text x="1980" y="525" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="700" fill="#182d42" text-anchor="start">Embedding Server</text>
-<text x="1980" y="551" font-family="DejaVu Sans Mono, monospace" font-size="16" font-weight="600" fill="#8264bd" text-anchor="start">server/spear-embed-server/</text>
+<text x="1980" y="551" font-family="DejaVu Sans Mono, monospace" font-size="16" font-weight="600" fill="#8264bd" text-anchor="start">server/spearka-embed-server/</text>
 <text x="1980" y="577" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Program the SSH call runs</text>
 <text x="1980" y="599" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">One request, one response</text>
 <polyline points="2102,640 2102,675" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
@@ -264,7 +264,7 @@
 <text x="730" y="1525" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Evaluation</text>
 <text x="730" y="1551" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#59976b" text-anchor="start">eval/</text>
 <text x="730" y="1577" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Retrieval, model use, abstention</text>
-<text x="730" y="1599" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">spear-chat eval …</text>
+<text x="730" y="1599" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">spearka-chat eval …</text>
 <rect x="1100" y="1495" width="345" height="112" rx="12" fill="#eff8f1" stroke="#59976b" stroke-width="2"/>
 <rect x="1101" y="1496" width="7" height="110" rx="3.5" fill="#59976b"/>
 <text x="1120" y="1525" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Benchmarks</text>
@@ -274,12 +274,12 @@
 <rect x="1490" y="1495" width="385" height="112" rx="12" fill="#edf5ff" stroke="#4279b7" stroke-width="2"/>
 <rect x="1491" y="1496" width="7" height="110" rx="3.5" fill="#4279b7"/>
 <text x="1510" y="1525" font-family="DejaVu Sans, sans-serif" font-size="21" font-weight="700" fill="#182d42" text-anchor="start">Tunnel Watcher</text>
-<text x="1510" y="1551" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#4279b7" text-anchor="start">spear-network-watch/</text>
+<text x="1510" y="1551" font-family="DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#4279b7" text-anchor="start">spearka-network-watch/</text>
 <text x="1510" y="1577" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Host side, beside the launcher</text>
 <text x="1510" y="1599" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">Checks and recovers the tunnel</text>
 <rect x="35" y="1495" width="250" height="112" rx="12" fill="#f4f6f9" stroke="#8192a4" stroke-width="1.6" stroke-dasharray="7 5"/>
 <text x="51" y="1524" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="700" fill="#182d42" text-anchor="start">User's Chrome</text>
-<text x="51" y="1551" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">SPEAR Chrome extension</text>
+<text x="51" y="1551" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">SPEARKA Chrome extension</text>
 <text x="51" y="1573" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="400" fill="#34495e" text-anchor="start">One-use pairing, approved</text>
 <polyline points="350,1551 285,1551" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)" marker-start="url(#back)"/>
 <polyline points="710,1290 696,1290 696,1572 665,1572" fill="none" stroke="#536b81" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>

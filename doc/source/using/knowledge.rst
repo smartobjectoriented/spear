@@ -3,7 +3,7 @@
 Workspace knowledge
 ###################
 
-*Workspace knowledge* is what SPEAR has been told, or has verified, about one
+*Workspace knowledge* is what SPEARKA has been told, or has verified, about one
 workspace -- where a driver lives, which recipe builds an image, how two
 components relate, what the team decided -- kept across sessions. It is
 explicit, scoped to one workspace, and auditable: every record says where it
@@ -74,7 +74,7 @@ A record is one fact, with a stable id, and in one of four states:
 
 ``ACTIVE``
    what a turn may be shown. A fact the operator states is active at once,
-   marked ``USER_CONFIRMED`` -- the operator's word, not a check: SPEAR does not
+   marked ``USER_CONFIRMED`` -- the operator's word, not a check: SPEARKA does not
    test it against the source, and a turn may take it as given. When it matters
    that a fact stays true, record it with ``--source`` so it is bound to the
    file and goes stale when the file changes; a fact given with ``--source`` is active only if
@@ -108,8 +108,8 @@ Inspecting and removing it
 
 Knowledge belongs to one exact workspace: the registered project, or an
 unregistered tree by its own path. It is never shared with another workspace,
-and a new tree inherits none. It is stored in SPEAR's state directory
-(``knowledge.sqlite3``, or ``SPEAR_KNOWLEDGE_DB``), never in the project's
+and a new tree inherits none. It is stored in SPEARKA's state directory
+(``knowledge.sqlite3``, or ``SPEARKA_KNOWLEDGE_DB``), never in the project's
 repository.
 
 A team shares what it knows through an image's **common state**
@@ -117,9 +117,9 @@ A team shares what it knows through an image's **common state**
 They are listed with ``common``, and are revoked, amended or found stale like
 any other: the first change copies the record into the user's store, which
 then shadows it, and the next user is still given the original. ``/knowledge
-purge`` deletes the user's records only. ``spear-consolidate`` merges users'
+purge`` deletes the user's records only. ``spearka-consolidate`` merges users'
 records back into the common store for the next image, and
-``spear-knowledge-publish`` merges them into a project's
+``spearka-knowledge-publish`` merges them into a project's
 ``spear-private/client/knowledge/rag/knowledge.sqlite3``, which colleagues
 receive with the project checkout (:ref:`container`,
 :ref:`knowledge_layers`).
@@ -132,10 +132,10 @@ A turn that changes code, a general question, and the implementation pass of a
 knowledge*, each with its provenance. Up to ten short records are shown whole.
 A larger set is shown as an index -- one line a record, grouped by kind --
 with the records the request names (by subject, tag or path) in full, and the
-turn reads any other with ``spear-knowledge show <id>`` in its terminal. That
-command is answered by SPEAR and never run by a shell, like
-``spear-capability`` (:ref:`capabilities`). A turn may also propose a record
-with ``spear-knowledge propose``; it stays a proposal until the operator
+turn reads any other with ``spearka-knowledge show <id>`` in its terminal. That
+command is answered by SPEARKA and never run by a shell, like
+``spearka-capability`` (:ref:`capabilities`). A turn may also propose a record
+with ``spearka-knowledge propose``; it stays a proposal until the operator
 accepts it.
 
 Every change to a record, every record a turn is shown, every stale source and
@@ -149,7 +149,7 @@ Legacy remembered notes
 
 A ``memories-*.md`` file per corpus holds remembered notes in the legacy
 format, written by ``/remember`` or the ``remember`` tool rather than recorded
-as :term:`workspace knowledge`. Those notes are not shown to a turn, and SPEAR says so at start-up while a file is unmigrated. Nothing moves
+as :term:`workspace knowledge`. Those notes are not shown to a turn, and SPEARKA says so at start-up while a file is unmigrated. Nothing moves
 them automatically:
 
 .. code-block:: text
@@ -166,4 +166,4 @@ still holds -- and so is one that describes a moment, or repeats a fact already
 recorded. The report gives counts, never the notes' text. Running it again adds
 nothing. The Markdown file is left as it was, with a marker beside it, so
 nothing is lost if a migration has to be redone. Review the dry run before
-applying it: a migrated note is a fact SPEAR will show to future turns.
+applying it: a migrated note is a fact SPEARKA will show to future turns.

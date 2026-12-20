@@ -86,17 +86,17 @@ static void test_render_fetch(void)
 
 static void test_configured_mode(void)
 {
-	sp_env_unset("SPEAR_STANDARD_RETRIEVAL_MODE");
+	sp_env_unset("SPEARKA_STANDARD_RETRIEVAL_MODE");
 	SP_EXPECT_STR(standard_tools_configured_mode(NULL), "hybrid");
 	SP_EXPECT_STR(standard_tools_configured_mode("vector"), "vector");
-	sp_env_set("SPEAR_STANDARD_RETRIEVAL_MODE", "Lexical ");
+	sp_env_set("SPEARKA_STANDARD_RETRIEVAL_MODE", "Lexical ");
 	SP_EXPECT_STR(standard_tools_configured_mode("vector"), "lexical");
-	sp_env_set("SPEAR_STANDARD_RETRIEVAL_MODE", "lexial");
+	sp_env_set("SPEARKA_STANDARD_RETRIEVAL_MODE", "lexial");
 	SP_EXPECT(standard_tools_configured_mode(NULL) == NULL);
-	SP_EXPECT_STR(sp_err_msg(), "SPEAR_STANDARD_RETRIEVAL_MODE='lexial' is not a retrieval "
+	SP_EXPECT_STR(sp_err_msg(), "SPEARKA_STANDARD_RETRIEVAL_MODE='lexial' is not a retrieval "
 		      "mode; expected one of lexical, vector, hybrid");
 	sp_err_clear();
-	sp_env_unset("SPEAR_STANDARD_RETRIEVAL_MODE");
+	sp_env_unset("SPEARKA_STANDARD_RETRIEVAL_MODE");
 }
 
 /**

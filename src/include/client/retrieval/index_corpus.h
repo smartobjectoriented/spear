@@ -22,7 +22,7 @@ class IndexCorpusFile;
 
 /** @brief Name of the executable whose entry point is index_corpus_main(). */
 
-#define INDEX_CORPUS_PROGRAM "spear-chat corpus index"
+#define INDEX_CORPUS_PROGRAM "spearka-chat corpus index"
 
 /** @brief Characters a chunk aims for, the newline of each line included. */
 
@@ -148,7 +148,7 @@ const char *index_corpus_project_root(void);
 /**
  * @brief Gives the directory of the vector store.
  *
- * @return SPEAR_DB_PATH, else the store directory of the state
+ * @return SPEARKA_DB_PATH, else the store directory of the state
  *         directory (VectorStore::dir_in()).
  */
 
@@ -227,7 +227,7 @@ const char *index_corpus_classify_file(const char *relpath);
 Vec *index_corpus_collect_files(void);
 
 /**
- * @brief Entry point of `spear-chat corpus index`: `[checkout] [--collection NAME]`.
+ * @brief Entry point of `spearka-chat corpus index`: `[checkout] [--collection NAME]`.
  *
  * Builds the index in a working collection and swaps it in at the end, so a
  * failure leaves the previous index intact. --help and -h print the usage

@@ -19,7 +19,7 @@ class CorpusCommand;
 class CorpusCommand {
 public:
 	/**
-	 * @brief Entry point of spear-chat corpus list, add, rm and scan.
+	 * @brief Entry point of spearka-chat corpus list, add, rm and scan.
 	 *
 	 * Prints the answer of the command its arguments spell, verb first; no
 	 * argument lists the registry. Run outside a session, so no corpus is the
@@ -34,9 +34,9 @@ public:
 	static int main(int argc, char **argv);
 
 	/**
-	 * @brief Entry point of spear-chat corpus reindex.
+	 * @brief Entry point of spearka-chat corpus reindex.
 	 *
-	 *     spear-chat corpus reindex [NAME]...
+	 *     spearka-chat corpus reindex [NAME]...
 	 *
 	 * Rebuilds the index of each named corpus, every registered one when
 	 * none is named, as /reindex does in a session on that corpus: same

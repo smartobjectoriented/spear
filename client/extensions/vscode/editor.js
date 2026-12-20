@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
 //
-// What SPEAR does in VS Code and on the machine it runs on: the actions of its
+// What SPEARKA does in VS Code and on the machine it runs on: the actions of its
 // editor tool. This side is outside the container, so the permissions are
 // applied here.
 
@@ -12,12 +12,14 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
+const { setting } = require('./settings');
+
 const MOST_TEXT = 30000;
 const MOST_ITEMS = 200;
 const WAIT = 60000;
 
-// Changes of files wait for an approval in ask mode, like SPEAR's own. The
-// actions of HOST also need the setting spear.host.
+// Changes of files wait for an approval in ask mode, like SPEARKA's own. The
+// actions of HOST also need the setting spearka.host.
 
 const CHANGES = ['save', 'format', 'rename'];
 const HOST = ['run', 'command', 'terminal', 'task', 'debug', 'setting'];
@@ -30,9 +32,9 @@ const VIEW = new RegExp('^workbench\\.(view\\.[\\w.]+|files\\.action\\.focusFile
 			'navigate(Back|Forward)|(next|previous)Editor|output\\.toggleOutput|' +
 			'problems\\.focus|showCommands|quickOpen))$');
 
-// SPEAR's permissions are the user's to change.
+// SPEARKA's permissions are the user's to change.
 
-const OWN = /^spear(\.|$)/i;
+const OWN = /^spearka(\.|$)/i;
 
 const SEVERITIES = ['error', 'warning', 'info', 'hint'];
 
@@ -103,7 +105,7 @@ class Editor
 		const target = action === 'command' ? args.command : args.key;
 
 		if ((action === 'command' || action === 'setting') && OWN.test(target || ''))
-			throw new Refused('SPEAR does not change its own commands and settings');
+			throw new Refused('SPEARKA does not change its own commands and settings');
 
 		if (action === 'command' && VIEW.test(args.command || '') && !args.args)
 			return;
@@ -115,8 +117,8 @@ class Editor
 			throw new Refused('the session is read only');
 
 		if (HOST.includes(action) &&
-		    !this.vscode.workspace.getConfiguration('spear').get('host'))
-			throw new Refused('spear.host is off: SPEAR does not act on this machine');
+		    !setting(this.vscode, 'host'))
+			throw new Refused('spearka.host is off: SPEARKA does not act on this machine');
 
 		if (this.chat.mode === 'auto')
 			return;
@@ -281,7 +283,7 @@ class Editor
 		if (!await this.vscode.workspace.applyEdit(edit))
 			throw new Error('VS Code did not apply the change');
 
-		// SPEAR reads the files on disk.
+		// SPEARKA reads the files on disk.
 
 		for (const uri of uris) {
 			const document = await this.vscode.workspace.openTextDocument(uri);
@@ -625,11 +627,11 @@ const ACTIONS = {
 		if (!args.text)
 			throw new Error('text is needed');
 		if (!this.shell || this.shell.exitStatus)
-			this.shell = window.createTerminal({ name: 'SPEAR', cwd: this.chat.folder() });
+			this.shell = window.createTerminal({ name: 'SPEARKA', cwd: this.chat.folder() });
 		this.shell.show(true);
 		this.shell.sendText(args.text);
 
-		return 'sent to the terminal named SPEAR';
+		return 'sent to the terminal named SPEARKA';
 	},
 
 	async task(args)

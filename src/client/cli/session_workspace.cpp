@@ -111,7 +111,7 @@ static void pin_pristine_then(void *ctx)
 
 static int init_body(void)
 {
-	const char *name = sp_strip(sp_or(getenv("SPEAR_SESSION"), ""));
+	const char *name = sp_strip(sp_or(getenv("SPEARKA_SESSION"), ""));
 	struct tool_runtime_command_runner_opts runner = { 0 };
 	Strv *args;
 	char *cwd, *base;
@@ -160,14 +160,14 @@ static int init_body(void)
 /**
  * @brief Binds the state of the session, once.
  *
- * Validates SPEAR_SESSION, binds the current directory as an ad hoc project,
+ * Validates SPEARKA_SESSION, binds the current directory as an ad hoc project,
  * derives the execution mode and the capability policy from the program's
  * arguments, and creates the command policy and the command runner. Every
  * function of the module calls it on first use; a program calls it at start
  * to fail before anything else runs.
  *
  * @return 0, or -1 with a pending error.
- * @exception SystemExit when SPEAR_SESSION does not name a conversation.
+ * @exception SystemExit when SPEARKA_SESSION does not name a conversation.
  */
 
 int session_workspace_init(void)
@@ -193,7 +193,7 @@ int session_workspace_init(void)
  * @brief Binds the session on first use; a failure ends the program.
  *
  * Binding is what loading the module did, so a failure stops everything, as
- * an invalid SPEAR_SESSION must.
+ * an invalid SPEARKA_SESSION must.
  */
 
 static void ensure_init(void)
@@ -421,7 +421,7 @@ int session_workspace_set_project(const sp_val *spec)
 		return -1;
 
 	st.memories_file = sp_fmt("%s/memories-adhoc-%s.md", chat_settings_state_dir(), tag);
-	memories = getenv("SPEAR_MEMORIES_FILE");
+	memories = getenv("SPEARKA_MEMORIES_FILE");
 
 	if (!sp_empty(memories))
 		st.memories_file = sp_strdup(memories);
@@ -551,7 +551,7 @@ const char *session_workspace_default_history_file(void)
 /**
  * @brief File the bound corpus keeps its memories in.
  *
- * @return Its path; the one SPEAR_MEMORIES_FILE names when it is set.
+ * @return Its path; the one SPEARKA_MEMORIES_FILE names when it is set.
  */
 
 const char *session_workspace_memories_file(void)
@@ -1787,7 +1787,7 @@ static char *literal_repl(const Match *m, void *ctx)
 static char *start_elsewhere(const char *script, const char *cwd, const char *start,
 			     const char *reason)
 {
-	char *notice = sp_fmt("spear: the session directory %s is not reachable (%s); "
+	char *notice = sp_fmt("spearka: the session directory %s is not reachable (%s); "
 			      "this command runs in %s", cwd, reason, start);
 	char *line = sp_fmt("{ printf '%%s\\n' %s >&2; builtin cd -- %s; } || exit 126",
 			    sp_shlex_quote(notice), sp_shlex_quote(start));
@@ -2063,7 +2063,7 @@ static ToolResult *attach_and_build_effects(const char *cmd, ToolResult *result,
 							"; ", Strv::slice(check->differences, 0, 5));
 
 						notes->push(sp_fmt(
-							"SPEAR did not record the attached tree of %s: "
+							"SPEARKA did not record the attached tree of %s: "
 							"%s%s. The updiff captured what it could, the "
 							"attach guard stays in force, and a re-attach "
 							"will refuse until the series reproduces the tree",
@@ -2074,7 +2074,7 @@ static ToolResult *attach_and_build_effects(const char *cmd, ToolResult *result,
 
 				if (!sp_empty(r->written)) {
 					notes->push(sp_fmt(
-						"SPEAR recorded the attached tree of %s as the state "
+						"SPEARKA recorded the attached tree of %s as the state "
 						"its patch series now reproduces (%s): the next attach "
 						"re-attaches from the series", recipe, label(r->written)));
 
@@ -2845,7 +2845,7 @@ static const char *leading_comment(const char *text)
 /**
  * @brief Whose copyright headers this deployment may rewrite.
  *
- * @return Names and mail domains from SPEAR_COPYRIGHT_OWNERS, lower case;
+ * @return Names and mail domains from SPEARKA_COPYRIGHT_OWNERS, lower case;
  *         empty when unset, which treats every existing header as third-party.
  */
 
@@ -2858,7 +2858,7 @@ const Strv *session_workspace_copyright_owners(void)
 		return owners;
 
 	owners = Strv::create();
-	parts = sp_split(sp_or(getenv("SPEAR_COPYRIGHT_OWNERS"), ""), ",");
+	parts = sp_split(sp_or(getenv("SPEARKA_COPYRIGHT_OWNERS"), ""), ",");
 
 	for (size_t i = 0; i < parts->len; i++) {
 		char *part = sp_strip(parts->items[i]);

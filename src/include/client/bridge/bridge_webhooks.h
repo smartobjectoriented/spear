@@ -56,7 +56,7 @@ typedef void (*bridge_webhooks_task_fn)(void *ctx);
  * @brief Limits and identity of one delivery attempt.
  */
 
-#define BRIDGE_WEBHOOKS_USER_AGENT "spear-bridge-events/1"
+#define BRIDGE_WEBHOOKS_USER_AGENT "spearka-bridge-events/1"
 #define BRIDGE_WEBHOOKS_MAX_BODY (256 * 1024)
 #define BRIDGE_WEBHOOKS_MAX_RESPONSE (64 * 1024)
 #define BRIDGE_WEBHOOKS_MAX_URL 2048

@@ -78,7 +78,7 @@ static const char *type_name(const sp_val *value)
 /**
  * @brief Who is approving, taken from the local session, never from a file.
  *
- * The first non-blank of: the explicit name, SPEAR_OPERATOR, USER, the
+ * The first non-blank of: the explicit name, SPEARKA_OPERATOR, USER, the
  * login name of the process.
  *
  * @param explicit_name  Name given on the command line; may be NULL.
@@ -94,7 +94,7 @@ char *StandardSemanticStore::operator_identity(const char *explicit_name)
 	size_t i;
 
 	values[0] = explicit_name;
-	values[1] = sp_env_get("SPEAR_OPERATOR", NULL);
+	values[1] = sp_env_get("SPEARKA_OPERATOR", NULL);
 	values[2] = sp_env_get("USER", NULL);
 
 	for (i = 0; i < SP_ARRAY_LEN(values); i++) {

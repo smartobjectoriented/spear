@@ -976,7 +976,7 @@ static int expand_cross_references(StandardRetrieval *self, const char *standard
 /**
  * @brief Tells how many companions an operator has asked for. Zero means off.
  *
- * SPEAR_STANDARD_EVIDENCE_COMPLETION wins when set, for one session;
+ * SPEARKA_STANDARD_EVIDENCE_COMPLETION wins when set, for one session;
  * otherwise the document's own setting, since that is what was measured.
  *
  * @param self         Retrieval.
@@ -989,7 +989,7 @@ static int expand_cross_references(StandardRetrieval *self, const char *standard
 static int64_t completion_budget(StandardRetrieval *self, const char *standard_id,
 				 const char *revision)
 {
-	const char *configured = sp_strip(sp_env_get("SPEAR_STANDARD_EVIDENCE_COMPLETION", ""));
+	const char *configured = sp_strip(sp_env_get("SPEARKA_STANDARD_EVIDENCE_COMPLETION", ""));
 	sp_val *declared;
 	int64_t value;
 

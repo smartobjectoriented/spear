@@ -171,7 +171,7 @@ static void test_run(void)
 	put_file(root, "home_assistant/empty", "   \n");
 	SP_EXPECT_INT(sp_fs_symlink("missing", sp_path_join(root, "home_assistant/dangling", NULL)), 0);
 
-	sp_env_set("SPEAR_DB_PATH", db);
+	sp_env_set("SPEARKA_DB_PATH", db);
 	index_corpus_configure(Strv::of("--exclude", "x", root, "--include-build", NULL));
 	SP_EXPECT_STR(index_corpus_project_root(), root);
 	SP_EXPECT_STR(index_corpus_collection_name(),
@@ -201,10 +201,10 @@ static void test_run(void)
 		      "scripts/tool");
 
 	SP_EXPECT(Httpd::start(server) == 0);
-	sp_env_set("SPEAR_EMBED_URL", sp_fmt("http://127.0.0.1:%d", server->get_port()));
-	sp_env_set("SPEAR_EMBED_REMOTE", "");
-	sp_env_unset("SPEAR_EMBED_MODEL");
-	SP_EXPECT_INT(index_corpus_main(4, SP_ARRAY(char *, { (char*)"spear-chat corpus index", root, (char*)"--collection",
+	sp_env_set("SPEARKA_EMBED_URL", sp_fmt("http://127.0.0.1:%d", server->get_port()));
+	sp_env_set("SPEARKA_EMBED_REMOTE", "");
+	sp_env_unset("SPEARKA_EMBED_MODEL");
+	SP_EXPECT_INT(index_corpus_main(4, SP_ARRAY(char *, { (char*)"spearka-chat corpus index", root, (char*)"--collection",
 						      (char*)"corpus_test", NULL })), 0);
 
 	store = VectorStore::open(db);
@@ -224,7 +224,7 @@ static void test_run(void)
 				"# File: build/conf/local.conf (lines 1-"));
 	VectorStore::close(store);
 
-	SP_EXPECT_INT(index_corpus_main(2, SP_ARRAY(char *, { (char*)"spear-chat corpus index", (char*)"--help", NULL })), 0);
+	SP_EXPECT_INT(index_corpus_main(2, SP_ARRAY(char *, { (char*)"spearka-chat corpus index", (char*)"--help", NULL })), 0);
 	Httpd::close(server);
 	if (!getenv("KEEP"))
 		sp_fs_rmtree(dir, true);

@@ -2,13 +2,13 @@
 /* Copyright (C) 2026 heig-vd */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Native web search for SPEAR's tool layer.
+ * Native web search for SPEARKA's tool layer.
  *
  * The operator's web command and the model-facing search handler both need
  * a bounded, validated list of sources from a search provider, formatted
  * the same way. This module is that provider adapter.
  *
- * A controller-configured SPEAR_BRAVE_API_KEY selects the official Brave
+ * A controller-configured SPEARKA_BRAVE_API_KEY selects the official Brave
  * Search API; without it the keyless backends are used. A configured API is
  * not retried or silently switched on failure.
  *

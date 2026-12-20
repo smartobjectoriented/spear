@@ -153,7 +153,7 @@ int topup_main(int argc, char **argv)
 		return 0;
 
 	if (argc < 2) {
-		sp_eprint("usage: spear-chat eval abstention-topup HARVEST_JSON [SCENARIO_ID ...]");
+		sp_eprint("usage: spearka-chat eval abstention-topup HARVEST_JSON [SCENARIO_ID ...]");
 
 		return 1;
 	}

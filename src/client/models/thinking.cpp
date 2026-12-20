@@ -3,10 +3,10 @@
 /*
  * How much the model may think before it answers: the operator's choice.
  *
- * Three profiles, set by SPEAR_THINKING (--thinking): "unrestricted" says
+ * Three profiles, set by SPEARKA_THINKING (--thinking): "unrestricted" says
  * nothing about thinking and lets the server decide, "off" asks the chat
  * template for enable_thinking=false, "bounded" sends thinking_budget_tokens=N
- * per model call (SPEAR_THINKING_BUDGET, --thinking-budget).
+ * per model call (SPEARKA_THINKING_BUDGET, --thinking-budget).
  */
 
 #include <client/models/thinking.h>
@@ -45,19 +45,19 @@ static int post_init(const ThinkingPolicy *self)
 {
 	if (!thinking_profiles()->contains(self->profile))
 		return SP_RAISE_INT(&ThinkingConfigurationError,
-				    "SPEAR_THINKING=%s: expected one of %s",
+				    "SPEARKA_THINKING=%s: expected one of %s",
 				    sp_repr(self->profile), sp_join(", ", thinking_profiles()));
 
 	if (sp_streq(self->profile, "bounded")) {
 		if (!self->budget || spv_as_float(self->budget, 0.0) < 1)
 			return SP_RAISE_INT(&ThinkingConfigurationError,
-					    "SPEAR_THINKING=bounded needs SPEAR_THINKING_BUDGET, "
+					    "SPEARKA_THINKING=bounded needs SPEARKA_THINKING_BUDGET, "
 					    "a number of reasoning tokens per model call of at "
 					    "least 1");
 	} else if (self->budget) {
 		return SP_RAISE_INT(&ThinkingConfigurationError,
-				    "SPEAR_THINKING_BUDGET is set but SPEAR_THINKING is %s: "
-				    "a budget applies only to SPEAR_THINKING=bounded",
+				    "SPEARKA_THINKING_BUDGET is set but SPEARKA_THINKING is %s: "
+				    "a budget applies only to SPEARKA_THINKING=bounded",
 				    sp_repr(self->profile));
 	}
 
@@ -89,7 +89,7 @@ ThinkingPolicy *ThinkingPolicy::create(const char *profile, const sp_val *budget
 }
 
 /**
- * @brief Reads the policy from SPEAR_THINKING and SPEAR_THINKING_BUDGET.
+ * @brief Reads the policy from SPEARKA_THINKING and SPEARKA_THINKING_BUDGET.
  *
  * The profile is stripped and lowercased; an empty or absent one is
  * "unrestricted". An empty budget is no budget.
@@ -110,13 +110,13 @@ ThinkingPolicy *ThinkingPolicy::from_env(const sp_val *env)
 	if (!env)
 		env = sp_environ();
 
-	profile = sp_lower(sp_strip(spv_str_or(spv_get(env, "SPEAR_THINKING"), "unrestricted")));
-	budget = sp_strip(spv_str_or(spv_get(env, "SPEAR_THINKING_BUDGET"), ""));
+	profile = sp_lower(sp_strip(spv_str_or(spv_get(env, "SPEARKA_THINKING"), "unrestricted")));
+	budget = sp_strip(spv_str_or(spv_get(env, "SPEARKA_THINKING_BUDGET"), ""));
 
 	if (!sp_empty(budget)) {
 		if (!sp_parse_int(budget, &number))
 			return static_cast<ThinkingPolicy*>(sp_raise(&ThinkingConfigurationError,
-					"SPEAR_THINKING_BUDGET=%s is not a number of tokens",
+					"SPEARKA_THINKING_BUDGET=%s is not a number of tokens",
 					sp_repr(budget)));
 
 		value = spv_int(number);

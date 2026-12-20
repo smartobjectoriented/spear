@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Follow a SPEAR session the ChatGPT bridge drives, from a terminal: the
+ * Follow a SPEARKA session the ChatGPT bridge drives, from a terminal: the
  * loopback client of the bridge's read-only tools, and the follower that
  * prints a session's console with the messages sent to it, in order.
  */
@@ -23,7 +23,7 @@ SP_EXC_DEFINE(BridgeUnreachable, WatchError);
 /**
  * @brief Gives the bridge's loopback endpoint.
  *
- * @return "http://127.0.0.1:<port>/mcp", the port from SPEAR_BRIDGE_PORT as
+ * @return "http://127.0.0.1:<port>/mcp", the port from SPEARKA_BRIDGE_PORT as
  *         it stood when first asked, else 8765.
  */
 
@@ -32,7 +32,7 @@ const char *bridge_watch_default_url(void)
 	static const char *url;
 
 	if (!url)
-		url = sp_fmt("http://127.0.0.1:%s/mcp", sp_env_get("SPEAR_BRIDGE_PORT", "8765"));
+		url = sp_fmt("http://127.0.0.1:%s/mcp", sp_env_get("SPEARKA_BRIDGE_PORT", "8765"));
 
 	return url;
 }
@@ -111,7 +111,7 @@ sp_val *Client::call_base(const char *name, const sp_val *arguments)
 	sp_val *meta = spv_dict_of(
 		"io.modelcontextprotocol/protocolVersion", spv_str(BRIDGE_WATCH_PROTOCOL),
 		"io.modelcontextprotocol/clientInfo",
-		spv_dict_of("name", spv_str("spear-connect-watch"), "version", spv_str("1"), NULL),
+		spv_dict_of("name", spv_str("spearka-connect-watch"), "version", spv_str("1"), NULL),
 		"io.modelcontextprotocol/clientCapabilities", spv_dict(), NULL);
 	sp_val *params = spv_dict_of("name", spv_str(name), "arguments", spv_copy(arguments),
 				     "_meta", meta, NULL);
@@ -150,7 +150,7 @@ sp_val *Client::call_base(const char *name, const sp_val *arguments)
 		reason = sp_err_msg();
 		sp_err_clear();
 
-		return static_cast<sp_val*>(sp_raise(&BridgeUnreachable, "no bridge at %s (%s): spear-connect status",
+		return static_cast<sp_val*>(sp_raise(&BridgeUnreachable, "no bridge at %s (%s): spearka-connect status",
 				this->url, reason));
 	}
 
@@ -194,16 +194,16 @@ sp_val *Client::call_base(const char *name, const sp_val *arguments)
 /**
  * @brief Reads the bridge's token.
  *
- * SPEAR_BRIDGE_TOKEN when set, else the file <state_dir>/bridge/token.
+ * SPEARKA_BRIDGE_TOKEN when set, else the file <state_dir>/bridge/token.
  *
- * @param state_dir  SPEAR's state directory.
+ * @param state_dir  SPEARKA's state directory.
  * @return The token; NULL with a pending error.
  * @exception WatchError when neither holds one.
  */
 
 char *bridge_watch_load_token(const char *state_dir)
 {
-	char *token = sp_strip(sp_env_get("SPEAR_BRIDGE_TOKEN", ""));
+	char *token = sp_strip(sp_env_get("SPEARKA_BRIDGE_TOKEN", ""));
 	char *path;
 
 	if (!sp_empty(token))
@@ -274,7 +274,7 @@ static double monotonic_clock(void *ctx)
  *
  * @param client     The bridge's tools.
  * @param session    The bridge session id.
- * @param state_dir  SPEAR's state directory.
+ * @param state_dir  SPEARKA's state directory.
  * @param out        Where to print.
  * @param tail       Console characters shown from before the start; negative
  *                   for all of it.
@@ -841,7 +841,7 @@ static int pause_for(const struct bridge_watch_watch_opts *opts, double seconds)
  * bridge no longer has, is followed by the next one, from its start.
  *
  * @param client     The bridge's tools.
- * @param state_dir  SPEAR's state directory.
+ * @param state_dir  SPEARKA's state directory.
  * @param session    The session to follow; NULL for the newest running one.
  * @param opts       How to run; NULL for BRIDGE_WATCH_WATCH_OPTS_DEFAULT.
  * @return 0 when the named session ended or the single pass is done; -1
@@ -988,7 +988,7 @@ int bridge_watch_watch(Client *client, const char *state_dir, const char *sessio
 }
 
 /**
- * @brief Runs "spear-connect watch".
+ * @brief Runs "spearka-connect watch".
  *
  * @param argc  Number of arguments, the program name included.
  * @param argv  [SESSION_ID] [--state-dir DIR] [--url URL] [--interval S]
@@ -999,8 +999,8 @@ int bridge_watch_watch(Client *client, const char *state_dir, const char *sessio
 int bridge_watch_main(int argc, char **argv)
 {
 	struct sp_args_parser_opt popts = {
-		.prog = "spear-connect watch",
-		.description = "Follow a SPEAR session started from ChatGPT (read-only).",
+		.prog = "spearka-connect watch",
+		.description = "Follow a SPEARKA session started from ChatGPT (read-only).",
 	};
 	struct bridge_watch_watch_opts opts = BRIDGE_WATCH_WATCH_OPTS_DEFAULT;
 	Args *parser = Args::create(&popts);
@@ -1014,9 +1014,9 @@ int bridge_watch_main(int argc, char **argv)
 		.help = "a bridge session id; default: the newest running one, waiting for "
 			"one if none" }));
 	parser->add("--state-dir", SP_TEMP(struct sp_args_opt, {
-		.dflt = spv_str(sp_env_get("SPEAR_STATE_DIR", "/state")) }));
+		.dflt = spv_str(sp_env_get("SPEARKA_STATE_DIR", "/state")) }));
 	parser->add("--url", SP_TEMP(struct sp_args_opt, {
-		.dflt = spv_str(sp_env_get("SPEAR_BRIDGE_URL", bridge_watch_default_url())) }));
+		.dflt = spv_str(sp_env_get("SPEARKA_BRIDGE_URL", bridge_watch_default_url())) }));
 	parser->add("--interval", SP_TEMP(struct sp_args_opt, { .dflt = spv_float(1.0),
 		.type = &sp_args_type_float,
 		.help = "seconds between polls" }));
@@ -1062,7 +1062,7 @@ int bridge_watch_main(int argc, char **argv)
 	}
 
 	if (sp_err_is(&WatchError)) {
-		fprintf(stderr, "spear-connect watch: %s\n", sp_err_msg());
+		fprintf(stderr, "spearka-connect watch: %s\n", sp_err_msg());
 		sp_err_clear();
 
 		return 1;

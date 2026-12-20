@@ -1,4 +1,4 @@
-# SPEAR visual identity
+# SPEARKA visual identity
 
 The mark is three stages narrowing into one result.
 
@@ -22,10 +22,10 @@ this directory holds only the source that generates them.
 
 | Asset | Role |
 |---|---|
-| `spear-mark.svg` | the mark alone, with its line: `html_logo` (sidebar, 64 px) |
-| `spear-favicon.svg` | the mark without the line: `html_favicon` |
-| `spear-logo.svg` | the landing-page lockup, mark + SPEAR |
-| `spear-logo-horizontal.svg` | mark + SPEAR, for use outside the manual |
+| `spearka-mark.svg` | the mark alone, with its line: `html_logo` (sidebar, 64 px) |
+| `spearka-favicon.svg` | the mark without the line: `html_favicon` |
+| `spearka-logo.svg` | the landing-page lockup, mark + SPEARKA |
+| `spearka-logo-horizontal.svg` | mark + SPEARKA, for use outside the manual |
 
 The mark is drawn on a 4-unit grid inside its 64 box, so every edge falls on a
 whole pixel at 16, 32, 48 and 64 px: at 16 px each stage is 4 px tall and the
@@ -61,8 +61,8 @@ part of a project mark.
 ## Maintaining it
 
 ```sh
-spear-tools gen-identity    # rewrites the four SVGs in doc/source/img
-spear-tools logo-proof      # renders proof.png: 16/24/32/48/64 px, sidebar,
+spearka-tools gen-identity    # rewrites the four SVGs in doc/source/img
+spearka-tools logo-proof      # renders proof.png: 16/24/32/48/64 px, sidebar,
                       # light card, dark, monochrome (not committed)
 ```
 
@@ -72,8 +72,8 @@ them — a hand-placed offset goes wrong silently the first time either moves.
 
 ## Where it is wired in
 
-- `doc/source/conf.py`: `html_logo` is `spear-mark.svg`, `html_favicon` is
-  `spear-favicon.svg`.
+- `doc/source/conf.py`: `html_logo` is `spearka-mark.svg`, `html_favicon` is
+  `spearka-favicon.svg`.
 - `doc/source/_static/theme_overrides.css`: the light card behind the sidebar
   mark, the same treatment the sibling projects give theirs, because teal on
   the theme's blue has too little contrast.

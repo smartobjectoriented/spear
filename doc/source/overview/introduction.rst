@@ -4,12 +4,12 @@
 Introduction
 ============
 
-What SPEAR is
-=============
+What SPEARKA is
+===============
 
-.. figure:: /img/SPEAR-Overview.svg
+.. figure:: /img/SPEARKA-Overview.svg
    :width: 100%
-   :alt: SPEAR general architecture
+   :alt: SPEARKA general architecture
 
    General architecture: the control plane routes each task to its lane --
    general, coding, normative or MIXED -- with the context selected for its
@@ -17,7 +17,7 @@ What SPEAR is
    capabilities go through the gateway, and the project's own validation
    decides what is shown.
 
-**SPEAR — Specification-driven Platform for Embedded Agentic Reasoning** — is
+**SPEARKA — Specification-driven Platform for Embedded Agentic Reasoning with Knowledge and Adaptation** — is
 a platform for engineering work where an agent must reason from an
 authoritative technical source, inspect an implementation, change it under
 control, and keep the evidence for every conclusion it reports.
@@ -36,7 +36,7 @@ agent loop tends to merge:
      - the **coding core**: a standalone tool-calling loop that reads, edits
        and runs commands (:doc:`/reasoning/implementation`)
    * - control and policy
-     - **SpearHost** and the harness: what each call may read, write and run,
+     - **SpearkaHost** and the harness: what each call may read, write and run,
        authorized and audited; the container confines it
        (:doc:`/harness/security_model`)
    * - execution evidence
@@ -79,7 +79,7 @@ Every request is read for its class, and each class runs where its evidence
 can be kept (:doc:`/overview/architecture`):
 
 **GENERAL** and **IMPLEMENTATION**
-   no standard engaged. The :term:`coding core` behind :term:`SpearHost`; the turn ends with
+   no standard engaged. The :term:`coding core` behind :term:`SpearkaHost`; the turn ends with
    :term:`implementation evidence` — ``VERIFIED``, ``UNVERIFIED`` or ``NO_CHANGE``.
    A change asked for in a standard-bound session that is not :term:`MIXED` runs on
    the :term:`normative runtime`'s guarded workflow instead (:ref:`workflow`).
@@ -107,7 +107,7 @@ The parts
    general and normative paths only.  See :doc:`/model/backends`.
 
 **A retrieval corpus.**
-   A vector store indexed from the source trees SPEAR is expected to reason
+   A vector store indexed from the source trees SPEARKA is expected to reason
    about.  See :doc:`/using/retrieval` and :doc:`/using/projects`.
 
 **A normative store.**
@@ -123,10 +123,10 @@ The parts
 
 **External capabilities.**
    Tools of MCP servers, registered per workspace and reached only through
-   SPEAR's gateway.  See :doc:`/using/capabilities`.
+   SPEARKA's gateway.  See :doc:`/using/capabilities`.
 
 **The user's browser.**
-   In the image, SPEAR can drive the user's own Chrome through the SPEAR
+   In the image, SPEARKA can drive the user's own Chrome through the SPEARKA
    Chrome extension, once the user has paired it and only in a mode that
    allows the network (:ref:`usage`).
 
@@ -135,8 +135,8 @@ The parts
    run tests.  Everything the model proposes is classified, authorized and
    audited before it runs, inside a container that confines it.  See :doc:`/harness/tool_harness`.
 
-What SPEAR does
-===============
+What SPEARKA does
+=================
 
 **Authoritative-source grounding**
     A specification is ingested once and bound to the machine. A question about
@@ -170,7 +170,7 @@ What SPEAR does
     are registered for, and never to a normative pass.
 
 **Browser Use**
-    Through SPEAR Chrome, a session can read and act on pages in the user's
+    Through SPEARKA Chrome, a session can read and act on pages in the user's
     own Chrome — tabs, bookmarks, downloads, site settings — every action but
     a read confirmed in ``--ask``.
 
@@ -187,7 +187,7 @@ The execution path
 
 A model that can only talk is safe and not very useful; a model that can run
 arbitrary commands is useful and not at all safe.  The :term:`harness` is how
-SPEAR gets the second without the first, and it rests on three assumptions:
+SPEARKA gets the second without the first, and it rests on three assumptions:
 the model is untrusted input — it proposes tool calls, it does not authorize
 them; a command's argv is untrusted data, never interpolated into a shell
 string; and what runs is confined by the container it runs in, not by the
@@ -203,6 +203,6 @@ the container's options in :doc:`/harness/security_model`.
 Project
 =======
 
-SPEAR is developed at the `REDS institute <https://reds.heig-vd.ch>`_ of
+SPEARKA is developed at the `REDS institute <https://reds.heig-vd.ch>`_ of
 `HEIG-VD <https://heig-vd.ch/>`_, and is published under the Apache License
 2.0.

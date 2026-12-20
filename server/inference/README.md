@@ -14,8 +14,8 @@ supervisor for when that "whatever" should not be a terminal.
 The unit contains **no serving decision** — no model, no port, no context
 size, no card. All of those live in configuration that `serve.sh` reads:
 
-    $SPEAR_SERVER_ROOT/config/server.conf      (default: ~/spear-runtime)
-    $SPEAR_SERVER_ROOT/config/gpu.conf
+    $SPEARKA_SERVER_ROOT/config/server.conf      (default: ~/spear-runtime)
+    $SPEARKA_SERVER_ROOT/config/gpu.conf
 
 See `server/config/server.conf.example` and `gpu.conf.example`. Get the server
 running in the foreground first; supervise it only once it serves.
@@ -101,8 +101,8 @@ hammering the GPU. `TimeoutStartSec=900`, because a start timeout shorter than
 the model load turns a working server into a restart loop.
 
 `serve.sh` waits for the configured card before it starts llama-server, and
-exits 69 if the card has not appeared after `SPEAR_SERVER_GPU_WAIT` seconds
+exits 69 if the card has not appeared after `SPEARKA_SERVER_GPU_WAIT` seconds
 (300 by default). Without that, a service started at boot before the NVIDIA
 driver is up runs the whole model on the CPU: llama.cpp only warns, and
-`/health` still answers ok. `SPEAR_SERVER_NGL=0` serves from the CPU on purpose
+`/health` still answers ok. `SPEARKA_SERVER_NGL=0` serves from the CPU on purpose
 and skips the check.

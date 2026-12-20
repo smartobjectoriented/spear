@@ -226,7 +226,7 @@ public:
 	/**
 	 * @brief Who is approving, taken from the local session, never from a file.
 	 *
-	 * The first non-blank of: the explicit name, SPEAR_OPERATOR, USER, the
+	 * The first non-blank of: the explicit name, SPEARKA_OPERATOR, USER, the
 	 * login name of the process.
 	 *
 	 * @param explicit_name  Name given on the command line; may be NULL.

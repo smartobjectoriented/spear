@@ -9,12 +9,12 @@
  *
  * What this worker decides: where the vectors are computed, and nothing
  * else. They come from the OpenAI-compatible /v1/embeddings endpoint
- * (llama-server --embedding) of this host, named by SPEAR_EMBED_URL.
+ * (llama-server --embedding) of this host, named by SPEARKA_EMBED_URL.
  *
- *     SPEAR_EMBED_URL      base URL of the embedding endpoint.
- *     SPEAR_EMBED_DEVICE   force "cuda" or "cpu". Otherwise cuda when the
+ *     SPEARKA_EMBED_URL      base URL of the embedding endpoint.
+ *     SPEARKA_EMBED_DEVICE   force "cuda" or "cpu". Otherwise cuda when the
  *                          host has a card, else cpu.
- *     SPEAR_GPU_UUID       pin one card by UUID on a shared host: an index
+ *     SPEARKA_GPU_UUID       pin one card by UUID on a shared host: an index
  *                          changes with the enumeration order, a UUID does
  *                          not.
  *
@@ -34,11 +34,11 @@ class EmbedServer;
 
 /** @brief Name of the executable whose entry point is EmbedServer::main(). */
 
-#define WORKER_PROGRAM "spear-embed-server"
+#define WORKER_PROGRAM "spearka-embed-server"
 
 /** @brief Environment variable naming the embedding endpoint of this host. */
 
-#define WORKER_URL_ENV "SPEAR_EMBED_URL"
+#define WORKER_URL_ENV "SPEARKA_EMBED_URL"
 
 /**
  * @brief A model ready to encode on this machine.
@@ -60,7 +60,7 @@ struct worker_encoder {
 class EmbedServer {
 public:
 	/**
-	 * @brief Honours SPEAR_GPU_UUID unless the caller already chose a card.
+	 * @brief Honours SPEARKA_GPU_UUID unless the caller already chose a card.
 	 *
 	 * Must run before anything that starts GPU work, the children of this
 	 * process included.
@@ -68,7 +68,7 @@ public:
 	 * @param env  Environment to read and update (const char * values); NULL for
 	 *             the process's.
 	 * @return The UUID written to CUDA_VISIBLE_DEVICES; NULL when it was left
-	 *         alone or SPEAR_GPU_UUID is empty.
+	 *         alone or SPEARKA_GPU_UUID is empty.
 	 */
 
 	static const char *pin_gpu(Map *env);
@@ -76,13 +76,13 @@ public:
 	/**
 	 * @brief Chooses the device this machine encodes on.
 	 *
-	 * An explicit SPEAR_EMBED_DEVICE is never second-guessed.
+	 * An explicit SPEARKA_EMBED_DEVICE is never second-guessed.
 	 *
 	 * @param env             Environment (const char * values); NULL for the
 	 *                        process's.
 	 * @param cuda_available  A bool; NULL to find out whether the host has a
 	 *                        card.
-	 * @return SPEAR_EMBED_DEVICE stripped when not empty, else "cuda" or "cpu".
+	 * @return SPEARKA_EMBED_DEVICE stripped when not empty, else "cuda" or "cpu".
 	 */
 
 	static const char *select_device(const Map *env, const sp_val *cuda_available);
@@ -91,7 +91,7 @@ public:
 	 * @brief Gives the embedding endpoint of this host.
 	 *
 	 * @param env  Environment (const char * values); NULL for the process's.
-	 * @return SPEAR_EMBED_URL stripped; NULL when it is unset or empty.
+	 * @return SPEARKA_EMBED_URL stripped; NULL when it is unset or empty.
 	 */
 
 	static const char *endpoint_url(const Map *env);

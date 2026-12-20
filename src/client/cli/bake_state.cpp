@@ -710,7 +710,7 @@ static int bake(const char *state, const char *home)
 }
 
 /**
- * @brief Entry point of spear-chat setup bake-state.
+ * @brief Entry point of spearka-chat setup bake-state.
  *
  * Takes two arguments: the state directory and the home directory of the
  * user. Prints one line per kind of content baked, then opens the image's
@@ -731,7 +731,7 @@ int bake_state_main(int argc, char **argv)
 		return 0;
 
 	if (argc != 3) {
-		sp_eprint("usage: spear-chat setup bake-state STATE_DIR HOME_OF_THE_USER");
+		sp_eprint("usage: spearka-chat setup bake-state STATE_DIR HOME_OF_THE_USER");
 
 		return 2;
 	}

@@ -47,7 +47,7 @@ public:
 	/**
 	 * @brief Refusals of one operation that stop a turn.
 	 *
-	 * Read once from SPEAR_REFUSAL_REPEATS; 5 when the variable is unset.
+	 * Read once from SPEARKA_REFUSAL_REPEATS; 5 when the variable is unset.
 	 *
 	 * @return The limit; 0 with a pending error on failure.
 	 * @exception ValueError when the variable is not an integer.
@@ -58,7 +58,7 @@ public:
 	/**
 	 * @brief Refusals for one missing capability that stop a turn.
 	 *
-	 * Read once from SPEAR_CAPABILITY_REFUSALS; 2 when the variable is unset.
+	 * Read once from SPEARKA_CAPABILITY_REFUSALS; 2 when the variable is unset.
 	 *
 	 * @return The limit; 0 with a pending error on failure.
 	 * @exception ValueError when the variable is not an integer.

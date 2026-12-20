@@ -4,7 +4,7 @@
 UML model
 =========
 
-The design of SPEAR in UML, drawn from the source tree: where the pieces
+The design of SPEARKA in UML, drawn from the source tree: where the pieces
 run, how the source packages depend on one another, the classes of every
 functional block, and the interactions and state machines that tie them
 together.

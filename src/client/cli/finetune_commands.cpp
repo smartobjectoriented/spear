@@ -18,13 +18,13 @@ SP_EXC_DEFINE(FinetuneCommandError, ValueError);
 /**
  * @brief Tells where the trajectory recorder writes, resolved as it resolves it.
  *
- * @return SPEAR_TRAJECTORY_FILE, else trajectories.jsonl under the state
+ * @return SPEARKA_TRAJECTORY_FILE, else trajectories.jsonl under the state
  *         directory.
  */
 
 const char *finetune_commands_default_trajectory_file(void)
 {
-	const char *named = sp_env_get("SPEAR_TRAJECTORY_FILE", NULL);
+	const char *named = sp_env_get("SPEARKA_TRAJECTORY_FILE", NULL);
 
 	if (!sp_empty(named))
 		return named;

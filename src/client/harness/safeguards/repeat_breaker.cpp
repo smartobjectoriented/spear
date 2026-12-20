@@ -18,7 +18,7 @@
 /**
  * @brief Identical successful calls in a row that stop a turn.
  *
- * Read once from SPEAR_SUCCESS_REPEATS; 4 when the variable is unset.
+ * Read once from SPEARKA_SUCCESS_REPEATS; 4 when the variable is unset.
  *
  * @return The limit; 0 with a pending error on failure.
  * @exception ValueError when the variable is not an integer.
@@ -33,7 +33,7 @@ int64_t RepeatBreaker::get_limit()
 	if (known)
 		return cached;
 
-	value = sp_to_int(sp_env_get("SPEAR_SUCCESS_REPEATS", "4"));
+	value = sp_to_int(sp_env_get("SPEARKA_SUCCESS_REPEATS", "4"));
 	SP_PROPAGATE(0);
 	cached = value;
 	known = true;

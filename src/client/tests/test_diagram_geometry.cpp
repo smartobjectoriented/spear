@@ -49,7 +49,7 @@ static void test_cells(void)
 	if (!root)
 		return;
 
-	setenv("SPEAR_STANDARDS_ROOT", root, 1);
+	setenv("SPEARKA_STANDARDS_ROOT", root, 1);
 	dir = sp_path_join(root, "s", "r", NULL);
 	SP_EXPECT_INT(sp_fs_makedirs(dir, 0700, true), 0);
 	SP_EXPECT_INT(sp_fs_write_text(sp_path_join(dir, "layout.json", NULL), artifact_json), 0);

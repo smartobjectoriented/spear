@@ -3,7 +3,7 @@
 Evidence and verdicts
 #####################
 
-A turn that changes code ends with a verdict that SPEAR computes, not one the
+A turn that changes code ends with a verdict that SPEARKA computes, not one the
 model writes. There are two kinds of evidence behind it, and they are never
 allowed to stand in for each other:
 
@@ -67,7 +67,7 @@ The final-state principle
 
 Consequences that follow directly:
 
-* **A failed project build verifies nothing.** SPEAR runs the project's own
+* **A failed project build verifies nothing.** SPEARKA runs the project's own
   build and test commands on the final tree. A failure there makes the turn
   ``UNVERIFIED`` whatever else passed; a build that could not run proves
   nothing either way.
@@ -175,9 +175,9 @@ COMPLIANCE NOT DEMONSTRATED
    :class: important
 
    A project may compile, pass its tests, and even be correct — and still
-   receive ``COMPLIANCE NOT DEMONSTRATED``. It means SPEAR does not hold
+   receive ``COMPLIANCE NOT DEMONSTRATED``. It means SPEARKA does not hold
    authoritative evidence for every applicable requirement. It does **not**
-   mean SPEAR found a violation.
+   mean SPEARKA found a violation.
 
 This is the intended result whenever the evidence is insufficient, and in
 practice the most common one for real protocol and register requirements:

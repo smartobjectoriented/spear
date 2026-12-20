@@ -412,7 +412,7 @@ static bool component_ignored(const char *tree, const char *relative)
 
 	if (!empty_git) {
 		struct sp_proc_opts init = { 0 };
-		const char *directory = sp_fs_mkdtemp("spear-attach-git-", NULL, NULL);
+		const char *directory = sp_fs_mkdtemp("spearka-attach-git-", NULL, NULL);
 
 		if (!directory)
 			return false;

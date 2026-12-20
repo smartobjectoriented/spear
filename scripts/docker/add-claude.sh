@@ -1,7 +1,7 @@
 #!/bin/bash
 # Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
 #
-# Add Claude Code to a SPEAR image that is already built:
+# Add Claude Code to a SPEARKA image that is already built:
 #
 #     add-claude.sh IMAGE [TAG]
 #

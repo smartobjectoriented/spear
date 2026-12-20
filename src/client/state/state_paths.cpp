@@ -16,7 +16,7 @@
 static const char *test_root;
 
 /**
- * @brief The state root: SPEAR_STATE_DIR, else the per-user default.
+ * @brief The state root: SPEARKA_STATE_DIR, else the per-user default.
  *
  * @return sp_app_state_dir(); it is not created.
  */
@@ -27,7 +27,7 @@ const char *state_paths_state_dir(void)
 }
 
 /**
- * @brief The common state root, SPEAR_COMMON_STATE_DIR.
+ * @brief The common state root, SPEARKA_COMMON_STATE_DIR.
  *
  * Read, never written: what a team ships to everyone who runs an image,
  * under each user's own state.
@@ -37,7 +37,7 @@ const char *state_paths_state_dir(void)
 
 const char *state_paths_common_dir(void)
 {
-	const char *configured = sp_env_get("SPEAR_COMMON_STATE_DIR", NULL);
+	const char *configured = sp_env_get("SPEARKA_COMMON_STATE_DIR", NULL);
 
 	return sp_empty(configured) ? NULL : sp_path_pure(configured);
 }
@@ -45,16 +45,16 @@ const char *state_paths_common_dir(void)
 /**
  * @brief The normative-standard store inside the state root.
  *
- * SPEAR_STANDARDS_ROOT moves the store without moving anything else a
+ * SPEARKA_STANDARDS_ROOT moves the store without moving anything else a
  * session accumulates, so an extraction evaluation can read a second corpus
  * with the production store untouched.
  *
- * @return SPEAR_STANDARDS_ROOT, else `<state root>/standards`.
+ * @return SPEARKA_STANDARDS_ROOT, else `<state root>/standards`.
  */
 
 const char *state_paths_standards_root(void)
 {
-	const char *configured = sp_env_get("SPEAR_STANDARDS_ROOT", NULL);
+	const char *configured = sp_env_get("SPEARKA_STANDARDS_ROOT", NULL);
 
 	if (!sp_empty(configured))
 		return sp_path_pure(configured);
@@ -70,7 +70,7 @@ const char *state_paths_standards_root(void)
 
 bool state_paths_under_test(void)
 {
-	if (sp_env_has("SPEAR_UNDER_TEST"))
+	if (sp_env_has("SPEARKA_UNDER_TEST"))
 		return true;
 
 	return sp_contains(sp_path_basename(sp_app_exe()), "test_");
@@ -104,7 +104,7 @@ const char *state_paths_test_state_root(void)
 		return NULL;
 
 	if (!test_root) {
-		test_root = sp_fs_mkdtemp("spear-test-state-", NULL, NULL);
+		test_root = sp_fs_mkdtemp("spearka-test-state-", NULL, NULL);
 
 		if (!test_root)
 			return NULL;

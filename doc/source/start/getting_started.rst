@@ -4,7 +4,7 @@
 Getting started
 ===============
 
-SPEAR — Specification-driven Platform for Embedded Agentic Reasoning — is an
+SPEARKA — Specification-driven Platform for Embedded Agentic Reasoning with Knowledge and Adaptation — is an
 engineering agent for specified systems. It changes code inside a confined
 workspace and reports what it can *show* about the result; it answers questions
 about a bound standard from the standard itself, with citations; and when a
@@ -33,14 +33,14 @@ Install
 The container path
 ------------------
 
-If you have access to a model server and want to *use* SPEAR, Docker is the
+If you have access to a model server and want to *use* SPEARKA, Docker is the
 only prerequisite:
 
 .. code-block:: console
 
    $ git clone https://github.com/spearka/spearka ~/spear
    $ cd ~/spear
-   $ scripts/docker/build.sh        # spear:<version>-public: builds the harness and llama.cpp, fetches the embedding model
+   $ scripts/docker/build.sh        # spearka:<version>-public: builds the harness and llama.cpp, fetches the embedding model
 
 Then run it as :doc:`/start/container_run` shows: the image carries the harness
 and the embedder, and you mount your own checkouts and point it at a model
@@ -49,11 +49,11 @@ without which the harness refuses to run any command (:ref:`container`).
 
 On a workstation that also has a native installation,
 ``scripts/docker/build.sh --profile private`` builds the image
-``scripts/docker/spear-docker.sh`` runs, and ``spear-docker.sh --reds --auto``
+``scripts/docker/spearka-docker.sh`` runs, and ``spearka-docker.sh --reds --auto``
 opens the tunnel and chats (:ref:`image-profiles`, :ref:`container`).
 
 At the institute there is a shorter path still: the institute images carry
-the shared trees and their index, and ``spear`` runs them with nothing but
+the shared trees and their index, and ``spearka`` runs them with nothing but
 Docker (:ref:`container_run_reds`).
 
 The native path
@@ -61,20 +61,20 @@ The native path
 
 To change the harness, re-index, or register projects of your own, install it
 natively as :ref:`installation` describes.  The launcher it leaves is
-``client/spear-chat.sh``; linking it onto your ``PATH`` as ``spear-chat`` is
+``client/spearka-chat.sh``; linking it onto your ``PATH`` as ``spearka-chat`` is
 the usual arrangement, and the rest of this page assumes it.
 
 Configure a model backend
 =========================
 
-``spear-chat`` talks to an OpenAI-compatible endpoint. Without a flag it asks
+``spearka-chat`` talks to an OpenAI-compatible endpoint. Without a flag it asks
 which backend to use and remembers the answer:
 
 .. code-block:: console
 
-   $ spear-chat --local                                    # llama-server on 127.0.0.1:8080
-   $ spear-chat --api-base http://gpu-host:8080/v1         # any OpenAI-compatible endpoint
-   $ spear-chat --provider anthropic --model <model-id>    # the Anthropic API
+   $ spearka-chat --local                                    # llama-server on 127.0.0.1:8080
+   $ spearka-chat --api-base http://gpu-host:8080/v1         # any OpenAI-compatible endpoint
+   $ spearka-chat --provider anthropic --model <model-id>    # the Anthropic API
 
 The Anthropic backend serves questions and normative answers; changes run on
 the :term:`coding core`, which needs an OpenAI-compatible endpoint. Serving a model
@@ -83,13 +83,13 @@ yourself is covered in :doc:`/model/model`.
 Use a project
 =============
 
-Tools always run in the **current directory**. To work on a tree, start SPEAR
+Tools always run in the **current directory**. To work on a tree, start SPEARKA
 in it:
 
 .. code-block:: console
 
    $ cd ~/src/acme-firmware
-   $ spear-chat --ask              # confirm each change and command
+   $ spearka-chat --ask              # confirm each change and command
 
 That is an *ad-hoc* project. To register it — so it gets a name, a retrieval
 index, declared build and test commands, and its own knowledge — add it to the
@@ -97,12 +97,12 @@ registry and index it:
 
 .. code-block:: console
 
-   $ spear-chat corpus add acme-firmware ~/src/acme-firmware
-   $ spear-chat --corpus acme-firmware
+   $ spearka-chat corpus add acme-firmware ~/src/acme-firmware
+   $ spearka-chat --corpus acme-firmware
    > /reindex
 
 :doc:`/using/projects` documents every key a project can declare, including
-``build_commands`` and ``test_commands``, which SPEAR runs on the final tree of
+``build_commands`` and ``test_commands``, which SPEARKA runs on the final tree of
 every change; a project that declares none is probed for the usual ones.
 
 The permission mode is chosen at launch — ``--safe`` (the default), ``--ask``
@@ -120,10 +120,10 @@ A request about the tree runs on the coding core (:ref:`implementation_mode`):
 
 The core reads, edits and runs ``make`` inside the workspace; every call
 crosses the :term:`control plane`, and in ``--ask`` you confirm each one. The answer
-ends with SPEAR's own verdict on what was shown — ``VERIFIED`` only if a check
+ends with SPEARKA's own verdict on what was shown — ``VERIFIED`` only if a check
 ran and passed on the final source (:doc:`/reasoning/evidence`).
 
-Tell SPEAR what it should keep knowing about the workspace with
+Tell SPEARKA what it should keep knowing about the workspace with
 ``/remember``; later turns in that workspace are given it (:ref:`knowledge`).
 Tools of external MCP servers are made available per workspace
 (:ref:`capabilities`).
@@ -161,7 +161,7 @@ Ask for a change in the standard's terms:
    > Update parse_descriptor() in src/frame.c so it reads the descriptor words
      the way the standard requires.
 
-That is a MIXED request (:ref:`mixed_mode`). SPEAR identifies the governing
+That is a MIXED request (:ref:`mixed_mode`). SPEARKA identifies the governing
 provisions first, read-only; turns them into a compact :term:`constraint packet`; lets
 the coding core make the change; and judges the final source against the
 packet.
@@ -170,7 +170,7 @@ Read the result
 ===============
 
 A MIXED turn ends with a verdict that keeps two dimensions apart: whether the
-change was shown to work, and whether SPEAR holds authoritative evidence that
+change was shown to work, and whether SPEARKA holds authoritative evidence that
 each applicable requirement holds.  ``COMPLIANCE NOT DEMONSTRATED`` does *not*
 mean non-compliant: it means that evidence is missing, and a project can
 supply it (:ref:`normative_checks`).  :doc:`/reasoning/evidence` explains every
@@ -179,8 +179,8 @@ verdict and :ref:`mixed_mode` shows a complete one.
 Let it use your browser
 =======================
 
-In a container started by ``spear``, SPEAR can also drive your own Chrome
-(Browser Use) through the SPEAR Chrome extension.  Load the extension once,
+In a container started by ``spearka``, SPEARKA can also drive your own Chrome
+(Browser Use) through the SPEARKA Chrome extension.  Load the extension once,
 unpacked, from the directory the launcher names
 (``~/.local/share/spear-chrome/extension``) in ``chrome://extensions``; on
 the first browser action of a session, click *Allow* on the connect page it

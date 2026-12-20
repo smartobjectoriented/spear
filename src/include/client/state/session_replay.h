@@ -9,8 +9,8 @@
  * real: real tools, real files, real gates, real guards. Only the provider
  * is a recording.
  *
- *   SPEAR_RECORD_TURNS=/path/run.jsonl   spear-chat ...   # once, live
- *   SPEAR_REPLAY_TURNS=/path/run.jsonl   spear-chat ...   # as often as needed
+ *   SPEARKA_RECORD_TURNS=/path/run.jsonl   spearka-chat ...   # once, live
+ *   SPEARKA_REPLAY_TURNS=/path/run.jsonl   spearka-chat ...   # as often as needed
  *
  * Replay answers "what does the harness do with this transcript", not "what
  * would the model do now": it is a fast filter in front of the slow test,
@@ -38,11 +38,11 @@ class ToolRecord;
 
 /** @brief Environment variable naming the file a live session is recorded to. */
 
-#define SESSION_REPLAY_RECORD_ENV "SPEAR_RECORD_TURNS"
+#define SESSION_REPLAY_RECORD_ENV "SPEARKA_RECORD_TURNS"
 
 /** @brief Environment variable naming the recording to replay. */
 
-#define SESSION_REPLAY_REPLAY_ENV "SPEAR_REPLAY_TURNS"
+#define SESSION_REPLAY_REPLAY_ENV "SPEARKA_REPLAY_TURNS"
 
 /**
  * @brief Environment variable restating the conditions of an older coding recording.
@@ -51,7 +51,7 @@ class ToolRecord;
  * vocabulary, no implied value.
  */
 
-#define SESSION_REPLAY_REPLAY_CONDITIONS_ENV "SPEAR_REPLAY_CONDITIONS"
+#define SESSION_REPLAY_REPLAY_CONDITIONS_ENV "SPEARKA_REPLAY_CONDITIONS"
 
 /** @brief Header field: the context window the session planned against. */
 
@@ -85,7 +85,7 @@ SP_EXC_DECLARE(ReplayConditionsError);
  * a trace or a report.
  */
 
-#define SESSION_REPLAY_RESULT_KEY_ENV "SPEAR_REPLAY_RESULT_KEY"
+#define SESSION_REPLAY_RESULT_KEY_ENV "SPEARKA_REPLAY_RESULT_KEY"
 
 /** @brief Field of a recorded expectation that holds its content fingerprint. */
 
@@ -187,7 +187,7 @@ public:
 };
 
 /**
- * @brief Reads the conditions restated in SPEAR_REPLAY_CONDITIONS.
+ * @brief Reads the conditions restated in SPEARKA_REPLAY_CONDITIONS.
  *
  * This is the only way an older coding recording may run. Partial or invalid
  * values are refused: there is no implied value.
@@ -450,7 +450,7 @@ public:
 	/**
 	 * @brief Sets the runtime's planning window from the recording.
 	 *
-	 * The planning window, its stated source and SPEAR_CTX are set from the
+	 * The planning window, its stated source and SPEARKA_CTX are set from the
 	 * recorded context window. The per-call cap is not applied here: the core
 	 * reads it off this backend, so the process-wide default is left alone.
 	 *

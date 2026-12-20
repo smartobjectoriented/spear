@@ -18,7 +18,7 @@
  *
  *   paths       Absolute host paths become paths relative to the container's
  *               mount root; a corpus already relative to the repository gets
- *               the `spear/` prefix, because that is where the repository is
+ *               the `spearka/` prefix, because that is where the repository is
  *               mounted inside /corpora.
  *
  *   profile     A public image carries only the corpora marked "public": true.
@@ -27,7 +27,7 @@
  *               named in an image anyone may pull. Unmarked means private.
  *               The other two profiles take the whole map here; a reds image
  *               is then cut down to what it bakes
- *               (spear-tools stage-corpora --restrict-registry).
+ *               (spearka-tools stage-corpora --restrict-registry).
  *
  *   collections The vector collection is named EXPLICITLY, computed from the
  *               resolved HOST path. The derivation is an md5 of the absolute

@@ -1,1 +1,1 @@
-spear_block(harness_mcp client)
+spearka_block(harness_mcp client)

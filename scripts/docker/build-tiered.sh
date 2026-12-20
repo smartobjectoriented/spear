@@ -7,11 +7,11 @@
 #   build-tiered.sh code    [--tag IMAGE]...
 #   build-tiered.sh base    [--base-corpora a,b,c] [--entity NAME] [--licensed]
 #                           [--knowledge p,q|all] [--private DIR]
-#   build-tiered.sh project [--from spear:<ver>-base]
+#   build-tiered.sh project [--from spearka:<ver>-base]
 #                           [--project-corpora a,b] [--standards DIR] [--licensed] [--tag TAG]
 #
-# Every option but --private has an equivalent in local.conf (~/.config/spear;
-# SPEAR_BASE_CORPORA, SPEAR_ENTITY, SPEAR_PROJECT_CORPORA, ...), read before
+# Every option but --private has an equivalent in local.conf (~/.config/spearka;
+# SPEARKA_BASE_CORPORA, SPEARKA_ENTITY, SPEARKA_PROJECT_CORPORA, ...), read before
 # the flags; a flag overrides the configured value. So on a machine whose
 # local.conf names its base corpora and entity, `build-tiered.sh base` alone
 # is enough.
@@ -36,8 +36,8 @@
 # (public|reds|private) stay in build.sh, untouched; this script only knows the
 # three new tiers and leaves everything else alone.
 #
-# It reuses the staging programs as they are. spear-tools gen-registry takes any non-
-# "public" profile as "the whole map", and spear-tools stage-standards's profile is
+# It reuses the staging programs as they are. spearka-tools gen-registry takes any non-
+# "public" profile as "the whole map", and spearka-tools stage-standards's profile is
 # mapped here (base -> public, or private with --licensed; project -> private),
 # so neither needs a new profile value.
 
@@ -46,10 +46,10 @@ set -e
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 [ -r "$REPO/scripts/common/banner.sh" ] && . "$REPO/scripts/common/banner.sh"
 HERE="$REPO/scripts/docker"
-# The staging programs (spear-tools gen-registry, spear-tools stage-*), as the build installs them.
-BIN="${SPEAR_BIN_DIR:-$REPO/bin}"
-APP="${SPEAR_APP:-$REPO/client}"
-VERSION="$("$REPO/scripts/spearversion.sh")"
+# The staging programs (spearka-tools gen-registry, spearka-tools stage-*), as the build installs them.
+BIN="${SPEARKA_BIN_DIR:-$REPO/bin}"
+APP="${SPEARKA_APP:-$REPO/client}"
+VERSION="$("$REPO/scripts/spearkaversion.sh")"
 LABEL=spear
 
 die() { echo "build-tiered: $*" >&2; exit 1; }
@@ -69,36 +69,35 @@ case "$TIER" in
 esac
 
 # The machine's configuration, exactly as build.sh and the launchers read it:
-# the tier choices that used to be flags (SPEAR_BASE_CORPORA,
-# SPEAR_PROJECT_CORPORA, SPEAR_ENTITY, ...), local.conf of the configuration
+# the tier choices that used to be flags (SPEARKA_BASE_CORPORA,
+# SPEARKA_PROJECT_CORPORA, SPEARKA_ENTITY, ...), local.conf of the configuration
 # directory.
 
-. "$REPO/scripts/common/spear-bin.sh"
-CONF="$(spear_config_dir)/local.conf"
+. "$REPO/scripts/common/spearka-bin.sh"
+CONF="$(spearka_config_dir)/local.conf"
 if [ -r "$CONF" ]; then
     echo "   settings  $CONF"
-    # shellcheck disable=SC1090
-    . "$CONF"
+    spearka_source "$CONF"
 fi
 
 . "$REPO/scripts/common/image-project-config.sh"
 # Base and harness remain machine-wide; project builds layer local settings
 # on top. A default code refresh needs only the current project's name.
 case "$TIER" in
-    project) spear_image_project_config ;;
-    code) [ "$#" -gt 0 ] || spear_image_select_project ;;
+    project) spearka_image_project_config ;;
+    code) [ "$#" -gt 0 ] || spearka_image_select_project ;;
 esac
 
 # The choices come from the configuration above; a flag below overrides it.
 
-BASE_CORPORA="${SPEAR_BASE_CORPORA:-}"
-PROJECT_CORPORA="${SPEAR_PROJECT_CORPORA:-}"
-KNOWLEDGE="${SPEAR_KNOWLEDGE:-}"
-ENTITY="${SPEAR_ENTITY:-local}"
-FROM_BASE="${SPEAR_FROM_BASE:-}"
-TAG="${SPEAR_TAG:-}"
-STANDARDS_STORE="${SPEAR_STANDARDS_STORE:-}"
-LICENSED="${SPEAR_LICENSED:-0}"
+BASE_CORPORA="${SPEARKA_BASE_CORPORA:-}"
+PROJECT_CORPORA="${SPEARKA_PROJECT_CORPORA:-}"
+KNOWLEDGE="${SPEARKA_KNOWLEDGE:-}"
+ENTITY="${SPEARKA_ENTITY:-local}"
+FROM_BASE="${SPEARKA_FROM_BASE:-}"
+TAG="${SPEARKA_TAG:-}"
+STANDARDS_STORE="${SPEARKA_STANDARDS_STORE:-}"
+LICENSED="${SPEARKA_LICENSED:-0}"
 PRIVATE=""
 LAY=()
 
@@ -119,8 +118,8 @@ while [ $# -gt 0 ]; do
 done
 
 [ -z "$PRIVATE" ] || [ "$TIER" = base ] || die "--private names a base's spear-private: build-tiered.sh base --private DIR"
-[ -f "$REPO/src/include/client/spear-chat/chat.h" ] || die "no harness sources under $REPO/src"
-[ -f "$APP/agent/tool_schemas.json" ] || die "no harness data under $APP — set SPEAR_APP"
+[ -f "$REPO/src/include/client/spearka-chat/chat.h" ] || die "no harness sources under $REPO/src"
+[ -f "$APP/agent/tool_schemas.json" ] || die "no harness data under $APP — set SPEARKA_APP"
 
 EMPTY="$(mktemp -d)"
 STAGE="$(mktemp -d)"
@@ -144,7 +143,7 @@ harness_knowledge_untracked() {
 }
 
 # --private DIR: the spear-private directory itself, or the one holding it.
-# Its knowledge layer must exist; spear-init --base DIR makes one.
+# Its knowledge layer must exist; spearka-init --base DIR makes one.
 
 private_knowledge() {
     local dir="$1"
@@ -153,7 +152,7 @@ private_knowledge() {
     if [ -d "$dir/spear-private/client/knowledge" ]; then
         dir="$dir/spear-private"
     elif [ ! -d "$dir/client/knowledge" ] || [ "${dir##*/}" != spear-private ]; then
-        die "--private: neither $dir nor $dir/spear-private holds client/knowledge (spear-init --base DIR makes one; spear-init --base DIR --refresh migrates an old layout)"
+        die "--private: neither $dir nor $dir/spear-private holds client/knowledge (spearka-init --base DIR makes one; spearka-init --base DIR --refresh migrates an old layout)"
     fi
     printf '%s/client/knowledge\n' "$dir"
 }
@@ -168,7 +167,7 @@ all_public() {
         . as $reg
         | [$names | split(",")[] | select(. != "")
            | ($reg[.] | type == "object" and .public == true)]
-        | all' "$(spear_config_dir)/projects.json" >/dev/null 2>&1
+        | all' "$(spearka_config_dir)/projects.json" >/dev/null 2>&1
 }
 
 write_manifest() {
@@ -191,9 +190,9 @@ write_manifest() {
     echo "   manifest  $out"
 }
 
-RUNTIME="spear:$VERSION-runtime"
-TOOLS="spear:$VERSION-tools"
-CODE="spear:$VERSION-code"
+RUNTIME="spearka:$VERSION-runtime"
+TOOLS="spearka:$VERSION-tools"
+CODE="spearka:$VERSION-code"
 
 # The harness's targets: the runtime, the tools and the code alone. With
 # arguments, only those targets: everything but the harness tier rebuilds the
@@ -206,7 +205,7 @@ build_harness() {
     [ "${#targets[@]}" -gt 0 ] || targets=(runtime tools code)
 
     for target in "${targets[@]}"; do
-        tag="spear:$VERSION-$target"
+        tag="spearka:$VERSION-$target"
         echo "== building $tag ($target) =="
         docker build -f "$REPO/docker/Dockerfile.harness" --target "$target" \
             "${ATTEST[@]}" \
@@ -241,13 +240,13 @@ case "$TIER" in
 
 harness)
     build_harness
-    lay_code "$RUNTIME" "${TAG:-spear:$VERSION-harness}"
+    lay_code "$RUNTIME" "${TAG:-spearka:$VERSION-harness}"
     ;;
 
 code)
     build_harness tools code
-    exists "$RUNTIME" && lay_code "$RUNTIME" "spear:$VERSION-harness"
-    [ "${#LAY[@]}" -gt 0 ] || LAY=("spear:$VERSION-base" "spear:$VERSION-$(spear_image_tier_suffix project)")
+    exists "$RUNTIME" && lay_code "$RUNTIME" "spearka:$VERSION-harness"
+    [ "${#LAY[@]}" -gt 0 ] || LAY=("spearka:$VERSION-base" "spearka:$VERSION-$(spearka_image_tier_suffix project)")
 
     # A pulled image comes without its content image. It becomes the content
     # image itself, once: Dockerfile.code replaces the code it carries, and
@@ -271,9 +270,9 @@ code)
 
 base)
     [ -n "$BASE_CORPORA" ] || die "base needs --base-corpora a,b,c (the common corpora, the build system included)"
-    HARNESS="spear:$VERSION-harness"
+    HARNESS="spearka:$VERSION-harness"
     exists "$RUNTIME" || build_harness runtime
-    TAG="${TAG:-spear:$VERSION-base}"
+    TAG="${TAG:-spearka:$VERSION-base}"
 
     # The knowledge layers: the harness's, and the base spear-private's.
 
@@ -289,16 +288,16 @@ base)
     # corpora staged: index cut to them, the knowledge, the standards, the
     # knowledge seed, and the baked corpora.
 
-    "$BIN/spear-tools" gen-registry --profile private "${LAYERS[@]}" || echo "   (some corpora skipped)" >&2
+    "$BIN/spearka-tools" gen-registry --profile private "${LAYERS[@]}" || echo "   (some corpora skipped)" >&2
 
-    IDX="${SPEAR_INDEX_DIR:-${SPEAR_DB_PATH:-$(spear_state_dir)/vector-store}}"
+    IDX="${SPEARKA_INDEX_DIR:-${SPEARKA_DB_PATH:-$(spearka_state_dir)/vector-store}}"
     if [ -d "$IDX" ]; then
-        "$BIN/spear-tools" stage-index --bake "$BASE_CORPORA" --index "$IDX" "$STAGE/index"
+        "$BIN/spearka-tools" stage-index --bake "$BASE_CORPORA" --index "$IDX" "$STAGE/index"
     else
         echo "   index    (absent — base carries no prebuilt index)"; mkdir -p "$STAGE/index"
     fi
 
-    "$BIN/spear-tools" stage-content --bake "$BASE_CORPORA" "${LAYERS[@]}" "$STAGE/knowledge"
+    "$BIN/spearka-tools" stage-content --bake "$BASE_CORPORA" "${LAYERS[@]}" "$STAGE/knowledge"
 
     # A document licensed to the entity (/standard license ID REV reds) is
     # carried by its base, without the PDF; then the base is not redistributable.
@@ -306,25 +305,25 @@ base)
     STD_ARGS=(--profile public)
     [ "$ENTITY" != local ] && STD_ARGS=(--profile reds --licensee "$ENTITY")
     [ "$LICENSED" = 1 ] && STD_ARGS=(--profile private)
-    "$BIN/spear-tools" stage-standards "${STD_ARGS[@]}" "$STAGE/standards"
+    "$BIN/spearka-tools" stage-standards "${STD_ARGS[@]}" "$STAGE/standards"
 
-    SPEAR_COMMON_STATE_DIR="${SPEAR_COMMON_STATE_DIR:-}" \
-        "$BIN/spear-tools" stage-knowledge --workspaces "$KNOWLEDGE" "$STAGE/common"
+    SPEARKA_COMMON_STATE_DIR="${SPEARKA_COMMON_STATE_DIR:-}" \
+        "$BIN/spearka-tools" stage-knowledge --workspaces "$KNOWLEDGE" "$STAGE/common"
 
     # What the base spear-private published (rag/knowledge.sqlite3) is merged
     # over that seed, as a container merges a project's at its start.
 
     PUBLISHED="${BASE_PRIVATE:+$BASE_PRIVATE/rag/knowledge.sqlite3}"
     if [ -n "$PUBLISHED" ] && [ -f "$PUBLISHED" ]; then
-        "$BIN/spear-chat" setup consolidate --into "$STAGE/common/knowledge.sqlite3" \
+        "$BIN/spearka-chat" setup consolidate --into "$STAGE/common/knowledge.sqlite3" \
             "$PUBLISHED" --apply >/dev/null || die "cannot merge $PUBLISHED"
         echo "   knowledge $PUBLISHED  (merged)"
     fi
 
-    "$BIN/spear-tools" stage-corpora --bake "$BASE_CORPORA" --restrict-registry "${LAYERS[@]}" \
+    "$BIN/spearka-tools" stage-corpora --bake "$BASE_CORPORA" --restrict-registry "${LAYERS[@]}" \
         "$STAGE/baked" || true
 
-    NOTES="${SPEAR_NOTES_DIR:-$REPO/claude}"; [ -d "$NOTES" ] || NOTES="$EMPTY"
+    NOTES="${SPEARKA_NOTES_DIR:-$REPO/claude}"; [ -d "$NOTES" ] || NOTES="$EMPTY"
 
     write_manifest "$STAGE/manifest/base-manifest.json" "$BASE_CORPORA"
 
@@ -361,27 +360,27 @@ base)
     ;;
 
 project)
-    [ -n "$FROM_BASE" ] || FROM_BASE="spear:$VERSION-base"
+    [ -n "$FROM_BASE" ] || FROM_BASE="spearka:$VERSION-base"
     exists "$FROM_BASE-content" \
-        || die "$FROM_BASE-content not found — build the base first: spear-image build base ..."
-    [ -n "${SPEAR_PROJECT_ROOT:-}" ] \
-        || die "project runs inside a project: a tree with spear-private/local.conf and image.env (spear-init)"
-    PROJECT_KNOWLEDGE="$SPEAR_PROJECT_ROOT/spear-private/client/knowledge"
+        || die "$FROM_BASE-content not found — build the base first: spearka-image build base ..."
+    [ -n "${SPEARKA_PROJECT_ROOT:-}" ] \
+        || die "project runs inside a project: a tree with spear-private/local.conf and image.env (spearka-init)"
+    PROJECT_KNOWLEDGE="$SPEARKA_PROJECT_ROOT/spear-private/client/knowledge"
     [ -d "$PROJECT_KNOWLEDGE" ] \
-        || die "no $PROJECT_KNOWLEDGE: spear-init --refresh, at $SPEAR_PROJECT_ROOT, migrates an old spear-private"
-    TAG="${TAG:-spear:$VERSION-$(spear_image_tier_suffix project)}"
+        || die "no $PROJECT_KNOWLEDGE: spearka-init --refresh, at $SPEARKA_PROJECT_ROOT, migrates an old spear-private"
+    TAG="${TAG:-spearka:$VERSION-$(spearka_image_tier_suffix project)}"
     HARNESS=""
 
     # The project's knowledge layer is staged alone and laid over the
     # base's; the registry also reads the harness's declarations.
 
-    "$BIN/spear-tools" gen-registry --profile private --knowledge "$HARNESS_KNOWLEDGE" \
+    "$BIN/spearka-tools" gen-registry --profile private --knowledge "$HARNESS_KNOWLEDGE" \
         --knowledge "$PROJECT_KNOWLEDGE" || echo "   (some corpora skipped)" >&2
 
     # Keep the base's immutable index layer; export only the project delta.
-    IDX="${SPEAR_INDEX_DIR:-${SPEAR_DB_PATH:-$(spear_state_dir)/vector-store}}"
+    IDX="${SPEARKA_INDEX_DIR:-${SPEARKA_DB_PATH:-$(spearka_state_dir)/vector-store}}"
     if [ -d "$IDX" ] && [ -n "$PROJECT_CORPORA" ]; then
-        "$BIN/spear-tools" stage-index --bake "$PROJECT_CORPORA" --index "$IDX" "$STAGE/index"
+        "$BIN/spearka-tools" stage-index --bake "$PROJECT_CORPORA" --index "$IDX" "$STAGE/index"
     else
         mkdir -p "$STAGE/index"
     fi
@@ -391,24 +390,24 @@ project)
     BASE_CONTENT_ID="$(docker image inspect -f '{{.Id}}' "$FROM_BASE-content")"
     [ -n "$BASE_CONTENT_ID" ] || die "cannot identify base content"
 
-    "$BIN/spear-tools" stage-content --bake "$PROJECT_CORPORA" --knowledge "$PROJECT_KNOWLEDGE" \
+    "$BIN/spearka-tools" stage-content --bake "$PROJECT_CORPORA" --knowledge "$PROJECT_KNOWLEDGE" \
         "$STAGE/knowledge"
 
-    "$BIN/spear-tools" stage-corpora --bake "$PROJECT_CORPORA" --restrict-registry \
+    "$BIN/spearka-tools" stage-corpora --bake "$PROJECT_CORPORA" --restrict-registry \
         --knowledge "$HARNESS_KNOWLEDGE" --knowledge "$PROJECT_KNOWLEDGE" \
         --inherit-registry "$STAGE/base-registry.json" "$STAGE/baked" || die "project corpus staging failed"
 
     # The project's own standards, appended over the base's: a licensed
     # document it is entitled to (--licensed), from its own store (--standards),
     # or else the documents licensed to the project by name
-    # (/standard license ID REV <SPEAR_PROJECT_NAME>). Empty otherwise.
+    # (/standard license ID REV <SPEARKA_PROJECT_NAME>). Empty otherwise.
 
     if [ -n "$STANDARDS_STORE" ] || [ "$LICENSED" = 1 ]; then
         STD_PROFILE=public; [ "$LICENSED" = 1 ] && STD_PROFILE=private
         STORE_ARG=(); [ -n "$STANDARDS_STORE" ] && STORE_ARG=(--store "$STANDARDS_STORE")
-        "$BIN/spear-tools" stage-standards --profile "$STD_PROFILE" "${STORE_ARG[@]}" "$STAGE/standards"
-    elif [ -n "${SPEAR_PROJECT_NAME:-}" ]; then
-        "$BIN/spear-tools" stage-standards --profile reds --licensee "$SPEAR_PROJECT_NAME" \
+        "$BIN/spearka-tools" stage-standards --profile "$STD_PROFILE" "${STORE_ARG[@]}" "$STAGE/standards"
+    elif [ -n "${SPEARKA_PROJECT_NAME:-}" ]; then
+        "$BIN/spearka-tools" stage-standards --profile reds --licensee "$SPEARKA_PROJECT_NAME" \
             --licensed-only "$STAGE/standards"
     else
         mkdir -p "$STAGE/standards"

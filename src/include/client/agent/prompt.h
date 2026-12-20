@@ -10,10 +10,10 @@
  * snapshot; the local interpreter toolchain line; context files; the
  * conversation/model lines. The text comes from agent/hermes/prompt_text.
  *
- * Deviations, each because the part does not exist in SPEAR: the identity's
- * first sentence names SPEAR instead of Hermes Agent and its documentation
+ * Deviations, each because the part does not exist in SPEARKA: the identity's
+ * first sentence names SPEARKA instead of Hermes Agent and its documentation
  * pointer is omitted; the memory, skills, steering, profile and platform
- * paragraphs are omitted. SPEAR's project rules take the place of Hermes'
+ * paragraphs are omitted. SPEARKA's project rules take the place of Hermes'
  * context files, under Hermes' heading.
  */
 
@@ -35,7 +35,7 @@ struct prompt_build_opts {
 };
 
 /**
- * @brief Hermes' default identity, naming SPEAR as the agent.
+ * @brief Hermes' default identity, naming SPEARKA as the agent.
  *
  * @return The paragraph, shared and never modified.
  */

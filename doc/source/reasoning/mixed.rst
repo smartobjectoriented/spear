@@ -6,11 +6,11 @@ Mixed mode
 A **MIXED** request asks for a change that has to satisfy a bound standard:
 "make the encoder emit one acknowledgement per requested type, as the standard
 requires". It needs both sides — what the document requires and what the code
-does — and a change. SPEAR does not answer it with one loop doing two jobs. It
+does — and a change. SPEARKA does not answer it with one loop doing two jobs. It
 runs three passes around the :term:`coding core` and judges the result on evidence the
 model cannot supply.
 
-.. figure:: /img/SPEAR-Mixed.svg
+.. figure:: /img/SPEARKA-Mixed.svg
    :width: 100%
    :alt: The MIXED pipeline: normative pre-pass, cited provisions, structural
          coverage, applicability, constraint packet, coding core, final source
@@ -162,7 +162,7 @@ project is not evidence of what a standard requires.
 ========================================
 
 The frozen coding core (:ref:`implementation_mode`) makes the change, with its
-admitted coding tools and :term:`SpearHost` around it — exactly as for any implementation request.
+admitted coding tools and :term:`SpearkaHost` around it — exactly as for any implementation request.
 The constraints are guidance to it, not a policy it is held to. Then the
 **final source state** is fixed: its fingerprint is taken, and the
 :term:`implementation evidence` of the turn is computed (:ref:`evidence_verdicts`).
@@ -217,7 +217,7 @@ the count is not exact; when the statement goes on past the value; when the
 source assigns the subject anywhere in a way a literal cannot show (a compound
 assignment, an increment, a method call, its address taken, a call argument, an
 unpacking, a branch or a loop); or when two sites disagree. Comments and
-strings are ignored. SPEAR does not claim to prove arbitrary C or C++
+strings are ignored. SPEARKA does not claim to prove arbitrary C or C++
 semantics: a source shape it cannot read safely is *not demonstrated*, by
 design.
 

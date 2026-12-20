@@ -122,7 +122,7 @@ struct turn_context_select_turn_context_result {
  * The deployment's own file, never the repository's: commands, endpoints
  * and server names are not public material.
  *
- * @return SPEAR_CAPABILITIES_FILE when set and not empty, else
+ * @return SPEARKA_CAPABILITIES_FILE when set and not empty, else
  *         capabilities.json under the configuration directory.
  */
 
@@ -264,7 +264,7 @@ Registry *turn_context_capability_registry(TraceEmitter *trace,
  * @return The workspace, the selection of each phase and what each phase
  *         renders to; NULL with a pending error.
  * @exception OSError when a rule file cannot be read.
- * @exception ValueError when SPEAR_MAX_TOKENS is not an integer.
+ * @exception ValueError when SPEARKA_MAX_TOKENS is not an integer.
  * @exception Exception what the knowledge store, the capability registry or
  *            a gateway raises.
  */

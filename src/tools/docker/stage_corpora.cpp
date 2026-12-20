@@ -28,7 +28,7 @@ const char *const stage_corpora_build_suffixes[] = {
 	".dtb", ".cpio", ".cpio.gz", ".tar", ".zst", ".xz",
 };
 
-const char *const stage_corpora_from_repo[] = { "spear/claude" };
+const char *const stage_corpora_from_repo[] = { "spearka/claude" };
 
 /**
  * @brief Whether a string is one of a list.

@@ -57,7 +57,7 @@ replaces the same-named one of a lower layer (:ref:`knowledge_layers`). Typical 
    * - ``skills/improve-c-code-quality.md``
      - Refactoring guidance for C.
 
-Keeping these as files rather than as strings in ``spear-chat/chat.cpp`` means the
+Keeping these as files rather than as strings in ``spearka-chat/chat.cpp`` means the
 behaviour of the assistant can be adjusted without touching code, and the
 diff of a behavioural change is readable. Each one says where it applies — a
 rule in its header, a skill in its ``scope`` — and one that says nothing is
@@ -240,5 +240,5 @@ The deterministic selector is not the retrieval ranker. The CLI can also
 supply indexed corpus passages to a coding turn as leads. The current
 standalone self-improvement heuristic suppresses project RAG, injected
 history and workspace knowledge text for recognized independent requests
-about SPEAR itself. It does not change the working directory, the permission
+about SPEARKA itself. It does not change the working directory, the permission
 mode or the standard binding. See :doc:`/harness/exploration`.

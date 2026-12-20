@@ -1,4 +1,4 @@
-spear_block(eval client)
+spearka_block(eval client)
 add_subdirectory(abstention)
 add_subdirectory(capabilities)
 add_subdirectory(knowledge)

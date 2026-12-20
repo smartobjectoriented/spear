@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Commands SPEAR answers itself, from the coding core's terminal.
+ * Commands SPEARKA answers itself, from the coding core's terminal.
  *
  * A name is recognised lexically, where a shell would run it, without
  * parsing the shell. Once recognised, the command is answered whatever is
@@ -23,7 +23,7 @@
 /**
  * @brief Gives the names of the host commands.
  *
- * "spear-capability", "spear-knowledge" and "spear-status".
+ * "spearka-capability", "spearka-knowledge" and "spearka-status".
  *
  * @return The shared list: do not modify it.
  */
@@ -33,7 +33,7 @@ const Strv *host_commands_names(void)
 	static const Strv *names;
 
 	if (!names)
-		names = Strv::of("spear-capability", "spear-knowledge", "spear-status", NULL);
+		names = Strv::of("spearka-capability", "spearka-knowledge", "spearka-status", NULL);
 
 	return names;
 }

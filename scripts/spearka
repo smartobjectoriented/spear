@@ -1,0 +1,6 @@
+#!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
+# Expose only the standalone launcher through env.sh.
+HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+exec "$HERE/docker/spearka" "$@"

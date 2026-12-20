@@ -280,7 +280,7 @@ int claude_export_corpus_map(const char *tree, const char *root, const char *cor
 }
 
 /**
- * @brief Writes the rule that says what this session shares with SPEAR and how it arrives.
+ * @brief Writes the rule that says what this session shares with SPEARKA and how it arrives.
  *
  * @param corpus  The corpus name; NULL or "" for an unregistered tree.
  * @return The rule's text.
@@ -292,19 +292,19 @@ char *claude_export_knowledge_base(const char *corpus)
 
 	return sp_fmt(
 		"# Shared knowledge base\n\n"
-		"This session works on %s with the knowledge base SPEAR uses for it: "
+		"This session works on %s with the knowledge base SPEARKA uses for it: "
 		"the rules beside this one, the skills, the corpus index and the knowledge "
 		"recorded for the workspace.\n\n"
 		"- A request arrives with a `Retrieved Context` section when the corpus is "
 		"indexed: the passages that match it, each headed by its path relative to "
 		"the corpus root. Start from them; open the files they name rather than "
 		"searching the tree again.\n"
-		"- `search_corpus` (MCP server `spear-chat corpus`) searches the same index. Use "
+		"- `search_corpus` (MCP server `spearka-chat corpus`) searches the same index. Use "
 		"it for what the retrieved context does not cover, before grep or a walk "
 		"through the tree; `list_corpora` names what is indexed.\n"
 		"- A `Workspace knowledge` section carries what has been recorded about "
-		"this workspace. `spear-knowledge list` and `spear-knowledge show <id>` "
-		"print the records; `spear-knowledge propose '<json>'` suggests one, with "
+		"this workspace. `spearka-knowledge list` and `spearka-knowledge show <id>` "
+		"print the records; `spearka-knowledge propose '<json>'` suggests one, with "
 		"`kind`, `subject` and `statement`, which is used only once the operator "
 		"accepts it.\n",
 		tree);
@@ -493,7 +493,7 @@ int claude_export_write_tree(const Map *files, const char *directory)
  * @param flag   The option.
  * @param value  Receives its value, or NULL when the option is absent.
  * @return 0; -1 with a pending SystemExit when the option is last.
- * @exception SystemExit "spear-chat claude export: <flag> needs a value".
+ * @exception SystemExit "spearka-chat claude export: <flag> needs a value".
  */
 
 static int option(const Strv *argv, const char *flag, const char **value)
@@ -506,7 +506,7 @@ static int option(const Strv *argv, const char *flag, const char **value)
 		return 0;
 
 	if ((size_t)at + 1 >= argv->len) {
-		sp_raise_with(&SystemExit, spv_int(1), "spear-chat claude export: %s needs a value",
+		sp_raise_with(&SystemExit, spv_int(1), "spearka-chat claude export: %s needs a value",
 			      flag);
 
 		return -1;
@@ -548,7 +548,7 @@ static int run(const Strv *argv)
 	}
 
 	if (argv->contains("-h") || argv->contains("--help")) {
-		sp_eprint("usage: spear-chat claude export [--corpus NAME] [--tree DIR] [--out DIR]");
+		sp_eprint("usage: spearka-chat claude export [--corpus NAME] [--tree DIR] [--out DIR]");
 
 		return 2;
 	}
@@ -559,7 +559,7 @@ static int run(const Strv *argv)
 
 	if (!sp_empty(corpus) && !spv_has(projects, corpus)) {
 		listing = spv_keys(projects)->sorted();
-		sp_eprint("spear-chat claude export: no corpus named '%s' (known: %s)", corpus,
+		sp_eprint("spearka-chat claude export: no corpus named '%s' (known: %s)", corpus,
 			  listing->len ? sp_join(", ", listing) : "none");
 
 		return 2;
@@ -657,24 +657,24 @@ static int run(const Strv *argv)
 	session = Vec::create();
 
 	file = SP_NEW(struct claude_export_session_file);
-	file->name = "spear.learned.md";
+	file->name = "spearka.learned.md";
 	file->found = context_sources_learned_candidate(chat_settings_learned_rules_file());
 	if (!file->found)
 		return -1;
 	session->push(file);
 
 	file = SP_NEW(struct claude_export_session_file);
-	file->name = "spear.corpus-map.md";
+	file->name = "spearka.corpus-map.md";
 	file->found = context_sources_corpus_rule_candidates(parts);
 	session->push(file);
 
 	file = SP_NEW(struct claude_export_session_file);
-	file->name = "spear.project.md";
+	file->name = "spearka.project.md";
 	file->found = context_sources_metadata_candidates(here);
 	session->push(file);
 
 	files->update(claude_export_export_session(session));
-	files->set(".claude/rules/spear.knowledge-base.md",
+	files->set(".claude/rules/spearka.knowledge-base.md",
 		   claude_export_knowledge_base(corpus));
 
 	if (!sp_empty(directory)) {
@@ -684,14 +684,14 @@ static int run(const Strv *argv)
 		return -1;
 	}
 
-	sp_eprint("spear-chat claude export: %zu files for %s", Map::get_len(files),
+	sp_eprint("spearka-chat claude export: %zu files for %s", Map::get_len(files),
 		  !sp_empty(corpus) ? sp_fmt("'%s'", corpus) : "any tree");
 
 	return 0;
 }
 
 /**
- * @brief Entry point of spear-chat claude export.
+ * @brief Entry point of spearka-chat claude export.
  *
  * `--corpus NAME` selects what is exported, `--tree DIR` the working
  * directory whose map is read (the current one by default), `--out DIR` a

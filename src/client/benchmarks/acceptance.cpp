@@ -11,9 +11,9 @@
 #include <client/harness/tool_primitives.h>
 #include <common/sp_fs.h>
 
-/* spear-chat runs the tests as its acceptance-child command, staged as run_tests. */
+/* spearka-chat runs the tests as its acceptance-child command, staged as run_tests. */
 
-#define CHILD_PROGRAM "spear-chat"
+#define CHILD_PROGRAM "spearka-chat"
 #define CHILD_NAME "run_tests"
 
 /* One runner per timeout for the whole scoring process. */
@@ -228,7 +228,7 @@ static bool run_in(const char *directory, const char *root, const sp_val *tests,
  *
  * The workspace is duplicated into a temporary directory, without its
  * version-control data and build products (.build/, object files); the
- * spear-chat executable, found beside the running one, is copied under
+ * spearka-chat executable, found beside the running one, is copied under
  * ACCEPTANCE_ORACLE_DIR with the tests and run there as acceptance-child.
  * The temporary directory is removed before returning.
  *
@@ -271,7 +271,7 @@ bool acceptance_run_acceptance_tests(const char *root, const sp_val *tests, int6
 	if (!spv_len(tests))
 		return true;
 
-	directory = sp_fs_mkdtemp("spear-accept-", NULL, NULL);
+	directory = sp_fs_mkdtemp("spearka-accept-", NULL, NULL);
 
 	if (!directory)
 		return false;

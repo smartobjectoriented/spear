@@ -31,7 +31,7 @@ COPY --from=knowledge . $APP/knowledge/
 
 COPY --from=repo docker/projects.docker.json $APP/projects.json
 COPY --chmod=0777 --from=index . $APP/knowledge/index/project/
-ENV SPEAR_PROJECT_DB_PATH=$APP/knowledge/index/project
+ENV SPEARKA_PROJECT_DB_PATH=$APP/knowledge/index/project
 
 # The project's baked corpora, writable, at their registry-resolved paths.
 

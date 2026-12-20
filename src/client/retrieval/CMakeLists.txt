@@ -1,1 +1,1 @@
-spear_block(retrieval client)
+spearka_block(retrieval client)

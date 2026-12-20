@@ -92,12 +92,12 @@ sp_val *model_io_sanitize_history(const sp_val *history);
 /**
  * @brief Gives the context window the session plans against, in tokens.
  *
- * Starts as SPEAR_CTX when the environment sets it, else MODEL_IO_DEFAULT_CTX,
+ * Starts as SPEARKA_CTX when the environment sets it, else MODEL_IO_DEFAULT_CTX,
  * until model_io_set_ctx_limit() says otherwise.
  *
- * @return The window; 0 with a pending error on the first call when SPEAR_CTX
+ * @return The window; 0 with a pending error on the first call when SPEARKA_CTX
  *         is not an integer.
- * @exception ValueError when SPEAR_CTX is not an integer.
+ * @exception ValueError when SPEARKA_CTX is not an integer.
  */
 
 int64_t model_io_ctx_limit(void);
@@ -113,7 +113,7 @@ void model_io_set_ctx_limit(int64_t tokens);
 /**
  * @brief Says where the context window came from.
  *
- * Starts as "SPEAR_CTX" or "default", so that a fallback is never mistaken
+ * Starts as "SPEARKA_CTX" or "default", so that a fallback is never mistaken
  * for what the server reported.
  *
  * @return The source.
@@ -157,7 +157,7 @@ int64_t model_io_served_context_window(const char *api_base, double timeout, con
 typedef int64_t (*model_io_discover_fn)(void *ctx, const char *api_base, const char **where);
 
 /**
- * @brief Settles the context window: an explicit SPEAR_CTX, else the server, else the default.
+ * @brief Settles the context window: an explicit SPEARKA_CTX, else the server, else the default.
  *
  * The source is reported as it is. A fallback says it is a fallback and why;
  * it is never presented as something the server said.
@@ -169,9 +169,9 @@ typedef int64_t (*model_io_discover_fn)(void *ctx, const char *api_base, const c
  * @param discover      Asks the server; NULL for model_io_served_context_window()
  *                      with its usual timeout.
  * @param discover_ctx  Passed to @p discover.
- * @param source        Receives "SPEAR_CTX", "server <endpoint>" or "default: <why>".
+ * @param source        Receives "SPEARKA_CTX", "server <endpoint>" or "default: <why>".
  * @return The window in tokens; 0 with a pending error.
- * @exception ValueError when SPEAR_CTX is set and is not an integer.
+ * @exception ValueError when SPEARKA_CTX is set and is not an integer.
  */
 
 int64_t model_io_resolve_context_window(const sp_val *env, const char *api_base,

@@ -17,7 +17,7 @@
 
 static void test_migrate(void)
 {
-	char *dir = sp_fs_mkdtemp("spear-test-migration-", NULL, NULL);
+	char *dir = sp_fs_mkdtemp("spearka-test-migration-", NULL, NULL);
 	char *notes = sp_path_join(dir, "notes.md", NULL);
 	KnowledgeStore *store;
 	static const enum lifecycle wanted[] = { LIFECYCLE_PROPOSED, LIFECYCLE_ACTIVE };

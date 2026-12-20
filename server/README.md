@@ -1,4 +1,4 @@
-# server/ — the generic server side of SPEAR
+# server/ — the generic server side of SPEARKA
 
 What runs on the machine that holds the GPU. Public, and deliberately
 ignorant of any particular deployment: every path, port and size comes from

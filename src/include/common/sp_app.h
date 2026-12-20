@@ -102,7 +102,7 @@ const Strv *sp_app_argv(void);
 /**
  * @brief The name the program was started as, without its directory.
  *
- * @return The base name of argv[0]; "spear" before sp_app_init().
+ * @return The base name of argv[0]; "spearka" before sp_app_init().
  */
 
 const char *sp_app_prog(void);
@@ -118,7 +118,7 @@ const char *sp_app_exe(void);
 /**
  * @brief Directory holding the harness executables.
  *
- * @return SPEAR_BIN_DIR when set and not empty, else the directory of the
+ * @return SPEARKA_BIN_DIR when set and not empty, else the directory of the
  *         running executable.
  */
 
@@ -127,7 +127,7 @@ const char *sp_app_bin_dir(void);
 /**
  * @brief Path of another harness executable, to start it as a child.
  *
- * @param name  Executable name, e.g. "spear-chat corpus index-dir".
+ * @param name  Executable name, e.g. "spearka-chat corpus index-dir".
  * @return name under sp_app_bin_dir(); whether it exists is not checked.
  */
 
@@ -136,7 +136,7 @@ char *sp_app_program(const char *name);
 /**
  * @brief Root of the tree holding client/, server/ and scripts/.
  *
- * @return SPEAR_ROOT when set and not empty, else the tree the program was
+ * @return SPEARKA_ROOT when set and not empty, else the tree the program was
  *         built from.
  */
 
@@ -149,7 +149,7 @@ const char *sp_app_root(void);
  * and no machine setting is read from here: see sp_app_config_dir() and
  * sp_app_state_dir().
  *
- * @return SPEAR_APP_DIR when set and not empty, else client/ under
+ * @return SPEARKA_APP_DIR when set and not empty, else client/ under
  *         sp_app_root().
  */
 
@@ -169,8 +169,8 @@ char *sp_app_file(const char *relative);
  * @brief Where this machine's configuration lives: local.conf, the corpus
  *        registry and the active-*.conf choices.
  *
- * @return SPEAR_CONFIG_DIR when set and not empty, else
- *         $XDG_CONFIG_HOME/spear, else ~/.config/spear; not created.
+ * @return SPEARKA_CONFIG_DIR when set and not empty, else
+ *         $XDG_CONFIG_HOME/spearka, else ~/.config/spearka; not created.
  */
 
 const char *sp_app_config_dir(void);
@@ -179,8 +179,8 @@ const char *sp_app_config_dir(void);
  * @brief Where everything a session accumulates lives: history, audit trail,
  *        knowledge and the retrieval index.
  *
- * @return SPEAR_STATE_DIR when set and not empty, else
- *         $XDG_STATE_HOME/spear, else ~/.local/state/spear; not created.
+ * @return SPEARKA_STATE_DIR when set and not empty, else
+ *         $XDG_STATE_HOME/spearka, else ~/.local/state/spearka; not created.
  */
 
 const char *sp_app_state_dir(void);

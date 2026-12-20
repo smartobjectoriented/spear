@@ -4,17 +4,17 @@ skinparam linetype polyline
 
 actor "ChatGPT" as chatgpt
 
-component "spear-chat\nsupervisor local" as sup
-component "spear-chat\nbridge serve" as brg
-component "spear-chat\n(the chat)" as rag
-component "spear-chat corpus\nmcp, reindex" as corpus
-component "spear-embed-server" as emb
+component "spearka-chat\nsupervisor local" as sup
+component "spearka-chat\nbridge serve" as brg
+component "spearka-chat\n(the chat)" as rag
+component "spearka-chat corpus\nmcp, reindex" as corpus
+component "spearka-embed-server" as emb
 component "bootstrap-runtime.sh\n~--verify ~--probe" as probe
 component "llama-server\n(chat model)" as llama_chat
 component "llama-server\n(embedding models)" as llama_emb
 component "controller.py\n(browser controller)" as bctl
 component "Playwright MCP\n(mcp --extension)" as pw
-component "SPEAR Chrome\n(extension)" as ext
+component "SPEARKA Chrome\n(extension)" as ext
 component "native-host.py" as nhost
 
 interface "MCP over HTTP\n/mcp" as i_bridge
@@ -30,7 +30,7 @@ interface "Native Messaging\nch.spear.chrome" as i_nm
 brg - i_bridge
 chatgpt ..> i_bridge
 sup ..> i_bridge : BridgeClient
-brg ..> rag : SpearProcess
+brg ..> rag : SpearkaProcess
 
 corpus -up- i_corpus
 llama_chat - i_chat

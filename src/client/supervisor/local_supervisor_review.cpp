@@ -132,7 +132,7 @@ static char *text_of(const sp_val *value)
 }
 
 /**
- * @brief Reads the seconds a review may take from SPEAR_REVIEW_TIMEOUT.
+ * @brief Reads the seconds a review may take from SPEARKA_REVIEW_TIMEOUT.
  *
  * @param given  The caller's timeout; NULL to read the environment.
  * @param out    Receives the seconds.
@@ -148,7 +148,7 @@ static int resolve_timeout(const sp_val *given, double *out)
 		return 0;
 	}
 
-	*out = sp_to_float(sp_env_get("SPEAR_REVIEW_TIMEOUT", "120"));
+	*out = sp_to_float(sp_env_get("SPEARKA_REVIEW_TIMEOUT", "120"));
 
 	return sp_err() ? -1 : 0;
 }
@@ -176,7 +176,7 @@ const char *local_supervisor_review_validate_endpoint(const char *api_base, cons
 	base = sp_rstrip_chars(sp_strip(sp_or(api_base, "")), "/");
 
 	if (!*base)
-		return static_cast<const char*>(sp_raise(&ReviewConfigError, "no review endpoint: set SPEAR_API_BASE or "
+		return static_cast<const char*>(sp_raise(&ReviewConfigError, "no review endpoint: set SPEARKA_API_BASE or "
 				"--api-base to the local OpenAI-compatible endpoint"));
 
 	parsed = Url::split(base);
@@ -233,7 +233,7 @@ int local_supervisor_review_require_explicit_model(const char *api_base, const c
 	if (!model || !*sp_strip(model))
 		return SP_RAISE_INT(&ReviewConfigError,
 				    "no model named: --reviewer local against a live endpoint needs "
-				    "the served model (--model or SPEAR_MODEL_NAME); the reviewer "
+				    "the served model (--model or SPEARKA_MODEL_NAME); the reviewer "
 				    "never falls back to a default model");
 
 	*base_out = base;
@@ -862,7 +862,7 @@ static sp_val *model_evaluate(void *ctx, const sp_val *plan, const sp_val *item,
  * @param ctx       Receives the pointer to pass to it.
  * @return 0, or -1 with a pending error.
  * @exception ReviewConfigError when the endpoint or the model is refused.
- * @exception ValueError when SPEAR_REVIEW_TIMEOUT is not a number.
+ * @exception ValueError when SPEARKA_REVIEW_TIMEOUT is not a number.
  */
 
 int local_supervisor_review_model_reviewer(
@@ -922,7 +922,7 @@ const char *local_supervisor_review_validate_openai_model(const char *model)
 	if (!model || !*sp_strip(model))
 		return static_cast<const char*>(sp_raise(&ReviewConfigError,
 				"no model named: --reviewer openai needs --model or "
-				"SPEAR_SUPERVISOR_OPENAI_MODEL; there is no default model for "
+				"SPEARKA_SUPERVISOR_OPENAI_MODEL; there is no default model for "
 				"the remote review"));
 
 	return sp_strip(model);
@@ -1073,7 +1073,7 @@ static sp_val *openai_evaluate(void *ctx, const sp_val *plan, const sp_val *item
  * @param opener_ctx  Passed to opener.
  * @return The wiring; NULL with a pending error.
  * @exception ReviewConfigError when the model or the key is missing.
- * @exception ValueError when SPEAR_REVIEW_TIMEOUT is not a number.
+ * @exception ValueError when SPEARKA_REVIEW_TIMEOUT is not a number.
  */
 
 static struct openai_wiring *openai_wire(const char *model, const char *api_key,
@@ -1090,7 +1090,7 @@ static struct openai_wiring *openai_wire(const char *model, const char *api_key,
 
 	if (!api_key || !*sp_strip(api_key))
 		return static_cast<struct openai_wiring*>(sp_raise(&ReviewConfigError,
-				"no API key: set SPEAR_SUPERVISOR_OPENAI_API_KEY in the "
+				"no API key: set SPEARKA_SUPERVISOR_OPENAI_API_KEY in the "
 				"operator's own environment; the supervisor never reads a "
 				"key from disk and never asks the worker for one"));
 
@@ -1121,7 +1121,7 @@ static struct openai_wiring *openai_wire(const char *model, const char *api_key,
  * @param ctx       Receives the pointer to pass to it.
  * @return 0, or -1 with a pending error.
  * @exception ReviewConfigError when the model or the key is missing.
- * @exception ValueError when SPEAR_REVIEW_TIMEOUT is not a number.
+ * @exception ValueError when SPEARKA_REVIEW_TIMEOUT is not a number.
  */
 
 int local_supervisor_review_openai_reviewer(
@@ -1423,7 +1423,7 @@ static const char *local_repair(void *ctx, const sp_val *plan, const sp_val *ite
  * @param ctx     Receives the pointer to pass to it.
  * @return 0, or -1 with a pending error.
  * @exception ReviewConfigError when the endpoint or the model is refused.
- * @exception ValueError when SPEAR_REVIEW_TIMEOUT is not a number.
+ * @exception ValueError when SPEARKA_REVIEW_TIMEOUT is not a number.
  */
 
 int local_supervisor_review_local_repairer(
@@ -1510,7 +1510,7 @@ static const char *openai_repair(void *ctx, const sp_val *plan, const sp_val *it
  * @param ctx     Receives the pointer to pass to it.
  * @return 0, or -1 with a pending error.
  * @exception ReviewConfigError when the model or the key is missing.
- * @exception ValueError when SPEAR_REVIEW_TIMEOUT is not a number.
+ * @exception ValueError when SPEARKA_REVIEW_TIMEOUT is not a number.
  */
 
 int local_supervisor_review_openai_repairer(

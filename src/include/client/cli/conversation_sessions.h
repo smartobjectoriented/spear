@@ -4,7 +4,7 @@
  * Named conversations on one corpus, and the lock that keeps each to one
  * process.
  *
- * Two spear-chat processes on the same tree would read and rewrite the same
+ * Two spearka-chat processes on the same tree would read and rewrite the same
  * history file, the last to save winning. A conversation therefore has a
  * name; the unnamed one keeps the file it always had, so nothing changes for
  * whoever never names one.

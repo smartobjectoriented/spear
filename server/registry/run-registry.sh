@@ -1,7 +1,7 @@
 #!/bin/bash
 # Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
 #
-# Run the private image registry the workstations pull SPEAR images from.
+# Run the private image registry the workstations pull SPEARKA images from.
 #
 #     server/registry/run-registry.sh --host NAME [--san NAME|IP]... \
 #         [--dir DIR] [--port PORT] [--user NAME] [--name CONTAINER]
@@ -13,15 +13,15 @@
 #     auth/htpasswd    the accounts, bcrypt
 #
 # What is missing is created: a self-signed certificate for --host and every
-# --san, valid ten years, and an account --user (default spear) whose password
-# is SPEAR_REGISTRY_PASSWORD, or one generated here and printed once. What
+# --san, valid ten years, and an account --user (default spearka) whose password
+# is SPEARKA_REGISTRY_PASSWORD, or one generated here and printed once. What
 # exists is kept, so a rerun only restarts the container. The secrets stay in
 # DIR: workstations receive certs/domain.crt as their registry-ca.crt
-# (scripts/spear-client-setup.sh) and the password from the operator.
+# (scripts/spearka-client-setup.sh) and the password from the operator.
 
 set -euo pipefail
 
-DIR="$HOME/spear/registry" HOST="" PORT=5000 USER_NAME=spear NAME=spear-registry
+DIR="$HOME/spear/registry" HOST="" PORT=5000 USER_NAME=spearka NAME=spearka-registry
 SANS=()
 
 die() { echo "run-registry.sh: $*" >&2; exit 1; }
@@ -61,7 +61,7 @@ if [ ! -s "$DIR/certs/domain.crt" ] || [ ! -s "$DIR/certs/domain.key" ]; then
 fi
 
 if [ ! -s "$DIR/auth/htpasswd" ]; then
-	password="${SPEAR_REGISTRY_PASSWORD:-}"
+	password="${SPEARKA_REGISTRY_PASSWORD:-}"
 	generated=
 	if [ -z "$password" ]; then
 		password="$(openssl rand -hex 12)"
@@ -86,7 +86,7 @@ docker run -d --name "$NAME" --restart always -p "$PORT:5000" \
 	-e REGISTRY_HTTP_TLS_CERTIFICATE=/certs/domain.crt \
 	-e REGISTRY_HTTP_TLS_KEY=/certs/domain.key \
 	-e REGISTRY_AUTH=htpasswd \
-	-e REGISTRY_AUTH_HTPASSWD_REALM=spear \
+	-e REGISTRY_AUTH_HTPASSWD_REALM=spearka \
 	-e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd \
 	-e REGISTRY_STORAGE_DELETE_ENABLED=true \
 	registry:2 >/dev/null

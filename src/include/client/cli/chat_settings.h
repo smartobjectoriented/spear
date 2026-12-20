@@ -143,7 +143,7 @@ const char *chat_settings_root_dir(void);
 /**
  * @brief Gives the endpoint the model is reached at.
  *
- * @return SPEAR_API_BASE when set, else "http://127.0.0.1:8080/v1".
+ * @return SPEARKA_API_BASE when set, else "http://127.0.0.1:8080/v1".
  */
 
 const char *chat_settings_llama_server_url(void);
@@ -151,7 +151,7 @@ const char *chat_settings_llama_server_url(void);
 /**
  * @brief Gives the directory of the retrieval index the session writes.
  *
- * @return SPEAR_DB_PATH when set, else vector-store under the state
+ * @return SPEARKA_DB_PATH when set, else vector-store under the state
  *         directory (a temporary one in a test run).
  */
 
@@ -164,7 +164,7 @@ const char *chat_settings_db_path(void);
  * as opposed to what the session ships with. The directory exists once this
  * returns.
  *
- * @return SPEAR_STATE_DIR when set and not empty; a temporary one in a test
+ * @return SPEARKA_STATE_DIR when set and not empty; a temporary one in a test
  *         run; else the per-user default of sp_app_state_dir().
  */
 
@@ -173,7 +173,7 @@ const char *chat_settings_state_dir(void);
 /**
  * @brief Gives the index an image ships, read after the session's own.
  *
- * @return SPEAR_SHIPPED_DB_PATH, "" when unset.
+ * @return SPEARKA_SHIPPED_DB_PATH, "" when unset.
  */
 
 const char *chat_settings_shipped_db_path(void);
@@ -181,7 +181,7 @@ const char *chat_settings_shipped_db_path(void);
 /**
  * @brief Gives the index a project ships.
  *
- * @return SPEAR_PROJECT_DB_PATH, "" when unset.
+ * @return SPEARKA_PROJECT_DB_PATH, "" when unset.
  */
 
 const char *chat_settings_project_db_path(void);
@@ -260,7 +260,7 @@ TrainingStore *chat_settings_training_store(void);
 /**
  * @brief Gives the store of ingested standards.
  *
- * @return The store rooted at SPEAR_STANDARDS_ROOT when set and not empty,
+ * @return The store rooted at SPEARKA_STANDARDS_ROOT when set and not empty,
  *         else at standards under the state directory.
  */
 

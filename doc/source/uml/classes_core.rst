@@ -42,7 +42,7 @@ Coding Core: the loop and its host
 the core does not depend on a backend class. ``Host`` (``agent/host.h``) is
 the only door to the outside: its public operations are non-virtual and call
 the protected ``*_hook`` methods, a template method that lets the base class
-apply common checks while ``SpearHost`` (``harness/``) or a test fake supplies
+apply common checks while ``SpearkaHost`` (``harness/``) or a test fake supplies
 the policy. Every call ends as a ``ToolRecord``, the source for evidence,
 training and replay; ``CoreResult`` aggregates them. Tool handlers are
 ``dispatch_handler`` entries in a table (``agent/dispatch.h``), looked up by

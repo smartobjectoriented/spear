@@ -4,7 +4,7 @@ autonumber
 participant "loop_run /\nrun_calls" as Loop
 participant "ToolCallGuardrailController" as Guard
 participant "dispatch" as Disp
-participant "SpearHost" as Host
+participant "SpearkaHost" as Host
 participant "tool_routing ports\n(coding_turn)" as Ports
 participant "ToolRouter" as Router
 participant "session_workspace" as WS

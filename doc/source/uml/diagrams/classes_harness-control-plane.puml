@@ -20,13 +20,13 @@ package "harness" {
     + {abstract} run(command, text) : int64_t
   }
 
-  class SpearHost {
+  class SpearkaHost {
     + capabilities : ControlPlaneDoor*
     + knowledge : ControlPlaneDoor*
     + status : ControlPlaneDoor*
-    + state : spear_host_state*
-    + {static} create(const spear_host_opts*) : SpearHost*
-    + {static} from_host(Host*) : SpearHost*
+    + state : spearka_host_state*
+    + {static} create(const spearka_host_opts*) : SpearkaHost*
+    + {static} from_host(Host*) : SpearkaHost*
     + {static} execute_tool(...) : const char*
     + authorize(name, arguments) : const char*
     + resolve_read(path, refusal) : const char*
@@ -36,14 +36,14 @@ package "harness" {
     + {static} delete_file(...) : const char*
     + {static} web(...) : const char*
     + {static} run_command(...) : CommandOutcome*
-    + {static} after_tool(SpearHost*, ToolRecord*)
+    + {static} after_tool(SpearkaHost*, ToolRecord*)
     # authorize_hook(name, arguments) : const char*
     # run_command_hook(...) : CommandOutcome*
     # browser_hook(name, arguments, status) : const char*
     # execute_tool_hook(...) : const char*
   }
 
-  struct spear_host_opts {
+  struct spearka_host_opts {
     workspace_root : const char*
     authorize : control_plane_authorize_fn
     resolve : control_plane_resolve_fn
@@ -71,12 +71,12 @@ package "harness" {
 
 Object <|-- ControlPlaneDoor
 Object <|-- Host
-Host <|-- SpearHost
+Host <|-- SpearkaHost
 ControlPlaneDoor <|-- RuntimeStatusDoor
 ControlPlaneDoor <|-- Gateway
 ControlPlaneDoor <|-- WorkspaceKnowledgeDoor
-SpearHost o-- "0..3" ControlPlaneDoor : doors
-SpearHost ..> spear_host_opts : built from
-SpearHost ..> ToolRecord
-SpearHost ..> CommandOutcome
+SpearkaHost o-- "0..3" ControlPlaneDoor : doors
+SpearkaHost ..> spearka_host_opts : built from
+SpearkaHost ..> ToolRecord
+SpearkaHost ..> CommandOutcome
 @enduml

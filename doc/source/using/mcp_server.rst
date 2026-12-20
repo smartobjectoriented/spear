@@ -3,14 +3,14 @@
 The index as an MCP server
 ##########################
 
-The corpus index is not reserved to SPEAR's own sessions. ``spear-mcp`` serves
+The corpus index is not reserved to SPEARKA's own sessions. ``spearka-mcp`` serves
 it over the Model Context Protocol, so any MCP client -- another assistant, an
 editor -- searches the same corpora with the same retrieval: dense and lexical
 candidates fused by rank, over one corpus or the federation it declares.
 
 .. code-block:: console
 
-   $ docker run --rm -i --entrypoint spear-mcp <image> --corpus <name>
+   $ docker run --rm -i --entrypoint spearka-mcp <image> --corpus <name>
 
 The server speaks on stdin and stdout and exits when its input closes. It
 needs no mounted tree and no model endpoint: the image carries the index and
@@ -37,7 +37,7 @@ federated sub-corpus included (``linux/linux/drivers/...``). That is how the
 client's own checkout of the same tree names the file, so the client can open
 it directly.
 
-``--corpus``, or ``SPEAR_MCP_CORPUS``, names the corpus a search uses when it
+``--corpus``, or ``SPEARKA_MCP_CORPUS``, names the corpus a search uses when it
 does not say. Without it, a search has to name one unless the image holds a
 single indexed corpus.
 
@@ -51,7 +51,7 @@ whatever already provides both, and ``ssh`` does:
 
 .. code-block:: console
 
-   $ ssh <host> docker run --rm -i --entrypoint spear-mcp <image> --corpus <name>
+   $ ssh <host> docker run --rm -i --entrypoint spearka-mcp <image> --corpus <name>
 
 Registered as the command of a stdio MCP server, that line is the whole
 deployment: no port is opened on the host, and who may search is who may log
@@ -65,12 +65,12 @@ Rules and skills for Claude Code
 ********************************
 
 The index is one half of what an image knows about a project; its rules and
-skills are the other. ``spear-chat claude export`` writes the ones that apply
+skills are the other. ``spearka-chat claude export`` writes the ones that apply
 to a corpus as Claude Code project files, on stdout as a tar:
 
 .. code-block:: console
 
-   $ ssh <host> docker run --rm --entrypoint spear-claude-export <image> \
+   $ ssh <host> docker run --rm --entrypoint spearka-claude-export <image> \
          --corpus <name> | tar -x -C <project tree>
 
 .. list-table::
@@ -79,7 +79,7 @@ to a corpus as Claude Code project files, on stdout as a tar:
 
    * - File
      - From
-   * - ``.claude/rules/spear-<rule>.md``
+   * - ``.claude/rules/spearka-<rule>.md``
      - a ``rules.d`` file whose scope is global, the corpus, one it federates
        or a family it declares; a ``paths`` header is carried over
    * - ``.claude/skills/<skill>/SKILL.md``
@@ -99,10 +99,10 @@ wrote before and touches no other.
 Not the session bridge
 **********************
 
-``spear-mcp`` is the corpus index served to any MCP client, over stdio, and it
+``spearka-mcp`` is the corpus index served to any MCP client, over stdio, and it
 serves nothing but search.  It is a different server from the ChatGPT session
-bridge (``spear-chat bridge serve`` / ``spear-connect``, :ref:`bridge`): the bridge
-launches real ``spear-chat`` sessions over HTTP, starts and messages them and
+bridge (``spearka-chat bridge serve`` / ``spearka-connect``, :ref:`bridge`): the bridge
+launches real ``spearka-chat`` sessions over HTTP, starts and messages them and
 reads their turns back, and needs the loopback token and an operator-opened
 tunnel to reach ChatGPT.  Neither is the local supervisor (:ref:`local_supervisor`),
 though the bridge also serves its ``supervisor_status`` and ``supervisor_start``

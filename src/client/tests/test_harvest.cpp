@@ -186,7 +186,7 @@ static void test_system(void)
 	SP_EXPECT(fd >= 0);
 	close(fd);
 	sp_fs_write_text(path, "SYS");
-	setenv("SPEAR_EVAL_SYSTEM_PROMPT", path, 1);
+	setenv("SPEARKA_EVAL_SYSTEM_PROMPT", path, 1);
 	SP_EXPECT_STR(harvest_system(), "SYS");
 	unlink(path);
 }

@@ -322,7 +322,7 @@ static const char *validate_project(const char *project)
 
 	if (!Re::fullmatch_p(PROJECT_RE, 0, project))
 		return static_cast<const char*>(sp_raise(&GitLabMRConfigError,
-				"SPEAR_GITLAB_PROJECT must be a GitLab project path of the form "
+				"SPEARKA_GITLAB_PROJECT must be a GitLab project path of the form "
 				"group/project (e.g. mecatronyx/opencnc/opencn-ng)"));
 
 	return project;
@@ -353,20 +353,20 @@ static const char *validate_base_url(const char *base_url)
 
 	if (!sp_streq(parts->scheme, "https"))
 		return static_cast<const char*>(sp_raise(&GitLabMRConfigError,
-				"SPEAR_GITLAB_BASE_URL must use the https scheme"));
+				"SPEARKA_GITLAB_BASE_URL must use the https scheme"));
 
 	if (sp_empty(parts->netloc) || !sp_empty(parts->username()) ||
 	    !sp_empty(parts->password()))
 		return static_cast<const char*>(sp_raise(&GitLabMRConfigError,
-				"SPEAR_GITLAB_BASE_URL must be a bare HTTPS host with a path"));
+				"SPEARKA_GITLAB_BASE_URL must be a bare HTTPS host with a path"));
 
 	if (!sp_empty(parts->query) || !sp_empty(parts->fragment))
 		return static_cast<const char*>(sp_raise(&GitLabMRConfigError,
-				"SPEAR_GITLAB_BASE_URL must not carry a query or fragment"));
+				"SPEARKA_GITLAB_BASE_URL must not carry a query or fragment"));
 
 	if (sp_empty(sp_strip_chars(parts->path, "/")))
 		return static_cast<const char*>(sp_raise(&GitLabMRConfigError,
-				"SPEAR_GITLAB_BASE_URL must include an API path such as /api/v4"));
+				"SPEARKA_GITLAB_BASE_URL must include an API path such as /api/v4"));
 
 	return sp_rstrip_chars(base_url, "/");
 }
@@ -624,7 +624,7 @@ GitlabMrClient *GitlabMrClient::create(const char *project, const char *token,
 
 	if (sp_empty(token))
 		return static_cast<GitlabMrClient*>(sp_raise(&GitLabMRConfigError, "no GitLab token configured; set "
-						      "SPEAR_GITLAB_TOKEN or SPEAR_GITLAB_TOKEN_FILE"));
+						      "SPEARKA_GITLAB_TOKEN or SPEARKA_GITLAB_TOKEN_FILE"));
 
 	self->token = token;
 	self->base = validate_base_url(base_url);
@@ -658,7 +658,7 @@ static const char *env_value(const sp_val *env, const char *name)
 }
 
 /**
- * @brief The configured token: SPEAR_GITLAB_TOKEN, else the content of SPEAR_GITLAB_TOKEN_FILE.
+ * @brief The configured token: SPEARKA_GITLAB_TOKEN, else the content of SPEARKA_GITLAB_TOKEN_FILE.
  *
  * @param env  The dict standing for the environment; NULL for the process's.
  * @return The token, stripped; "" when none is configured; NULL with a pending error.
@@ -667,8 +667,8 @@ static const char *env_value(const sp_val *env, const char *name)
 
 static const char *env_token(const sp_val *env)
 {
-	const char *token = sp_strip(env_value(env, "SPEAR_GITLAB_TOKEN"));
-	const char *token_file = sp_strip(env_value(env, "SPEAR_GITLAB_TOKEN_FILE"));
+	const char *token = sp_strip(env_value(env, "SPEARKA_GITLAB_TOKEN"));
+	const char *token_file = sp_strip(env_value(env, "SPEARKA_GITLAB_TOKEN_FILE"));
 	struct sp_bytes *data;
 
 	if (!sp_empty(token) || sp_empty(token_file))
@@ -685,14 +685,14 @@ static const char *env_token(const sp_val *env)
 		sp_err_clear();
 
 		return static_cast<const char*>(sp_raise(&GitLabMRConfigError,
-				"the configured SPEAR_GITLAB_TOKEN_FILE could not be read"));
+				"the configured SPEARKA_GITLAB_TOKEN_FILE could not be read"));
 	}
 
 	token = sp_strip(sp_utf8_replace((const char *)data->data, data->len));
 
 	if (sp_empty(token) || data->len > GITLAB_MR_MAX_TOKEN_FILE_BYTES)
 		return static_cast<const char*>(sp_raise(&GitLabMRConfigError,
-				"the configured SPEAR_GITLAB_TOKEN_FILE is empty or too "
+				"the configured SPEARKA_GITLAB_TOKEN_FILE is empty or too "
 				"large to be a token"));
 
 	return token;
@@ -702,7 +702,7 @@ static const char *env_token(const sp_val *env)
  * @brief Builds a client from operator configuration.
  *
  * @param env              The dict standing for the environment; NULL for the process's.
- * @param require_project  SPEAR_GITLAB_PROJECT must be set.
+ * @param require_project  SPEARKA_GITLAB_PROJECT must be set.
  * @return The client; NULL with a pending error.
  * @exception GitLabMRConfigError when a value is missing or refused.
  */
@@ -710,16 +710,16 @@ static const char *env_token(const sp_val *env)
 static GitlabMrClient *client_from_env(const sp_val *env, bool require_project)
 {
 	const char *token = env_token(env);
-	const char *project = sp_strip(env_value(env, "SPEAR_GITLAB_PROJECT"));
-	const char *group = sp_strip(env_value(env, "SPEAR_GITLAB_GROUP"));
-	const char *base_url = env_value(env, "SPEAR_GITLAB_BASE_URL");
+	const char *project = sp_strip(env_value(env, "SPEARKA_GITLAB_PROJECT"));
+	const char *group = sp_strip(env_value(env, "SPEARKA_GITLAB_GROUP"));
+	const char *base_url = env_value(env, "SPEARKA_GITLAB_BASE_URL");
 	GitlabMrClient *self;
 
 	if (!token)
 		return NULL;
 
 	if (sp_empty(project) && require_project)
-		return static_cast<GitlabMrClient*>(sp_raise(&GitLabMRConfigError, "SPEAR_GITLAB_PROJECT is not configured"));
+		return static_cast<GitlabMrClient*>(sp_raise(&GitLabMRConfigError, "SPEARKA_GITLAB_PROJECT is not configured"));
 
 	if (sp_empty(project)) {
 		/* An API-only client: validated as a client of a placeholder project. */
@@ -746,8 +746,8 @@ static GitlabMrClient *client_from_env(const sp_val *env, bool require_project)
 /**
  * @brief Builds a client from operator configuration.
  *
- * Reads SPEAR_GITLAB_PROJECT, SPEAR_GITLAB_TOKEN, SPEAR_GITLAB_TOKEN_FILE
- * (only when no token is set; a bounded read) and SPEAR_GITLAB_BASE_URL.
+ * Reads SPEARKA_GITLAB_PROJECT, SPEARKA_GITLAB_TOKEN, SPEARKA_GITLAB_TOKEN_FILE
+ * (only when no token is set; a bounded read) and SPEARKA_GITLAB_BASE_URL.
  *
  * @param env  A dict standing for the environment; NULL reads the process environment.
  * @return The client; NULL with a pending error on failure.
@@ -764,8 +764,8 @@ GitlabMrClient *GitlabMrClient::from_env(const sp_val *env)
 /**
  * @brief Builds a client for the general API tools from operator configuration.
  *
- * As from_env(), but SPEAR_GITLAB_PROJECT is optional: without it, paths
- * name their project themselves. SPEAR_GITLAB_GROUP, else the project's
+ * As from_env(), but SPEARKA_GITLAB_PROJECT is optional: without it, paths
+ * name their project themselves. SPEARKA_GITLAB_GROUP, else the project's
  * top-level namespace, is what :group expands to.
  *
  * @param env  A dict standing for the environment; NULL reads the process environment.

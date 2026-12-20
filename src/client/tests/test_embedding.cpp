@@ -108,22 +108,22 @@ static void test_config_and_protocol(void)
 	env->set("HF_HUB_OFFLINE", (void*)("0"));
 	SP_EXPECT(!embedding_should_go_offline("BAAI/bge-m3", env));
 
-	sp_env_set("SPEAR_EMBED_MODEL", "BAAI/bge-m3");
+	sp_env_set("SPEARKA_EMBED_MODEL", "BAAI/bge-m3");
 	SP_EXPECT_STR(embedding_active_model(), "BAAI/bge-m3");
-	sp_env_set("SPEAR_EMBED_MODEL", "nope/model");
+	sp_env_set("SPEARKA_EMBED_MODEL", "nope/model");
 	SP_EXPECT_STR(embedding_active_model(), EMBEDDING_DEFAULT);
-	sp_env_unset("SPEAR_EMBED_MODEL");
+	sp_env_unset("SPEARKA_EMBED_MODEL");
 
-	sp_env_set("SPEAR_EMBED_REMOTE_CMD", "  run \"~/w x/worker.bin\" ");
+	sp_env_set("SPEARKA_EMBED_REMOTE_CMD", "  run \"~/w x/worker.bin\" ");
 	argv = embedding_remote_command();
 	SP_EXPECT_STR(sp_json_dumps(spv_from_strv(argv)), "[\"run\", \"~/w x/worker.bin\"]");
-	sp_env_set("SPEAR_EMBED_REMOTE_CMD", " ");
+	sp_env_set("SPEARKA_EMBED_REMOTE_CMD", " ");
 	SP_EXPECT(embedding_remote_command() == NULL && !sp_err());
-	sp_env_set("SPEAR_EMBED_REMOTE", " ");
+	sp_env_set("SPEARKA_EMBED_REMOTE", " ");
 	SP_EXPECT(embedding_remote_target() == NULL);
-	sp_env_set("SPEAR_EMBED_REMOTE", " gpu-host ");
+	sp_env_set("SPEARKA_EMBED_REMOTE", " gpu-host ");
 	SP_EXPECT_STR(embedding_remote_target(), "gpu-host");
-	sp_env_unset("SPEAR_EMBED_REMOTE");
+	sp_env_unset("SPEARKA_EMBED_REMOTE");
 
 	req = embedding_protocol_request(Strv::of("a", "\xc3\xa9", NULL),
 					 embedding_document_semantics("intfloat/multilingual-e5-large",
@@ -138,7 +138,7 @@ static void test_config_and_protocol(void)
 
 	SP_EXPECT(embedding_protocol_response((const uint8_t *)"nonl", 4, 1, "gpu") == NULL);
 	SP_EXPECT_STR(sp_err_msg(), "remote embedding on gpu returned no protocol header — the "
-				    "command ran, but it is not a SPEAR embedding worker");
+				    "command ran, but it is not a SPEARKA embedding worker");
 	sp_err_clear();
 	SP_EXPECT(embedding_protocol_response((const uint8_t *)"{\"spear_embed_protocol\":2}\n", 27,
 					      1, "gpu") == NULL);
@@ -205,7 +205,7 @@ static void test_endpoint(void)
 
 	SP_EXPECT(Httpd::start(server) == 0);
 	sp_env_set(EMBEDDING_URL_ENV, sp_fmt("http://127.0.0.1:%d/v1/", server->get_port()));
-	sp_env_set("SPEAR_EMBED_REMOTE", "");
+	sp_env_set("SPEARKA_EMBED_REMOTE", "");
 
 	semantics = embedding_document_semantics("intfloat/multilingual-e5-large", 2);
 	spv_set(semantics, "normalize", spv_bool(false));
@@ -227,11 +227,11 @@ static void test_endpoint(void)
 	SP_EXPECT(embedding_embed_query("hello", EMBEDDING_RETIRED, &dim) == NULL);
 	SP_EXPECT(sp_err_is(&KeyError));
 	sp_err_clear();
-	sp_env_set("SPEAR_EMBED_MODEL", "store-default");
+	sp_env_set("SPEARKA_EMBED_MODEL", "store-default");
 	SP_EXPECT_STR(embedding_active_model(), EMBEDDING_DEFAULT);
-	sp_env_set("SPEAR_EMBED_MODEL", "chroma-default");
+	sp_env_set("SPEARKA_EMBED_MODEL", "chroma-default");
 	SP_EXPECT_STR(embedding_active_model(), EMBEDDING_DEFAULT);
-	sp_env_unset("SPEAR_EMBED_MODEL");
+	sp_env_unset("SPEARKA_EMBED_MODEL");
 
 	/* A model the endpoint does not serve. */
 

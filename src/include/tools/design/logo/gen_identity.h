@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * The SPEAR identity, emitted from one description.
+ * The SPEARKA identity, emitted from one description.
  *
  * The mark: three stages narrowing into one result -- the specification is
  * read, the evidence is weighed, and exactly one action comes out of it. The
@@ -9,7 +9,7 @@
  * the two colours carry that meaning rather than decorating it: warm is the
  * authoritative source, accent is everything derived from it.
  *
- *     spear-tools gen-identity     # writes the four canonical SVGs into doc/source/img
+ *     spearka-tools gen-identity     # writes the four canonical SVGs into doc/source/img
  *
  * Everything is drawn here rather than typed into the files, because the
  * mark and the wordmark share a stroke weight and a corner radius and those
@@ -72,7 +72,7 @@ class GenIdentity;
 	"  <path fill=\"" GEN_IDENTITY_ACCENT "\" d=\"M20 44 H44 L32 60 Z\"/>"
 
 /**
- * @brief The SPEAR identity, emitted from one description.
+ * @brief The SPEARKA identity, emitted from one description.
  */
 
 class GenIdentity {
@@ -96,7 +96,7 @@ public:
 	 * @brief One monoline capital of the wordmark, drawn on a 70-unit cap height
 	 *        with its baseline at y=80, from its own x origin.
 	 *
-	 * @param ch       'S', 'P', 'E', 'A' or 'R'.
+	 * @param ch       'S', 'P', 'E', 'A', 'R' or 'K'.
 	 * @param advance  Receives the letter's advance width.
 	 * @return The path data; NULL with a pending KeyError for another letter.
 	 * @exception KeyError for a letter that is not drawn.
@@ -105,7 +105,7 @@ public:
 	static const char *letter(char ch, double *advance);
 
 	/**
-	 * @brief SPEAR, as paths.
+	 * @brief SPEARKA, as paths.
 	 *
 	 * @param fill     Stroke colour.
 	 * @param x        Horizontal offset of the group.
@@ -188,19 +188,21 @@ public:
  * @brief The short name.
  */
 
-#define GEN_IDENTITY_NAME "SPEAR"
+#define GEN_IDENTITY_NAME "SPEARKA"
 
 /**
  * @brief The name with its expansion.
  */
 
 #define GEN_IDENTITY_FULL \
-	"SPEAR \xe2\x80\x94 Specification-driven Platform for Embedded Agentic Reasoning"
+	"SPEARKA \xe2\x80\x94 " GEN_IDENTITY_SUB
 
 /**
  * @brief The expansion alone.
  */
 
-#define GEN_IDENTITY_SUB "Specification-driven Platform for Embedded Agentic Reasoning"
+#define GEN_IDENTITY_SUB \
+	"Specification-driven Platform for Embedded Agentic Reasoning with Knowledge " \
+	"and Adaptation"
 
 #endif

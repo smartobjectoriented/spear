@@ -5,7 +5,7 @@
  * without ever calling the model. A few seconds per run.
  *
  * The question set describes one tree, so it lives with that tree's owner:
- * SPEAR_EVAL_QUESTIONS and SPEAR_EVAL_COLLECTION supply the defaults.
+ * SPEARKA_EVAL_QUESTIONS and SPEARKA_EVAL_COLLECTION supply the defaults.
  *
  * Metric: recall@k, whether the question saw at least one of its expected
  * files in the injected context. The set of files the retrieval reports is

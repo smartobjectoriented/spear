@@ -470,7 +470,7 @@ ToolHandlerResult *tool_handlers_operator_github_checks(int64_t number);
  *
  * The names and schemas come from the trusted relay's own declaration,
  * filtered to what the session's mode and the controller's socket allow;
- * nothing is declared in SPEAR that the relay does not list.
+ * nothing is declared in SPEARKA that the relay does not list.
  *
  * @param context  Execution context of the call; NULL outside a turn.
  * @param args     An empty object.

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * One-shot statistics on a SPEAR session the ChatGPT bridge drives.
+ * One-shot statistics on a SPEARKA session the ChatGPT bridge drives.
  *
  * Prints, and exits: the session's id, its state, its recorded start, how
  * long it has run while it is not exited (the record keeps the start, not
@@ -107,7 +107,7 @@ Strv *bridge_stats_render(const sp_val *record, bool has_record, int64_t total,
 int bridge_stats_stats(Client *client, const char *session, FILE *out);
 
 /**
- * @brief Runs "spear-connect stats".
+ * @brief Runs "spearka-connect stats".
  *
  * @param argc  Number of arguments, the program name included.
  * @param argv  [SESSION_ID] [--state-dir DIR] [--url URL].

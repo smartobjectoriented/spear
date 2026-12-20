@@ -4,7 +4,7 @@
 Overview
 ========
 
-What SPEAR is, how its pieces fit together, and the vocabulary the rest of
+What SPEARKA is, how its pieces fit together, and the vocabulary the rest of
 this documentation uses.
 
 .. toctree::

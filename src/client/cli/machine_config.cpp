@@ -251,7 +251,7 @@ char *machine_config_render(const char *state, const char *private_, const sp_va
 	}
 
 	lines->push(sp_fmt("%s on %s.", MACHINE_CONFIG_GENERATED, now));
-	lines->push("# This machine's local configuration, read by spear-chat, the");
+	lines->push("# This machine's local configuration, read by spearka-chat, the");
 	lines->push("# docker launchers and build scripts. Regenerate it rather than "
 			    "edit it;");
 	lines->push("# put hand-made settings below the local-additions marker at the "
@@ -259,7 +259,7 @@ char *machine_config_render(const char *state, const char *private_, const sp_va
 	lines->push("");
 	lines->push("# Where sessions accumulate: history, memories, audit, the standard "
 			    "store.");
-	lines->push(sp_fmt("export SPEAR_STATE_DIR=\"%s\"", state));
+	lines->push(sp_fmt("export SPEARKA_STATE_DIR=\"%s\"", state));
 	lines->push("");
 
 	if (private_) {
@@ -267,7 +267,7 @@ char *machine_config_render(const char *state, const char *private_, const sp_va
 
 		lines->push(sp_fmt("# The deployment's private tree, %s. Its knowledge reaches",
 				   private_));
-		lines->push(sp_fmt("# a base image with: spear-image build base --private %s",
+		lines->push(sp_fmt("# a base image with: spearka-image build base --private %s",
 				   private_));
 
 		if (sp_fs_is_file(conf))
@@ -288,11 +288,11 @@ char *machine_config_render(const char *state, const char *private_, const sp_va
 		lines->push("# standard is embedded there; a licensed one never leaves this "
 				    "machine");
 		lines->push("# unless an ingest/rebuild passes --allow-offload.");
-		lines->push(sp_fmt("export SPEAR_STANDARD_EMBED_MODEL=%s",
+		lines->push(sp_fmt("export SPEARKA_STANDARD_EMBED_MODEL=%s",
 					   spv_to_str(spv_get(embed, "model"))));
-		lines->push(sp_fmt("export SPEAR_STANDARD_EMBED_REVISION=%s",
+		lines->push(sp_fmt("export SPEARKA_STANDARD_EMBED_REVISION=%s",
 					   spv_to_str(spv_get(embed, "revision"))));
-		lines->push(sp_fmt("export SPEAR_STANDARD_EMBED_REMOTE=%s",
+		lines->push(sp_fmt("export SPEARKA_STANDARD_EMBED_REMOTE=%s",
 					   spv_to_str(spv_get(embed, "target"))));
 		lines->push("");
 	} else {
@@ -356,7 +356,7 @@ static Strv *comparable(const char *text)
 }
 
 /**
- * @brief Declares the command line of spear-configure.
+ * @brief Declares the command line of spearka-configure.
  *
  * @return The parser.
  */
@@ -364,9 +364,9 @@ static Strv *comparable(const char *text)
 static Args *parser(void)
 {
 	struct sp_args_parser_opt popts = {
-		.prog = "spear-configure",
+		.prog = "spearka-configure",
 		.description = "Write local.conf in the configuration directory "
-			       "($SPEAR_CONFIG_DIR, else ~/.config/spear) from what this "
+			       "($SPEARKA_CONFIG_DIR, else ~/.config/spearka) from what this "
 			       "machine has.",
 	};
 	Args *ap = Args::create(&popts);
@@ -435,7 +435,7 @@ static int detect(const sp_val *args, machine_config_remote_revision_fn remote_r
 }
 
 /**
- * @brief Runs spear-configure once the options are parsed.
+ * @brief Runs spearka-configure once the options are parsed.
  *
  * @param args             The parsed options.
  * @param remote_revision  The host probe, or NULL.
@@ -456,7 +456,7 @@ static int run(const sp_val *args, machine_config_remote_revision_fn remote_revi
 		if (!sp_err_is(&ConfigureError))
 			return -1;
 
-		sp_eprint("spear-configure: %s", sp_err_msg());
+		sp_eprint("spearka-configure: %s", sp_err_msg());
 		sp_err_clear();
 
 		return 2;
@@ -470,7 +470,7 @@ static int run(const sp_val *args, machine_config_remote_revision_fn remote_revi
 
 	state = spv_str_or(spv_get(args, "state"), NULL);
 	if (sp_empty(state))
-		state = sp_env_get("SPEAR_STATE_DIR", NULL);
+		state = sp_env_get("SPEARKA_STATE_DIR", NULL);
 	if (sp_empty(state))
 		state = MACHINE_CONFIG_DEFAULT_STATE;
 
@@ -536,7 +536,7 @@ static int run(const sp_val *args, machine_config_remote_revision_fn remote_revi
 			const char *answer;
 
 			if (!sp_term_isatty(fileno(in))) {
-				sp_eprint("spear-configure: %s differs; rerun with --yes "
+				sp_eprint("spearka-configure: %s differs; rerun with --yes "
 					  "to replace it", name);
 
 				return 1;
@@ -570,7 +570,7 @@ static int run(const sp_val *args, machine_config_remote_revision_fn remote_revi
 }
 
 /**
- * @brief Runs spear-configure with an injectable host probe and input.
+ * @brief Runs spearka-configure with an injectable host probe and input.
  *
  * `--check` compares and writes nothing; `--yes` replaces a differing file
  * without asking; `--private DIR` and `--no-private` choose the private tree;
@@ -610,7 +610,7 @@ int machine_config_main_ex(const Strv *argv,
 }
 
 /**
- * @brief Entry point of the spear-configure program.
+ * @brief Entry point of the spearka-configure program.
  *
  * @param argc  Number of arguments, program name included.
  * @param argv  The arguments.

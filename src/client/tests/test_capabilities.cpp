@@ -73,7 +73,7 @@ static void test_render(void)
 			     sp_fmt(CAPABILITIES_HOW,
 				    "Only the index is shown; an invoke whose arguments do not "
 				    "fit is answered with the arguments, which you can also read "
-				    "with:\n  spear-capability describe <id>\n"),
+				    "with:\n  spearka-capability describe <id>\n"),
 			     "\n", NULL));
 	SP_EXPECT_STR(capabilities_described(item),
 		      "- jira/get [READ] Fetch an issue. More text\n  arguments (JSON schema): "

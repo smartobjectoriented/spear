@@ -233,7 +233,7 @@ int probe_heldout_main(int argc, char **argv)
 		return 0;
 
 	if (argc < 2) {
-		sp_eprint("usage: spear-chat eval abstention-probe-heldout OUT_JSON");
+		sp_eprint("usage: spearka-chat eval abstention-probe-heldout OUT_JSON");
 
 		return 1;
 	}

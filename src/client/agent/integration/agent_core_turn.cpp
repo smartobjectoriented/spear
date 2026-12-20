@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Implementation turns, run by the agent core and recorded by SPEAR.
+ * Implementation turns, run by the agent core and recorded by SPEARKA.
  */
 
 #include <client/agent/integration/agent_runtime.h>
@@ -47,7 +47,7 @@
 /**
  * @brief The most one model response may generate, reasoning included.
  *
- * Read once from SPEAR_RESPONSE_MAX_TOKENS, 49152 when unset. It stays below
+ * Read once from SPEARKA_RESPONSE_MAX_TOKENS, 49152 when unset. It stays below
  * the core's reservation; a response cut here ends as truncated, which the
  * core retries and reports.
  *
@@ -64,7 +64,7 @@ int64_t agent_core_turn_response_max_tokens(void)
 	if (loaded)
 		return value;
 
-	parsed = sp_to_int(sp_env_get("SPEAR_RESPONSE_MAX_TOKENS", "49152"));
+	parsed = sp_to_int(sp_env_get("SPEARKA_RESPONSE_MAX_TOKENS", "49152"));
 
 	if (sp_err())
 		return 0;
@@ -652,7 +652,7 @@ ProjectValidationEvidence *agent_core_turn_repairable_failure(
 }
 
 /**
- * @brief What a repair pass is told: the failed validation as SPEAR ran it.
+ * @brief What a repair pass is told: the failed validation as SPEARKA ran it.
  *
  * @param failed  The validation that failed.
  * @param epoch   Source epoch it ran on.
@@ -1206,14 +1206,14 @@ static void record(void *ctx, ToolRecord *item)
 	RuntimeObserver *observer = context->observer;
 	ToolResultEnvelope *envelope;
 	VerificationEvidence *evidence;
-	SpearHost *spear = SpearHost::from_host(t->host);
+	SpearkaHost *spearka = SpearkaHost::from_host(t->host);
 	sp_val *authorization = NULL, *ledger_value;
 	const char *result = sp_or(item->result, ""), *effect;
 	int64_t generation_before;
 	bool changed, verified = false, stall_advised = false, ok;
 
-	if (spear) {
-		authorization = SpearHost::authorization_state(spear);
+	if (spearka) {
+		authorization = SpearkaHost::authorization_state(spearka);
 		SP_PROPAGATE_VOID();
 	}
 
@@ -1929,13 +1929,13 @@ failed:
 }
 
 /**
- * @brief The turn's system prompt: the core's own, the objective, and SPEAR's self-work.
+ * @brief The turn's system prompt: the core's own, the objective, and SPEARKA's self-work.
  *
  * @param t                 The turn.
  * @param names             Names of the tools offered.
  * @param focus_note        The operator's focus, or "".
  * @param learning_note     What earlier episodes teach, or "".
- * @param self_improvement  The request is about SPEAR itself.
+ * @param self_improvement  The request is about SPEARKA itself.
  * @return The prompt; NULL with a pending error.
  */
 
@@ -1992,22 +1992,22 @@ static char *core_system(struct core_turn *t, const Strv *names,
 			t->objective, NULL);
 
 	if (self_improvement) {
-		char *source = sp_path_realpath(sp_env_get("SPEAR_SOURCE", "/opt/llm/spear"));
+		char *source = sp_path_realpath(sp_env_get("SPEARKA_SOURCE", "/opt/llm/spear"));
 
 		if (!source)
 			return NULL;
 
-		if (sp_fs_is_file(sp_path_join(source, "src", "client", "spear-chat", "chat.cpp", NULL)))
-			system = sp_fmt("%s\n\nSPEAR source checkout: %s. Inspect its src/ code, "
+		if (sp_fs_is_file(sp_path_join(source, "src", "client", "spearka-chat", "chat.cpp", NULL)))
+			system = sp_fmt("%s\n\nSPEARKA source checkout: %s. Inspect its src/ code, "
 					"not the running snapshot.",
 					system, source);
 
 		system = sp_cat(
 			system,
-			"\n\nThis request concerns SPEAR itself, not the current project. "
-			"Investigate SPEAR's actual tools and runtime. Do not resume unrelated "
-			"project work or change project files as a substitute for improving SPEAR. "
-			"If the SPEAR source checkout is outside writable roots, explain the "
+			"\n\nThis request concerns SPEARKA itself, not the current project. "
+			"Investigate SPEARKA's actual tools and runtime. Do not resume unrelated "
+			"project work or change project files as a substitute for improving SPEARKA. "
+			"If the SPEARKA source checkout is outside writable roots, explain the "
 			"concrete change and how to continue from that checkout. "
 			"Prefer a focused inspection of the relevant implementation and a "
 			"small useful change over repeated repository inventories. Once "

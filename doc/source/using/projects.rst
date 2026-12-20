@@ -3,7 +3,7 @@
 Projects and corpora
 ####################
 
-A **corpus** is a source tree SPEAR can retrieve from. A **project** is a
+A **corpus** is a source tree SPEARKA can retrieve from. A **project** is a
 registered corpus with a name and a declared behaviour. The two words are used
 interchangeably in the interface, and the registry is one file.
 
@@ -19,7 +19,7 @@ another tree, ``cd`` into it. No flag relocates the workspace
 The registry
 ************
 
-``projects.json`` in the configuration directory (``~/.config/spear``,
+``projects.json`` in the configuration directory (``~/.config/spearka``,
 :ref:`directory_layout`) holds the corpora registered on this machine. It is
 outside the checkout, because the paths in it are machine-specific;
 ``client/projects.example.json`` is the tracked template.
@@ -28,14 +28,14 @@ Manage it from the shell or from inside a session:
 
 .. code-block:: console
 
-   $ spear-chat corpus list
-   $ spear-chat corpus add <name> [path] [--kind K] [--indexer I] [--autoindex] \
+   $ spearka-chat corpus list
+   $ spearka-chat corpus add <name> [path] [--kind K] [--indexer I] [--autoindex] \
                            [--public] [--prompt-file F]
-   $ spear-chat corpus rm <name>
-   $ spear-chat corpus scan [path] [--min N]   # split a workspace by file count
+   $ spearka-chat corpus rm <name>
+   $ spearka-chat corpus scan [path] [--min N]   # split a workspace by file count
 
-``/corpus`` inside ``spear-chat`` is the same code.  In a container started
-by ``spear`` it writes this same file, bound into the container, and every
+``/corpus`` inside ``spearka-chat`` is the same code.  In a container started
+by ``spearka`` it writes this same file, bound into the container, and every
 tree the file declares is bound at its own path (:ref:`machine_corpora`); the
 image's own corpora come from the image's registry, which wins on a name and
 which a session does not change.
@@ -61,13 +61,13 @@ Entry format
        "autoindex": true,
        "prompt_file": "bsp-prompt.md"
      },
-     "spear": { "path": "client", "kind": "generic" }
+     "spearka": { "path": "client", "kind": "generic" }
    }
 
 A ``path`` is either **absolute** — a tree of yours, genuinely
 machine-specific — or **relative**, in which case it resolves against
-``SPEAR_CORPUS_ROOT``. That root defaults to the repository root, so the
-``spear`` entry above, and every corpus that lives inside the repository, is
+``SPEARKA_CORPUS_ROOT``. That root defaults to the repository root, so the
+``spearka`` entry above, and every corpus that lives inside the repository, is
 found wherever the repository is cloned; a container overrides the root with
 its mount point (:doc:`/start/container`).
 
@@ -78,7 +78,7 @@ its mount point (:doc:`/start/container`).
    * - Key
      - Meaning
    * - ``path``
-     - absolute, or relative and resolved against ``SPEAR_CORPUS_ROOT``
+     - absolute, or relative and resolved against ``SPEARKA_CORPUS_ROOT``
    * - ``kind``
      - a free label, printed in the listing. It selects no behaviour, and
        rules and skills are scoped by project name, not by kind
@@ -110,14 +110,14 @@ its mount point (:doc:`/start/container`).
        Lower-case names; a project may not itself be called ``family:...``
    * - ``build_commands``, ``test_commands``
      - how this tree is built and tested: the **project's own verification**.
-       SPEAR runs them on the final tree of a change-making turn, and a failure
+       SPEARKA runs them on the final tree of a change-making turn, and a failure
        there makes the turn ``UNVERIFIED`` (:ref:`evidence_verdicts`). A kind
        left undeclared is probed instead (CMake, a Makefile, cargo, ...), so a
        tree needs no configuration to be checked; a declared command always
        wins for its kind, and a declared build that fails is never replaced by
        a probe. Either kind of command can verify a change when it really runs
        and passes. A Makefile whose bare ``make`` only prints help, as a Sphinx
-       one does, is not taken for a build. SPEAR runs the first entry of each
+       one does, is not taken for a build. SPEARKA runs the first entry of each
        list; the others are further forms that count as that kind of
        verification when the agent runs them. To require several checks,
        chain them into the first with ``&&``
@@ -157,7 +157,7 @@ session.
 Normative checks and applicability
 **********************************
 
-When a change has to satisfy a bound standard (:ref:`mixed_mode`), SPEAR
+When a change has to satisfy a bound standard (:ref:`mixed_mode`), SPEARKA
 reports a provision as satisfied or violated only on evidence it can
 reproduce: a deterministic reading of the final source, or a check the project
 itself declares to be evidence for that provision. Two keys carry those
@@ -261,7 +261,7 @@ elsewhere -- a component fetched and patched by a build framework, with the
 patches in git and the working copy not -- a build that passes shows the
 working copy compiles, not that the change is kept: rebuilding from the
 patches can lose it. Such a project covers both by chaining a check that the
-patches reproduce the working copy after its build command; SPEAR's verdict
+patches reproduce the working copy after its build command; SPEARKA's verdict
 then reflects both, and its meaning is unchanged.
 
 Exclusions have granularity
@@ -291,12 +291,12 @@ Choosing a corpus for a session
 
 .. code-block:: console
 
-   $ spear-chat                       # the corpus containing the cwd,
+   $ spearka-chat                       # the corpus containing the cwd,
                                       # else an ad-hoc corpus on the cwd
-   $ spear-chat --corpus acme-firmware
-   $ spear-chat --here                # treat the cwd as an ad-hoc corpus
-   $ spear-chat --with acme-shared-libs      # federate, for one session
-   $ spear-chat --without some-shared-corpus
+   $ spearka-chat --corpus acme-firmware
+   $ spearka-chat --here                # treat the cwd as an ad-hoc corpus
+   $ spearka-chat --with acme-shared-libs      # federate, for one session
+   $ spearka-chat --without some-shared-corpus
 
 An **ad-hoc** corpus is one that was never registered: the current directory,
 indexed under a name derived from its path. It behaves like any other corpus
@@ -334,7 +334,7 @@ so once and does nothing:
    > generate a simple ping.c to run in so3
      ⎿  'so3' is a registered corpus (/srv/src/so3/so3), but your
         tools run in /home/me/spear/client. To work there:
-        cd /srv/src/so3/so3 && spear-chat
+        cd /srv/src/so3/so3 && spearka-chat
 
 Matching is on whole words, longest registered name first (so ``micropython-so3``
 wins over ``so3``), once per name per session.  Names that are ordinary

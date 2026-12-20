@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Follow a SPEAR session the ChatGPT bridge drives, from a terminal.
+ * Follow a SPEARKA session the ChatGPT bridge drives, from a terminal.
  *
  * Without a session, it follows the newest one still running, waits for one
  * when there is none, and moves to the next once it ends. With one, it
@@ -69,7 +69,7 @@ typedef void (*bridge_watch_sleep_fn)(void *ctx, double seconds);
 /**
  * @brief Gives the bridge's loopback endpoint.
  *
- * @return "http://127.0.0.1:<port>/mcp", the port from SPEAR_BRIDGE_PORT as
+ * @return "http://127.0.0.1:<port>/mcp", the port from SPEARKA_BRIDGE_PORT as
  *         it stood when first asked, else 8765.
  */
 
@@ -147,9 +147,9 @@ public:
 /**
  * @brief Reads the bridge's token.
  *
- * SPEAR_BRIDGE_TOKEN when set, else the file <state_dir>/bridge/token.
+ * SPEARKA_BRIDGE_TOKEN when set, else the file <state_dir>/bridge/token.
  *
- * @param state_dir  SPEAR's state directory.
+ * @param state_dir  SPEARKA's state directory.
  * @return The token; NULL with a pending error.
  * @exception WatchError when neither holds one.
  */
@@ -224,7 +224,7 @@ public:
 	 *
 	 * @param client     The bridge's tools.
 	 * @param session    The bridge session id.
-	 * @param state_dir  SPEAR's state directory.
+	 * @param state_dir  SPEARKA's state directory.
 	 * @param out        Where to print.
 	 * @param tail       Console characters shown from before the start; negative
 	 *                   for all of it.
@@ -295,7 +295,7 @@ struct bridge_watch_watch_opts {
  * bridge no longer has, is followed by the next one, from its start.
  *
  * @param client     The bridge's tools.
- * @param state_dir  SPEAR's state directory.
+ * @param state_dir  SPEARKA's state directory.
  * @param session    The session to follow; NULL for the newest running one.
  * @param opts       How to run; NULL for BRIDGE_WATCH_WATCH_OPTS_DEFAULT.
  * @return 0 when the named session ended or the single pass is done; -1
@@ -309,7 +309,7 @@ int bridge_watch_watch(Client *client, const char *state_dir, const char *sessio
 		       const struct bridge_watch_watch_opts *opts);
 
 /**
- * @brief Runs "spear-connect watch".
+ * @brief Runs "spearka-connect watch".
  *
  * @param argc  Number of arguments, the program name included.
  * @param argv  [SESSION_ID] [--state-dir DIR] [--url URL] [--interval S]

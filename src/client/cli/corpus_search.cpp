@@ -324,7 +324,7 @@ Vec *corpus_search_federated_corpora(void)
 			/* An image indexes a tree from a session, not from the command line. */
 
 			how = sp_empty(chat_settings_shipped_db_path())
-				      ? sp_fmt("spear-chat corpus index-dir %s", path)
+				      ? sp_fmt("spearka-chat corpus index-dir %s", path)
 				      : sp_fmt("open a session in %s and run /reindex", path);
 			collection = corpus_search_collection_name_for(sub);
 			if (!collection)
@@ -1541,7 +1541,7 @@ int corpus_search_reindex(void)
 	Strv *argv, *options;
 	int status;
 
-	argv = Strv::of(curated ? "spear-chat corpus index" : "spear-chat corpus index-dir",
+	argv = Strv::of(curated ? "spearka-chat corpus index" : "spearka-chat corpus index-dir",
 			session_workspace_corpus_root(), NULL);
 
 	options = corpus_search_reindex_options();

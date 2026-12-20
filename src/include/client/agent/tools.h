@@ -9,18 +9,18 @@
  * same constants, the same result fields, the same messages, in the same
  * order of checks. The pure helpers live under agent/hermes.
  *
- * Deviations, each because SPEAR's architecture differs:
+ * Deviations, each because SPEARKA's architecture differs:
  *
  * - File I/O is done in-process. Hermes routes it through its terminal
- *   backend; SPEAR's command boundary must not see harness reads as model
+ *   backend; SPEARKA's command boundary must not see harness reads as model
  *   commands.
- * - Paths arrive already resolved and authorised by SPEAR's workspace policy,
+ * - Paths arrive already resolved and authorised by SPEARKA's workspace policy,
  *   which replaces Hermes' sensitive-path and approval checks.
  * - Structured-document extraction, images, LSP diagnostics, shell linters,
  *   V4A multi-file patches and secret redaction of read output are not
  *   carried.
  * - The terminal keeps its session state in the turn's state instead of a
- *   snapshot file, because every SPEAR command runs as a fresh process.
+ *   snapshot file, because every SPEARKA command runs as a fresh process.
  *
  * Each tool returns the JSON string the model reads. What Hermes keeps per
  * task lives in a dict the caller owns, one per turn: see tools_new_state().
@@ -102,7 +102,7 @@ class CommandOutcome;
  * stands between the head and the tail of an output cut in its middle.
  */
 
-#define TOOLS_MARK "\x1e" "SPEAR_SESSION" "\x1e"
+#define TOOLS_MARK "\x1e" "SPEARKA_SESSION" "\x1e"
 
 /**
  * @brief Performs an authorised write of a file's whole content.

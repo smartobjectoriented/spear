@@ -24,27 +24,27 @@ RUN test -x /opt/spear/llama/llama-server
 # files read-write even to query, so it must be writable by whichever uid runs.
 
 COPY --chmod=0777 --from=index . $APP/knowledge/index/base/
-ENV SPEAR_SHIPPED_DB_PATH=$APP/knowledge/index/base
+ENV SPEARKA_SHIPPED_DB_PATH=$APP/knowledge/index/base
 
 # The knowledge layers, harness and base spear-private, assembled by
-# spear-tools stage-content over the harness's empty directories.
+# spearka-tools stage-content over the harness's empty directories.
 
 COPY --from=knowledge . $APP/knowledge/
 
 # The commons registry, and the shared notes. A bind mount on /corpora/spear
-# shadows them for a host that has the spear checkout.
+# shadows them for a host that has the spearka checkout.
 
 COPY --from=repo docker/projects.docker.json $APP/projects.json
 COPY --from=notes . /corpora/spear/claude/
 
 # The baked common corpora, the build system among them, writable so
 # the assistant can build them. Shadowed by a bind mount when the host has them.
-# Toolchains are NOT baked: spear-docker.sh mounts them from the host.
+# Toolchains are NOT baked: spearka-docker.sh mounts them from the host.
 
 COPY --from=baked --chmod=0777 . /corpora/
 
 # The common knowledge seed and the standards store (which documents travel is
-# decided per document -- see spear-tools stage-standards).
+# decided per document -- see spearka-tools stage-standards).
 
 COPY --from=common . /opt/spear/common/
 COPY --from=standards --chmod=0777 . /opt/spear/common/standards/

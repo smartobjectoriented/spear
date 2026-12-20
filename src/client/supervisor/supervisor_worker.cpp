@@ -63,7 +63,7 @@ static sp_val *open_session(Client *client, const sp_val *arguments, const char 
 		return static_cast<sp_val*>(sp_raise(&KeyError, "'session'"));
 
 	*name = shown(spv_get(session, "session"));
-	fprintf(stderr, "spear-chat supervisor: worker session %s starting\n", *name);
+	fprintf(stderr, "spearka-chat supervisor: worker session %s starting\n", *name);
 	for (round = 0; round < 30; round++) {
 		if (!in_state(session, "running"))
 			break;
@@ -108,9 +108,9 @@ static char *console_tail(Client *client, const char *name)
 }
 
 /**
- * @brief Entry point of spear-chat supervisor worker.
+ * @brief Entry point of spearka-chat supervisor worker.
  *
- *     spear-chat supervisor worker URL STATE_DIR CWD GROUP
+ *     spearka-chat supervisor worker URL STATE_DIR CWD GROUP
  *
  * URL is the bridge's MCP endpoint, STATE_DIR the state directory holding
  * its token; an empty CWD or GROUP is not passed on. Prints the session's id
@@ -137,7 +137,7 @@ int SupervisorWorker::main(int argc, char **argv)
 		return 0;
 
 	if (argc != 5) {
-		fprintf(stderr, "usage: spear-chat supervisor worker URL STATE_DIR CWD GROUP\n");
+		fprintf(stderr, "usage: spearka-chat supervisor worker URL STATE_DIR CWD GROUP\n");
 
 		return 2;
 	}
@@ -160,7 +160,7 @@ int SupervisorWorker::main(int argc, char **argv)
 		if (!sp_err_is(&WatchError))
 			goto fail;
 
-		fprintf(stderr, "spear-chat supervisor: %s\n", sp_err_msg());
+		fprintf(stderr, "spearka-chat supervisor: %s\n", sp_err_msg());
 
 		return 1;
 	}
@@ -170,13 +170,13 @@ int SupervisorWorker::main(int argc, char **argv)
 		if (!tail)
 			goto fail;
 
-		fprintf(stderr, "spear-chat supervisor: worker session %s is %s, not idle:\n%s\n", name,
+		fprintf(stderr, "spearka-chat supervisor: worker session %s is %s, not idle:\n%s\n", name,
 			shown(spv_get(session, "state")), tail);
 
 		return 1;
 	}
 
-	fprintf(stderr, "spear-chat supervisor: worker session %s idle, in %s\n", name,
+	fprintf(stderr, "spearka-chat supervisor: worker session %s idle, in %s\n", name,
 		shown(spv_get(session, "cwd")));
 	printf("%s\n", name);
 

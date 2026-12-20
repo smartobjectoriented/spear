@@ -5,8 +5,8 @@
  * Controller-side GitLab merge request status and merge adapter.
  *
  * The adapter touches one operator-configured project only
- * (SPEAR_GITLAB_PROJECT), with a token taken from SPEAR_GITLAB_TOKEN or
- * SPEAR_GITLAB_TOKEN_FILE and a strict HTTPS base (SPEAR_GITLAB_BASE_URL,
+ * (SPEARKA_GITLAB_PROJECT), with a token taken from SPEARKA_GITLAB_TOKEN or
+ * SPEARKA_GITLAB_TOKEN_FILE and a strict HTTPS base (SPEARKA_GITLAB_BASE_URL,
  * https://gitlab.com/api/v4 by default). None of the three is ever supplied
  * by a model.
  *
@@ -242,8 +242,8 @@ public:
 	/**
 	 * @brief Builds a client from operator configuration.
 	 *
-	 * Reads SPEAR_GITLAB_PROJECT, SPEAR_GITLAB_TOKEN, SPEAR_GITLAB_TOKEN_FILE
-	 * (only when no token is set; a bounded read) and SPEAR_GITLAB_BASE_URL.
+	 * Reads SPEARKA_GITLAB_PROJECT, SPEARKA_GITLAB_TOKEN, SPEARKA_GITLAB_TOKEN_FILE
+	 * (only when no token is set; a bounded read) and SPEARKA_GITLAB_BASE_URL.
 	 *
 	 * @param env  A dict standing for the environment; NULL reads the process environment.
 	 * @return The client; NULL with a pending error on failure.
@@ -257,8 +257,8 @@ public:
 	/**
 	 * @brief Builds a client for the general API tools from operator configuration.
 	 *
-	 * As from_env(), but SPEAR_GITLAB_PROJECT is optional: without it, paths
-	 * name their project themselves. SPEAR_GITLAB_GROUP, else the project's
+	 * As from_env(), but SPEARKA_GITLAB_PROJECT is optional: without it, paths
+	 * name their project themselves. SPEARKA_GITLAB_GROUP, else the project's
 	 * top-level namespace, is what :group expands to.
 	 *
 	 * @param env  A dict standing for the environment; NULL reads the process environment.

@@ -212,7 +212,7 @@ int stage_standards_main(int argc, char **argv)
 		    .action = SP_ARGS_STORE_TRUE,
 		    .help = "leave the PUBLIC documents out (a project image over its base)" }));
 	ap->add("--store", SP_TEMP(struct sp_args_opt, {
-		    .help = "the normative store (default: $SPEAR_STATE_DIR/standards)" }));
+		    .help = "the normative store (default: $SPEARKA_STATE_DIR/standards)" }));
 	ap->add("out", SP_TEMP(struct sp_args_opt, {
 		    .help = "directory to stage into (emptied first)" }));
 	args = ap->parse_argv(argc, argv);
@@ -225,7 +225,7 @@ int stage_standards_main(int argc, char **argv)
 	licensed_only = Args::get_bool(args, "licensed_only");
 
 	if (!sp_empty(Args::get_str(args, "licensee")) && !sp_streq(profile, "reds")) {
-		fprintf(stderr, "spear-tools stage-standards: --licensee applies to --profile reds\n");
+		fprintf(stderr, "spearka-tools stage-standards: --licensee applies to --profile reds\n");
 
 		return 2;
 	}

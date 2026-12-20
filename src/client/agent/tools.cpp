@@ -32,7 +32,7 @@
 
 #define SESSION_VARS                                                                         \
 	"^declare -[-a-zA-Z]* (PWD|OLDPWD|SHLVL|_|BASH_[A-Z_]*|BASHOPTS|SHELLOPTS|"           \
-	"HOSTNAME|PPID|RANDOM|SECONDS|LINENO|EUID|UID|GROUPS|__SPEAR_[A-Z_]*)(=|$)"
+	"HOSTNAME|PPID|RANDOM|SECONDS|LINENO|EUID|UID|GROUPS|__SPEARKA_[A-Z_]*)(=|$)"
 
 #define MATCH_RE "^([A-Za-z]:)?(.*?):(\\d+):(.*)$"
 #define CONTEXT_RE "^([A-Za-z]:)?(.*?)-(\\d+)-(.*)$"
@@ -2057,8 +2057,8 @@ char *tools_session_script(const char *command, const char *cwd, const char *exp
 			   int64_t timeout, const char *start)
 {
 	char *escaped = sp_replace(command, "'", "'\\''");
-	char *tag = sp_cat("__SPEAR_INNER_", sp_token_hex(8), NULL);
-	char *snap_tag = sp_cat("__SPEAR_SNAP_", sp_token_hex(8), NULL);
+	char *tag = sp_cat("__SPEARKA_INNER_", sp_token_hex(8), NULL);
+	char *snap_tag = sp_cat("__SPEARKA_SNAP_", sp_token_hex(8), NULL);
 	int head = (int)(TOOLS_MAX_OUTPUT_CHARS * 0.4);
 	int tail = TOOLS_MAX_OUTPUT_CHARS - head;
 	Strv *s = Strv::create();
@@ -2071,42 +2071,42 @@ char *tools_session_script(const char *command, const char *cwd, const char *exp
 	 * and HERMES_AGENT; GIT_PAGER and PAGER; the session cwd; the command.
 	 */
 
-	s->push("__SPEAR_D=$(mktemp -d)");
-	s->push(sp_fmt("cat > \"$__SPEAR_D/snap\" <<'%s'", snap_tag));
+	s->push("__SPEARKA_D=$(mktemp -d)");
+	s->push(sp_fmt("cat > \"$__SPEARKA_D/snap\" <<'%s'", snap_tag));
 	if (exports && *exports)
 		s->push(exports);
 	s->push(snap_tag);
-	s->push(sp_fmt("cat > \"$__SPEAR_D/inner\" <<'%s'", tag));
-	s->push("source \"$__SPEAR_D/snap\" >/dev/null 2>&1 || true");
+	s->push(sp_fmt("cat > \"$__SPEARKA_D/inner\" <<'%s'", tag));
+	s->push("source \"$__SPEARKA_D/snap\" >/dev/null 2>&1 || true");
 	s->push("export AI_AGENT=\"${AI_AGENT:-hermes-agent}\" "
 			"HERMES_AGENT=\"${HERMES_AGENT:-true}\"");
 	s->push("export GIT_PAGER=\"${GIT_PAGER:-cat}\" PAGER=\"${PAGER:-cat}\"");
 	s->push(sp_fmt("builtin cd -- %s || exit 126",
 			       cwd && *cwd ? tools_quote_cwd_for_cd(cwd) : "."));
 	s->push(sp_fmt("eval '%s'", escaped));
-	s->push("__spear_ec=$?");
-	s->push("pwd -P > \"$__SPEAR_D/cwd\"");
-	s->push("export -p > \"$__SPEAR_D/env\"");
-	s->push("exit $__spear_ec");
+	s->push("__spearka_ec=$?");
+	s->push("pwd -P > \"$__SPEARKA_D/cwd\"");
+	s->push("export -p > \"$__SPEARKA_D/env\"");
+	s->push("exit $__spearka_ec");
 	s->push(tag);
-	s->push("export __SPEAR_D");
+	s->push("export __SPEARKA_D");
 	if (start && *start)
 		s->push(sp_fmt("builtin cd -- %s 2>/dev/null", sp_shlex_quote(start)));
 	s->push(sp_fmt("timeout -k 2 %lld \"$(command -v bash)\" -c "
-			       "\"$(cat \"$__SPEAR_D/inner\")\" > \"$__SPEAR_D/out\" "
+			       "\"$(cat \"$__SPEARKA_D/inner\")\" > \"$__SPEARKA_D/out\" "
 			       "2>&1 < /dev/null", (long long)timeout));
-	s->push("__spear_ec=$?");
-	s->push("__spear_size=$(wc -c < \"$__SPEAR_D/out\")");
+	s->push("__spearka_ec=$?");
+	s->push("__spearka_size=$(wc -c < \"$__SPEARKA_D/out\")");
 	s->push("printf '%s\\n' '" TOOLS_MARK "'");
-	s->push("printf 'exit %s\\nsize %s\\n' \"$__spear_ec\" \"$__spear_size\"");
-	s->push("printf 'cwd %s\\n' \"$(cat \"$__SPEAR_D/cwd\" 2>/dev/null)\"");
-	s->push("cat \"$__SPEAR_D/env\" 2>/dev/null");
+	s->push("printf 'exit %s\\nsize %s\\n' \"$__spearka_ec\" \"$__spearka_size\"");
+	s->push("printf 'cwd %s\\n' \"$(cat \"$__SPEARKA_D/cwd\" 2>/dev/null)\"");
+	s->push("cat \"$__SPEARKA_D/env\" 2>/dev/null");
 	s->push("printf '%s\\n' '" TOOLS_MARK "'");
-	s->push(sp_fmt("if [ \"$__spear_size\" -gt %d ]; then", TOOLS_MAX_OUTPUT_CHARS));
-	s->push(sp_fmt("  head -c %d \"$__SPEAR_D/out\"; printf '%%s' '" TOOLS_MARK "'; "
-			       "tail -c %d \"$__SPEAR_D/out\"", head, tail));
-	s->push("else cat \"$__SPEAR_D/out\"; fi");
-	s->push("exit $__spear_ec");
+	s->push(sp_fmt("if [ \"$__spearka_size\" -gt %d ]; then", TOOLS_MAX_OUTPUT_CHARS));
+	s->push(sp_fmt("  head -c %d \"$__SPEARKA_D/out\"; printf '%%s' '" TOOLS_MARK "'; "
+			       "tail -c %d \"$__SPEARKA_D/out\"", head, tail));
+	s->push("else cat \"$__SPEARKA_D/out\"; fi");
+	s->push("exit $__spearka_ec");
 
 	return sp_join("\n", s);
 }

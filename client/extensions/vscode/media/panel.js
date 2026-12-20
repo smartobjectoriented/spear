@@ -530,10 +530,10 @@ function showPlace(now)
 	chip.textContent = place.name.split('/').pop() + lines;
 	chip.classList.toggle('off', !withPlace);
 	chip.setAttribute('aria-pressed', String(withPlace));
-	chip.title = (withPlace ? 'SPEAR is told you have this open: '
-				: 'SPEAR is not told what you have open: ') +
+	chip.title = (withPlace ? 'SPEARKA is told you have this open: '
+				: 'SPEARKA is not told what you have open: ') +
 		     place.name + lines +
-		     (place.dirty ? '\nNot saved yet: SPEAR reads the file on disk.' : '');
+		     (place.dirty ? '\nNot saved yet: SPEARKA reads the file on disk.' : '');
 }
 
 function size()

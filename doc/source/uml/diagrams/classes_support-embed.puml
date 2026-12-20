@@ -1,7 +1,7 @@
 @startuml
 !include style.iuml
 
-package "server/embed (spear-embed-server)" as embed {
+package "server/embed (spearka-embed-server)" as embed {
   class EmbedServer {
     +{static} pin_gpu(Map*) : const char*
     +{static} select_device(const Map*, const sp_val*) : const char*

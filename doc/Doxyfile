@@ -2,7 +2,7 @@
 # members, comments and source. The documentation workflow builds it into
 # doc/build/html/api, next to the Sphinx manual.
 
-PROJECT_NAME           = SPEAR
+PROJECT_NAME           = SPEARKA
 OUTPUT_DIRECTORY       = doc/build
 HTML_OUTPUT            = html/api
 GENERATE_LATEX         = NO

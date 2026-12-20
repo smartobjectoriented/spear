@@ -763,7 +763,7 @@ static void work(void *ctx)
 
 		if (sp_err_is(&Exception)) {
 			self->failed += 1;
-			fprintf(stderr, "[spear-chat bridge] events task failed: %s\n",
+			fprintf(stderr, "[spearka-chat bridge] events task failed: %s\n",
 				sp_err_type()->name);
 			sp_err_clear();
 		}

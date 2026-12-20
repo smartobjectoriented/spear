@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * The command runner and the audit log of SPEAR tool execution.
+ * The command runner and the audit log of SPEARKA tool execution.
  *
  * ToolRuntimeCommandRunner runs an authorized argv as a direct child of
- * SPEAR, in the workspace; AuditLogger records every mutating tool attempt.
+ * SPEARKA, in the workspace; AuditLogger records every mutating tool attempt.
  * Isolation and privileges are the container's: the runner confines nothing.
  */
 
@@ -25,7 +25,7 @@ class ToolRuntimeCommandRunner;
  * @brief Execution boundary: every command runs as an argv, never through a
  *        host shell, in a process group of its own.
  *
- * The command inherits SPEAR's environment (PATH with its toolchains, the ssh
+ * The command inherits SPEARKA's environment (PATH with its toolchains, the ssh
  * agent, HOME), with TMPDIR set to the session's scratch. The timeout and the
  * output bound may be changed between two runs.
  */
@@ -76,7 +76,7 @@ struct tool_runtime_command_runner_opts {
 };
 
 /**
- * @brief Tells whether SPEAR runs in a container, where commands are confined
+ * @brief Tells whether SPEARKA runs in a container, where commands are confined
  *        by the container runtime.
  *
  * @return true when /.dockerenv or /run/.containerenv exists.
@@ -87,7 +87,7 @@ bool tool_runtime_in_container(void);
 /**
  * @brief The environment a command runs in.
  *
- * SPEAR's own, with TMPDIR set to the session's scratch, git's
+ * SPEARKA's own, with TMPDIR set to the session's scratch, git's
  * non-interactive defaults (GIT_TERMINAL_PROMPT=0, GIT_EDITOR=true,
  * GIT_PAGER=cat, PAGER=cat) where unset, and, when a GitLab token is
  * configured, a credential helper for the GitLab host that reads the token

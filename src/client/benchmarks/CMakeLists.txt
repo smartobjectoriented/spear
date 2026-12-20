@@ -1,1 +1,1 @@
-spear_block(benchmarks client)
+spearka_block(benchmarks client)

@@ -4,20 +4,20 @@ External capabilities
 #####################
 
 A turn can be given operations that reach outside its workspace: an issue
-tracker's search, a service's status, a note created somewhere else. SPEAR
+tracker's search, a service's status, a note created somewhere else. SPEARKA
 calls these *external capabilities*. They come from *providers* the deployment
 registers; the Model Context Protocol (MCP) is the first kind of provider.
 
-SPEAR implements the part of MCP that tools need, over the stdio transport:
+SPEARKA implements the part of MCP that tools need, over the stdio transport:
 ``initialize``, ``tools/list`` (following its pagination) and ``tools/call``,
 in protocol version ``2025-06-18``. A server that answers with another version
 is refused. Resources, server prompts, the HTTP transport and server
 notifications are not supported.
 
-Nothing is discovered: a provider SPEAR has not been told about does not exist
+Nothing is discovered: a provider SPEARKA has not been told about does not exist
 to it, and a registered provider applies only where its entry says.
 
-Browser Use is not registered here: the image carries SPEAR Chrome and its
+Browser Use is not registered here: the image carries SPEARKA Chrome and its
 browser tools, offered in ``--ask`` and ``--auto`` (:ref:`usage`).
 
 Registering a provider
@@ -25,7 +25,7 @@ Registering a provider
 
 Providers are listed in ``capabilities.json`` beside ``projects.json``, in the
 configuration directory, or in
-the file ``SPEAR_CAPABILITIES_FILE`` names. Like the project registry it is the
+the file ``SPEARKA_CAPABILITIES_FILE`` names. Like the project registry it is the
 deployment's own file: commands and server names are not public material.
 
 .. code-block:: json
@@ -93,13 +93,13 @@ check.
 
 The coding tools stay the six they are. A turn that may use external
 capabilities is shown them in its context and runs them with one command
-through its terminal, which SPEAR answers itself and never hands to a shell::
+through its terminal, which SPEARKA answers itself and never hands to a shell::
 
-   spear-capability invoke <id> '<arguments as one JSON object>'
+   spearka-capability invoke <id> '<arguments as one JSON object>'
 
 The command is recognised where a shell would run it: as the first word, or
 after ``;``, ``&``, ``|``, a newline, ``(``, a backquote or ``$(``. Once
-recognised it is answered by SPEAR -- with a result or a refusal -- whatever
+recognised it is answered by SPEARKA -- with a result or a refusal -- whatever
 is wrong with it, and nothing of it is run: it must stand alone on one line,
 its words are split but never expanded, and its arguments are parsed as JSON.
 The name anywhere else, such as an argument to ``grep``, is ordinary text.
@@ -115,9 +115,9 @@ How much it is shown depends on the size of the family:
   are shown whole and can be invoked at once;
 * a larger family is shown as an index -- one line per capability, with its
   READ or WRITE class -- and a capability's arguments are shown when the turn
-  asks for them with ``spear-capability describe <id>``. An invoke of one that
+  asks for them with ``spearka-capability describe <id>``. An invoke of one that
   has not been described runs when its arguments fit its schema; when they do
-  not, it is answered with the description. ``spear-capability list`` prints
+  not, it is answered with the description. ``spearka-capability list`` prints
   the index again.
 
 A provider runs on the host, outside the container and the terminal's

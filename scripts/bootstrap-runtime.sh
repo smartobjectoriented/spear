@@ -1,7 +1,7 @@
 #!/bin/bash
 # Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
 #
-# Reconstruct a SPEAR runtime directory from a versioned manifest.
+# Reconstruct a SPEARKA runtime directory from a versioned manifest.
 #
 #     scripts/bootstrap-runtime.sh --root ~/spear-runtime
 #     scripts/bootstrap-runtime.sh --root ~/spear-runtime --verify
@@ -28,7 +28,7 @@
 # nothing recording that it changed.
 #
 # The machine-specific values are arguments, never file contents: --root and
-# --gpu (or SPEAR_GPU_UUID). No host, account, card or path from any real
+# --gpu (or SPEARKA_GPU_UUID). No host, account, card or path from any real
 # deployment appears in this file or in the manifest.
 #
 # Work is skipped when what is there already satisfies the manifest, so a
@@ -38,13 +38,13 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# The release this is: "[spear vX.Y.Z] <script> <args>" on stderr, once.
+# The release this is: "[spearka vX.Y.Z] <script> <args>" on stderr, once.
 [ -r "$HERE/common/banner.sh" ] && . "$HERE/common/banner.sh"
 REPO="$(cd "$HERE/.." && pwd)"
-MANIFEST="${SPEAR_RUNTIME_MANIFEST:-$REPO/server/runtime/manifest.json}"
+MANIFEST="${SPEARKA_RUNTIME_MANIFEST:-$REPO/server/runtime/manifest.json}"
 
-ROOT="${SPEAR_RUNTIME_ROOT:-}"
-GPU="${SPEAR_GPU_UUID:-}"
+ROOT="${SPEARKA_RUNTIME_ROOT:-}"
+GPU="${SPEARKA_GPU_UUID:-}"
 MODE=install
 SKIP_MODEL=0 SKIP_LLAMA=0 SKIP_EMBED=0 CHECKSUM=0 PROBE=0
 
@@ -52,9 +52,9 @@ usage() {
     sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//; $d'
     cat <<'USAGE'
 Options:
-  --root PATH        where the runtime lives     (or SPEAR_RUNTIME_ROOT)
-  --gpu UUID         card to pin the server to   (or SPEAR_GPU_UUID)
-  --manifest PATH    override the manifest       (or SPEAR_RUNTIME_MANIFEST)
+  --root PATH        where the runtime lives     (or SPEARKA_RUNTIME_ROOT)
+  --gpu UUID         card to pin the server to   (or SPEARKA_GPU_UUID)
+  --manifest PATH    override the manifest       (or SPEARKA_RUNTIME_MANIFEST)
   --verify           report state, write nothing
   --dry-run          report intent, write nothing
   --checksum         with --verify, hash the model shards (reads the whole model)
@@ -85,7 +85,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-[ -n "$ROOT" ] || { echo "bootstrap-runtime.sh: --root is required (or SPEAR_RUNTIME_ROOT)." >&2; exit 78; }
+[ -n "$ROOT" ] || { echo "bootstrap-runtime.sh: --root is required (or SPEARKA_RUNTIME_ROOT)." >&2; exit 78; }
 [ -r "$MANIFEST" ] || { echo "bootstrap-runtime.sh: no readable manifest: $MANIFEST" >&2; exit 78; }
 command -v jq >/dev/null || { echo "bootstrap-runtime.sh: jq is required to read the manifest." >&2; exit 78; }
 
@@ -106,7 +106,7 @@ m() { jq -r --arg k "$1" '
       elif ($v | type) == "array" then $v | map(tostring) | join("\n")
       else $v | tostring end' "$MANIFEST"; }
 
-MANIFEST_VERSION=$(m spear_runtime_manifest)
+MANIFEST_VERSION=$(m spearka_runtime_manifest)
 [ "$MANIFEST_VERSION" = "1" ] || {
     echo "bootstrap-runtime.sh: manifest version $MANIFEST_VERSION, this script speaks 1." >&2
     exit 78
@@ -117,7 +117,7 @@ LLAMA_REPO=$(m llama_cpp.repository)
 LLAMA_REV=$(m llama_cpp.revision)
 LLAMA_BUILD=$(m llama_cpp.build_number)
 LLAMA_BIN_REL=$(m llama_cpp.binary)
-CUDA_ARCH="${SPEAR_SERVER_CUDA_ARCH:-$(m llama_cpp.cuda_architecture)}"
+CUDA_ARCH="${SPEARKA_SERVER_CUDA_ARCH:-$(m llama_cpp.cuda_architecture)}"
 MODEL_REPO=$(m model.repository)
 MODEL_DIR=$(m model.directory)
 MODEL_REV=$(m model.revision)
@@ -203,8 +203,8 @@ else
             # compiler new enough for the architecture and derives the build
             # tree from the binary path; duplicating that here would be a
             # second implementation to keep in step.
-            SPEAR_SERVER_LLAMA_BIN="$LLAMA_BIN" \
-            SPEAR_SERVER_CUDA_ARCH="$CUDA_ARCH" \
+            SPEARKA_SERVER_LLAMA_BIN="$LLAMA_BIN" \
+            SPEARKA_SERVER_CUDA_ARCH="$CUDA_ARCH" \
                 "$REPO/server/inference/install-llamacpp.sh" --no-model
             [ -x "$LLAMA_BIN" ] || { echo "  build produced no $LLAMA_BIN" >&2; exit 1; }
             ok "built $LLAMA_BIN"
@@ -256,10 +256,10 @@ else
     if [ "$missing" -gt 0 ] && [ "$MODE" = install ]; then
         # One implementation of "download a sharded GGUF". Naming any member
         # fetches the set, and -c resumes rather than restarting.
-        SPEAR_SERVER_MODEL_REPO="$MODEL_REPO" \
-        SPEAR_SERVER_MODEL_REVISION="${MODEL_REV:-main}" \
-        SPEAR_SERVER_MODEL_FILE="${MODEL_DIR:+$MODEL_DIR/}$MODEL_FIRST" \
-        SPEAR_SERVER_MODELS_DIR="$MODELS" \
+        SPEARKA_SERVER_MODEL_REPO="$MODEL_REPO" \
+        SPEARKA_SERVER_MODEL_REVISION="${MODEL_REV:-main}" \
+        SPEARKA_SERVER_MODEL_FILE="${MODEL_DIR:+$MODEL_DIR/}$MODEL_FIRST" \
+        SPEARKA_SERVER_MODELS_DIR="$MODELS" \
             "$REPO/server/scripts/fetch-model.sh"
         ok "fetched $missing shard(s)"
     elif [ "$missing" -eq 0 ]; then
@@ -313,8 +313,8 @@ else
             }
 
             cmake -S "$REPO" -B "$EMBED_BUILD" -DCMAKE_BUILD_TYPE=Release \
-                -DSPEAR_BUILD_TESTS=OFF -DSPEAR_WERROR=OFF \
-                -DSPEAR_BIN_DIR="$EMBED_BUILD/bin" >/dev/null
+                -DSPEARKA_BUILD_TESTS=OFF -DSPEARKA_WERROR=OFF \
+                -DSPEARKA_BIN_DIR="$EMBED_BUILD/bin" >/dev/null
             cmake --build "$EMBED_BUILD" -j"$(nproc)" --target "$EMBED_WORKER" >/dev/null
             install -D -m 0755 "$EMBED_BUILD/bin/$EMBED_WORKER" "$EMBED_BIN/$EMBED_WORKER"
             "$REPO/server/scripts/fetch-embed-models.sh" --manifest "$MANIFEST" "$EMBED_MODELS" >/dev/null
@@ -328,7 +328,7 @@ else
     # One written for another worker is replaced.
 
     LAUNCH="$ROOT/$(m embedding.launcher)"
-    if [ -x "$LAUNCH" ] && grep -q 'SPEAR_GPU_UUID' "$LAUNCH" 2>/dev/null &&
+    if [ -x "$LAUNCH" ] && grep -q 'SPEARKA_GPU_UUID' "$LAUNCH" 2>/dev/null &&
        grep -q "$EMBED_WORKER" "$LAUNCH" 2>/dev/null; then
         keep "launcher $LAUNCH"
     elif writing; then
@@ -345,7 +345,7 @@ else
 # A UUID and not an index: an index changes across reboots and with
 # enumeration order, and nvidia-smi and CUDA disagree about it on some hosts.
 #
-# The worker relays to this host's embedding endpoint: SPEAR_EMBED_URL when
+# The worker relays to this host's embedding endpoint: SPEARKA_EMBED_URL when
 # set, else the runtime's llama-server, started here on the pinned card with
 # the runtime's models.
 #
@@ -355,14 +355,14 @@ else
 set -e
 RT="$(cd "$(dirname "$0")" && pwd)"
 if [ -r "$RT/gpu.conf" ]; then
-    export SPEAR_GPU_UUID="$(sed -n '1p' "$RT/gpu.conf")"
-    export CUDA_VISIBLE_DEVICES="$SPEAR_GPU_UUID"
+    export SPEARKA_GPU_UUID="$(sed -n '1p' "$RT/gpu.conf")"
+    export CUDA_VISIBLE_DEVICES="$SPEARKA_GPU_UUID"
 fi
-if [ -z "${SPEAR_EMBED_URL:-}" ]; then
-    SPEAR_EMBED_URL="$(SPEAR_EMBED_LLAMA_BIN="$RT/../llama.cpp/@LLAMA_BIN_REL@" \
-        SPEAR_EMBED_MODELS_DIR="$RT/../models/embed" SPEAR_EMBED_RUN_DIR="$RT/run" \
-        "${SPEAR_CHECKOUT:-@REPO@}/server/scripts/serve-embed.sh" --detach)"
-    export SPEAR_EMBED_URL
+if [ -z "${SPEARKA_EMBED_URL:-}" ]; then
+    SPEARKA_EMBED_URL="$(SPEARKA_EMBED_LLAMA_BIN="$RT/../llama.cpp/@LLAMA_BIN_REL@" \
+        SPEARKA_EMBED_MODELS_DIR="$RT/../models/embed" SPEARKA_EMBED_RUN_DIR="$RT/run" \
+        "${SPEARKA_CHECKOUT:-@REPO@}/server/scripts/serve-embed.sh" --detach)"
+    export SPEARKA_EMBED_URL
 fi
 exec "$RT/bin/@WORKER@"
 LAUNCHER
@@ -413,13 +413,13 @@ elif writing; then
         echo "# '$PROFILE'. Every value below is a default from the manifest;"
         echo "# edit freely -- a later bootstrap will not overwrite this file."
         echo
-        echo "SPEAR_SERVER_LLAMA_BIN=$LLAMA_BIN"
-        echo "SPEAR_SERVER_MODEL=$MODELS/$MODEL_FIRST"
+        echo "SPEARKA_SERVER_LLAMA_BIN=$LLAMA_BIN"
+        echo "SPEARKA_SERVER_MODEL=$MODELS/$MODEL_FIRST"
         echo
         jq -r '.server_defaults | to_entries[] | "\(.key)=\(.value)"' "$MANIFEST"
         echo
         echo "# The model card's flags (the manifest's model_flags)."
-        echo "SPEAR_SERVER_MODEL_ARGS=\"$(jq -r '.model_flags.flags | join(" ")' "$MANIFEST")\""
+        echo "SPEARKA_SERVER_MODEL_ARGS=\"$(jq -r '.model_flags.flags | join(" ")' "$MANIFEST")\""
     } > "$CONF"
     ok "wrote $CONF"
 elif [ "$MODE" = dryrun ]; then plan "write $CONF from the manifest defaults"
@@ -431,9 +431,9 @@ if [ -f "$GPU_CONF" ]; then
 elif [ -n "$GPU" ] && writing; then
     {
         echo "# Which GPU this deployment may use. Supplied to the bootstrap as"
-        echo "# --gpu / SPEAR_GPU_UUID: it names one machine's allocation and so"
+        echo "# --gpu / SPEARKA_GPU_UUID: it names one machine's allocation and so"
         echo "# is never carried in the public manifest."
-        echo "SPEAR_SERVER_GPU_UUID=$GPU"
+        echo "SPEARKA_SERVER_GPU_UUID=$GPU"
     } > "$GPU_CONF"
     ok "wrote $GPU_CONF"
 elif [ -n "$GPU" ] && [ "$MODE" = dryrun ]; then plan "write $GPU_CONF"
@@ -493,9 +493,9 @@ check_serving() {
         fi
     done < <(jq -r '.server_fixed_flags.flags[], .model_flags.flags[]' "$MANIFEST")
 
-    for key in SPEAR_SERVER_CTX:--ctx-size SPEAR_SERVER_PARALLEL:--parallel \
-               SPEAR_SERVER_NGL:--n-gpu-layers SPEAR_SERVER_PORT:--port \
-               SPEAR_SERVER_HOST:--host SPEAR_SERVER_THREADS:--threads; do
+    for key in SPEARKA_SERVER_CTX:--ctx-size SPEARKA_SERVER_PARALLEL:--parallel \
+               SPEARKA_SERVER_NGL:--n-gpu-layers SPEARKA_SERVER_PORT:--port \
+               SPEARKA_SERVER_HOST:--host SPEARKA_SERVER_THREADS:--threads; do
         flag=${key#*:}
         want=$(jq -r --arg k "${key%%:*}" '.server_defaults[$k] // empty | tostring' "$MANIFEST")
         [ -n "$want" ] || continue
@@ -530,9 +530,9 @@ if [ "$MODE" = verify ] && [ -f "$CONF" ]; then
     stub_model="$MODELS/$MODEL_FIRST"
     [ -r "$stub_model" ] || { : > "$STUBDIR/$MODEL_FIRST"; stub_model="$STUBDIR/$MODEL_FIRST"; }
 
-    argv=$(SPEAR_SERVER_ROOT="$ROOT" \
-           SPEAR_SERVER_LLAMA_BIN="$STUBDIR/llama-server" \
-           SPEAR_SERVER_MODEL="$stub_model" \
+    argv=$(SPEARKA_SERVER_ROOT="$ROOT" \
+           SPEARKA_SERVER_LLAMA_BIN="$STUBDIR/llama-server" \
+           SPEARKA_SERVER_MODEL="$stub_model" \
            bash "$REPO/server/inference/serve.sh" 2>/dev/null) || argv=""
 
     if [ -z "$argv" ]; then
@@ -540,8 +540,8 @@ if [ "$MODE" = verify ] && [ -f "$CONF" ]; then
         # a launcher failure as a configuration failure, and names the wrong
         # thing to go and fix.
         bad "serve.sh produced no command line -- cannot check serving semantics"
-        SPEAR_SERVER_ROOT="$ROOT" SPEAR_SERVER_LLAMA_BIN="$STUBDIR/llama-server" \
-        SPEAR_SERVER_MODEL="$stub_model" \
+        SPEARKA_SERVER_ROOT="$ROOT" SPEARKA_SERVER_LLAMA_BIN="$STUBDIR/llama-server" \
+        SPEARKA_SERVER_MODEL="$stub_model" \
             bash "$REPO/server/inference/serve.sh" 2>&1 >/dev/null | sed 's/^/          /' | head -5
     else
         check_serving "$argv" || problems=$((problems + 1))
@@ -556,5 +556,5 @@ case "$MODE" in
         else echo "runtime at $ROOT: $problems problem(s)." >&2; exit 2; fi ;;
     dryrun) echo "dry run: nothing was created, downloaded, built or removed." ;;
     *)      echo "runtime ready at $ROOT"
-            echo "  serve with: server/inference/serve.sh   (SPEAR_SERVER_ROOT=$ROOT)" ;;
+            echo "  serve with: server/inference/serve.sh   (SPEARKA_SERVER_ROOT=$ROOT)" ;;
 esac

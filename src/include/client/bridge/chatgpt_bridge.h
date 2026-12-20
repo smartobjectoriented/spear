@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * A SPEAR session driven over MCP, for an assistant that is not SPEAR.
+ * A SPEARKA session driven over MCP, for an assistant that is not SPEARKA.
  *
- * ChatGPT (or any MCP client) starts spear-chat, sends it messages, answers
+ * ChatGPT (or any MCP client) starts spearka-chat, sends it messages, answers
  * its questions and reads everything the turn did (the console, every tool
  * call with its complete result, the conversation the model saw, the runtime
  * trace) without anyone copying text between the two.
@@ -11,7 +11,7 @@
  * The session is the real one. The bridge launches the launcher an operator
  * types, with its stdin and stdout on pipes: the backend selection and the
  * command policy run exactly as they do at a terminal. The bridge adds no
- * path around them. What it reads back is what SPEAR already records under
+ * path around them. What it reads back is what SPEARKA already records under
  * its state directory.
  *
  * Transport: MCP over HTTP, the JSON response form of the streamable
@@ -21,7 +21,7 @@
  * answers only a request that carries its token, either in the path
  * (/mcp/<token>) or as a bearer credential.
  *
- * What a client may pass to spear-chat, how long the model may think, which
+ * What a client may pass to spearka-chat, how long the model may think, which
  * supervision groups have their turn ends offered as events, and which
  * reviewer the local supervisor is started with are all bounded by the
  * operator. No credential is ever accepted in a tool argument.
@@ -40,7 +40,7 @@ class Cond;
 class EventService;
 class Lock;
 class Reply;
-class SpearProcess;
+class SpearkaProcess;
 class ThinkingPolicy;
 class Thread;
 class TurnRecording;
@@ -49,7 +49,7 @@ class TurnRecording;
  * @brief How the server names itself.
  */
 
-#define CHATGPT_BRIDGE_SERVER_NAME "spear-bridge"
+#define CHATGPT_BRIDGE_SERVER_NAME "spearka-bridge"
 
 /**
  * @brief The _meta keys a modern request and its answer carry.
@@ -117,8 +117,8 @@ class TurnRecording;
  */
 
 #define CHATGPT_BRIDGE_INSTRUCTIONS                                                    \
-	"Drives real SPEAR sessions. start_session, then send; poll wait while "       \
-	"state is 'running'. A question SPEAR asks mid-turn is answered with send. "   \
+	"Drives real SPEARKA sessions. start_session, then send; poll wait while "       \
+	"state is 'running'. A question SPEARKA asks mid-turn is answered with send. "   \
 	"tool_results, model_turns and transcript give every intermediate step in "    \
 	"full; follow 'cursor' while 'more'."
 #define CHATGPT_BRIDGE_EVENTS_INSTRUCTIONS                                             \
@@ -129,7 +129,7 @@ class TurnRecording;
 /**
  * @brief Gives the directory the client is installed in.
  *
- * Where the default launcher, spear-chat.sh, is looked for.
+ * Where the default launcher, spearka-chat.sh, is looked for.
  *
  * @return Its absolute path.
  */
@@ -139,7 +139,7 @@ const char *chatgpt_bridge_app_dir(void);
 /**
  * @brief Gives the serverInfo the bridge announces.
  *
- * @return {"name": "spear-bridge", "version": "2"}; shared, never modified.
+ * @return {"name": "spearka-bridge", "version": "2"}; shared, never modified.
  */
 
 sp_val *chatgpt_bridge_server_info(void);
@@ -191,7 +191,7 @@ const Strv *chatgpt_bridge_default_origins(void);
 const Strv *chatgpt_bridge_default_allowed(void);
 
 /**
- * @brief Gives the spear-chat flags that are followed by a value.
+ * @brief Gives the spearka-chat flags that are followed by a value.
  *
  * @return The flags; shared, never modified.
  */
@@ -201,8 +201,8 @@ const Set *chatgpt_bridge_takes_value(void);
 /**
  * @brief Gives the program a supervisor is started through.
  *
- * @return SPEAR_SUPERVISOR_LAUNCHER as it stood when first asked, else
- *         /usr/local/bin/spear-supervisorctl.
+ * @return SPEARKA_SUPERVISOR_LAUNCHER as it stood when first asked, else
+ *         /usr/local/bin/spearka-supervisorctl.
  */
 
 const char *chatgpt_bridge_supervisor_launcher(void);
@@ -362,17 +362,17 @@ public:
 	const char *reason(const struct turn_recording_cursor *cursor) const;
 };
 
-struct spear_process_child;
+struct spearka_process_child;
 
 /**
- * @brief One spear-chat run on pipes, its console kept whole.
+ * @brief One spearka-chat run on pipes, its console kept whole.
  *
  * The lock guards the console, the counters, the tracker and the turn
  * bookkeeping; its condition is signalled whenever the console grows or the
  * session ends.
  */
 
-class SpearProcess {
+class SpearkaProcess {
 public:
 	const char *session_id;
 	const char *group;			/**< Supervision group; NULL for none. */
@@ -392,7 +392,7 @@ public:
 	TurnTracker *tracker;
 	TurnRecording *turns;
 	FILE *console;				/**< console.log, appended as read. */
-	struct spear_process_child *process;	/**< The child and its pipes. */
+	struct spearka_process_child *process;	/**< The child and its pipes. */
 	Thread *reader;		/**< Thread reading the child's output. */
 
 	/**
@@ -415,7 +415,7 @@ public:
 	 *            cannot be started.
 	 */
 
-	static SpearProcess *create(const char *session_id, const Strv *command,
+	static SpearkaProcess *create(const char *session_id, const Strv *command,
 					    const char *cwd, const sp_val *env, const char *log_dir,
 					    bridge_events_sink_fn sink, void *sink_ctx,
 					    const char *group);
@@ -442,7 +442,7 @@ public:
 	/**
 	 * @brief Reads the state and emits the end of the open turn if it has ended.
 	 *
-	 * @return The state, as SpearProcess::state().
+	 * @return The state, as SpearkaProcess::state().
 	 */
 
 	char *observe();
@@ -521,7 +521,7 @@ sp_val *chatgpt_bridge_supervisor_alive(const char *pid_file);
 /**
  * @brief Reads the persisted supervisor state, as ids, states and counts.
  *
- * @param state_dir  SPEAR's state directory.
+ * @param state_dir  SPEARKA's state directory.
  * @return A dict: controller, plan_fingerprint (16 characters), session,
  *         stop_reason, items (id, state, turn, expected_turn); NULL, with no
  *         error, when there is no readable state.
@@ -533,13 +533,13 @@ sp_val *chatgpt_bridge_supervisor_state(const char *state_dir);
  * @brief Gives the directory the launcher records its supervisor pid in.
  *
  * @param env  An environment, a dict of name to text; NULL for the process's.
- * @return SPEAR_SUPERVISOR_RUN, else /tmp/spear-supervisor.
+ * @return SPEARKA_SUPERVISOR_RUN, else /tmp/spearka-supervisor.
  */
 
 char *chatgpt_bridge_supervisor_run_dir(const sp_val *env);
 
 /**
- * @brief What SPEAR recorded under its state directory, read and never
+ * @brief What SPEARKA recorded under its state directory, read and never
  *        written.
  */
 
@@ -552,7 +552,7 @@ public:
 	/**
 	 * @brief Names the audit of one state directory.
 	 *
-	 * @param state_dir  SPEAR's state directory.
+	 * @param state_dir  SPEARKA's state directory.
 	 * @return The reader.
 	 */
 
@@ -614,7 +614,7 @@ public:
  */
 
 struct bridge_opts {
-	const Strv *spear_args;	/**< Given to every session; NULL: none. */
+	const Strv *spearka_args;	/**< Given to every session; NULL: none. */
 	const Strv *allowed;		/**< Flags a client may add; NULL: the default. */
 	const sp_val *env;			/**< Dict of name to text; NULL: the process's. */
 	ThinkingPolicy *thinking;	/**< Profile of every session; NULL: unstated. */
@@ -635,14 +635,14 @@ public:
 	const char *state_dir;
 	AuditReader *audit;
 	const char *log_root;
-	Strv *spear_args;
+	Strv *spearka_args;
 	Set *allowed;
 	sp_val *env;				/**< Dict of name to text. */
 	EventService *event_service;
 	Set *groups;			/**< The service's groups; empty without one. */
 	bridge_events_sink_fn event_sink;	/**< Fans out to the service and opts' sink. */
 	void *event_sink_ctx;
-	Map *sessions;		/**< Session id -> SpearProcess *. */
+	Map *sessions;		/**< Session id -> SpearkaProcess *. */
 	Lock *lock;			/**< Guards sessions. */
 
 	/**
@@ -651,7 +651,7 @@ public:
 	 * @param launcher   The program a session is started with.
 	 * @param roots      Directories sessions may run in; the first is the
 	 *                   default.
-	 * @param state_dir  SPEAR's state directory.
+	 * @param state_dir  SPEARKA's state directory.
 	 * @param log_root   Directory each session gets its log directory under.
 	 * @param opts       The rest; NULL for the defaults.
 	 * @return The bridge, with no session.
@@ -986,14 +986,14 @@ char *chatgpt_bridge_load_token(const char *path);
 Set *chatgpt_bridge_event_groups(const Strv *given, const char *path);
 
 /**
- * @brief The command line of spear-chat bridge, parsed.
+ * @brief The command line of spearka-chat bridge, parsed.
  */
 
 struct chatgpt_bridge_options {
 	const char *host;
 	int64_t port;
 	Strv *root;
-	Strv *spear_arg;
+	Strv *spearka_arg;
 	Strv *allow_arg;		/**< NULL when the flag was never given. */
 	const char *state_dir;
 	Strv *allow_origin;
@@ -1011,7 +1011,7 @@ struct chatgpt_bridge_options {
  * @brief Creates the MCP event service of a bridge.
  *
  * @param groups     The authorized supervision groups.
- * @param state_dir  SPEAR's state directory; the subscriptions are kept
+ * @param state_dir  SPEARKA's state directory; the subscriptions are kept
  *                   under its bridge/events.
  * @param token      The bridge's token, which names the one subscriber.
  * @param options    The event options of the command line.
@@ -1041,10 +1041,10 @@ ThinkingPolicy *chatgpt_bridge_operator_thinking(const char *profile,
 							 const sp_val *env);
 
 /**
- * @brief Runs spear-chat bridge until it is interrupted or terminated.
+ * @brief Runs spearka-chat bridge until it is interrupted or terminated.
  *
  * @param argc  Number of arguments, the program name included.
- * @param argv  [--host H] [--port N] [--root DIR]... [--spear-arg ARG]...
+ * @param argv  [--host H] [--port N] [--root DIR]... [--spearka-arg ARG]...
  *              [--allow-arg FLAG]... [--state-dir DIR] [--allow-origin O]...
  *              [--launcher PATH] [--thinking PROFILE] [--thinking-budget N]
  *              [--new-token] [--event-group NAME]...

@@ -71,7 +71,7 @@ public:
 	/**
 	 * @brief Creates a monitor.
 	 *
-	 * The threshold is read from SPEAR_STALL_THRESHOLD and is 8 without it.
+	 * The threshold is read from SPEARKA_STALL_THRESHOLD and is 8 without it.
 	 *
 	 * @return The monitor; NULL with a pending error on failure.
 	 * @exception ValueError when the threshold is not a number or is below 2.

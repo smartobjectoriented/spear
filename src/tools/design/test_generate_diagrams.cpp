@@ -119,7 +119,7 @@ static void test_render(void)
 	SP_EXPECT_STR(sp_md5_hex(GenerateDiagrams::render_svg(small_spec())),
 		      "9ec6c23f125f5419259444bce0a211d0");
 	SP_EXPECT_STR(sp_md5_hex(GenerateDiagrams::drawio(spv_list_of(1, small_spec()))),
-		      "b4f26350bcd114457e3e2a4adf46f1a0");
+		      "e2f560d235d579e70f3974f8957b22c6");
 }
 
 /**
@@ -149,7 +149,7 @@ static void test_illustration(void)
 	SP_EXPECT(text != NULL);
 	if (text)
 		SP_EXPECT_STR(RenderIllustration::render(sp_json_loads(text)),
-			      sp_fs_read_text("../../../doc/source/img/SPEAR-Architecture-Illustration-01.svg"));
+			      sp_fs_read_text("../../../doc/source/img/SPEARKA-Architecture-Illustration-01.svg"));
 	sp_err_clear();
 }
 

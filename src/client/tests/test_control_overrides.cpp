@@ -53,10 +53,10 @@ static void test_content(void)
 
 static void test_authorized(void)
 {
-	sp_env_set("SPEAR_AUTHORIZED_OVERRIDES", " IB_FORCE_ATTACH , ");
+	sp_env_set("SPEARKA_AUTHORIZED_OVERRIDES", " IB_FORCE_ATTACH , ");
 	SP_EXPECT_INT(Set::len(control_overrides_authorized()), 1);
 	SP_EXPECT_STR(control_overrides_command_refusal("IB_FORCE_ATTACH=1 make"), "");
-	sp_env_unset("SPEAR_AUTHORIZED_OVERRIDES");
+	sp_env_unset("SPEARKA_AUTHORIZED_OVERRIDES");
 	SP_EXPECT_STR(control_overrides_command_refusal("IB_FORCE_ATTACH=1 make"), REFUSAL);
 }
 
@@ -69,7 +69,7 @@ static void test_authorized(void)
 int main(void)
 {
 	sp_init();
-	sp_env_unset("SPEAR_AUTHORIZED_OVERRIDES");
+	sp_env_unset("SPEARKA_AUTHORIZED_OVERRIDES");
 	SP_RUN(test_command);
 	SP_RUN(test_content);
 	SP_RUN(test_authorized);

@@ -236,7 +236,7 @@ char *knowledge_commands_remember_fact(const char *note)
 		      lifecycle_str(record->lifecycle),
 		      workspace_knowledge_verification_str(record->verification),
 		      configured ? "\nA description, not configuration: projects.json's build and "
-				   "test entries are what SPEAR runs." :
+				   "test entries are what SPEARKA runs." :
 				   "");
 }
 

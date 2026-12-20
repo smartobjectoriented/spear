@@ -1,0 +1,87 @@
+#!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
+# Publish what SPEARKA learned on this project to the colleagues working on it.
+#
+#     spearka-knowledge-publish [--apply] [--state DIR] [--image IMAGE]
+#
+# Merges the active knowledge records of your own state (the one the spearka
+# launcher mounts, ~/.local/state/spearka by default) on the project's corpora into
+# spear-private/client/knowledge/rag/knowledge.sqlite3, the project's
+# knowledge layer. Without --apply it only reports what would
+# change. Then commit that file: a colleague's container merges it over the
+# image's knowledge at its next start, after a git pull, without a new image.
+#
+# The merge is the image's own (spearka-chat setup consolidate): only docker is
+# needed, not a SPEARKA checkout.
+set -euo pipefail
+
+die() { echo "spearka-knowledge-publish: $*" >&2; exit 1; }
+
+APPLY=()
+STATE=""
+IMAGE=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --apply) APPLY=(--apply); shift ;;
+        --state) [ $# -ge 2 ] || die "--state needs a directory"; STATE="$2"; shift 2 ;;
+        --image) [ $# -ge 2 ] || die "--image needs an image"; IMAGE="$2"; shift 2 ;;
+        -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) die "unknown option: $1" ;;
+    esac
+done
+
+ROOT="$(pwd -P)"
+while [ "$ROOT" != / ] && ! { [ -f "$ROOT/spear-private/local.conf" ] && [ -f "$ROOT/spear-private/image.env" ]; }; do
+    ROOT="$(dirname "$ROOT")"
+done
+[ "$ROOT" != / ] || die "run it inside a project (a tree with spear-private/local.conf and image.env, from spearka-init)"
+PRIVATE="$ROOT/spear-private"
+RAG="$PRIVATE/client/knowledge/rag"
+[ ! -e "$PRIVATE/knowledge.sqlite3" ] \
+    || die "$PRIVATE/knowledge.sqlite3 is the former layout: spearka-init --refresh, at $ROOT, moves it to $RAG"
+
+# Settings written before 0.7 say SPEAR_*, in directories named spear.
+
+former_names() {
+    local v
+    for v in ${!SPEAR_@}; do printf -v "SPEARKA_${v#SPEAR_}" '%s' "${!v}"; done
+}
+
+user_dir() {
+    if [ ! -e "$1/spearka" ] && [ -d "$1/spear" ]; then echo "$1/spear"; else echo "$1/spearka"; fi
+}
+
+# The launcher's configuration names the state directory and the image.
+
+CONF="${SPEARKA_CONFIG_DIR:-$(user_dir "${XDG_CONFIG_HOME:-$HOME/.config}")}/local.conf"
+if [ -z "$STATE" ]; then
+    STATE="$( [ -r "$CONF" ] && . "$CONF" >/dev/null 2>&1; former_names; printf '%s' "${SPEARKA_STATE_DIR:-}")"
+    STATE="${STATE:-$(user_dir "${XDG_STATE_HOME:-$HOME/.local/state}")}"
+fi
+[ -f "$STATE/knowledge.sqlite3" ] || die "no knowledge in $STATE (--state names another directory)"
+
+if [ -z "$IMAGE" ]; then
+    IMAGE="$(. "$PRIVATE/image.env" 2>/dev/null; former_names; printf '%s' "${SPEARKA_PROJECT_LOCAL_IMAGE:-}")"
+fi
+[ -n "$IMAGE" ] || die "no image: run spearka-init, or pass --image"
+docker image inspect "$IMAGE" >/dev/null 2>&1 || die "$IMAGE is not here: spearka --pull"
+
+WORKSPACES="$(. "$PRIVATE/local.conf" >/dev/null 2>&1; former_names; printf '%s' "${SPEARKA_PROJECT_CORPORA:-}")"
+[ -n "$WORKSPACES" ] || die "spear-private/local.conf names no corpus (SPEARKA_PROJECT_CORPORA)"
+
+mkdir -p "$RAG"
+docker run --rm --user "$(id -u):$(id -g)" \
+    -v "$STATE:/state:ro" -v "$RAG:/rag" \
+    -e SPEARKA_APP_DIR=/opt/spear/client \
+    --entrypoint /opt/spear/bin/spearka-chat "$IMAGE" \
+    setup consolidate --into /rag/knowledge.sqlite3 --workspaces "$WORKSPACES" \
+    "${APPLY[@]}" /state/knowledge.sqlite3
+
+if [ "${#APPLY[@]}" -gt 0 ]; then
+    echo
+    echo "Now commit it: git add spear-private/client/knowledge/rag/knowledge.sqlite3 && git commit"
+else
+    echo
+    echo "Nothing written. Run again with --apply to publish."
+fi

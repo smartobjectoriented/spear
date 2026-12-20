@@ -22,7 +22,7 @@
 /**
  * @brief Tells whether the session leaves the corpus's stored conversation alone.
  *
- * @return true when SPEAR_FRESH is set to anything but "" and "0": the
+ * @return true when SPEARKA_FRESH is set to anything but "" and "0": the
  *         session then neither reads nor replaces the stored conversation.
  */
 
@@ -64,7 +64,7 @@ const char *session_history_archive_file(void);
 /**
  * @brief Gives where /good appends its fine-tuning samples.
  *
- * @return SPEAR_EXPERIENCE_FILE when set, else experience.jsonl under the
+ * @return SPEARKA_EXPERIENCE_FILE when set, else experience.jsonl under the
  *         state directory.
  */
 
@@ -77,7 +77,7 @@ const char *session_history_experience_file(void);
  * deployment: a corpus builder merging its own samples with these must be
  * given the same string.
  *
- * @return SPEAR_FT_SYSTEM when set and not empty, else the built-in text.
+ * @return SPEARKA_FT_SYSTEM when set and not empty, else the built-in text.
  */
 
 const char *session_history_ft_system(void);
@@ -85,7 +85,7 @@ const char *session_history_ft_system(void);
 /**
  * @brief Gives where rated trajectories are appended.
  *
- * @return SPEAR_TRAJECTORY_FILE when set, else trajectories.jsonl under the
+ * @return SPEARKA_TRAJECTORY_FILE when set, else trajectories.jsonl under the
  *         state directory.
  */
 

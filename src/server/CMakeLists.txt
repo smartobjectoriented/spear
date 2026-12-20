@@ -1,6 +1,6 @@
 add_subdirectory(embed)
-add_subdirectory(spear-embed-server)
+add_subdirectory(spearka-embed-server)
 
-spear_component(server)
+spearka_component(server)
 
 add_subdirectory(tests)

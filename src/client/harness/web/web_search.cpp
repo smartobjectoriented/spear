@@ -2,9 +2,9 @@
 /* Copyright (C) 2026 heig-vd */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Native web search for SPEAR's tool layer.
+ * Native web search for SPEARKA's tool layer.
  *
- * A configured SPEAR_BRAVE_API_KEY selects the official Brave Search API;
+ * A configured SPEARKA_BRAVE_API_KEY selects the official Brave Search API;
  * otherwise the keyless engines are queried on their plain HTML results
  * pages, one engine per attempt. Only absolute http(s) links are kept, and
  * "no results", "provider failure" and "malformed only" stay distinct.
@@ -763,7 +763,7 @@ sp_val *web_search_search_web(const char *query, int64_t max_results)
 	query = sp_strip(query);
 	max_results = max_results > 1 ? max_results : 1;
 	max_results = max_results < 20 ? max_results : 20;
-	token = sp_strip(sp_env_get("SPEAR_BRAVE_API_KEY", ""));
+	token = sp_strip(sp_env_get("SPEARKA_BRAVE_API_KEY", ""));
 
 	if (!sp_empty(token))
 		return brave_api(query, max_results, token);

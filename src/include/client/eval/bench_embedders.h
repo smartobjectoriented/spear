@@ -4,7 +4,7 @@
  * Embedder bake-off, measured on the retrieval question set.
  *
  * The question set and the source collection describe one tree and are
- * supplied by its owner: SPEAR_EVAL_QUESTIONS and SPEAR_EVAL_COLLECTION.
+ * supplied by its owner: SPEARKA_EVAL_QUESTIONS and SPEARKA_EVAL_COLLECTION.
  *
  * The chunks already indexed in that collection are embedded again, rather
  * than the tree being walked again: the chunking is then strictly identical
@@ -45,7 +45,7 @@ const char *bench_embedders_here(void);
 /**
  * @brief Gives the collection whose chunks are embedded again.
  *
- * @return SPEAR_EVAL_COLLECTION as first read, "" when unset.
+ * @return SPEARKA_EVAL_COLLECTION as first read, "" when unset.
  */
 
 const char *bench_embedders_source(void);
@@ -53,7 +53,7 @@ const char *bench_embedders_source(void);
 /**
  * @brief Gives the file of the question set.
  *
- * @return SPEAR_EVAL_QUESTIONS as first read, "" when unset.
+ * @return SPEARKA_EVAL_QUESTIONS as first read, "" when unset.
  */
 
 const char *bench_embedders_questions(void);

@@ -60,7 +60,7 @@ typedef void (*openai_client_sleep_fn)(void *ctx, double seconds);
 
 /** @brief User-Agent of every request this client and the Anthropic one send. */
 
-#define OPENAI_CLIENT_USER_AGENT "spear/1.0"
+#define OPENAI_CLIENT_USER_AGENT "spearka/1.0"
 
 /** @brief Default read timeout, in seconds. */
 

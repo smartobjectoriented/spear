@@ -1620,7 +1620,7 @@ static char *runbook(const sp_val *configs, const sp_val *token_validation,
 		"This bundle does not execute training. "
 		"Run these only on an approved training host.",
 		"",
-		"1. Validate `checksums.sha256` and run `spear-chat training validate-bundle ...`.",
+		"1. Validate `checksums.sha256` and run `spearka-chat training validate-bundle ...`.",
 		"2. Inspect governance, readiness, and held-out evaluation plan.",
 		"3. Verify masking with Axolotl preprocessing debug output.",
 		"4. Preprocess on the training host, then train.", "",

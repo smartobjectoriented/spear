@@ -153,8 +153,8 @@ static bool finite_positive(const sp_val *seconds, double *value)
 static void init_once_fn(void)
 {
 	cookie_io_functions_t io = { .write = status_aware_write };
-	const char *liveness = getenv("SPEAR_TURN_LIVENESS");
-	const char *allowance = getenv("SPEAR_HARNESS_STEP_ALLOWANCE");
+	const char *liveness = getenv("SPEARKA_TURN_LIVENESS");
+	const char *allowance = getenv("SPEARKA_HARNESS_STEP_ALLOWANCE");
 	FILE *stream;
 	double value;
 	int64_t n;
@@ -466,7 +466,7 @@ bool terminal_ui_watchdog_notice(const struct liveness_watchdog_result *decision
 
 bool terminal_ui_interactive_chat(void)
 {
-	return !getenv("SPEAR_BRIDGE_SESSION") && isatty(0) && isatty(1);
+	return !getenv("SPEARKA_BRIDGE_SESSION") && isatty(0) && isatty(1);
 }
 
 /**
@@ -570,7 +570,7 @@ void TerminalUiOperatorPrompt::exit(TerminalUiOperatorPrompt *state)
  * @brief Prints the assistant's heading, once per accepted interactive entry.
  */
 
-void terminal_ui_print_spear_heading(void)
+void terminal_ui_print_spearka_heading(void)
 {
 	const char *colors[4];
 
@@ -580,9 +580,9 @@ void terminal_ui_print_spear_heading(void)
 		return;
 
 	if (!chat_colors(colors))
-		say_flush("\n* SPEAR");
+		say_flush("\n* SPEARKA");
 	else
-		say_flush("\n%s◆ SPEAR" C_RST, colors[3]);
+		say_flush("\n%s◆ SPEARKA" C_RST, colors[3]);
 }
 
 /**
@@ -1202,7 +1202,7 @@ out:
 /**
  * @brief The liveness clock of the process.
  *
- * @return The clock, its step allowance set from SPEAR_HARNESS_STEP_ALLOWANCE.
+ * @return The clock, its step allowance set from SPEARKA_HARNESS_STEP_ALLOWANCE.
  */
 
 Liveness *terminal_ui_liveness(void)
@@ -1215,7 +1215,7 @@ Liveness *terminal_ui_liveness(void)
 /**
  * @brief How long a turn may show no sign of life before it is cancelled.
  *
- * @return Seconds, from SPEAR_TURN_LIVENESS; 900 when unset.
+ * @return Seconds, from SPEARKA_TURN_LIVENESS; 900 when unset.
  */
 
 int64_t terminal_ui_turn_liveness_seconds(void)

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(spear LANGUAGES CXX)
+project(spearka LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 11)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -11,12 +11,12 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE RelWithDebInfo)
 endif()
 
-option(SPEAR_GC "Collect memory with the Boehm collector (OFF: never free, for sanitizer runs)" ON)
-option(SPEAR_BUILD_TESTS "Build the test programs" ON)
-option(SPEAR_WERROR "Treat warnings as errors" OFF)
+option(SPEARKA_GC "Collect memory with the Boehm collector (OFF: never free, for sanitizer runs)" ON)
+option(SPEARKA_BUILD_TESTS "Build the test programs" ON)
+option(SPEARKA_WERROR "Treat warnings as errors" OFF)
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/cmake)
-include(SpearBlock)
+include(SpearkaBlock)
 
 find_package(PkgConfig REQUIRED)
 find_package(Threads REQUIRED)
@@ -26,11 +26,11 @@ pkg_check_modules(SQLITE3 REQUIRED IMPORTED_TARGET sqlite3)
 pkg_check_modules(LIBXML2 REQUIRED IMPORTED_TARGET libxml-2.0)
 pkg_check_modules(OPENSSL REQUIRED IMPORTED_TARGET openssl)
 
-if(SPEAR_GC)
+if(SPEARKA_GC)
   pkg_check_modules(BDWGC REQUIRED IMPORTED_TARGET bdw-gc)
 endif()
 
-if(SPEAR_BUILD_TESTS)
+if(SPEARKA_BUILD_TESTS)
   enable_testing()
 
   # The project-content overlay and the source-backed session start are shell,
@@ -55,6 +55,10 @@ if(SPEAR_BUILD_TESTS)
     COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/src/client/tests/test_editor_launcher.sh
             ${CMAKE_CURRENT_SOURCE_DIR})
 
+  add_test(NAME shell_former_names
+    COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/src/client/tests/test_former_names.sh
+            ${CMAKE_CURRENT_SOURCE_DIR})
+
   # The VS Code extension, where this machine has a Node recent enough.
 
   find_program(NODE_PROGRAM node)
@@ -72,6 +76,6 @@ endif()
 # Every program lands in bin/ at the top of the checkout, whatever the build
 # directory, where the launchers and sp_app_program() find it.
 
-set(SPEAR_BIN_DIR ${CMAKE_SOURCE_DIR}/bin CACHE PATH "Directory of the built programs")
+set(SPEARKA_BIN_DIR ${CMAKE_SOURCE_DIR}/bin CACHE PATH "Directory of the built programs")
 
 add_subdirectory(src)

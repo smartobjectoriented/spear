@@ -1,6 +1,6 @@
 # Thin front end to CMake: `make` configures and builds the whole tree in
 # $(BUILD). Pass CMake options through CMAKE_ARGS, for example
-# make CMAKE_ARGS="-DSPEAR_GC=OFF -DCMAKE_BUILD_TYPE=Debug".
+# make CMAKE_ARGS="-DSPEARKA_GC=OFF -DCMAKE_BUILD_TYPE=Debug".
 
 BUILD ?= build
 CMAKE ?= cmake

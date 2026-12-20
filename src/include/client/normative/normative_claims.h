@@ -83,7 +83,7 @@ Strv *normative_claims_identifier_findall(const char *text);
  * @brief Gives the upper-case tokens that have the identifier shape and are not field names.
  *
  * Acronyms every technical document uses about itself, binary size units,
- * and the standards bodies named by the SPEAR_STANDARD_BODIES environment
+ * and the standards bodies named by the SPEARKA_STANDARD_BODIES environment
  * variable (comma or space separated), read once.
  *
  * @return The set, in upper case.

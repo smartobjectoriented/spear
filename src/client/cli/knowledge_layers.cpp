@@ -281,7 +281,7 @@ sp_val *knowledge_layers_registry(const Strv *roots)
 
 			if (!Set::has(reported, file)) {
 				Set::add(reported, file);
-				sp_eprint("spear: %s is not a readable JSON object; ignored", file);
+				sp_eprint("spearka: %s is not a readable JSON object; ignored", file);
 			}
 
 			continue;

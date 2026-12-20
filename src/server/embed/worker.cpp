@@ -23,7 +23,7 @@
 
 /*
  * Batches in flight at once. One alone leaves the GPU idle while the server
- * tokenizes the next; SPEAR_EMBED_CONCURRENCY overrides it.
+ * tokenizes the next; SPEARKA_EMBED_CONCURRENCY overrides it.
  */
 
 #define ENCODE_CONCURRENCY 4
@@ -44,7 +44,7 @@ static const char *env_lookup(const Map *env, const char *name)
 }
 
 /**
- * @brief Honours SPEAR_GPU_UUID unless the caller already chose a card.
+ * @brief Honours SPEARKA_GPU_UUID unless the caller already chose a card.
  *
  * Must run before anything that starts GPU work, the children of this
  * process included.
@@ -52,7 +52,7 @@ static const char *env_lookup(const Map *env, const char *name)
  * @param env  Environment to read and update (const char * values); NULL for
  *             the process's.
  * @return The UUID written to CUDA_VISIBLE_DEVICES; NULL when it was left
- *         alone or SPEAR_GPU_UUID is empty.
+ *         alone or SPEARKA_GPU_UUID is empty.
  */
 
 const char *EmbedServer::pin_gpu(Map *env)
@@ -62,7 +62,7 @@ const char *EmbedServer::pin_gpu(Map *env)
 	if (!sp_empty(env_lookup(env, "CUDA_VISIBLE_DEVICES")))
 		return NULL;
 
-	uuid = sp_strip(sp_or(env_lookup(env, "SPEAR_GPU_UUID"), ""));
+	uuid = sp_strip(sp_or(env_lookup(env, "SPEARKA_GPU_UUID"), ""));
 	if (sp_empty(uuid))
 		return NULL;
 
@@ -99,18 +99,18 @@ static bool host_has_card(void)
 /**
  * @brief Chooses the device this machine encodes on.
  *
- * An explicit SPEAR_EMBED_DEVICE is never second-guessed.
+ * An explicit SPEARKA_EMBED_DEVICE is never second-guessed.
  *
  * @param env             Environment (const char * values); NULL for the
  *                        process's.
  * @param cuda_available  A bool; NULL to find out whether the host has a
  *                        card.
- * @return SPEAR_EMBED_DEVICE stripped when not empty, else "cuda" or "cpu".
+ * @return SPEARKA_EMBED_DEVICE stripped when not empty, else "cuda" or "cpu".
  */
 
 const char *EmbedServer::select_device(const Map *env, const sp_val *cuda_available)
 {
-	const char *forced = sp_strip(sp_or(env_lookup(env, "SPEAR_EMBED_DEVICE"), ""));
+	const char *forced = sp_strip(sp_or(env_lookup(env, "SPEARKA_EMBED_DEVICE"), ""));
 	bool cuda;
 
 	if (!sp_empty(forced))
@@ -125,7 +125,7 @@ const char *EmbedServer::select_device(const Map *env, const sp_val *cuda_availa
  * @brief Gives the embedding endpoint of this host.
  *
  * @param env  Environment (const char * values); NULL for the process's.
- * @return SPEAR_EMBED_URL stripped; NULL when it is unset or empty.
+ * @return SPEARKA_EMBED_URL stripped; NULL when it is unset or empty.
  */
 
 const char *EmbedServer::endpoint_url(const Map *env)
@@ -471,7 +471,7 @@ float *EmbedServer::encode(const sp_val *request, const char *device, size_t *co
 	unsigned long tid[16];
 	struct encode_job job = {};
 	float *data;
-	long wanted = strtol(sp_env_get("SPEAR_EMBED_CONCURRENCY", ""), NULL, 10);
+	long wanted = strtol(sp_env_get("SPEARKA_EMBED_CONCURRENCY", ""), NULL, 10);
 
 	if (!device)
 		device = EmbedServer::select_device(NULL, NULL);

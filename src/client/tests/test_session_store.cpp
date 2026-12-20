@@ -53,7 +53,7 @@ static const char *const reference_events =
 
 static void test_round_trip(void)
 {
-	char *root = sp_fs_mkdtemp("spear-test-session-", NULL, NULL);
+	char *root = sp_fs_mkdtemp("spearka-test-session-", NULL, NULL);
 	char *session = sp_path_join(root, "session_one", NULL);
 	char *copy_root = sp_path_join(root, "copy", NULL);
 	FileSessionStore *store, *copy;
@@ -121,7 +121,7 @@ static void test_round_trip(void)
 
 static void test_malformed_message(void)
 {
-	char *root = sp_fs_mkdtemp("spear-test-session-", NULL, NULL);
+	char *root = sp_fs_mkdtemp("spearka-test-session-", NULL, NULL);
 	char *session = sp_path_join(root, "session_one", NULL);
 	FileSessionStore *store = FileSessionStore::create(root);
 

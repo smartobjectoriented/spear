@@ -3,16 +3,16 @@
 /*
  * Selects the workspace knowledge an image carries as its common state.
  *
- *     spear-tools stage-knowledge --workspaces so3,so3-doc OUT
- *     spear-tools stage-knowledge --workspaces all OUT
+ *     spearka-tools stage-knowledge --workspaces so3,so3-doc OUT
+ *     spearka-tools stage-knowledge --workspaces all OUT
  *
  * Only ACTIVE records of the named workspaces travel, each with its current
  * version alone: a proposal nobody accepted, a revoked record and the wording
  * a record had before it was amended are one user's, not the team's. Ad hoc
  * workspaces never travel, since they are named after a path on this host.
  *
- * The records come from the team's common store, $SPEAR_COMMON_STATE_DIR,
- * where spear-chat setup consolidate merges what users have learned; without one, from
+ * The records come from the team's common store, $SPEARKA_COMMON_STATE_DIR,
+ * where spearka-chat setup consolidate merges what users have learned; without one, from
  * the builder's own store. With no workspace named, OUT is left empty and the
  * image has no common knowledge.
  */

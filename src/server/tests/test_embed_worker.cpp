@@ -154,12 +154,12 @@ static void test_worker(void)
 	size_t count, dim;
 	float *v;
 
-	env->set("SPEAR_GPU_UUID", (void *)(" GPU-1 "));
+	env->set("SPEARKA_GPU_UUID", (void *)(" GPU-1 "));
 	SP_EXPECT_STR(EmbedServer::pin_gpu(env), "GPU-1");
 	SP_EXPECT_STR(env->get("CUDA_VISIBLE_DEVICES"), "GPU-1");
 	SP_EXPECT(EmbedServer::pin_gpu(env) == NULL);
 	SP_EXPECT_STR(EmbedServer::select_device(env, spv_bool(false)), "cpu");
-	env->set("SPEAR_EMBED_DEVICE", (void *)(" cuda "));
+	env->set("SPEARKA_EMBED_DEVICE", (void *)(" cuda "));
 	SP_EXPECT_STR(EmbedServer::select_device(env, NULL), "cuda");
 
 	SP_EXPECT(Httpd::start(server) == 0);

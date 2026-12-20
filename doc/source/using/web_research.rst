@@ -53,7 +53,7 @@ Provider selection
 ``search_web`` (``src/client/harness/web/web_search.cpp``) picks the provider by
 configuration, never by guessing:
 
-* a controller-configured ``SPEAR_BRAVE_API_KEY`` selects the official Brave
+* a controller-configured ``SPEARKA_BRAVE_API_KEY`` selects the official Brave
   Search API.  The key is controller-side only: it is never in a result, a
   log or model-visible text, the request does not follow redirects, and a
   configured API is not retried or silently switched on failure.

@@ -50,9 +50,9 @@ static void test_constants(void)
 	SP_EXPECT_STR(sp_join(",", StandardReview::human_verdicts()),
 		      "PASS,ACCEPTABLE_WARNING,FAIL,NEEDS_FOLLOWUP");
 	SP_EXPECT_STR(sp_join(",", StandardReview::blocking_verdicts()), "FAIL,NEEDS_FOLLOWUP");
-	sp_env_set("SPEAR_OPERATOR", "  op  ");
+	sp_env_set("SPEARKA_OPERATOR", "  op  ");
 	SP_EXPECT_STR(StandardReview::default_reviewer(), "op");
-	sp_env_set("SPEAR_OPERATOR", "  ");
+	sp_env_set("SPEARKA_OPERATOR", "  ");
 	sp_env_set("USER", "u1");
 	SP_EXPECT_STR(StandardReview::default_reviewer(), "u1");
 }

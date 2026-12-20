@@ -16,7 +16,8 @@ from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
 
 HERE = Path(__file__).resolve().parent
-FILES = ["package.json", "README.md", "extension.js", "editor.js", "session.js"]
+FILES = ["package.json", "README.md", "extension.js", "editor.js", "session.js",
+         "settings.js"]
 
 MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">

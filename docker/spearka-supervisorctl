@@ -1,0 +1,377 @@
+#!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
+# The local supervisor as a detached process: worker, start, status, stop,
+# logs.
+#
+#     spearka-supervisorctl worker [--cwd DIR] [--group GROUP]
+#     spearka-supervisorctl start --plan PLAN.json [--worker SESSION]
+#                           [--reviewer predicate|local|openai]
+#                           [--repair local|openai]
+#                           [--api-base URL] [--model NAME] [--interval S]
+#     spearka-supervisorctl status
+#     spearka-supervisorctl stop
+#     spearka-supervisorctl logs [-f]
+#
+# worker starts a SPEARKA session through the bridge, as ChatGPT would, and
+# prints its id: the session a plan names. It is the operator's action; the
+# supervisor itself never starts a session.
+#
+# start runs spearka-chat supervisor local --run detached, under the
+# canonical per-worker lease and the controller lock the supervisor itself
+# takes, so no second controller dispatches to the same worker. The plan is
+# the operator's: an explicit, finite JSON document naming the worker
+# session and its ordered work items. The supervisor never starts, stops or
+# interrupts a session, and never needs the ChatGPT tunnel.
+#
+# This is process lifecycle only. It does NOT survive a container restart
+# unless the operator launches it again from their own persistent
+# configuration; a process started here ends with the container, like
+# spearka-connect's. It performs no destructive action, restarts nothing, and
+# touches no worker permission mode.
+#
+# The state lives under $SPEARKA_STATE_DIR/supervisor (canonical, durable,
+# atomic). Logs go to $SPEARKA_STATE_DIR/supervisor/logs/supervisor.log and
+# carry no token and no plan text: the supervisor's own journal records ids,
+# states and counts only.
+
+set -e
+
+SRC="${SPEARKA_SOURCE:-/opt/llm/spear}"
+IMAGE_BIN="${SPEARKA_IMAGE_BIN:-/opt/spear/bin}"
+SRC_BIN="${SPEARKA_SOURCE_BIN:-$SRC/bin}"
+STATE="${SPEARKA_STATE_DIR:-/state}"
+CONF="$STATE/supervisor"
+LOGS="$CONF/logs"
+RUN="${SPEARKA_SUPERVISOR_RUN:-/tmp/spearka-supervisor}"
+PORT="${SPEARKA_BRIDGE_PORT:-8765}"
+URL="${SPEARKA_BRIDGE_URL:-http://127.0.0.1:$PORT/mcp}"
+
+BOLD="" DIM="" RED="" GREEN="" OFF=""
+[ -t 1 ] && BOLD=$'\e[1m' DIM=$'\e[2m' RED=$'\e[31m' GREEN=$'\e[32m' OFF=$'\e[0m'
+
+die() { echo "spearka-supervisorctl: $*" >&2; exit 1; }
+say() { echo "spearka-supervisorctl: $*"; }
+
+# ── what is running ───────────────────────────────────────────────────
+
+# A recorded pid is ours only while it is alive and still runs what we
+# started: a pid reused by another program is never signalled.
+
+alive() {
+    local pid
+    pid="$(cat "$RUN/$1.pid" 2>/dev/null)" || return 1
+    [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
+    tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q "$2" || return 1
+    echo "$pid"
+}
+
+supervisor_pid() { alive supervisor "spearka-chat supervisor local"; }
+
+# ── checks ────────────────────────────────────────────────────────────
+
+# The checkout's supervisor when one is bound and built, as spearka-connect
+# serves the checkout's bridge; the image's own otherwise. Its helpers come
+# from the same directory, so the plan is read by the code that runs it. The
+# checkout's client/ is content only: the registry and the active-*.conf stay
+# the image's (SPEARKA_CONFIG_DIR).
+
+check_source() {
+    if [ -x "$SRC_BIN/spearka-chat" ]; then
+        BIN="$SRC_BIN"
+        export SPEARKA_APP_DIR="$SRC/client"
+    elif [ -x "$IMAGE_BIN/spearka-chat" ]; then
+        BIN="$IMAGE_BIN"
+    else
+        die "no supervisor in $SRC_BIN nor in $IMAGE_BIN: set SPEARKA_SOURCE, and build its checkout"
+    fi
+}
+
+# The session a plan names, read from the plan itself.
+
+plan_session() {
+    jq -r '.session // "" | tostring' "$1" 2>/dev/null
+}
+
+# A state directory holds one plan's run. Started with another plan, the
+# run it holds is kept under runs/ when it is over -- done, blocked or
+# stopped -- and refused while it is still going or awaits a review.
+
+archive_finished() {
+    "$BIN/spearka-chat" supervisor archive "$CONF" "$1"
+}
+
+# ── worker ────────────────────────────────────────────────────────────
+
+start_worker() {
+    check_state
+    token_present || die "no bridge token at $STATE/bridge/token: start the bridge first (spearka-connect start)"
+
+    # A session takes minutes to open on a new image; the supervisor
+    # dispatches only into an idle one, so the helper waits until it is.
+
+    "$BIN/spearka-chat" supervisor worker "$URL" "$STATE" "$WORKER_CWD" "$GROUP"
+}
+
+check_state() {
+    [ -d "$STATE" ] && [ -w "$STATE" ] || die "the state directory $STATE is missing or read-only"
+    mkdir -p "$CONF" "$LOGS" "$RUN"
+    chmod 700 "$CONF" "$LOGS" "$RUN"
+}
+
+# The bridge's token, read where spearka-connect keeps it. Never echoed, never
+# logged: the supervisor reads it from the same file the bridge writes.
+
+token_present() {
+    [ -n "${SPEARKA_BRIDGE_TOKEN:-}" ] && return 0
+    [ -s "$STATE/bridge/token" ]
+}
+
+rotate() {
+    if [ -f "$1" ] && [ "$(stat -c %s "$1")" -gt 10485760 ]; then
+        mv -f "$1" "$1.1"
+    fi
+    echo "== $(date -Iseconds) $2 ==" >> "$1"
+}
+
+# ── start ─────────────────────────────────────────────────────────────
+
+start_supervisor() {
+    local pid session args=()
+
+    [ -n "$PLAN" ] || die "start needs --plan PLAN.json: the supervisor drives an explicit operator-authored plan"
+    [ -f "$PLAN" ] || die "the plan $PLAN does not exist"
+    session="$(plan_session "$PLAN")"
+    [ -n "$session" ] || die "the plan $PLAN names no worker session"
+    [ -z "$WORKER" ] || [ "$WORKER" = "$session" ] \
+        || die "the plan drives session $session, not $WORKER"
+
+    if pid="$(supervisor_pid)"; then
+        say "a supervisor already runs (pid $pid): stop it first, or inspect with status"
+        return 0
+    fi
+
+    check_state
+    token_present || die "no bridge token at $STATE/bridge/token: is the bridge configured? (spearka-connect status)"
+    archive_finished "$PLAN" || exit 1
+
+    # The reviewer is the operator's explicit choice, never a default: with
+    # --reviewer local the endpoint and the served model must both be named,
+    # and the supervisor refuses a configuration it cannot reach locally.
+    # --reviewer openai is a separate provider: the model must be named and
+    # the key comes from the operator's own environment (never logged, never
+    # passed to the worker); the launch below inherits it for the
+    # supervisor process only. --repair openai (SUP-GPT-02c2) is a separate
+    # explicit choice too, for bounded-recovery corrective instructions,
+    # with the same key and model configuration -- never implied by the
+    # reviewer's.
+
+    if [ "$REVIEWER" = local ]; then
+        [ -n "$API_BASE" ] || API_BASE="${SPEARKA_API_BASE:-}"
+        [ -n "$MODEL" ] || MODEL="${SPEARKA_MODEL_NAME:-}"
+        [ -n "$API_BASE" ] || die "--reviewer local needs --api-base (or SPEARKA_API_BASE): the local endpoint"
+        [ -n "$MODEL" ] || die "--reviewer local needs --model (or SPEARKA_MODEL_NAME): the served model; there is no default fallback"
+        args+=(--reviewer local --api-base "$API_BASE" --model "$MODEL")
+    elif [ "$REVIEWER" = openai ]; then
+        [ -n "$MODEL" ] || MODEL="${SPEARKA_SUPERVISOR_OPENAI_MODEL:-}"
+        [ -n "$MODEL" ] || die "--reviewer openai needs --model (or SPEARKA_SUPERVISOR_OPENAI_MODEL): the model to call; there is no default"
+        [ -n "${SPEARKA_SUPERVISOR_OPENAI_API_KEY:-}" ] || die "--reviewer openai needs SPEARKA_SUPERVISOR_OPENAI_API_KEY in your environment: the key is the operator's, set per invocation; it is never read from disk, logged or passed to the worker"
+        args+=(--reviewer openai --model "$MODEL")
+    else
+        args+=(--reviewer predicate)
+    fi
+
+    if [ "$REPAIR" = local ]; then
+        # SUP-LOCAL-03: the local architect is the operator's own
+        # loopback endpoint with the explicitly named served model --
+        # no key, no cloud, never implied by the reviewer's choice.
+        # A plan item only retries with max_attempts > 1 AND this flag.
+
+        [ -n "$API_BASE" ] || API_BASE="${SPEARKA_API_BASE:-}"
+        [ -n "$MODEL" ] || MODEL="${SPEARKA_MODEL_NAME:-}"
+        [ -n "$API_BASE" ] || die "--repair local needs --api-base (or SPEARKA_API_BASE): the local endpoint"
+        [ -n "$MODEL" ] || die "--repair local needs --model (or SPEARKA_MODEL_NAME): the architect's model; there is no default"
+        args+=(--repair local --api-base "$API_BASE" --model "$MODEL")
+    elif [ "$REPAIR" = openai ]; then
+        # The repair architect needs its own explicit selection and the
+        # same configuration; a plan item only retries with max_attempts >
+        # 1 AND this flag. The model argument also names the architect's
+        # model; there is no default and no fallback.
+
+        [ -n "$MODEL" ] || MODEL="${SPEARKA_SUPERVISOR_OPENAI_MODEL:-}"
+        [ -n "$MODEL" ] || die "--repair openai needs --model (or SPEARKA_SUPERVISOR_OPENAI_MODEL): the architect's model; there is no default"
+        [ -n "${SPEARKA_SUPERVISOR_OPENAI_API_KEY:-}" ] || die "--repair openai needs SPEARKA_SUPERVISOR_OPENAI_API_KEY in your environment: the key is the operator's, set per invocation; it is never read from disk, logged or passed to the worker"
+        args+=(--repair openai --model "$MODEL")
+    fi
+
+    rotate "$LOGS/supervisor.log" "supervisor start (plan $(basename "$PLAN"), worker $session, reviewer $REVIEWER)"
+
+    # Detached, under its own session, so closing the shell leaves it running
+    # and it ends with the container. The supervisor's own locks (the
+    # controller lock and the per-worker lease) refuse a second controller;
+    # this launcher adds no lock of its own to duplicate them.
+
+    setsid "$BIN/spearka-chat" supervisor local "$(readlink -f "$PLAN")" \
+        --state-dir "$STATE" --url "$URL" --interval "$INTERVAL" \
+        --run "${args[@]}" >> "$LOGS/supervisor.log" 2>&1 < /dev/null &
+    echo $! > "$RUN/supervisor.pid"
+
+    say "started (pid $(cat "$RUN/supervisor.pid")); logs: $LOGS/supervisor.log"
+}
+
+# ── stop ──────────────────────────────────────────────────────────────
+
+# The process group the start made: asked first (the supervisor records a
+# durable operator stop on SIGTERM through its own handling), then made to.
+
+stop_supervisor() {
+    local pid plan
+
+    if ! pid="$(supervisor_pid)"; then
+        rm -f "$RUN/supervisor.pid"
+        say "no supervisor runs"
+        return 0
+    fi
+
+    # Ask the supervisor to stop durably before signalling the group: the
+    # run is durable, and a stop the supervisor records is the clean end.
+    # The plan path is read from the running process's own command line --
+    # it is the first non-flag argument -- so a stop needs no argument here.
+
+    mapfile -d '' -t argv < "/proc/$pid/cmdline" 2>/dev/null || argv=()
+    plan=""
+    for arg in "${argv[@]:1}"; do
+        case "$arg" in
+            --*) ;;
+            *) plan="$arg"; break ;;
+        esac
+    done
+
+    if [ -n "$plan" ] && [ -f "$plan" ]; then
+        "$BIN/spearka-chat" supervisor local "$plan" \
+            --state-dir "$STATE" --url "$URL" --stop >/dev/null 2>&1 || true
+    fi
+
+    kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true
+
+    local deadline=$((SECONDS + 15))
+    while [ "$SECONDS" -lt "$deadline" ] && kill -0 "$pid" 2>/dev/null; do
+        sleep 0.5
+    done
+
+    if kill -0 "$pid" 2>/dev/null; then
+        kill -KILL -- "-$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null || true
+    fi
+
+    rm -f "$RUN/supervisor.pid"
+    say "stopped"
+}
+
+# ── status ────────────────────────────────────────────────────────────
+
+status() {
+    if pid="$(supervisor_pid)"; then
+        mapfile -d '' -t argv < "/proc/$pid/cmdline" 2>/dev/null || argv=()
+        echo "  supervisor ${GREEN}running${OFF}  pid $pid  plan ${argv[2]:-?}"
+    else
+        echo "  supervisor stopped"
+    fi
+
+    if [ -f "$CONF/state.json" ]; then
+        jq -r '
+            def shown: if . == null then "None" else tostring end;
+            def pad($n): . + " " * ([$n - length, 0] | max);
+            "  state     \(.controller | shown)"
+              + (if (.stop_reason // "") != "" then " (\(.stop_reason | tostring))" else "" end)
+              + ", worker \(.session | shown)",
+            ((.items // [])[]
+             | (if (.verdict | type) == "object" then .verdict.verdict else .verdict end) as $told
+             | "    \(.id | shown | pad(10)) \(.state | shown | pad(9)) "
+               + (if $told == null then "" else "verdict \($told | shown)" end))
+        ' "$CONF/state.json" 2>/dev/null || true
+    else
+        echo "  state     none yet (start a plan first)"
+    fi
+
+    echo "  ${DIM}logs    $LOGS/supervisor.log${OFF}"
+}
+
+# ── arguments ─────────────────────────────────────────────────────────
+
+ACTION=start
+PLAN=""
+WORKER=""
+REVIEWER=predicate
+REPAIR=""
+API_BASE=""
+MODEL=""
+INTERVAL=5
+FOLLOW=0
+WORKER_CWD=""
+GROUP=""
+
+case "${1:-}" in
+    worker|start|status|stop|logs) ACTION="$1"; shift ;;
+    -h|--help) sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    "") die "usage: spearka-supervisorctl worker [--cwd DIR] | start --plan PLAN.json [--reviewer predicate|local|openai] | status | stop | logs [-f]" ;;
+esac
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --plan)      [ $# -ge 2 ] || die "--plan needs a value"; PLAN="$2"; shift 2 ;;
+        --plan=*)    PLAN="${1#*=}"; shift ;;
+        --cwd)       [ $# -ge 2 ] || die "--cwd needs a directory"; WORKER_CWD="$2"; shift 2 ;;
+        --cwd=*)     WORKER_CWD="${1#*=}"; shift ;;
+        --group)     [ $# -ge 2 ] || die "--group needs a value"; GROUP="$2"; shift 2 ;;
+        --group=*)   GROUP="${1#*=}"; shift ;;
+        --worker)    [ $# -ge 2 ] || die "--worker needs a value"; WORKER="$2"; shift 2 ;;
+        --worker=*)  WORKER="${1#*=}"; shift ;;
+        --reviewer)  [ $# -ge 2 ] || die "--reviewer needs predicate, local or openai"; REVIEWER="$2"; shift 2 ;;
+        --reviewer=*) REVIEWER="${1#*=}"; shift ;;
+        --repair)    [ $# -ge 2 ] || die "--repair needs local or openai"; REPAIR="$2"; shift 2 ;;
+        --repair=*)  REPAIR="${1#*=}"; shift ;;
+        --api-base)  [ $# -ge 2 ] || die "--api-base needs a value"; API_BASE="$2"; shift 2 ;;
+        --api-base=*) API_BASE="${1#*=}"; shift ;;
+        --model)     [ $# -ge 2 ] || die "--model needs a value"; MODEL="$2"; shift 2 ;;
+        --model=*)   MODEL="${1#*=}"; shift ;;
+        --interval)  [ $# -ge 2 ] || die "--interval needs a number"; INTERVAL="$2"; shift 2 ;;
+        --interval=*) INTERVAL="${1#*=}"; shift ;;
+        -f)          FOLLOW=1; shift ;;
+        *) die "unknown argument: $1 (spearka-supervisorctl --help)" ;;
+    esac
+done
+
+case "$REVIEWER" in
+    predicate|local|openai) ;;
+    *) die "--reviewer $REVIEWER: expected predicate, local or openai" ;;
+esac
+
+case "$REPAIR" in
+    ""|local|openai) ;;
+    *) die "--repair $REPAIR: expected local or openai" ;;
+esac
+
+check_source
+
+case "$ACTION" in
+    worker)
+        start_worker
+        ;;
+    start)
+        start_supervisor
+        ;;
+    status)
+        mkdir -p "$RUN"
+        status
+        ;;
+    stop)
+        stop_supervisor
+        ;;
+    logs)
+        mkdir -p "$RUN"
+        if [ "$FOLLOW" = 1 ]; then
+            exec tail -n 40 -F "$LOGS/supervisor.log"
+        fi
+        tail -n 40 "$LOGS/supervisor.log"
+        ;;
+esac

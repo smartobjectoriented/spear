@@ -620,7 +620,7 @@ Vec *capabilities_load_configs(const char *path, Strv **problems)
  * @brief Makes provider text safe to show.
  *
  * One bounded, inert paragraph: no control character, no markdown heading or
- * code fence that could pass for one of SPEAR's own sections, whitespace runs
+ * code fence that could pass for one of SPEARKA's own sections, whitespace runs
  * collapsed. A text longer than the limit is cut and ends with an ellipsis.
  *
  * @param text   What the provider wrote; NULL reads as "".
@@ -821,7 +821,7 @@ char *capabilities_render(const Vec *items, const char *mode)
 		how = sp_fmt(CAPABILITIES_HOW,
 			     "Only the index is shown; an invoke whose arguments do not fit is "
 			     "answered with the arguments, which you can also read with:\n"
-			     "  spear-capability describe <id>\n");
+			     "  spearka-capability describe <id>\n");
 	}
 
 	return sp_fmt("\n\n## External capabilities\n\n%s\n\n%s\n", sp_join("\n", lines), how);

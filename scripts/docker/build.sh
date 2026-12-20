@@ -23,12 +23,12 @@
 # (build-tiered.sh base --private DIR), not this one's.
 set -e
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
-# The release this is: "[spear vX.Y.Z] <script> <args>" on stderr, once.
+# The release this is: "[spearka vX.Y.Z] <script> <args>" on stderr, once.
 [ -r "$REPO/scripts/common/banner.sh" ] && . "$REPO/scripts/common/banner.sh"
 HERE="$REPO/scripts/docker"
-# The staging programs (spear-tools gen-registry, spear-tools stage-*), as the build installs them.
-BIN="${SPEAR_BIN_DIR:-$REPO/bin}"
-APP="${SPEAR_APP:-$REPO/client}"
+# The staging programs (spearka-tools gen-registry, spearka-tools stage-*), as the build installs them.
+BIN="${SPEARKA_BIN_DIR:-$REPO/bin}"
+APP="${SPEARKA_APP:-$REPO/client}"
 
 # THE PROFILE decides what the image is allowed to carry, and it defaults to
 # the one that is safe to hand to anyone. `private` is the deliberate word
@@ -112,19 +112,18 @@ fi
 
 # Tagged with the release the tree is, from the one place that says it: a
 # hard-coded number here drifted to 1.0 while the release line was 0.2.
-TAG="${TAG:-spear:$("$REPO/scripts/spearversion.sh")-$PROFILE}"
-[ -f "$REPO/src/include/client/spear-chat/chat.h" ] || { echo "no harness sources under $REPO/src" >&2; exit 1; }
-[ -f "$APP/agent/tool_schemas.json" ] || { echo "no harness data under $APP — set SPEAR_APP" >&2; exit 1; }
+TAG="${TAG:-spearka:$("$REPO/scripts/spearkaversion.sh")-$PROFILE}"
+[ -f "$REPO/src/include/client/spearka-chat/chat.h" ] || { echo "no harness sources under $REPO/src" >&2; exit 1; }
+[ -f "$APP/agent/tool_schemas.json" ] || { echo "no harness data under $APP — set SPEARKA_APP" >&2; exit 1; }
 
 # The same machine settings the launcher reads: where the index and the notes
 # are, local.conf of the configuration directory.
 
-. "$REPO/scripts/common/spear-bin.sh"
-CONF="$(spear_config_dir)/local.conf"
+. "$REPO/scripts/common/spearka-bin.sh"
+CONF="$(spearka_config_dir)/local.conf"
 if [ -r "$CONF" ]; then
     echo "   settings  $CONF"
-    # shellcheck disable=SC1090
-    . "$CONF"
+    spearka_source "$CONF"
 fi
 
 EMPTY="$(mktemp -d)"
@@ -137,19 +136,19 @@ trap 'rm -rf "$EMPTY"' EXIT
 # a corpus added on the host would otherwise be absent from the image with no
 # sign but a "missing" line at startup.
 REGISTRY="$REPO/docker/projects.docker.json"
-"$BIN/spear-tools" gen-registry --profile "$PROFILE" --knowledge "$APP/knowledge" \
+"$BIN/spearka-tools" gen-registry --profile "$PROFILE" --knowledge "$APP/knowledge" \
     || echo "   (some corpora were skipped, see above)" >&2
 [ -f "$REGISTRY" ] || {
-    echo "spear-tools gen-registry produced no $REGISTRY — the image needs one" >&2
+    echo "spearka-tools gen-registry produced no $REGISTRY — the image needs one" >&2
     exit 1
 }
 
 
 # name : environment override : default : what it is
 OPTIONAL=(
-    "index:SPEAR_INDEX_DIR:${SPEAR_DB_PATH:-$(spear_state_dir)/vector-store}:prebuilt retrieval index"
+    "index:SPEARKA_INDEX_DIR:${SPEARKA_DB_PATH:-$(spearka_state_dir)/vector-store}:prebuilt retrieval index"
     "knowledge::$APP/knowledge:knowledge"
-    "notes:SPEAR_NOTES_DIR:$REPO/claude:shared notes corpus"
+    "notes:SPEARKA_NOTES_DIR:$REPO/claude:shared notes corpus"
 )
 
 # The index holds chunks of every corpus on the host, customer code included,
@@ -191,10 +190,10 @@ for spec in "${OPTIONAL[@]}"; do
         # scope at all.
         case "$name" in
             index)
-                "$BIN/spear-tools" stage-index --bake "$BAKE" --index "$dir" "$STAGE/optional/index"
+                "$BIN/spearka-tools" stage-index --bake "$BAKE" --index "$dir" "$STAGE/optional/index"
                 dir="$STAGE/optional/index" ;;
             knowledge)
-                "$BIN/spear-tools" stage-content --bake "$BAKE" --knowledge "$dir" \
+                "$BIN/spearka-tools" stage-content --bake "$BAKE" --knowledge "$dir" \
                     "$STAGE/optional/knowledge"
                 dir="$STAGE/optional/knowledge" ;;
             notes)
@@ -219,20 +218,20 @@ for spec in "${OPTIONAL[@]}"; do
 done
 
 # The normative store and the baked trees are staged rather than pointed at:
-# what may travel is a per-document decision (see spear-tools stage-standards), and
+# what may travel is a per-document decision (see spearka-tools stage-standards), and
 # what gets baked is a named subset of a 300 GB registry. Neither is a
 # directory that happens to be in the right shape already.
 
-"$BIN/spear-tools" stage-standards --profile "$PROFILE" "$STAGE/standards"
+"$BIN/spearka-tools" stage-standards --profile "$PROFILE" "$STAGE/standards"
 CONTEXTS+=(--build-context "standards=$STAGE/standards")
 
-SPEAR_COMMON_STATE_DIR="${SPEAR_COMMON_STATE_DIR:-}" \
-    "$BIN/spear-tools" stage-knowledge --workspaces "$KNOWLEDGE" "$STAGE/common"
+SPEARKA_COMMON_STATE_DIR="${SPEARKA_COMMON_STATE_DIR:-}" \
+    "$BIN/spearka-tools" stage-knowledge --workspaces "$KNOWLEDGE" "$STAGE/common"
 CONTEXTS+=(--build-context "common=$STAGE/common")
 
 RESTRICT=()
 [ -n "$BAKE" ] && RESTRICT=(--restrict-registry)
-"$BIN/spear-tools" stage-corpora --bake "$BAKE" "${RESTRICT[@]}" --knowledge "$APP/knowledge" \
+"$BIN/spearka-tools" stage-corpora --bake "$BAKE" "${RESTRICT[@]}" --knowledge "$APP/knowledge" \
     "$STAGE/baked" || true
 CONTEXTS+=(--build-context "baked=$STAGE/baked")
 
@@ -267,8 +266,8 @@ if [ "$PROFILE" = reds ]; then
   own registry. Tag it there and push; scripts/docker/push.sh refuses any other
   registry without --allow-push:
 
-      docker tag $TAG reds-gitlab.heig-vd.ch:5050/<group>/spear:${TAG#spear:}
-      scripts/docker/push.sh reds-gitlab.heig-vd.ch:5050/<group>/spear:${TAG#spear:}
+      docker tag $TAG reds-gitlab.heig-vd.ch:5050/<group>/spearka:${TAG#spearka:}
+      scripts/docker/push.sh reds-gitlab.heig-vd.ch:5050/<group>/spearka:${TAG#spearka:}
 MSG
 fi
 

@@ -46,12 +46,12 @@ struct reader_job {
 /**
  * @brief How this client names itself to a server.
  *
- * @return The clientInfo dict: {"name": "spear", "version": "1"}.
+ * @return The clientInfo dict: {"name": "spearka", "version": "1"}.
  */
 
 sp_val *McpProvider::client()
 {
-	return spv_dict_of("name", spv_str("spear"), "version", spv_str("1"), NULL);
+	return spv_dict_of("name", spv_str("spearka"), "version", spv_str("1"), NULL);
 }
 
 /**
@@ -159,7 +159,7 @@ static int start(McpProvider *self)
 
 	if (!spv_eq(spv_get(answer, "protocolVersion"), spv_str(MCP_PROVIDER_PROTOCOL_VERSION))) {
 		self->close();
-		sp_raise(&CapabilityProtocolError, "%s: the server speaks MCP %s; SPEAR speaks %s",
+		sp_raise(&CapabilityProtocolError, "%s: the server speaks MCP %s; SPEARKA speaks %s",
 			 self->id, spv_repr(spv_get(answer, "protocolVersion")),
 			 MCP_PROVIDER_PROTOCOL_VERSION);
 

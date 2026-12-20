@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * The SPEAR embedding wire protocol: the whole contract, in one file.
+ * The SPEARKA embedding wire protocol: the whole contract, in one file.
  *
  * The client decides what an embedding means; the server decides how a
  * machine computes it. The client sends the model, the prefix, the maximum

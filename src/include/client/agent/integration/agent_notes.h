@@ -136,7 +136,7 @@ agent_notes_with_refusal_note(const ToolResultEnvelope *envelope, int64_t count)
 /**
  * @brief The cap on the reading rounds a turn gets before it is asked to conclude.
  *
- * Read once from SPEAR_MAX_READING_ROUNDS, 40 when unset. A bigger round
+ * Read once from SPEARKA_MAX_READING_ROUNDS, 40 when unset. A bigger round
  * budget buys a turn more room to work, not more room to read.
  *
  * @return The cap. A value that is not an integer is fatal.

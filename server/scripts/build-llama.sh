@@ -8,8 +8,8 @@
 # SRC is where the checkout goes; the binary lands in SRC/build/bin. Built
 # static (no shared libraries beside it), so the binary can be copied into an
 # image or another directory and still start. --cuda builds for the
-# manifest's architecture (SPEAR_SERVER_CUDA_ARCH overrides it); the default
-# is CUDA when an nvcc is found, CPU otherwise. SPEAR_LLAMA_NATIVE=0 builds
+# manifest's architecture (SPEARKA_SERVER_CUDA_ARCH overrides it); the default
+# is CUDA when an nvcc is found, CPU otherwise. SPEARKA_LLAMA_NATIVE=0 builds
 # for any CPU of the architecture instead of this one, for a binary that
 # runs on other machines (an image).
 #
@@ -17,7 +17,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
-MANIFEST="${SPEAR_RUNTIME_MANIFEST:-$HERE/../runtime/manifest.json}"
+MANIFEST="${SPEARKA_RUNTIME_MANIFEST:-$HERE/../runtime/manifest.json}"
 
 die() { echo "build-llama.sh: $*" >&2; exit 78; }
 
@@ -33,7 +33,7 @@ command -v jq >/dev/null || die "jq is required to read the manifest"
 REPO="$(jq -r .llama_cpp.repository "$MANIFEST")"
 REV="$(jq -r .llama_cpp.revision "$MANIFEST")"
 BUILD="$(jq -r .llama_cpp.build_number "$MANIFEST")"
-ARCH="${SPEAR_SERVER_CUDA_ARCH:-$(jq -r .llama_cpp.cuda_architecture "$MANIFEST")}"
+ARCH="${SPEARKA_SERVER_CUDA_ARCH:-$(jq -r .llama_cpp.cuda_architecture "$MANIFEST")}"
 BIN="$SRC/build/bin/llama-server"
 
 NVCC="$(command -v nvcc || true)"
@@ -57,7 +57,7 @@ git -C "$SRC" fetch -q origin "$REV" 2>/dev/null || git -C "$SRC" fetch -q --tag
 git -C "$SRC" checkout -q --detach "$REV"
 
 opts=(-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_CUDA="$CUDA" -DLLAMA_CURL=OFF)
-[ "${SPEAR_LLAMA_NATIVE:-1}" != 0 ] || opts+=(-DGGML_NATIVE=OFF)
+[ "${SPEARKA_LLAMA_NATIVE:-1}" != 0 ] || opts+=(-DGGML_NATIVE=OFF)
 [ "$CUDA" = OFF ] || opts+=(-DCMAKE_CUDA_COMPILER="$NVCC" -DCMAKE_CUDA_ARCHITECTURES="$ARCH")
 
 cmake -S "$SRC" -B "$SRC/build" "${opts[@]}" >&2

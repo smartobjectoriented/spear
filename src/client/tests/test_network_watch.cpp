@@ -7,7 +7,7 @@
  * same settings.
  */
 
-#include <client/spear-network-watch/network_watch.h>
+#include <client/spearka-network-watch/network_watch.h>
 #include <common/sp_fs.h>
 #include <common/sp_test.h>
 
@@ -17,8 +17,8 @@
 
 static void test_backoff(void)
 {
-	sp_env_unset("SPEAR_NET_BACKOFF_START");
-	sp_env_unset("SPEAR_NET_BACKOFF_MAX");
+	sp_env_unset("SPEARKA_NET_BACKOFF_START");
+	sp_env_unset("SPEARKA_NET_BACKOFF_MAX");
 	SP_EXPECT(network_watch_backoff_after(0) == 5.0);
 	SP_EXPECT(network_watch_backoff_after(1) == 5.0);
 	SP_EXPECT(network_watch_backoff_after(2) == 10.0);
@@ -26,12 +26,12 @@ static void test_backoff(void)
 	SP_EXPECT(network_watch_backoff_after(5) == 60.0);
 	SP_EXPECT(network_watch_backoff_after(200) == 60.0);
 
-	sp_env_set("SPEAR_NET_BACKOFF_START", "1.5");
-	sp_env_set("SPEAR_NET_BACKOFF_MAX", "4");
+	sp_env_set("SPEARKA_NET_BACKOFF_START", "1.5");
+	sp_env_set("SPEARKA_NET_BACKOFF_MAX", "4");
 	SP_EXPECT(network_watch_backoff_after(2) == 3.0);
 	SP_EXPECT(network_watch_backoff_after(3) == 4.0);
-	sp_env_unset("SPEAR_NET_BACKOFF_START");
-	sp_env_unset("SPEAR_NET_BACKOFF_MAX");
+	sp_env_unset("SPEARKA_NET_BACKOFF_START");
+	sp_env_unset("SPEARKA_NET_BACKOFF_MAX");
 }
 
 /**
@@ -42,15 +42,15 @@ static void test_run_checks(void)
 {
 	const char *why = NULL;
 
-	sp_env_unset("SPEAR_NET_CHECK_INFERENCE");
-	sp_env_unset("SPEAR_NET_CHECK_MCP");
+	sp_env_unset("SPEARKA_NET_CHECK_INFERENCE");
+	sp_env_unset("SPEARKA_NET_CHECK_MCP");
 	SP_EXPECT(network_watch_run_checks(&why));
 	SP_EXPECT_STR(why, "");
 
-	sp_env_set("SPEAR_NET_CHECK_INFERENCE", "http://127.0.0.1:1/v1/");
+	sp_env_set("SPEARKA_NET_CHECK_INFERENCE", "http://127.0.0.1:1/v1/");
 	SP_EXPECT(!network_watch_run_checks(&why));
 	SP_EXPECT(sp_startswith(why, "inference http://127.0.0.1:1/v1/models: "));
-	sp_env_unset("SPEAR_NET_CHECK_INFERENCE");
+	sp_env_unset("SPEARKA_NET_CHECK_INFERENCE");
 }
 
 /**

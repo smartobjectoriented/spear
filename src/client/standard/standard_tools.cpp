@@ -217,7 +217,7 @@ static sp_val *attach_table_rows(sp_val *fetched)
 /**
  * @brief Decides the retrieval mode of one search.
  *
- * SPEAR_STANDARD_RETRIEVAL_MODE wins, so one session can try another mode
+ * SPEARKA_STANDARD_RETRIEVAL_MODE wins, so one session can try another mode
  * without rewriting what the document records; else the document's own
  * mode; else "hybrid". An exported-but-empty variable counts as unset. A
  * misspelled one is an error: falling back to hybrid would quietly
@@ -232,7 +232,7 @@ static sp_val *attach_table_rows(sp_val *fetched)
 
 const char *standard_tools_configured_mode(const char *declared)
 {
-	const char *configured = sp_env_get("SPEAR_STANDARD_RETRIEVAL_MODE", NULL);
+	const char *configured = sp_env_get("SPEARKA_STANDARD_RETRIEVAL_MODE", NULL);
 	const char *fallback = or_str(declared, "hybrid");
 	const Strv *modes = StandardStore::retrieval_modes();
 	char *mode;
@@ -249,7 +249,7 @@ const char *standard_tools_configured_mode(const char *declared)
 
 	if (!modes->contains(mode))
 		return static_cast<const char*>(sp_raise(&StandardConfigurationError,
-				"SPEAR_STANDARD_RETRIEVAL_MODE=%s is not a retrieval mode; "
+				"SPEARKA_STANDARD_RETRIEVAL_MODE=%s is not a retrieval mode; "
 				"expected one of %s",
 				sp_repr(configured), sp_join(", ", modes)));
 

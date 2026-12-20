@@ -1,2 +1,2 @@
-spear_block(normative client)
+spearka_block(normative client)
 add_subdirectory(mixed)

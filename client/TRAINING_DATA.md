@@ -1,12 +1,12 @@
 # Continuous training-data workflow
 
-SPEAR automatically captures canonical trajectories (FT0), curates
+SPEARKA automatically captures canonical trajectories (FT0), curates
 one-target SFT samples (FT1), and mines exact-context paired plus grounded
 unpaired preference observations (FT2). It does **not** automatically train
 itself. FT3 adds governed readiness decisions and immutable bundle freezing.
 
-From the state directory, run `spear-chat training readiness --source
-audit/training-data` to inspect the real store. Run `spear-chat training freeze --source audit/training-data
+From the state directory, run `spearka-chat training readiness --source
+audit/training-data` to inspect the real store. Run `spearka-chat training freeze --source audit/training-data
 --output audit/training-data` only when a snapshot is wanted. The bundle keeps
 semantic OpenAI messages, source checksums, policies, governance, a held-out
 evaluation plan, Axolotl configuration, and a human runbook.
@@ -78,7 +78,7 @@ Hugging Face revision, then performs remote environment/checksum and
 Copy `training-execution.json.example` to the state directory as
 `training-execution.json` and set the operator-owned SSH alias, remote root,
 Axolotl executable/wrapper, and immutable model revision. The actual file is
-outside the repository. System SSH configuration supplies authentication; SPEAR stores
+outside the repository. System SSH configuration supplies authentication; SPEARKA stores
 no passwords or keys. Remote paths are confined to
 `<remote_root>/jobs/<opaque-job-id>`.
 
@@ -128,8 +128,8 @@ or AMD GPU. Axolotl's documented uv installation and optional dependencies
 are not installed automatically.
 
 If SSH authentication is unavailable, configure the normal OpenSSH alias so
-`ssh <training-host>` succeeds non-interactively from the SPEAR account. Use an
-operator-managed agent/key setup; SPEAR never edits SSH config, asks for
+`ssh <training-host>` succeeds non-interactively from the SPEARKA account. Use an
+operator-managed agent/key setup; SPEARKA never edits SSH config, asks for
 passwords, copies keys, or weakens host verification.
 
 ## Dedicated training-host environment (FT4C)

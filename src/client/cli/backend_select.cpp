@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Startup backend picker for spear-chat.
+ * Startup backend picker for spearka-chat.
  *
  * The chosen backend goes to stdout as a single token and everything the
  * user reads goes to stderr, so the launcher can capture one without the
@@ -453,7 +453,7 @@ int backend_select_main(int argc, char **argv)
 			"[--local | --remote | --reds | --provider NAME [--model NAME]] [ARG...]\n"
 			"\n"
 			"Picks the chat backend, at a menu on a terminal or as last time, and\n"
-			"prints its token. The other arguments are spear-chat's."))
+			"prints its token. The other arguments are spearka-chat's."))
 		return 0;
 
 	/* An interrupt at the menu selects the preselected backend. */

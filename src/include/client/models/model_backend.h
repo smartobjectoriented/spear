@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Provider boundary for SPEAR model turns.
+ * Provider boundary for SPEARKA model turns.
  *
  * This module knows nothing about tool execution, workspace policy, RAG,
  * persistence or UI. It translates a small canonical conversation to and
@@ -481,9 +481,9 @@ public:
  */
 
 struct openai_compatible_backend_opts {
-	const char *model;         /**< NULL or "": SPEAR_MODEL_NAME, else "qwen4". */
-	const sp_val *temperature; /**< Float; NULL: SPEAR_TEMP, else 0.25. */
-	const sp_val *max_tokens;  /**< Int; NULL: SPEAR_MAX_TOKENS, else 8192. */
+	const char *model;         /**< NULL or "": SPEARKA_MODEL_NAME, else "qwen4". */
+	const sp_val *temperature; /**< Float; NULL: SPEARKA_TEMP, else 0.25. */
+	const sp_val *max_tokens;  /**< Int; NULL: SPEARKA_MAX_TOKENS, else 8192. */
 	model_backend_sleep_fn sleep_fn; /**< NULL: a real sleep. */
 	void *sleep_ctx;                 /**< Context of sleep_fn. */
 	ThinkingPolicy *thinking; /**< NULL: read from the environment. */
@@ -519,7 +519,7 @@ public:
 	 *
 	 * A server still loading its model (503 "loading") or not reachable yet is
 	 * waited for, 5 s at a time, up to 120 attempts; a 500 about an unparseable
-	 * tool call is retried three times, 1 s apart. Unless SPEAR_SAMPLING=server,
+	 * tool call is retried three times, 1 s apart. Unless SPEARKA_SAMPLING=server,
 	 * the request carries the backend's temperature and the fixed sampling
 	 * fields, with thinking disabled.
 	 *
@@ -589,7 +589,7 @@ public:
 	 * @return The backend; NULL with a pending error.
 	 * @exception ModelBackendConfigurationError when the thinking profile of the
 	 *            environment cannot be applied.
-	 * @exception ValueError when SPEAR_TEMP or SPEAR_MAX_TOKENS is not a number.
+	 * @exception ValueError when SPEARKA_TEMP or SPEARKA_MAX_TOKENS is not a number.
 	 */
 
 	static OpenaiCompatibleBackend *create(OpenaiClient *client,
@@ -634,7 +634,7 @@ struct model_backend_complete_raw_messages_opts {
  * server still loading its model is waited for without counting.
  *
  * Two additions change no token: the thinking profile's fields, and
- * llama.cpp's timings_per_token for the measurements (SPEAR_TOKEN_TIMINGS=0
+ * llama.cpp's timings_per_token for the measurements (SPEARKA_TOKEN_TIMINGS=0
  * leaves it out, for a server that refuses it). stop, polled at each chunk,
  * closes the stream, which frees the server's slot at once.
  *
@@ -666,12 +666,12 @@ model_backend_complete_raw_messages(OpenaiClient *client, const char *model,
 
 struct anthropic_backend_opts {
 	const char *model;        /**< NULL: "claude-sonnet-5". */
-	const sp_val *max_tokens; /**< Int; NULL: SPEAR_MAX_TOKENS, else 8192. */
+	const sp_val *max_tokens; /**< Int; NULL: SPEARKA_MAX_TOKENS, else 8192. */
 	const char *api_key;      /**< NULL: ANTHROPIC_API_KEY, else the resolved credential. */
 };
 
 /**
- * @brief Native Anthropic Messages API adapter for the canonical SPEAR turn.
+ * @brief Native Anthropic Messages API adapter for the canonical SPEARKA turn.
  *
  * One instance spans a whole session, which is what lets it compare a call
  * with the one before it and mark for caching the part that did not move:
@@ -701,7 +701,7 @@ public:
 	 *            environment is invalid or is "bounded", which this backend
 	 *            cannot apply, or when no client is given and no credential
 	 *            resolves.
-	 * @exception ValueError when SPEAR_MAX_TOKENS is not a number.
+	 * @exception ValueError when SPEARKA_MAX_TOKENS is not a number.
 	 */
 
 	static AnthropicBackend *create(AnthropicClient *client,

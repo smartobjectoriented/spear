@@ -152,13 +152,13 @@ static const char *text_of(const sp_val *v)
 /**
  * @brief Gives the operator identity verdicts are recorded under.
  *
- * @return SPEAR_OPERATOR, else USER, each stripped and when not blank; else
+ * @return SPEARKA_OPERATOR, else USER, each stripped and when not blank; else
  *         "operator".
  */
 
 const char *StandardStructureReview::default_reviewer()
 {
-	const char *names[] = { "SPEAR_OPERATOR", "USER" };
+	const char *names[] = { "SPEARKA_OPERATOR", "USER" };
 
 	for (size_t i = 0; i < SP_ARRAY_LEN(names); i++) {
 		const char *value = sp_env_get(names[i], NULL);

@@ -6,9 +6,9 @@
  * The core decides which tool to call and shapes what the model reads. It does
  * not decide whether a call is allowed, where a path may resolve, how a write
  * is authorised or audited, or how a command is run: those belong to the
- * host, which SPEAR implements with its control plane. The core runs against
+ * host, which SPEARKA implements with its control plane. The core runs against
  * any host that fills Host, a test fake included, and never depends on
- * SPEAR's chat client.
+ * SPEARKA's chat client.
  */
 
 #ifndef AGENT_HOST_H

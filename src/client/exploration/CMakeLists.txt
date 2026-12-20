@@ -1,1 +1,1 @@
-spear_block(exploration client)
+spearka_block(exploration client)

@@ -49,7 +49,7 @@ static int64_t limit_from_env(const char *name, const char *dflt, int64_t *cache
 /**
  * @brief Refusals of one operation that stop a turn.
  *
- * Read once from SPEAR_REFUSAL_REPEATS; 5 when the variable is unset.
+ * Read once from SPEARKA_REFUSAL_REPEATS; 5 when the variable is unset.
  *
  * @return The limit; 0 with a pending error on failure.
  * @exception ValueError when the variable is not an integer.
@@ -60,13 +60,13 @@ int64_t RefusalBreaker::get_limit()
 	static int64_t cached;
 	static bool known;
 
-	return limit_from_env("SPEAR_REFUSAL_REPEATS", "5", &cached, &known);
+	return limit_from_env("SPEARKA_REFUSAL_REPEATS", "5", &cached, &known);
 }
 
 /**
  * @brief Refusals for one missing capability that stop a turn.
  *
- * Read once from SPEAR_CAPABILITY_REFUSALS; 2 when the variable is unset.
+ * Read once from SPEARKA_CAPABILITY_REFUSALS; 2 when the variable is unset.
  *
  * @return The limit; 0 with a pending error on failure.
  * @exception ValueError when the variable is not an integer.
@@ -77,7 +77,7 @@ int64_t RefusalBreaker::get_capability_limit()
 	static int64_t cached;
 	static bool known;
 
-	return limit_from_env("SPEAR_CAPABILITY_REFUSALS", "2", &cached, &known);
+	return limit_from_env("SPEARKA_CAPABILITY_REFUSALS", "2", &cached, &known);
 }
 
 /**

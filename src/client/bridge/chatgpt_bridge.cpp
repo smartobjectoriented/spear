@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * A SPEAR session driven over MCP, for an assistant that is not SPEAR: the
+ * A SPEARKA session driven over MCP, for an assistant that is not SPEARKA: the
  * sessions the bridge starts on pipes, the audit it reads back, the local
  * supervisor it may start, the JSON-RPC exchange of both protocol eras, and
  * the HTTP server that carries it on the loopback behind a token.
@@ -46,7 +46,7 @@ SP_EXC_DEFINE(chatgpt_bridge_ToolError, Exception);
 /**
  * @brief Gives the directory the client is installed in.
  *
- * Where the default launcher, spear-chat.sh, is looked for.
+ * Where the default launcher, spearka-chat.sh, is looked for.
  *
  * @return Its absolute path.
  */
@@ -59,7 +59,7 @@ const char *chatgpt_bridge_app_dir(void)
 /**
  * @brief Gives the serverInfo the bridge announces.
  *
- * @return {"name": "spear-bridge", "version": "2"}; shared, never modified.
+ * @return {"name": "spearka-bridge", "version": "2"}; shared, never modified.
  */
 
 sp_val *chatgpt_bridge_server_info(void)
@@ -165,7 +165,7 @@ const Strv *chatgpt_bridge_default_allowed(void)
 }
 
 /**
- * @brief Gives the spear-chat flags that are followed by a value.
+ * @brief Gives the spearka-chat flags that are followed by a value.
  *
  * @return The flags; shared, never modified.
  */
@@ -185,8 +185,8 @@ const Set *chatgpt_bridge_takes_value(void)
 /**
  * @brief Gives the program a supervisor is started through.
  *
- * @return SPEAR_SUPERVISOR_LAUNCHER as it stood when first asked, else
- *         /usr/local/bin/spear-supervisorctl.
+ * @return SPEARKA_SUPERVISOR_LAUNCHER as it stood when first asked, else
+ *         /usr/local/bin/spearka-supervisorctl.
  */
 
 const char *chatgpt_bridge_supervisor_launcher(void)
@@ -194,7 +194,7 @@ const char *chatgpt_bridge_supervisor_launcher(void)
 	static const char *launcher;
 
 	if (!launcher)
-		launcher = sp_env_get("SPEAR_SUPERVISOR_LAUNCHER", "/usr/local/bin/spear-supervisorctl");
+		launcher = sp_env_get("SPEARKA_SUPERVISOR_LAUNCHER", "/usr/local/bin/spearka-supervisorctl");
 
 	return launcher;
 }
@@ -692,12 +692,12 @@ const char *TurnRecording::reason(const struct turn_recording_cursor *cursor) co
  * @brief The child of a session and the pipes it was started with.
  */
 
-struct spear_process_child {
+struct spearka_process_child {
 	Popen *popen;
 };
 
 static void read_console(void *ctx);
-static char *observe_locked(SpearProcess *self);
+static char *observe_locked(SpearkaProcess *self);
 
 /**
  * @brief Starts a session and the thread that reads its console.
@@ -719,12 +719,12 @@ static char *observe_locked(SpearProcess *self);
  *            cannot be started.
  */
 
-SpearProcess *SpearProcess::create(const char *session_id, const Strv *command,
+SpearkaProcess *SpearkaProcess::create(const char *session_id, const Strv *command,
 					   const char *cwd, const sp_val *env, const char *log_dir,
 					   bridge_events_sink_fn sink, void *sink_ctx,
 					   const char *group)
 {
-	SpearProcess *self = SP_NEW(SpearProcess);
+	SpearkaProcess *self = SP_NEW(SpearkaProcess);
 	struct sp_proc_opts opts = { 0 };
 	Strv *envp;
 
@@ -756,7 +756,7 @@ SpearProcess *SpearProcess::create(const char *session_id, const Strv *command,
 	self->console = fopen(sp_path_join(log_dir, "console.log", NULL), "a");
 
 	if (!self->console)
-		return static_cast<SpearProcess*>(sp_raise_errno(errno, sp_path_join(log_dir, "console.log", NULL)));
+		return static_cast<SpearkaProcess*>(sp_raise_errno(errno, sp_path_join(log_dir, "console.log", NULL)));
 
 	/*
 	 * Its own process group, so an interrupt reaches the whole turn as
@@ -770,7 +770,7 @@ SpearProcess *SpearProcess::create(const char *session_id, const Strv *command,
 	opts.stdout_mode = SP_PROC_PIPE;
 	opts.stderr_mode = SP_PROC_STDOUT;
 	opts.start_new_session = true;
-	self->process = SP_NEW(struct spear_process_child);
+	self->process = SP_NEW(struct spearka_process_child);
 	self->process->popen = Popen::create(command, &opts);
 
 	if (!self->process->popen) {
@@ -782,7 +782,7 @@ SpearProcess *SpearProcess::create(const char *session_id, const Strv *command,
 		return NULL;
 	}
 
-	self->reader = Thread::spawn(read_console, self, "spear-session-reader", true);
+	self->reader = Thread::spawn(read_console, self, "spearka-session-reader", true);
 
 	if (!self->reader)
 		return NULL;
@@ -796,12 +796,12 @@ SpearProcess *SpearProcess::create(const char *session_id, const Strv *command,
  * The reader is the first to see the prompt come back, and may be the only
  * one: a turn may end with no call but it.
  *
- * @param ctx  The SpearProcess.
+ * @param ctx  The SpearkaProcess.
  */
 
 static void read_console(void *ctx)
 {
-	SpearProcess *self = static_cast<SpearProcess*>(ctx);
+	SpearkaProcess *self = static_cast<SpearkaProcess*>(ctx);
 	size_t mark = strlen(CHATGPT_BRIDGE_PROMPT_MARK);
 
 	for (;;) {
@@ -860,7 +860,7 @@ static void read_console(void *ctx)
  * @return True until it has exited.
  */
 
-bool SpearProcess::alive() const
+bool SpearkaProcess::alive() const
 {
 	return !Popen::poll(this->process->popen);
 }
@@ -874,7 +874,7 @@ bool SpearProcess::alive() const
  * @return "idle", "running" or "exited (<status>)".
  */
 
-char *SpearProcess::state()
+char *SpearkaProcess::state()
 {
 	if (!this->alive())
 		return sp_fmt("exited (%d)", this->process->popen->get_returncode());
@@ -899,7 +899,7 @@ char *SpearProcess::state()
  * @param state  The state just read.
  */
 
-static void turn_reason_locked(SpearProcess *self, const char *state)
+static void turn_reason_locked(SpearkaProcess *self, const char *state)
 {
 	if (!sp_streq(state, "idle") || !self->pending)
 		return;
@@ -920,7 +920,7 @@ static void turn_reason_locked(SpearProcess *self, const char *state)
  * @return The state.
  */
 
-static char *observe_locked(SpearProcess *self)
+static char *observe_locked(SpearkaProcess *self)
 {
 	char *state = self->state();
 
@@ -946,10 +946,10 @@ static char *observe_locked(SpearProcess *self)
 /**
  * @brief Reads the state and emits the end of the open turn if it has ended.
  *
- * @return The state, as SpearProcess::state().
+ * @return The state, as SpearkaProcess::state().
  */
 
-char *SpearProcess::observe()
+char *SpearkaProcess::observe()
 {
 	char *state;
 
@@ -975,7 +975,7 @@ char *SpearProcess::observe()
  * @exception OSError when the record or the session's pipe cannot be written.
  */
 
-bool SpearProcess::send(const char *message)
+bool SpearkaProcess::send(const char *message)
 {
 	char *text, *data, *line;
 	sp_val *record;
@@ -1041,7 +1041,7 @@ bool SpearProcess::send(const char *message)
  * @return The state when the wait ended.
  */
 
-char *SpearProcess::wait(double seconds)
+char *SpearkaProcess::wait(double seconds)
 {
 	double deadline = sp_time_monotonic() + seconds;
 	char *state;
@@ -1069,7 +1069,7 @@ char *SpearProcess::wait(double seconds)
  * @return The text, as chatgpt_bridge_clean() leaves it.
  */
 
-char *SpearProcess::text()
+char *SpearkaProcess::text()
 {
 	char *text;
 
@@ -1085,7 +1085,7 @@ char *SpearProcess::text()
  *
  */
 
-void SpearProcess::interrupt()
+void SpearkaProcess::interrupt()
 {
 	/*
 	 * The mark rides the lock with the observation, so an interrupt either
@@ -1109,7 +1109,7 @@ void SpearProcess::interrupt()
  * @param grace  Seconds given to each step (10 for a tool call).
  */
 
-void SpearProcess::stop(double grace)
+void SpearkaProcess::stop(double grace)
 {
 	Popen *child = this->process->popen;
 
@@ -1153,7 +1153,7 @@ void SpearProcess::stop(double grace)
  *         and the tracker's observation of the turns.
  */
 
-sp_val *SpearProcess::describe()
+sp_val *SpearkaProcess::describe()
 {
 	sp_val *out = spv_dict_of(
 		"session", spv_str(this->session_id),
@@ -1220,7 +1220,7 @@ sp_val *chatgpt_bridge_supervisor_alive(const char *pid_file)
 	}
 
 	for (size_t i = 0; i < cmdline->len; i++) {
-		static const char name[] = "spear-chat\0supervisor";
+		static const char name[] = "spearka-chat\0supervisor";
 		size_t n = sizeof(name) - 1;
 
 		if (i + n <= cmdline->len && memcmp(cmdline->data + i, name, n) == 0)
@@ -1233,7 +1233,7 @@ sp_val *chatgpt_bridge_supervisor_alive(const char *pid_file)
 /**
  * @brief Reads the persisted supervisor state, as ids, states and counts.
  *
- * @param state_dir  SPEAR's state directory.
+ * @param state_dir  SPEARKA's state directory.
  * @return A dict: controller, plan_fingerprint (16 characters), session,
  *         stop_reason, items (id, state, turn, expected_turn); NULL, with no
  *         error, when there is no readable state.
@@ -1282,7 +1282,7 @@ sp_val *chatgpt_bridge_supervisor_state(const char *state_dir)
  * @brief Gives the directory the launcher records its supervisor pid in.
  *
  * @param env  An environment, a dict of name to text; NULL for the process's.
- * @return SPEAR_SUPERVISOR_RUN, else /tmp/spear-supervisor.
+ * @return SPEARKA_SUPERVISOR_RUN, else /tmp/spearka-supervisor.
  */
 
 char *chatgpt_bridge_supervisor_run_dir(const sp_val *env)
@@ -1290,10 +1290,10 @@ char *chatgpt_bridge_supervisor_run_dir(const sp_val *env)
 	const char *dir;
 
 	if (env)
-		dir = spv_has(env, "SPEAR_SUPERVISOR_RUN") ?
-			      text_of(spv_get(env, "SPEAR_SUPERVISOR_RUN")) : "/tmp/spear-supervisor";
+		dir = spv_has(env, "SPEARKA_SUPERVISOR_RUN") ?
+			      text_of(spv_get(env, "SPEARKA_SUPERVISOR_RUN")) : "/tmp/spearka-supervisor";
 	else
-		dir = sp_env_get("SPEAR_SUPERVISOR_RUN", "/tmp/spear-supervisor");
+		dir = sp_env_get("SPEARKA_SUPERVISOR_RUN", "/tmp/spearka-supervisor");
 
 	return sp_path_pure(dir);
 }
@@ -1301,7 +1301,7 @@ char *chatgpt_bridge_supervisor_run_dir(const sp_val *env)
 /**
  * @brief Names the audit of one state directory.
  *
- * @param state_dir  SPEAR's state directory.
+ * @param state_dir  SPEARKA's state directory.
  * @return The reader.
  */
 
@@ -1334,7 +1334,7 @@ static char *session_dir(const AuditReader *self, const char *audit_id)
 	path = sp_path_join(self->sessions, audit_id, NULL);
 
 	if (!sp_fs_is_file(sp_path_join(path, "snapshot.json", NULL)))
-		return static_cast<char*>(sp_raise(&chatgpt_bridge_ToolError, "no recorded SPEAR session %s", audit_id));
+		return static_cast<char*>(sp_raise(&chatgpt_bridge_ToolError, "no recorded SPEARKA session %s", audit_id));
 
 	return path;
 }
@@ -1681,30 +1681,30 @@ sp_val *chatgpt_bridge_annotations(void)
 		return annotations;
 
 	/*
-	 * A turn started by send runs SPEAR's own tools: it can edit and
+	 * A turn started by send runs SPEARKA's own tools: it can edit and
 	 * delete files, run commands, and search and fetch from the public web;
 	 * an answer sent mid-turn can be the approval that lets it. Every
-	 * reader only reads what SPEAR recorded on this machine.
+	 * reader only reads what SPEARKA recorded on this machine.
 	 */
 
 	reader = hints(true, false, true, false);
 	annotations = spv_dict_of(
-		"start_session", spv_list_of(2, spv_str("Start SPEAR session"),
+		"start_session", spv_list_of(2, spv_str("Start SPEARKA session"),
 					     hints(false, false, false, false)),
-		"send", spv_list_of(2, spv_str("Send to SPEAR session"),
+		"send", spv_list_of(2, spv_str("Send to SPEARKA session"),
 				    hints(false, true, false, true)),
-		"wait", spv_list_of(2, spv_str("Wait for SPEAR turn"), reader),
-		"read_output", spv_list_of(2, spv_str("Read SPEAR console"), reader),
-		"interrupt", spv_list_of(2, spv_str("Interrupt SPEAR turn"),
+		"wait", spv_list_of(2, spv_str("Wait for SPEARKA turn"), reader),
+		"read_output", spv_list_of(2, spv_str("Read SPEARKA console"), reader),
+		"interrupt", spv_list_of(2, spv_str("Interrupt SPEARKA turn"),
 					 hints(false, true, true, false)),
-		"stop_session", spv_list_of(2, spv_str("Stop SPEAR session"),
+		"stop_session", spv_list_of(2, spv_str("Stop SPEARKA session"),
 					    hints(false, true, true, false)),
-		"list_sessions", spv_list_of(2, spv_str("List SPEAR sessions"), reader),
-		"tool_results", spv_list_of(2, spv_str("SPEAR tool results"), reader),
-		"transcript", spv_list_of(2, spv_str("SPEAR transcript"), reader),
-		"result", spv_list_of(2, spv_str("SPEAR stored result"), reader),
-		"trace", spv_list_of(2, spv_str("SPEAR runtime trace"), reader),
-		"model_turns", spv_list_of(2, spv_str("SPEAR model turns"), reader),
+		"list_sessions", spv_list_of(2, spv_str("List SPEARKA sessions"), reader),
+		"tool_results", spv_list_of(2, spv_str("SPEARKA tool results"), reader),
+		"transcript", spv_list_of(2, spv_str("SPEARKA transcript"), reader),
+		"result", spv_list_of(2, spv_str("SPEARKA stored result"), reader),
+		"trace", spv_list_of(2, spv_str("SPEARKA runtime trace"), reader),
+		"model_turns", spv_list_of(2, spv_str("SPEARKA model turns"), reader),
 		"supervisor_status", spv_list_of(2, spv_str("Supervisor state"), reader),
 		"supervisor_start", spv_list_of(2, spv_str("Start the local supervisor"),
 						hints(false, false, false, false)),
@@ -1727,7 +1727,7 @@ static sp_val *bare_tools(void)
 	return spv_list_of(
 		14,
 		tool("start_session",
-		     "Start a SPEAR chat session (spear-chat, the real launcher) in a "
+		     "Start a SPEARKA chat session (spearka-chat, the real launcher) in a "
 		     "working directory. Waits up to wait_seconds for its "
 		     "first prompt and returns a session id and the console; while state "
 		     "is 'running' it is still starting: poll wait.",
@@ -1739,7 +1739,7 @@ static sp_val *bare_tools(void)
 						NULL),
 			     "args", spv_dict_of("type", spv_str("array"), "items", typed("string"),
 						 "description",
-						 spv_str("Extra spear-chat flags the operator "
+						 spv_str("Extra spearka-chat flags the operator "
 							 "allows."),
 						 NULL),
 			     "group", spv_dict_of("type", spv_str("string"), "description",
@@ -1752,7 +1752,7 @@ static sp_val *bare_tools(void)
 			     "wait_seconds", wait_schema(), NULL),
 			     NULL)),
 		tool("send",
-		     "Send a message to a SPEAR session: a request, an answer to a question it "
+		     "Send a message to a SPEARKA session: a request, an answer to a question it "
 		     "asked (an approval, a choice), or an operator command (/... or !...). "
 		     "Waits up to wait_seconds for the turn to finish and returns the console "
 		     "output it produced.",
@@ -1769,14 +1769,14 @@ static sp_val *bare_tools(void)
 				   spv_list_of(1, spv_str("session")))),
 		tool("interrupt", "Interrupt the running turn, as Ctrl-C at the terminal.",
 		     session_only),
-		tool("stop_session", "End a SPEAR session.",
+		tool("stop_session", "End a SPEARKA session.",
 		     object_schema(spv_dict_of("session", typed("string"), NULL),
 				   spv_list_of(1, spv_str("session")))),
 		tool("list_sessions",
-		     "The bridge's sessions, and SPEAR's recorded (audit) sessions, newest first.",
+		     "The bridge's sessions, and SPEARKA's recorded (audit) sessions, newest first.",
 		     object_schema(spv_dict(), NULL)),
 		tool("tool_results",
-		     "Every tool call SPEAR made, with its arguments, status and COMPLETE result "
+		     "Every tool call SPEARKA made, with its arguments, status and COMPLETE result "
 		     "(full output from the result store when the model was shown a cut). Name "
 		     "a bridge session (its recorded sessions are used) or an audit_session. "
 		     "Paged by characters.",
@@ -1786,7 +1786,7 @@ static sp_val *bare_tools(void)
 					       NULL),
 				   NULL)),
 		tool("transcript",
-		     "The conversation exactly as SPEAR's model had it: system-side and user "
+		     "The conversation exactly as SPEARKA's model had it: system-side and user "
 		     "messages, the model's text and tool calls, and each tool result it was "
 		     "shown. Paged by characters.",
 		     object_schema(spv_dict_of("session", typed("string"),
@@ -1807,7 +1807,7 @@ static sp_val *bare_tools(void)
 				   spv_list_of(1, spv_str("session")))),
 		tool("model_turns",
 		     "Every model response of a bridge session, in order: its text, the tool "
-		     "calls it made, stop reason and usage (JSONL). The file is a SPEAR "
+		     "calls it made, stop reason and usage (JSONL). The file is a SPEARKA "
 		     "--replay recording. Paged.",
 		     object_schema(spv_dict_of("session", typed("string"), "cursor", typed("integer"),
 					       "max_chars", chars_schema(), NULL),
@@ -1820,7 +1820,7 @@ static sp_val *bare_tools(void)
 		     object_schema(spv_dict(), NULL)),
 		tool("supervisor_start",
 		     "Start the local supervisor over an explicit, finite, operator-authored "
-		     "plan: the same launcher an operator's terminal uses (spear-supervisorctl "
+		     "plan: the same launcher an operator's terminal uses (spearka-supervisorctl "
 		     "start). The plan names the worker session; it must exist on this machine "
 		     "and pass the supervisor's own plan validation. The reviewer is an "
 		     "explicit choice -- 'predicate' (the plan's own acceptance predicates), "
@@ -1969,7 +1969,7 @@ static const char *group_of_session(void *ctx, const char *session)
  * @param launcher   The program a session is started with.
  * @param roots      Directories sessions may run in; the first is the
  *                   default.
- * @param state_dir  SPEAR's state directory.
+ * @param state_dir  SPEARKA's state directory.
  * @param log_root   Directory each session gets its log directory under.
  * @param opts       The rest; NULL for the defaults.
  * @return The bridge, with no session.
@@ -1998,7 +1998,7 @@ Bridge *Bridge::create(const char *launcher, const Strv *roots,
 	self->state_dir = state_dir;
 	self->audit = AuditReader::create(state_dir);
 	self->log_root = log_root;
-	self->spear_args = opts && opts->spear_args ? opts->spear_args->copy() :
+	self->spearka_args = opts && opts->spearka_args ? opts->spearka_args->copy() :
 						       Strv::create();
 	self->allowed = Set::from_strv(allowed);
 	self->env = spv_copy(opts && opts->env ? opts->env : sp_environ());
@@ -2053,10 +2053,10 @@ Bridge *Bridge::create(const char *launcher, const Strv *roots,
 
 const char *Bridge::session_group(const char *session_id)
 {
-	SpearProcess *process;
+	SpearkaProcess *process;
 
 	Lock::acquire(this->lock);
-	process = static_cast<SpearProcess*>(this->sessions->get(session_id));
+	process = static_cast<SpearkaProcess*>(this->sessions->get(session_id));
 	Lock::release(this->lock);
 
 	return process && process->alive() ? process->group : NULL;
@@ -2070,20 +2070,20 @@ const char *Bridge::session_group(const char *session_id)
  * @return The session; NULL with a pending ToolError.
  */
 
-static SpearProcess *session_of(Bridge *self, const sp_val *arguments)
+static SpearkaProcess *session_of(Bridge *self, const sp_val *arguments)
 {
 	sp_val *name = spv_get(arguments, "session");
-	SpearProcess *found = NULL;
+	SpearkaProcess *found = NULL;
 
 	Lock::acquire(self->lock);
 
 	if (spv_is_str(name))
-		found = static_cast<SpearProcess*>(self->sessions->get(spv_as_str(name)));
+		found = static_cast<SpearkaProcess*>(self->sessions->get(spv_as_str(name)));
 
 	Lock::release(self->lock);
 
 	if (!found)
-		return static_cast<SpearProcess*>(sp_raise(&chatgpt_bridge_ToolError, "no bridge session %s; see list_sessions",
+		return static_cast<SpearkaProcess*>(sp_raise(&chatgpt_bridge_ToolError, "no bridge session %s; see list_sessions",
 				spv_repr(name)));
 
 	return found;
@@ -2134,7 +2134,7 @@ static const char *cwd_of(Bridge *self, const sp_val *requested)
 }
 
 /**
- * @brief Checks the spear-chat flags a client asks for.
+ * @brief Checks the spearka-chat flags a client asks for.
  *
  * Each flag must be one the operator allows; a flag that takes a value must
  * be followed by one.
@@ -2208,7 +2208,7 @@ static sp_val *args_of(Bridge *self, const sp_val *requested)
 
 static sp_val *audit_ids(Bridge *self, const sp_val *arguments)
 {
-	SpearProcess *process;
+	SpearkaProcess *process;
 	sp_val *found, *out = spv_list();
 
 	if (spv_truthy(spv_get(arguments, "audit_session")))
@@ -2239,7 +2239,7 @@ static sp_val *audit_ids(Bridge *self, const sp_val *arguments)
  * @return {session, state, output, cursor, more}; NULL with a pending error.
  */
 
-static sp_val *output_of(SpearProcess *process, const sp_val *cursor, int64_t max_chars)
+static sp_val *output_of(SpearkaProcess *process, const sp_val *cursor, int64_t max_chars)
 {
 	int64_t end;
 	bool more;
@@ -2349,11 +2349,11 @@ static void thinking_env(Bridge *self, sp_val *env)
 	if (!self->thinking)
 		return;
 
-	spv_pop_key(env, "SPEAR_THINKING_BUDGET");
-	spv_set_str(env, "SPEAR_THINKING", self->thinking->profile);
+	spv_pop_key(env, "SPEARKA_THINKING_BUDGET");
+	spv_set_str(env, "SPEARKA_THINKING", self->thinking->profile);
 
 	if (self->thinking->budget)
-		spv_set_str(env, "SPEAR_THINKING_BUDGET", spv_to_str(self->thinking->budget));
+		spv_set_str(env, "SPEARKA_THINKING_BUDGET", spv_to_str(self->thinking->budget));
 }
 
 /**
@@ -2372,7 +2372,7 @@ sp_val *Bridge::start_session(Bridge *self, const sp_val *arguments)
 {
 	sp_val *group = spv_get(arguments, "group"), *args, *env, *out, *output;
 	Strv *command;
-	SpearProcess *process;
+	SpearkaProcess *process;
 	const char *cwd;
 	char *session_id, *log_dir;
 	int64_t wait;
@@ -2397,7 +2397,7 @@ sp_val *Bridge::start_session(Bridge *self, const sp_val *arguments)
 		return NULL;
 
 	command = Strv::of(self->launcher, NULL);
-	command->extend(self->spear_args);
+	command->extend(self->spearka_args);
 	session_id = sp_slice(sp_uuid4_hex(), 0, 12);
 	log_dir = sp_path_join(self->log_root, session_id, NULL);
 
@@ -2422,16 +2422,16 @@ sp_val *Bridge::start_session(Bridge *self, const sp_val *arguments)
 	 */
 
 	env = spv_copy(self->env);
-	spv_set_str(env, "SPEAR_TRACE", "1");
-	spv_set_str(env, "SPEAR_TRACE_FILE", sp_path_join(log_dir, "trace.jsonl", NULL));
-	spv_set_str(env, "SPEAR_RECORD_TURNS", sp_path_join(log_dir, "turns.jsonl", NULL));
-	spv_set_str(env, "SPEAR_BRIDGE_SESSION", session_id);
+	spv_set_str(env, "SPEARKA_TRACE", "1");
+	spv_set_str(env, "SPEARKA_TRACE_FILE", sp_path_join(log_dir, "trace.jsonl", NULL));
+	spv_set_str(env, "SPEARKA_RECORD_TURNS", sp_path_join(log_dir, "turns.jsonl", NULL));
+	spv_set_str(env, "SPEARKA_BRIDGE_SESSION", session_id);
 
 	if (spv_truthy(group))
-		spv_set(env, "SPEAR_BRIDGE_GROUP", group);
+		spv_set(env, "SPEARKA_BRIDGE_GROUP", group);
 
 	thinking_env(self, env);
-	process = SpearProcess::create(session_id, command, cwd, env, log_dir, self->event_sink,
+	process = SpearkaProcess::create(session_id, command, cwd, env, log_dir, self->event_sink,
 				    self->event_sink_ctx, spv_as_str(group));
 
 	if (!process)
@@ -2473,7 +2473,7 @@ sp_val *Bridge::start_session(Bridge *self, const sp_val *arguments)
 
 sp_val *Bridge::send(Bridge *self, const sp_val *arguments)
 {
-	SpearProcess *process = session_of(self, arguments);
+	SpearkaProcess *process = session_of(self, arguments);
 	sp_val *message, *result;
 	int64_t cursor, wait;
 	bool was_busy;
@@ -2519,7 +2519,7 @@ sp_val *Bridge::send(Bridge *self, const sp_val *arguments)
 
 sp_val *Bridge::wait(Bridge *self, const sp_val *arguments)
 {
-	SpearProcess *process = session_of(self, arguments);
+	SpearkaProcess *process = session_of(self, arguments);
 	int64_t wait;
 
 	if (!process || wait_of(arguments, &wait) < 0)
@@ -2541,7 +2541,7 @@ sp_val *Bridge::wait(Bridge *self, const sp_val *arguments)
 
 sp_val *Bridge::read_output(Bridge *self, const sp_val *arguments)
 {
-	SpearProcess *process = session_of(self, arguments);
+	SpearkaProcess *process = session_of(self, arguments);
 	int64_t limit;
 
 	if (!process || limit_of(arguments, &limit) < 0)
@@ -2561,7 +2561,7 @@ sp_val *Bridge::read_output(Bridge *self, const sp_val *arguments)
 
 sp_val *Bridge::interrupt(Bridge *self, const sp_val *arguments)
 {
-	SpearProcess *process = session_of(self, arguments);
+	SpearkaProcess *process = session_of(self, arguments);
 
 	if (!process)
 		return NULL;
@@ -2588,7 +2588,7 @@ sp_val *Bridge::interrupt(Bridge *self, const sp_val *arguments)
 
 sp_val *Bridge::stop_session(Bridge *self, const sp_val *arguments)
 {
-	SpearProcess *process = session_of(self, arguments);
+	SpearkaProcess *process = session_of(self, arguments);
 
 	if (!process)
 		return NULL;
@@ -2619,7 +2619,7 @@ sp_val *Bridge::list_sessions(Bridge *self, const sp_val *arguments)
 	processes = Map::values(self->sessions);
 
 	for (size_t i = 0; i < processes->len; i++)
-		spv_append(mine, (static_cast<SpearProcess*>(processes->items[i]))->describe());
+		spv_append(mine, (static_cast<SpearkaProcess*>(processes->items[i]))->describe());
 
 	Lock::release(self->lock);
 
@@ -2866,9 +2866,9 @@ static const char *reviewer_of(Bridge *self, const sp_val *arguments, sp_val **e
 {
 	sp_val *given = spv_get(arguments, "reviewer");
 	const char *reviewer = spv_as_str(given);
-	char *api_base = setting(self->env, "SPEAR_API_BASE", NULL);
-	char *model = setting(self->env, "SPEAR_MODEL_NAME", "SPEAR_SUPERVISOR_OPENAI_MODEL");
-	char *key = setting(self->env, "SPEAR_SUPERVISOR_OPENAI_API_KEY", NULL);
+	char *api_base = setting(self->env, "SPEARKA_API_BASE", NULL);
+	char *model = setting(self->env, "SPEARKA_MODEL_NAME", "SPEARKA_SUPERVISOR_OPENAI_MODEL");
+	char *key = setting(self->env, "SPEARKA_SUPERVISOR_OPENAI_API_KEY", NULL);
 
 	if (!reviewer || !chatgpt_bridge_reviewers()->contains(reviewer))
 		return static_cast<const char*>(sp_raise(&chatgpt_bridge_ToolError,
@@ -2886,7 +2886,7 @@ static const char *reviewer_of(Bridge *self, const sp_val *arguments, sp_val **e
 		if (sp_empty(api_base) || sp_empty(model))
 			return static_cast<const char*>(sp_raise(&chatgpt_bridge_ToolError,
 					"the reviewer 'local' needs the bridge's own configuration: "
-					"SPEAR_API_BASE and SPEAR_MODEL_NAME are not both set"));
+					"SPEARKA_API_BASE and SPEARKA_MODEL_NAME are not both set"));
 
 		if (!local_supervisor_review_validate_endpoint(api_base, model)) {
 			char *reason;
@@ -2901,8 +2901,8 @@ static const char *reviewer_of(Bridge *self, const sp_val *arguments, sp_val **e
 					"the reviewer 'local' is not configurable: %s", reason));
 		}
 
-		*env = spv_dict_of("SPEAR_API_BASE", spv_str(api_base),
-				   "SPEAR_MODEL_NAME", spv_str(model), NULL);
+		*env = spv_dict_of("SPEARKA_API_BASE", spv_str(api_base),
+				   "SPEARKA_MODEL_NAME", spv_str(model), NULL);
 
 		return reviewer;
 	}
@@ -2916,17 +2916,17 @@ static const char *reviewer_of(Bridge *self, const sp_val *arguments, sp_val **e
 
 		if (sp_empty(model))
 			return static_cast<const char*>(sp_raise(&chatgpt_bridge_ToolError,
-					"the reviewer 'openai' needs SPEAR_SUPERVISOR_OPENAI_MODEL in "
+					"the reviewer 'openai' needs SPEARKA_SUPERVISOR_OPENAI_MODEL in "
 					"the bridge's environment: there is no default model"));
 
 		if (sp_empty(key))
 			return static_cast<const char*>(sp_raise(&chatgpt_bridge_ToolError,
-					"the reviewer 'openai' needs SPEAR_SUPERVISOR_OPENAI_API_KEY "
+					"the reviewer 'openai' needs SPEARKA_SUPERVISOR_OPENAI_API_KEY "
 					"in the bridge's environment: the key is the operator's, set "
 					"where the bridge runs; it is never accepted in a tool "
 					"argument"));
 
-		*env = spv_dict_of("SPEAR_SUPERVISOR_OPENAI_MODEL", spv_str(model), NULL);
+		*env = spv_dict_of("SPEARKA_SUPERVISOR_OPENAI_MODEL", spv_str(model), NULL);
 	}
 
 	return reviewer;
@@ -2946,9 +2946,9 @@ static const char *repair_of(Bridge *self, const sp_val *arguments, sp_val **env
 {
 	sp_val *given = spv_get(arguments, "repair");
 	const char *repair = spv_truthy(given) ? spv_as_str(given) : "";
-	char *api_base = setting(self->env, "SPEAR_API_BASE", NULL);
-	char *model = setting(self->env, "SPEAR_MODEL_NAME", "SPEAR_SUPERVISOR_OPENAI_MODEL");
-	char *key = setting(self->env, "SPEAR_SUPERVISOR_OPENAI_API_KEY", NULL);
+	char *api_base = setting(self->env, "SPEARKA_API_BASE", NULL);
+	char *model = setting(self->env, "SPEARKA_MODEL_NAME", "SPEARKA_SUPERVISOR_OPENAI_MODEL");
+	char *key = setting(self->env, "SPEARKA_SUPERVISOR_OPENAI_API_KEY", NULL);
 
 	if (!repair || !chatgpt_bridge_repairs()->contains(repair))
 		return static_cast<const char*>(sp_raise(&chatgpt_bridge_ToolError,
@@ -2964,27 +2964,27 @@ static const char *repair_of(Bridge *self, const sp_val *arguments, sp_val **env
 		if (sp_empty(api_base) || sp_empty(model))
 			return static_cast<const char*>(sp_raise(&chatgpt_bridge_ToolError,
 					"the repair architect 'local' needs the bridge's own "
-					"configuration: SPEAR_API_BASE and SPEAR_MODEL_NAME are not "
+					"configuration: SPEARKA_API_BASE and SPEARKA_MODEL_NAME are not "
 					"both set"));
 
-		*env = spv_dict_of("SPEAR_API_BASE", spv_str(api_base),
-				   "SPEAR_MODEL_NAME", spv_str(model), NULL);
+		*env = spv_dict_of("SPEARKA_API_BASE", spv_str(api_base),
+				   "SPEARKA_MODEL_NAME", spv_str(model), NULL);
 
 		return repair;
 	}
 
 	if (sp_empty(model))
 		return static_cast<const char*>(sp_raise(&chatgpt_bridge_ToolError,
-				"the repair architect 'openai' needs SPEAR_SUPERVISOR_OPENAI_MODEL "
+				"the repair architect 'openai' needs SPEARKA_SUPERVISOR_OPENAI_MODEL "
 				"in the bridge's environment: there is no default model"));
 
 	if (sp_empty(key))
 		return static_cast<const char*>(sp_raise(&chatgpt_bridge_ToolError,
 				"the repair architect 'openai' needs "
-				"SPEAR_SUPERVISOR_OPENAI_API_KEY in the bridge's environment: it is "
+				"SPEARKA_SUPERVISOR_OPENAI_API_KEY in the bridge's environment: it is "
 				"never accepted in a tool argument"));
 
-	*env = spv_dict_of("SPEAR_SUPERVISOR_OPENAI_MODEL", spv_str(model), NULL);
+	*env = spv_dict_of("SPEARKA_SUPERVISOR_OPENAI_MODEL", spv_str(model), NULL);
 
 	return repair;
 }
@@ -3006,10 +3006,10 @@ static sp_val *launcher_env(Bridge *self, const sp_val *env)
 {
 	sp_val *launch_env = spv_copy(self->env);
 
-	spv_pop_key(launch_env, "SPEAR_BRIDGE_TOKEN");
+	spv_pop_key(launch_env, "SPEARKA_BRIDGE_TOKEN");
 	spv_update(launch_env, env);
-	spv_setdefault(launch_env, "SPEAR_STATE_DIR", spv_str(self->state_dir));
-	spv_setdefault(launch_env, "SPEAR_SUPERVISOR_RUN",
+	spv_setdefault(launch_env, "SPEARKA_STATE_DIR", spv_str(self->state_dir));
+	spv_setdefault(launch_env, "SPEARKA_SUPERVISOR_RUN",
 		       spv_str(chatgpt_bridge_supervisor_run_dir(self->env)));
 
 	return launch_env;
@@ -3068,7 +3068,7 @@ static sp_val *supervisor_start_with(Bridge *self, const sp_val *arguments,
 
 	if (chatgpt_bridge_supervisor_alive(pid_file))
 		return static_cast<sp_val*>(sp_raise(&chatgpt_bridge_ToolError,
-				"a supervisor already runs: stop it first (spear-supervisorctl stop), "
+				"a supervisor already runs: stop it first (spearka-supervisorctl stop), "
 				"or read supervisor_status"));
 
 	if (arg_int(arguments, "interval", 5, &interval) < 0)
@@ -3174,7 +3174,7 @@ sp_val *Bridge::supervisor_status(Bridge *self, const sp_val *arguments)
 
 static sp_val *session_file(Bridge *self, const sp_val *arguments, bool turns)
 {
-	SpearProcess *process = session_of(self, arguments);
+	SpearkaProcess *process = session_of(self, arguments);
 	const char *path;
 	char *text, *body;
 	int64_t limit, end;
@@ -3303,7 +3303,7 @@ void Bridge::close()
 	Lock::release(this->lock);
 
 	for (size_t i = 0; i < running->len; i++) {
-		(static_cast<SpearProcess*>(running->items[i]))->stop(5);
+		(static_cast<SpearkaProcess*>(running->items[i]))->stop(5);
 		sp_err_clear();
 	}
 
@@ -4471,7 +4471,7 @@ Set *chatgpt_bridge_event_groups(const Strv *given, const char *path)
  * @brief Creates the MCP event service of a bridge.
  *
  * @param groups     The authorized supervision groups.
- * @param state_dir  SPEAR's state directory; the subscriptions are kept
+ * @param state_dir  SPEARKA's state directory; the subscriptions are kept
  *                   under its bridge/events.
  * @param token      The bridge's token, which names the one subscriber.
  * @param options    The event options of the command line.
@@ -4557,10 +4557,10 @@ static int failed(void)
 }
 
 /**
- * @brief Runs spear-chat bridge until it is interrupted or terminated.
+ * @brief Runs spearka-chat bridge until it is interrupted or terminated.
  *
  * @param argc  Number of arguments, the program name included.
- * @param argv  [--host H] [--port N] [--root DIR]... [--spear-arg ARG]...
+ * @param argv  [--host H] [--port N] [--root DIR]... [--spearka-arg ARG]...
  *              [--allow-arg FLAG]... [--state-dir DIR] [--allow-origin O]...
  *              [--launcher PATH] [--thinking PROFILE] [--thinking-budget N]
  *              [--new-token] [--event-group NAME]...
@@ -4573,7 +4573,7 @@ int chatgpt_bridge_main(int argc, char **argv)
 {
 	struct sp_args_parser_opt popts = {
 		.prog = sp_app_prog(),
-		.description = "A SPEAR session driven over MCP, for an assistant that is not SPEAR.",
+		.description = "A SPEARKA session driven over MCP, for an assistant that is not SPEARKA.",
 	};
 	Args *parser = Args::create(&popts);
 	struct chatgpt_bridge_options options = { 0 };
@@ -4595,21 +4595,21 @@ int chatgpt_bridge_main(int argc, char **argv)
 		.action = SP_ARGS_APPEND, .dflt = spv_list(),
 		.help = "a directory sessions may run in (repeatable; default: the current "
 			"directory)" }));
-	parser->add("--spear-arg", SP_TEMP(struct sp_args_opt, {
+	parser->add("--spearka-arg", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_APPEND, .dflt = spv_list(),
-		.help = "a spear-chat argument given to every session" }));
+		.help = "a spearka-chat argument given to every session" }));
 	parser->add("--allow-arg", SP_TEMP(struct sp_args_opt, {
-		.action = SP_ARGS_APPEND, .help = "a spear-chat flag a client may add (repeatable)" }));
+		.action = SP_ARGS_APPEND, .help = "a spearka-chat flag a client may add (repeatable)" }));
 	parser->add("--state-dir", SP_TEMP(struct sp_args_opt, {
 		.dflt = spv_str(sp_app_state_dir()) }));
 	parser->add("--allow-origin", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_APPEND, .dflt = spv_list(),
 		.help = "an Origin a request may carry besides ChatGPT's (repeatable)" }));
 	parser->add("--launcher", SP_TEMP(struct sp_args_opt, {
-		.dflt = spv_str(sp_path_join(chatgpt_bridge_app_dir(), "spear-chat.sh", NULL)) }));
+		.dflt = spv_str(sp_path_join(chatgpt_bridge_app_dir(), "spearka-chat.sh", NULL)) }));
 	parser->add("--thinking", SP_TEMP(struct sp_args_opt, {
 		.choices = spv_from_strv(thinking_profiles()),
-		.help = "the thinking profile of every session (default: SPEAR_THINKING, else "
+		.help = "the thinking profile of every session (default: SPEARKA_THINKING, else "
 			"unrestricted)" }));
 	parser->add("--thinking-budget", SP_TEMP(struct sp_args_opt, {
 		.type = &sp_args_type_int,
@@ -4638,7 +4638,7 @@ int chatgpt_bridge_main(int argc, char **argv)
 	options.host = Args::get_str(args, "host");
 	options.port = Args::get_int(args, "port", CHATGPT_BRIDGE_DEFAULT_PORT);
 	options.root = list_option(args, "root");
-	options.spear_arg = list_option(args, "spear_arg");
+	options.spearka_arg = list_option(args, "spearka_arg");
 	options.allow_arg = list_option(args, "allow_arg");
 	options.state_dir = Args::get_str(args, "state_dir");
 	options.allow_origin = list_option(args, "allow_origin");
@@ -4673,8 +4673,8 @@ int chatgpt_bridge_main(int argc, char **argv)
 	if (options.new_token && sp_fs_exists(token_file) && sp_fs_unlink(token_file, false) < 0)
 		return failed();
 
-	token = sp_env_get("SPEAR_BRIDGE_TOKEN", "");
-	token_origin = *token ? "SPEAR_BRIDGE_TOKEN" : token_file;
+	token = sp_env_get("SPEARKA_BRIDGE_TOKEN", "");
+	token_origin = *token ? "SPEARKA_BRIDGE_TOKEN" : token_file;
 
 	if (!*token)
 		token = chatgpt_bridge_load_token(token_file);
@@ -4708,7 +4708,7 @@ int chatgpt_bridge_main(int argc, char **argv)
 	bridge = Bridge::create(options.launcher, roots, state_dir,
 			    sp_path_join(state_dir, "bridge", "sessions", NULL),
 			    SP_TEMP(struct bridge_opts, {
-				    .spear_args = options.spear_arg,
+				    .spearka_args = options.spearka_arg,
 				    .allowed = options.allow_arg,
 				    .thinking = thinking,
 				    .event_service = events,

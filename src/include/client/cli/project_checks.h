@@ -54,12 +54,12 @@ char *project_checks_bench_command(void);
 /**
  * @brief Gives the time limit of a project verification, in seconds.
  *
- * SPEAR_PROJECT_VERIFY_TIMEOUT, else 900: a build is minutes, not the seconds
+ * SPEARKA_PROJECT_VERIFY_TIMEOUT, else 900: a build is minutes, not the seconds
  * a tool call gets.
  *
  * @return The limit; 0 with a pending error on the first call when the
  *         variable is not an integer.
- * @exception ValueError when SPEAR_PROJECT_VERIFY_TIMEOUT is not an integer.
+ * @exception ValueError when SPEARKA_PROJECT_VERIFY_TIMEOUT is not an integer.
  */
 
 int64_t project_checks_project_verify_timeout(void);
@@ -68,7 +68,7 @@ int64_t project_checks_project_verify_timeout(void);
  * @brief Tells whether a `tests/` package may be taken as how the tree is tested.
  *
  * Off for real trees, which say how they are verified; on for the benchmark
- * fixtures (SPEAR_INFER_TEST_COMMAND set to 1, true, yes or on).
+ * fixtures (SPEARKA_INFER_TEST_COMMAND set to 1, true, yes or on).
  *
  * @return The setting.
  */
@@ -149,7 +149,7 @@ sp_val *project_checks_run_project_bench(AgentContext *agent_context);
 /**
  * @brief Appends a turn's final answer to the benchmark's answer sink.
  *
- * Off unless SPEAR_BENCH_ANSWER_FILE names a file. Losing the sink costs the
+ * Off unless SPEARKA_BENCH_ANSWER_FILE names a file. Losing the sink costs the
  * benchmark an oracle, never the turn: a write error is ignored.
  *
  * @param text  The answer; nothing is written for an empty one.

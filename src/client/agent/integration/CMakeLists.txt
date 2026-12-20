@@ -1,1 +1,1 @@
-spear_block(agent_integration client)
+spearka_block(agent_integration client)

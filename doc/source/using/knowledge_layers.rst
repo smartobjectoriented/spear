@@ -3,7 +3,7 @@
 Knowledge layers
 ################
 
-Everything SPEAR uses at request time that a person writes and commits —
+Everything SPEARKA uses at request time that a person writes and commits —
 rules, corpus maps, skills, acceptance benches, corpus declarations and
 published workspace knowledge — is **knowledge**, and it lives in one layout,
 ``client/knowledge/``, found in three places:
@@ -16,7 +16,7 @@ published workspace knowledge — is **knowledge**, and it lives in one layout,
      - Where
      - Carried by
    * - harness
-     - ``<spear checkout>/client/knowledge/``, committed upstream; always
+     - ``<spearka checkout>/client/knowledge/``, committed upstream; always
        used
      - every install; an image as its assembled ``knowledge`` directory
    * - base
@@ -29,7 +29,7 @@ published workspace knowledge — is **knowledge**, and it lives in one layout,
 Generated data is not knowledge: history, learned rules, experience, the
 user's own skills and knowledge store stay in the state directory
 (:ref:`persistent-state`), and the machine's corpus registry,
-``~/.config/spear/projects.json``, stays in the configuration directory
+``~/.config/spearka/projects.json``, stays in the configuration directory
 because its paths are this machine's.
 
 The layout
@@ -57,7 +57,7 @@ Every layer has the same sub-directories, each with a README:
    ``path`` is resolved against the directory that *contains*
    ``spear-private`` (``{"my-project": {"path": "."}}`` declares the project
    itself). ``knowledge.sqlite3`` is the consolidated workspace knowledge
-   ``spear-knowledge-publish`` writes (:ref:`knowledge`).
+   ``spearka-knowledge-publish`` writes (:ref:`knowledge`).
 
 ``index/``
    Generated vector indexes. Git-ignored but for its README: filled on a
@@ -81,7 +81,7 @@ holds.
 Where each layer is read
 ************************
 
-**On a workstation**, ``spear-chat`` always reads the harness layer of its
+**On a workstation**, ``spearka-chat`` always reads the harness layer of its
 install and the project layer: the nearest
 ``spear-private/client/knowledge`` above the session's directory, else above
 its corpus root. No variable selects either. A base spear-private is not
@@ -109,14 +109,14 @@ Creating a layer
 
 .. code-block:: sh
 
-   spear-init                              # at a project root: spear-private/client/knowledge
-   spear-init --base /srv/acme             # a base: /srv/acme/spear-private/client/knowledge
-   spear-image build base --private /srv/acme
-   cd ~/work/my-project && spear-image build project
+   spearka-init                              # at a project root: spear-private/client/knowledge
+   spearka-init --base /srv/acme             # a base: /srv/acme/spear-private/client/knowledge
+   spearka-image build base --private /srv/acme
+   cd ~/work/my-project && spearka-image build project
 
-A spear-private's settings are its ``local.conf``; ``spear-init --base``
+A spear-private's settings are its ``local.conf``; ``spearka-init --base``
 writes a commented one.  A base's is read by the personal
-``~/.config/spear/local.conf``:
+``~/.config/spearka/local.conf``:
 
 .. code-block:: sh
 
@@ -133,21 +133,21 @@ not redistributable.
 Migrating from the former layout
 ********************************
 
-The variables ``SPEAR_RULES_DIR``, ``SPEAR_SKILLS_DIR``, ``SPEAR_BENCH_DIR``,
-``SPEAR_CONTENT_TREES`` and ``SPEAR_PROJECT_TREES`` and the
+The variables ``SPEARKA_RULES_DIR``, ``SPEARKA_SKILLS_DIR``, ``SPEARKA_BENCH_DIR``,
+``SPEARKA_CONTENT_TREES`` and ``SPEARKA_PROJECT_TREES`` and the
 ``build-tiered.sh project --tree`` option are gone. The variables are no
 longer read, in ``local.conf`` or the environment; remove them.
 
 - What they named — a deployment's ``spear-private/{rules.d,skills,benches}``
-  beside the checkout — is a base spear-private: ``spear-init --base DIR
-  --refresh`` moves it under ``client/knowledge/``, and ``spear-image build
+  beside the checkout — is a base spear-private: ``spearka-init --base DIR
+  --refresh`` moves it under ``client/knowledge/``, and ``spearka-image build
   base --private DIR`` (or ``update base --private DIR``) carries it.
 - A project's former ``spear-private/{rules.d,skills,benches,projects.json,
-  knowledge.sqlite3}``: ``spear-init --refresh`` at the project root moves
+  knowledge.sqlite3}``: ``spearka-init --refresh`` at the project root moves
   them to ``client/knowledge/{rules.d,skills,benches,rag/projects.json,
   rag/knowledge.sqlite3}``, and refuses when a file it would replace
   differs. The launcher warns while a project keeps the former layout.
-- A spear-private's former ``engagement.env``: ``spear-init --refresh``
+- A spear-private's former ``engagement.env``: ``spearka-init --refresh``
   (``--base DIR --refresh`` for a base) appends its lines to ``local.conf``,
   less those already there, and removes it; it refuses when the two assign a
   variable differently.  Make the personal ``local.conf`` read
@@ -158,4 +158,4 @@ longer read, in ``local.conf`` or the environment; remove them.
   the next time a script of the checkout runs.
 - A content image of the former layout gets its rules, skills and benches
   moved under ``knowledge/`` when new code is laid on it
-  (``spear-image publish``); rebuild it to move its index.
+  (``spearka-image publish``); rebuild it to move its index.

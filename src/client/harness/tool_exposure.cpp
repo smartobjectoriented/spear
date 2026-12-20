@@ -80,7 +80,7 @@ static const char *const write_floor[] = { "edit_file", "write_file" };
 
 /*
  * The coding toolset: every tool an implementation turn sees is one the
- * agent core executes. delete_file is SPEAR's, so that every deletion is a
+ * agent core executes. delete_file is SPEARKA's, so that every deletion is a
  * declared, audited file operation.
  */
 

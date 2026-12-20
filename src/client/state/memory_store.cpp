@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Structured access to SPEAR's human-readable Markdown memories.
+ * Structured access to SPEARKA's human-readable Markdown memories.
  *
  * Markdown remains the source of truth. An optional JSON sidecar stores the
  * metadata Markdown cannot represent; deleting it loses only enrichment,

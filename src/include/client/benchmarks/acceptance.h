@@ -13,7 +13,7 @@
  *   its output bounds.
  *
  * The tests are plain `void test*(void)` C functions and need no test
- * framework: the child program staged beside them (spear-chat acceptance-child)
+ * framework: the child program staged beside them (spearka-chat acceptance-child)
  * compiles them with the workspace sources and runs them, and is the whole of
  * what they need.
  */
@@ -39,7 +39,7 @@ class ToolRuntimeCommandRunner;
  *
  * The workspace is duplicated into a temporary directory, without its
  * version-control data and build products (.build/, object files); the
- * spear-chat executable, found beside the running one, is copied under
+ * spearka-chat executable, found beside the running one, is copied under
  * ACCEPTANCE_ORACLE_DIR with the tests and run there as acceptance-child.
  * The temporary directory is removed before returning.
  *

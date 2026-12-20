@@ -1,7 +1,7 @@
 @startuml
 !include style.iuml
 
-class "spear-tools/tools.cpp" as spear_tools <<(H,#E8E8E8) program>> {
+class "spearka-tools/tools.cpp" as spearka_tools <<(H,#E8E8E8) program>> {
   +commands : sp_command[]
   +main(argc, argv) : int
 }
@@ -59,12 +59,12 @@ package "common" as cref {
   class sp_command
 }
 
-spear_tools *-- "11" sp_command : commands
-spear_tools ..> CheckDocs : check-docs
-spear_tools ..> GenerateDiagrams : generate-diagrams
-spear_tools ..> RenderIllustration : render-illustration
-spear_tools ..> GenIdentity : gen-identity
-spear_tools ..> IdentityProof : logo-proof
+spearka_tools *-- "11" sp_command : commands
+spearka_tools ..> CheckDocs : check-docs
+spearka_tools ..> GenerateDiagrams : generate-diagrams
+spearka_tools ..> RenderIllustration : render-illustration
+spearka_tools ..> GenIdentity : gen-identity
+spearka_tools ..> IdentityProof : logo-proof
 GenerateDiagrams ..> generate_diagrams_colours
 GenerateDiagrams ..> generate_diagrams_layout
 generate_diagrams_layout o-- "*" generate_diagrams_box : boxes

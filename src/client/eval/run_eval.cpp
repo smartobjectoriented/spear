@@ -222,8 +222,8 @@ static int run(const char *coll_name, const char *questions_file, const char *ou
 int run_eval_main(int argc, char **argv)
 {
 	Strv *args = Strv::from_argv(argc - 1, argv + 1);
-	const char *coll_name = sp_env_get("SPEAR_EVAL_COLLECTION", NULL);
-	const char *questions_file = sp_env_get("SPEAR_EVAL_QUESTIONS", NULL);
+	const char *coll_name = sp_env_get("SPEARKA_EVAL_COLLECTION", NULL);
+	const char *questions_file = sp_env_get("SPEARKA_EVAL_QUESTIONS", NULL);
 	const char *out_json;
 	int status;
 
@@ -231,7 +231,7 @@ int run_eval_main(int argc, char **argv)
 			"--collection NAME --questions FILE [--json FILE]\n"
 			"\n"
 			"Retrieval-only evaluation: recall per question class, latency and\n"
-			"misses. SPEAR_EVAL_COLLECTION and SPEAR_EVAL_QUESTIONS stand for the\n"
+			"misses. SPEARKA_EVAL_COLLECTION and SPEARKA_EVAL_QUESTIONS stand for the\n"
 			"first two options."))
 		return 0;
 
@@ -248,8 +248,8 @@ int run_eval_main(int argc, char **argv)
 
 	if (sp_empty(coll_name) || sp_empty(questions_file)) {
 		fprintf(stderr, "run_eval: name the collection and the question set "
-				"(--collection/--questions or SPEAR_EVAL_COLLECTION/"
-				"SPEAR_EVAL_QUESTIONS)\n");
+				"(--collection/--questions or SPEARKA_EVAL_COLLECTION/"
+				"SPEARKA_EVAL_QUESTIONS)\n");
 
 		return 1;
 	}

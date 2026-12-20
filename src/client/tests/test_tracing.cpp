@@ -56,16 +56,16 @@ static void test_safe_value(void)
 }
 
 /**
- * @brief SPEAR_TRACE values that enable tracing.
+ * @brief SPEARKA_TRACE values that enable tracing.
  */
 
 static void test_enabled(void)
 {
 	Map *env = Map::create();
 
-	env->set("SPEAR_TRACE", (void*)(" Yes "));
+	env->set("SPEARKA_TRACE", (void*)(" Yes "));
 	SP_EXPECT(tracing_tracing_enabled(env));
-	env->set("SPEAR_TRACE", (void*)("2"));
+	env->set("SPEARKA_TRACE", (void*)("2"));
 	SP_EXPECT(!tracing_tracing_enabled(env));
 	SP_EXPECT(!tracing_create_trace_emitter("/nonexistent/t.jsonl", env)->enabled);
 }
@@ -76,7 +76,7 @@ static void test_enabled(void)
 
 static void test_span(void)
 {
-	char *dir = sp_fs_mkdtemp("spear-test-trace-", NULL, NULL);
+	char *dir = sp_fs_mkdtemp("spearka-test-trace-", NULL, NULL);
 	char *path = sp_path_join(dir, "sub", "t.jsonl", NULL);
 	JsonlTraceRecorder *recorder = JsonlTraceRecorder::create(path);
 	TraceEmitter *emitter = TraceEmitter::create(recorder);

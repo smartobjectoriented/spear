@@ -2,18 +2,18 @@
 !include style.iuml
 skinparam linetype polyline
 start
-:spear-image build <tier> -> build-tiered.sh <tier>;
-:read ~/.config/spear/local.conf (SPEAR_BASE_CORPORA, SPEAR_PROJECT_CORPORA, ...);
+:spearka-image build <tier> -> build-tiered.sh <tier>;
+:read ~/.config/spearka/local.conf (SPEARKA_BASE_CORPORA, SPEARKA_PROJECT_CORPORA, ...);
 switch (tier?)
 case (harness)
   :build_harness(): Dockerfile.harness
   targets runtime, tools, code;
-  :lay_code(spear:V-runtime -> spear:V-harness);
+  :lay_code(spearka:V-runtime -> spearka:V-harness);
 case (base)
-  if (spear:V-runtime exists?) then (no)
+  if (spearka:V-runtime exists?) then (no)
     :build_harness runtime;
   endif
-  :spear-tools gen-registry (--knowledge layers);
+  :spearka-tools gen-registry (--knowledge layers);
   :stage-index, stage-content (harness
   + --private spear-private knowledge),
   stage-standards, stage-knowledge,
@@ -46,7 +46,7 @@ case (code)
     :lay_code(<image>-content -> <image>);
   repeat while (more images?)
 endswitch
-if (spear-image publish?) then (yes)
+if (spearka-image publish?) then (yes)
   :build-tiered.sh code --tag ...;
   :check the spear.profile label of each output;
   :docker tag <tag> REGISTRY_IMAGE:V-<tier>;

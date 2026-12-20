@@ -1,0 +1,7 @@
+#!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
+# Write a user's state into this image's registry, index and common
+# knowledge; spearka --build runs it and commits the result.
+
+exec "${SPEARKA_BIN_DIR:-/opt/spear/bin}/spearka-chat" setup bake-state "$@"

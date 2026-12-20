@@ -16,7 +16,7 @@
 #include <common/sp_fs.h>
 #include <common/sp_re.h>
 
-#define AUTHORIZED_ENV "SPEAR_AUTHORIZED_OVERRIDES"
+#define AUTHORIZED_ENV "SPEARKA_AUTHORIZED_OVERRIDES"
 
 /*
  * A shell or bitbake assignment, with bitbake's operators and override
@@ -63,7 +63,7 @@ const Map *control_overrides_overrides(void)
 /**
  * @brief The switches the operator granted this session.
  *
- * Read from SPEAR_AUTHORIZED_OVERRIDES at every call: a comma-separated list
+ * Read from SPEARKA_AUTHORIZED_OVERRIDES at every call: a comma-separated list
  * of names, blanks around a name ignored.
  *
  * @return The granted names; empty when the variable is unset.

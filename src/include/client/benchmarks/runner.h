@@ -21,8 +21,8 @@ class BenchmarkTask;
 /**
  * @brief Describes the model a campaign runs against, for the manifest.
  *
- * Read from SPEAR_API_BASE, SPEAR_MODEL_NAME, SPEAR_TEMP, SPEAR_MAX_TOKENS
- * and SPEAR_CTX, with the chat program's defaults. Credential-like variables
+ * Read from SPEARKA_API_BASE, SPEARKA_MODEL_NAME, SPEARKA_TEMP, SPEARKA_MAX_TOKENS
+ * and SPEARKA_CTX, with the chat program's defaults. Credential-like variables
  * and the rest of the environment are deliberately left out.
  *
  * @return The description dict; NULL with a pending error on failure.
@@ -50,7 +50,7 @@ sp_val *runner_hardware_config(void);
  * final answer, the task's memories, everything it accumulates and the
  * campaign's vector database all live under `output`, never in the fixture
  * and never in the operator's own state. The ablation switches reach the
- * child as SPEAR_BENCH_* variables. A child that cannot be started, times
+ * child as SPEARKA_BENCH_* variables. A child that cannot be started, times
  * out or exits with a failure status is recorded in the row, not raised.
  *
  * Without `real`, nothing is launched and the untouched fixture is scored.

@@ -216,7 +216,7 @@ int freeze_main(int argc, char **argv)
 		return 0;
 
 	if (argc < 3) {
-		sp_eprint("usage: spear-chat eval abstention-freeze STATE_DIR BASELINE_JSON");
+		sp_eprint("usage: spearka-chat eval abstention-freeze STATE_DIR BASELINE_JSON");
 
 		return 1;
 	}

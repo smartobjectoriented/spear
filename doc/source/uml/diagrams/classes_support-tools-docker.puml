@@ -1,7 +1,7 @@
 @startuml
 !include style.iuml
 
-class "spear-tools/tools.cpp" as spear_tools <<(H,#E8E8E8) program>> {
+class "spearka-tools/tools.cpp" as spearka_tools <<(H,#E8E8E8) program>> {
   +commands : sp_command[]
   +main(argc, argv) : int
 }
@@ -48,13 +48,13 @@ package "common" as cref {
   class sp_command
 }
 
-spear_tools *-- "11" sp_command : commands
-spear_tools ..> sc_h : stage-corpora
-spear_tools ..> ss_h : stage-standards
-spear_tools ..> sct_h : stage-content
-spear_tools ..> si_h : stage-index
-spear_tools ..> sk_h : stage-knowledge
-spear_tools ..> gr_h : gen-registry
+spearka_tools *-- "11" sp_command : commands
+spearka_tools ..> sc_h : stage-corpora
+spearka_tools ..> ss_h : stage-standards
+spearka_tools ..> sct_h : stage-content
+spearka_tools ..> si_h : stage-index
+spearka_tools ..> sk_h : stage-knowledge
+spearka_tools ..> gr_h : gen-registry
 
 sc_h ..> StageCorporaExcluder
 ss_h ..> "*" stage_standards_document

@@ -3,7 +3,7 @@
 Installation
 ############
 
-There are two ways to run SPEAR. Which one you want depends on whether you
+There are two ways to run SPEARKA. Which one you want depends on whether you
 intend to *use* it or to *change* it.
 
 Prerequisites
@@ -35,7 +35,7 @@ Prerequisites
      - isolates the commands and bounds their privileges (:ref:`container`)
 
 A GPU is a property of the *backend*, not of the client. The client itself is
-undemanding; a machine that cannot serve a model can still run SPEAR against
+undemanding; a machine that cannot serve a model can still run SPEARKA against
 one that can.
 
 Native installation
@@ -53,8 +53,8 @@ register a project.
 The installer checks the system packages (and installs the missing ones with
 ``apt-get`` when run as root), builds the programs into ``bin/``, finds or
 builds a ``llama-server`` for the embeddings, and fetches the GGUF of the
-active embedder (``BAAI/bge-m3`` by default) into ``~/.cache/spear/models``
-(``SPEAR_EMBED_MODELS_DIR``).  It is
+active embedder (``BAAI/bge-m3`` by default) into ``~/.cache/spearka/models``
+(``SPEARKA_EMBED_MODELS_DIR``).  It is
 idempotent. Check what the :term:`harness` needs before
 first use:
 
@@ -65,8 +65,8 @@ first use:
 A native session runs the assistant's commands directly, with your rights and
 no isolation: the container is the way to confine them.
 
-The launcher is ``client/spear-chat.sh``; putting it on your ``PATH`` as
-``spear-chat`` is the usual arrangement.
+The launcher is ``client/spearka-chat.sh``; putting it on your ``PATH`` as
+``spearka-chat`` is the usual arrangement.
 
 Building by hand
 ****************
@@ -79,7 +79,7 @@ is a thin front end to CMake:
    $ make                         # configure and build into build/
    $ make test                    # build, then run every test program (ctest)
    $ sudo make install            # the programs into $(PREFIX)/bin, /usr/local by default
-   $ make CMAKE_ARGS="-DCMAKE_BUILD_TYPE=Debug -DSPEAR_WERROR=ON"
+   $ make CMAKE_ARGS="-DCMAKE_BUILD_TYPE=Debug -DSPEARKA_WERROR=ON"
 
 On Debian or Ubuntu the packages are:
 
@@ -93,12 +93,12 @@ On Debian or Ubuntu the packages are:
 The programs land in ``bin/``; ``BUILD`` names another build directory and
 ``JOBS`` the parallelism.
 
-The client is one program, ``spear-chat``.  Without a command word it is the
-chat (started by the launcher ``client/spear-chat.sh``); a first word names a
-group of commands: ``spear-chat corpus index-dir``, ``spear-chat bridge
-serve``.  ``spear-chat --help`` lists the groups after the chat's options,
-``spear-chat <group> --help`` lists a group's commands and
-``spear-chat <group> <command> --help`` describes one.
+The client is one program, ``spearka-chat``.  Without a command word it is the
+chat (started by the launcher ``client/spearka-chat.sh``); a first word names a
+group of commands: ``spearka-chat corpus index-dir``, ``spearka-chat bridge
+serve``.  ``spearka-chat --help`` lists the groups after the chat's options,
+``spearka-chat <group> --help`` lists a group's commands and
+``spearka-chat <group> <command> --help`` describes one.
 
 .. list-table::
    :header-rows: 1
@@ -139,12 +139,12 @@ The other programs of ``bin/``:
 
    * - Program
      - Use
-   * - ``spear-network-watch``
+   * - ``spearka-network-watch``
      - Checks a tunnel's connectivity and recovers it; copied alone into an
        image's bootstrap kit and onto the docker host.
-   * - ``spear-embed-server``
+   * - ``spearka-embed-server``
      - The embedding server.
-   * - ``spear-tools``
+   * - ``spearka-tools``
      - The image staging (``stage-*``, ``gen-registry``) and documentation
        (``check-docs``, ``generate-diagrams``, ``render-illustration``,
        ``gen-identity``, ``logo-proof``) tools.
@@ -158,39 +158,39 @@ The CMake options:
    * - Option
      - Default
      - Effect
-   * - ``SPEAR_GC``
+   * - ``SPEARKA_GC``
      - ``ON``
      - memory is managed by the Boehm garbage collector; ``OFF`` never frees,
        for runs under a sanitizer
-   * - ``SPEAR_BUILD_TESTS``
+   * - ``SPEARKA_BUILD_TESTS``
      - ``ON``
      - build the test programs ``make test`` runs
-   * - ``SPEAR_WERROR``
+   * - ``SPEARKA_WERROR``
      - ``OFF``
      - treat compiler warnings as errors
 
 The launchers find the programs in ``bin/`` of their own checkout, or in
-``SPEAR_BIN_DIR``, or on ``PATH`` after ``make install``.  The programs read
+``SPEARKA_BIN_DIR``, or on ``PATH`` after ``make install``.  The programs read
 their data files (prompts, tool schemas, rules) from the tree they were built
-from; ``SPEAR_ROOT`` points them at another.  Moving the tree therefore means
-building again, or setting ``SPEAR_ROOT``.
+from; ``SPEARKA_ROOT`` points them at another.  Moving the tree therefore means
+building again, or setting ``SPEARKA_ROOT``.
 
 Container installation
 **********************
 
-If you have an inference endpoint and only want to use SPEAR, Docker is enough:
+If you have an inference endpoint and only want to use SPEARKA, Docker is enough:
 
 .. code-block:: console
 
    $ git clone https://github.com/spearka/spearka ~/spear
    $ cd ~/spear
-   $ scripts/docker/build.sh        # spear:<version>-public
+   $ scripts/docker/build.sh        # spearka:<version>-public
 
 The build takes a while, mostly for ``llama-server`` and the embedding model.
 :ref:`container_run` shows how to run the image, including the security
 options without which the harness refuses to run any command.  Without
 ``--profile`` the build produces the ``public`` image; ``--profile private``
-builds the one ``scripts/docker/spear-docker.sh`` runs on a workstation that
+builds the one ``scripts/docker/spearka-docker.sh`` runs on a workstation that
 also has the native installation, and ``--profile reds`` the one handed to
 the institute, cut to the corpora it bakes (:ref:`image-profiles`).
 
@@ -223,7 +223,7 @@ What ends up where
    * - Path
      - Holds
    * - ``client/``
-     - the client's tracked content: the launcher ``spear-chat.sh``, rules,
+     - the client's tracked content: the launcher ``spearka-chat.sh``, rules,
        skills, tool schemas, evaluation data and the configuration
        templates (``local.conf.template``, ``*.example``); nothing is
        written there
@@ -236,19 +236,19 @@ What ends up where
    * - ``docker/``
      - the container image: ``Dockerfile`` and entrypoint
    * - ``scripts/``
-     - the operator scripts: ``spear-configure``, ``spear-image``, the
+     - the operator scripts: ``spearka-configure``, ``spearka-image``, the
        container build and launcher under ``scripts/docker/``, the version
        helper
-   * - ``~/.config/spear/``
-     - the configuration directory (``SPEAR_CONFIG_DIR``, else
-       ``$XDG_CONFIG_HOME/spear``): ``local.conf``, written by
-       ``spear-configure``; ``projects.json``, the corpus registry for
+   * - ``~/.config/spearka/``
+     - the configuration directory (``SPEARKA_CONFIG_DIR``, else
+       ``$XDG_CONFIG_HOME/spearka``): ``local.conf``, written by
+       ``spearka-configure``; ``projects.json``, the corpus registry for
        **this** machine; ``capabilities.json``, its external capabilities
-       (MCP providers, optional; ``SPEAR_CAPABILITIES_FILE`` moves it); the
+       (MCP providers, optional; ``SPEARKA_CAPABILITIES_FILE`` moves it); the
        ``active-*.conf`` choices
-   * - ``~/.local/state/spear/``
-     - the state directory (``SPEAR_STATE_DIR``, else
-       ``$XDG_STATE_HOME/spear``): everything a session accumulates,
+   * - ``~/.local/state/spearka/``
+     - the state directory (``SPEARKA_STATE_DIR``, else
+       ``$XDG_STATE_HOME/spearka``): everything a session accumulates,
        the retrieval index included; its contents are in
        :doc:`/operations/directory_layout`
 
@@ -262,10 +262,10 @@ repository root:
 .. code-block:: console
 
    $ . ./env.sh                 # puts scripts/ on PATH
-   $ spear-configure            # writes ~/.config/spear/local.conf
-   $ spear-configure --check    # does it still match this machine?
+   $ spearka-configure            # writes ~/.config/spearka/local.conf
+   $ spearka-configure --check    # does it still match this machine?
 
-``spear-chat setup machine-config`` runs the same script.
+``spearka-chat setup machine-config`` runs the same script.
 ``client/local.conf.template`` shows every setting, commented, and ends with
 a complete example configuration; copied as ``local.conf``, it is the way to
 fill the file by hand.
@@ -276,7 +276,7 @@ and the embedding host with the model revision both ends' caches agree on —
 refusing to pin one they disagree on. A differing file is shown as a diff and
 replaced only on confirmation, kept as ``local.conf.bak``; settings added
 below its local-additions marker survive regeneration.  A ``local.conf``
-without the generated header, such as the one ``spear --install`` writes, is
+without the generated header, such as the one ``spearka --install`` writes, is
 kept whole below the marker.
 
 The first launch from a checkout moves the machine files an older checkout
@@ -288,7 +288,7 @@ Checking the installation
 
 .. code-block:: console
 
-   $ client/spear-chat.sh --help          # the CLI, its flags and its settings
+   $ client/spearka-chat.sh --help          # the CLI, its flags and its settings
 
 The test suite runs offline; :ref:`testing` gives the commands.
 

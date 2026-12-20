@@ -3,7 +3,7 @@
 /*
  * MCP Events for the ChatGPT bridge: spear.turn.finished, over webhooks.
  *
- * The bridge offers one event type, the end of a turn of a supervised SPEAR
+ * The bridge offers one event type, the end of a turn of a supervised SPEARKA
  * session, through the Events extension (io.modelcontextprotocol/events) in
  * the form ChatGPT subscribes to it: events/list, events/subscribe (create
  * and refresh), events/unsubscribe, webhook delivery only.

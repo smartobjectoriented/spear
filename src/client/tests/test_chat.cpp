@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /* Tests of the /budget command line. */
 
-#include <client/spear-chat/chat.h>
+#include <client/spearka-chat/chat.h>
 #include <common/sp_test.h>
 
 /**

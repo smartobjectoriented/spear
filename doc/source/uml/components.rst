@@ -14,7 +14,7 @@ the design documents. A script walked ``src/`` and ``src/include/``, skipped
 the ``tests/`` directories and the ``test_*.cpp`` files, and drew an edge
 A to B whenever a file of package A includes a header of package B
 (``<client/B/...>``, ``<server/B/...>``, ``<tools/B/...>`` or
-``<common/...>``). The program directories (``src/client/spear-chat/``...)
+``<common/...>``). The program directories (``src/client/spearka-chat/``...)
 are left out here and drawn in `Programs`_. The full graph has 149 edges,
 124 of them between the 20 ``src/client`` packages, too many for one
 diagram, so it is split below.
@@ -44,7 +44,7 @@ Libraries
 *The four libraries and their dependencies*
 
 Each component of ``src/`` is one static library, named in the stereotype
-(``cmake/SpearBlock.cmake``): every package and every program directory
+(``cmake/SpearkaBlock.cmake``): every package and every program directory
 becomes an object library linked into it. Every package of every component
 includes ``src/common``. Notice that ``src/server`` includes nothing from ``src/client``: the embedding
 worker depends only on the shared protocol in ``common/sp_embed_protocol.h``.
@@ -169,28 +169,28 @@ Programs
 
 .. rst-class:: center
 
-*The programs of bin/, the command groups of spear-chat and their packages*
+*The programs of bin/, the command groups of spearka-chat and their packages*
 
-``bin/`` holds five programs, each a directory ``src/<component>/spear-*/``
-of the same name whose principal file ends with ``main()`` (``spear_program``
-in ``cmake/SpearBlock.cmake``); each links its component's library.
-``spear-chat`` is the client: the chat, and the command groups a first word
-names (``spear-chat corpus reindex``), whose tables end
-``src/client/spear-chat/chat.cpp``.  An edge from a group goes to the
+``bin/`` holds five programs, each a directory ``src/<component>/spearka-*/``
+of the same name whose principal file ends with ``main()`` (``spearka_program``
+in ``cmake/SpearkaBlock.cmake``); each links its component's library.
+``spearka-chat`` is the client: the chat, and the command groups a first word
+names (``spearka-chat corpus reindex``), whose tables end
+``src/client/spearka-chat/chat.cpp``.  An edge from a group goes to the
 packages that hold its commands' entry functions: ``corpus``, ``setup`` and
 ``claude`` are classes and functions of ``cli``, the index builders of
 ``corpus`` are in ``retrieval``, and each other group has its own package.
 The chat itself includes every core package but ``completion``: one edge to
 ``cli`` stands for the 15.  An edge from
 another program is a package its directory includes.
-``spear-network-watch`` needs only ``common``: it is a separate program
-because it is copied alone onto the docker host, which has no SPEAR.
-``spear-tools`` gathers the image staging (``tools/docker``) and the
+``spearka-network-watch`` needs only ``common``: it is a separate program
+because it is copied alone onto the docker host, which has no SPEARKA.
+``spearka-tools`` gathers the image staging (``tools/docker``) and the
 documentation tools (``tools/design``) as subcommands. The in-container
-commands, such as ``spear-chat`` and ``spear-connect``, are shell scripts of
+commands, such as ``spearka-chat`` and ``spearka-connect``, are shell scripts of
 ``docker/`` that start these programs (see :ref:`container_run`). The
-command ``spear-chat`` (``/usr/local/bin`` in the image,
-``client/spear-chat.sh`` on a host) has the name of the program it starts;
+command ``spearka-chat`` (``/usr/local/bin`` in the image,
+``client/spearka-chat.sh`` on a host) has the name of the program it starts;
 ``/opt/spear/bin``, or the checkout's ``bin/``, comes last on ``PATH``, so
 the command is the one that runs.
 
@@ -219,25 +219,25 @@ Interfaces between processes
 *Provided and required interfaces of the run-time processes*
 
 The wire interfaces the run-time processes provide (lollipop) and require
-(dashed arrow), labelled with the class that speaks them; all the SPEAR
-processes but the embedding server and the browser's run ``spear-chat``.  ``spear-chat bridge serve`` serves MCP
+(dashed arrow), labelled with the class that speaks them; all the SPEARKA
+processes but the embedding server and the browser's run ``spearka-chat``.  ``spearka-chat bridge serve`` serves MCP
 over HTTP on ``/mcp`` (``client/bridge/chatgpt_bridge.h``), used by ChatGPT
-and by ``spear-chat supervisor local`` through ``BridgeClient``, and runs the
-chat on pipes through ``SpearProcess``.  The chat talks to a model through
+and by ``spearka-chat supervisor local`` through ``BridgeClient``, and runs the
+chat on pipes through ``SpearkaProcess``.  The chat talks to a model through
 ``OpenaiClient`` or ``AnthropicClient`` (``client/models``) and embeds its
-queries through ``/v1/embeddings``.  ``spear-chat corpus mcp`` serves the
+queries through ``/v1/embeddings``.  ``spearka-chat corpus mcp`` serves the
 index as MCP over stdio (``client/cli/corpus_mcp.h``) and, when indexing is
-offloaded, ``spear-chat corpus reindex`` sends ``EmbedProtocol`` batches over
-ssh to ``spear-embed-server``, whose ``EmbedServer`` relays them to the
+offloaded, ``spearka-chat corpus reindex`` sends ``EmbedProtocol`` batches over
+ssh to ``spearka-embed-server``, whose ``EmbedServer`` relays them to the
 embedding ``llama-server``; ``bootstrap-runtime.sh --verify --probe`` checks
 that path end to end.
 
 The browser tools reach the user's Chrome through three processes outside
-``spear-chat``.  An ``McpProvider`` started by ``browser_provider_for()``
+``spearka-chat``.  An ``McpProvider`` started by ``browser_provider_for()``
 (``src/client/cli/tool_handlers.cpp``) speaks MCP over stdio to
-``controller.py`` (``spear-chrome/playwright/``), which lets through only the
-tools and arguments its filter (``spear-chrome/host/gateway.py``) allows and
-relays them to Playwright's MCP server.  That server waits for the SPEAR
+``controller.py`` (``spearka-chrome/playwright/``), which lets through only the
+tools and arguments its filter (``spearka-chrome/host/gateway.py``) allows and
+relays them to Playwright's MCP server.  That server waits for the SPEARKA
 Chrome extension on a loopback WebSocket whose path is a one-use secret; the
 extension obtains it from the native messaging host ``ch.spear.chrome``
 once the user allows the connection.

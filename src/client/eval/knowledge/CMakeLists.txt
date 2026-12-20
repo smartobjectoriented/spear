@@ -1,1 +1,1 @@
-spear_block(eval_knowledge client)
+spearka_block(eval_knowledge client)

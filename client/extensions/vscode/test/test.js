@@ -79,7 +79,7 @@ test('another protocol is said, and a program that is missing ends the session',
 	assert.match(seen.events[0].text, /protocol 2/);
 	await session.stop();
 
-	const missing = new Session('/nonexistent/spear', [], __dirname);
+	const missing = new Session('/nonexistent/spearka', [], __dirname);
 	const { reason } = await new Promise((resolve) => missing.on('exit', resolve));
 
 	assert.match(reason, /ENOENT/);
@@ -202,8 +202,8 @@ test('the mode decides what is asked before it is done', async () => {
 
 	assert.equal((await act(auto.editor, 'command', remove)).status, 'ok');
 	assert.equal(auto.asked.length, 0);
-	for (const [action, args] of [['command', { command: 'spear.mode' }],
-				      ['setting', { key: 'spear.permissions', value: 'auto' }]])
+	for (const [action, args] of [['command', { command: 'spearka.mode' }],
+				      ['setting', { key: 'spearka.permissions', value: 'auto' }]])
 		assert.equal((await act(auto.editor, action, args)).status, 'denied');
 	assert.equal((await act(auto.editor, 'constructor', {})).status, 'failed');
 });

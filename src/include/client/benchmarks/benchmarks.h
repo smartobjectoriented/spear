@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
-/* Reproducible SPEAR real-model benchmark and ablation harness. */
+/* Reproducible SPEARKA real-model benchmark and ablation harness. */
 
 #ifndef BENCHMARKS_BENCHMARKS_H
 #define BENCHMARKS_BENCHMARKS_H

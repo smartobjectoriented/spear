@@ -7,7 +7,7 @@
  * figures present and well-formed, toctree entries existing and every page
  * reachable from index.rst, heading underlines long enough, every technical
  * figure used. It then holds the package map of diagrams.json and the
- * overview SVG to the checkout, and runs spear-tools generate-diagrams --check.
+ * overview SVG to the checkout, and runs spearka-tools generate-diagrams --check.
  */
 
 #ifndef DOC_DESIGN_CHECK_DOCS_H
@@ -45,7 +45,7 @@ public:
 	 * @param argc  Argument count (arguments are ignored).
 	 * @param argv  Arguments.
 	 * @return 0 when everything resolves; 1 with the problems on stderr, or
-	 *         when spear-tools generate-diagrams --check fails.
+	 *         when spearka-tools generate-diagrams --check fails.
 	 */
 
 	static int main(int argc, char **argv);

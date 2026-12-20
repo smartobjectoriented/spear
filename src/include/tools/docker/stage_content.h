@@ -10,7 +10,7 @@
  * `scope:` header, a skill's `scope:` front matter -- and matched against
  * what the image carries: the baked corpora and the families they declare.
  *
- *     spear-tools stage-content --bake a,b [--registry FILE]
+ *     spearka-tools stage-content --bake a,b [--registry FILE]
  *         --knowledge DIR [--knowledge DIR]... OUT
  *
  * Each --knowledge names a knowledge layer, a client/knowledge directory:
@@ -27,7 +27,7 @@
  * travel as they are. The READMEs are the harness layer's: a spear-private
  * tree's describe that tree. Of rag/ and index/ only those travel: the
  * image's registry is generated, its common knowledge merged by the build
- * and its index staged by spear-tools stage-index.
+ * and its index staged by spearka-tools stage-index.
  */
 
 #ifndef SCRIPTS_DOCKER_STAGE_CONTENT_H

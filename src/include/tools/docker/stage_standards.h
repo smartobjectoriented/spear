@@ -15,9 +15,9 @@
  * would put the whole decision one forgotten edit away from shipping a
  * licensed PDF.
  *
- *     spear-tools stage-standards --profile public   OUT
- *     spear-tools stage-standards --profile reds     OUT
- *     spear-tools stage-standards --profile private  OUT
+ *     spearka-tools stage-standards --profile public   OUT
+ *     spearka-tools stage-standards --profile reds     OUT
+ *     spearka-tools stage-standards --profile private  OUT
  *
  * `public` and `reds` take only what declares itself PUBLIC. `private` takes
  * everything, and says plainly what that means.

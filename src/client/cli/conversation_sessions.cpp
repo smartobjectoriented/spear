@@ -143,7 +143,7 @@ int ConversationLock::acquire(const char *history_path)
 		sp_err_clear();
 		sp_fd_close(handle);
 		sp_raise(&ConversationError,
-			 "this session is open in another spear-chat; "
+			 "this session is open in another spearka-chat; "
 			 "pick another with --session <name> or /session switch <name>");
 
 		return -1;
@@ -439,7 +439,7 @@ int conversation_sessions_remove(const char *default_file, const char *name,
 	SP_PROPAGATE(-1);
 
 	if (held) {
-		sp_raise(&ConversationError, "session %s is open in another spear-chat", name);
+		sp_raise(&ConversationError, "session %s is open in another spearka-chat", name);
 
 		return -1;
 	}

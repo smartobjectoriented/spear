@@ -22,19 +22,19 @@
 
 /* Name a `main` of the workspace sources is given, so the driver's is the only one. */
 
-#define WORKSPACE_MAIN "spear_workspace_main"
+#define WORKSPACE_MAIN "spearka_workspace_main"
 
 /* What ACCEPTANCE_CHILD_HEADER holds: the CHECK() macro the tests use. */
 
 #define CHECK_HEADER                                                                   \
-	"#ifndef SPEAR_ACCEPTANCE_H\n"                                                 \
-	"#define SPEAR_ACCEPTANCE_H\n"                                                 \
+	"#ifndef SPEARKA_ACCEPTANCE_H\n"                                                 \
+	"#define SPEARKA_ACCEPTANCE_H\n"                                                 \
 	"\n"                                                                           \
-	"void spear_acceptance_fail(const char *file, int line, const char *check)\n"  \
+	"void spearka_acceptance_fail(const char *file, int line, const char *check)\n"  \
 	"\t__attribute__((noreturn));\n"                                               \
 	"\n"                                                                           \
 	"#define CHECK(cond) \\\n"                                                     \
-	"\t((cond) ? (void)0 : spear_acceptance_fail(__FILE__, __LINE__, #cond))\n"    \
+	"\t((cond) ? (void)0 : spearka_acceptance_fail(__FILE__, __LINE__, #cond))\n"    \
 	"\n"                                                                           \
 	"#endif\n"
 
@@ -101,7 +101,7 @@ static char *driver_source(const Strv *names)
 	size_t i;
 
 	buf->add("#undef main\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\n"
-			"void spear_acceptance_fail(const char *file, int line, const char *check)\n"
+			"void spearka_acceptance_fail(const char *file, int line, const char *check)\n"
 			"{\n\tfprintf(stderr, \"CheckFailed: %s\\n  at %s:%d\\n\", check, file, line);\n"
 			"\tfflush(stderr);\n\texit(1);\n}\n\n");
 
@@ -338,7 +338,7 @@ sp_val *acceptance_child_run_file(const char *relative, int64_t index)
 }
 
 /**
- * @brief Entry point of spear-chat acceptance-child.
+ * @brief Entry point of spearka-chat acceptance-child.
  *
  * @param argc  Number of arguments, program name included.
  * @param argv  The program name, then the test files.

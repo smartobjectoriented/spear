@@ -1,4 +1,4 @@
-# Claude Code on top of a SPEAR image: one more layer, so the image that
+# Claude Code on top of a SPEARKA image: one more layer, so the image that
 # carries the corpora, their index, the rules and the skills also carries the
 # assistant that reads them.
 #

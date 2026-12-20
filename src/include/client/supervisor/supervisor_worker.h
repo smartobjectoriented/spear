@@ -22,9 +22,9 @@ class SupervisorWorker;
 class SupervisorWorker {
 public:
 	/**
-	 * @brief Entry point of spear-chat supervisor worker.
+	 * @brief Entry point of spearka-chat supervisor worker.
 	 *
-	 *     spear-chat supervisor worker URL STATE_DIR CWD GROUP
+	 *     spearka-chat supervisor worker URL STATE_DIR CWD GROUP
 	 *
 	 * URL is the bridge's MCP endpoint, STATE_DIR the state directory holding
 	 * its token; an empty CWD or GROUP is not passed on. Prints the session's id

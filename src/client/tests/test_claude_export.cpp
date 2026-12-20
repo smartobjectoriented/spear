@@ -31,10 +31,10 @@ static void test_export_rules(void)
 	files = claude_export_export_rules(rules, Set::of("so3", "family:fx", NULL));
 
 	SP_EXPECT_INT(Map::get_len(files), 3);
-	SP_EXPECT_STR(files->get(".claude/rules/spear-a.md"), "# a\n\nBody A\n");
-	SP_EXPECT_STR(files->get(".claude/rules/spear-b.md"),
+	SP_EXPECT_STR(files->get(".claude/rules/spearka-a.md"), "# a\n\nBody A\n");
+	SP_EXPECT_STR(files->get(".claude/rules/spearka-b.md"),
 		      "---\npaths:\n  - \"src/x\"\n  - \"y\"\n---\n\n# b\n\nBody B\n");
-	SP_EXPECT_STR(files->get(".claude/rules/spear-fam.md"), "# fam\n\nF\n");
+	SP_EXPECT_STR(files->get(".claude/rules/spearka-fam.md"), "# fam\n\nF\n");
 }
 
 /**

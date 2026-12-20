@@ -76,8 +76,8 @@ int main(void)
 
 	sp_init();
 	dir = sp_fs_mkdtemp(NULL, NULL, NULL);
-	sp_env_set("SPEAR_STATE_DIR", dir);
-	sp_env_set("SPEAR_KNOWLEDGE_DB", sp_path_join(dir, "knowledge.sqlite3", NULL));
+	sp_env_set("SPEARKA_STATE_DIR", dir);
+	sp_env_set("SPEARKA_KNOWLEDGE_DB", sp_path_join(dir, "knowledge.sqlite3", NULL));
 	SP_RUN(test_commands);
 	sp_fs_rmtree(dir, true);
 

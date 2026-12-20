@@ -161,7 +161,7 @@ public:
 	/**
 	 * @brief Gives one operator identity for the whole session, never per row.
 	 *
-	 * @return SPEAR_OPERATOR, else USER, each stripped and when not blank; else
+	 * @return SPEARKA_OPERATOR, else USER, each stripped and when not blank; else
 	 *         the login name of the process; else "operator".
 	 */
 

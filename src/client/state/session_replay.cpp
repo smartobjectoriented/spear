@@ -31,7 +31,7 @@ static const char *const condition_fields[] = {
 /**
  * @brief The operator's verification key for this process.
  *
- * Read from SPEAR_REPLAY_RESULT_KEY; an empty or blank key counts as no key.
+ * Read from SPEARKA_REPLAY_RESULT_KEY; an empty or blank key counts as no key.
  *
  * @return The key, stripped, or NULL.
  */
@@ -505,7 +505,7 @@ static sp_val *header_conditions(const sp_val *header)
 }
 
 /**
- * @brief The context window SPEAR_CTX states, read as the CLI reads it.
+ * @brief The context window SPEARKA_CTX states, read as the CLI reads it.
  *
  * Decimal digits with an optional sign and surrounding blanks; anything else,
  * and a count that is not positive, states no window.
@@ -515,7 +515,7 @@ static sp_val *header_conditions(const sp_val *header)
 
 static int64_t env_window(void)
 {
-	const char *text = sp_strip(sp_env_get("SPEAR_CTX", ""));
+	const char *text = sp_strip(sp_env_get("SPEARKA_CTX", ""));
 	const char *digits = text + (*text == '+' || *text == '-');
 	char *end;
 	long long value;
@@ -589,7 +589,7 @@ static sp_val *recorded_conditions(ModelBackend *inner, int64_t window)
 }
 
 /**
- * @brief Reads the conditions restated in SPEAR_REPLAY_CONDITIONS.
+ * @brief Reads the conditions restated in SPEARKA_REPLAY_CONDITIONS.
  *
  * This is the only way an older coding recording may run. Partial or invalid
  * values are refused: there is no implied value.
@@ -1502,7 +1502,7 @@ const char *ReplayBackend::thinking_label() const
 /**
  * @brief Sets the runtime's planning window from the recording.
  *
- * The planning window, its stated source and SPEAR_CTX are set from the
+ * The planning window, its stated source and SPEARKA_CTX are set from the
  * recorded context window. The per-call cap is not applied here: the core
  * reads it off this backend, so the process-wide default is left alone.
  *
@@ -1519,7 +1519,7 @@ bool ReplayBackend::apply_runtime_conditions()
 	window = spv_get_int(this->conditions, SESSION_REPLAY_CONTEXT_WINDOW_FIELD, 0);
 	model_io_set_ctx_limit(window);
 	model_io_set_ctx_source(sp_cat("replay ", sp_path_basename(this->path), NULL));
-	sp_env_set("SPEAR_CTX", sp_int_str(window));
+	sp_env_set("SPEARKA_CTX", sp_int_str(window));
 
 	return true;
 }

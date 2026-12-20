@@ -458,11 +458,11 @@ GithubMrClient *GithubMrClient::create(const char *owner, const char *repo, cons
 	Url *parts;
 
 	if (!owner || !Re::fullmatch_p(OWNER_RE, 0, sp_strip(owner)))
-		return static_cast<GithubMrClient*>(sp_raise(&GitHubMRConfigError, "SPEAR_GITHUB_OWNER must be a "
+		return static_cast<GithubMrClient*>(sp_raise(&GitHubMRConfigError, "SPEARKA_GITHUB_OWNER must be a "
 							     "GitHub owner name (letters, digits, dashes)"));
 
 	if (!repo || !Re::fullmatch_p(OWNER_RE, 0, sp_strip(repo)))
-		return static_cast<GithubMrClient*>(sp_raise(&GitHubMRConfigError, "SPEAR_GITHUB_REPO must be a "
+		return static_cast<GithubMrClient*>(sp_raise(&GitHubMRConfigError, "SPEARKA_GITHUB_REPO must be a "
 							     "GitHub repository name (letters, digits, dashes)"));
 
 	self->owner = sp_strip(owner);
@@ -472,7 +472,7 @@ GithubMrClient *GithubMrClient::create(const char *owner, const char *repo, cons
 
 	if (sp_empty(token))
 		return static_cast<GithubMrClient*>(sp_raise(&GitHubMRConfigError, "no GitHub token configured; set "
-							      "SPEAR_GITHUB_TOKEN or SPEAR_GITHUB_TOKEN_FILE"));
+							      "SPEARKA_GITHUB_TOKEN or SPEARKA_GITHUB_TOKEN_FILE"));
 
 	self->token = token;
 
@@ -487,16 +487,16 @@ GithubMrClient *GithubMrClient::create(const char *owner, const char *repo, cons
 
 		if (!sp_streq(parts->scheme, "https"))
 			return static_cast<GithubMrClient*>(sp_raise(&GitHubMRConfigError,
-								"SPEAR_GITHUB_BASE_URL must use the https scheme"));
+								"SPEARKA_GITHUB_BASE_URL must use the https scheme"));
 
 		if (sp_empty(parts->netloc) || !sp_empty(parts->username()) ||
 		    !sp_empty(parts->password()))
 			return static_cast<GithubMrClient*>(sp_raise(&GitHubMRConfigError,
-								"SPEAR_GITHUB_BASE_URL must be a bare HTTPS host"));
+								"SPEARKA_GITHUB_BASE_URL must be a bare HTTPS host"));
 
 		if (!sp_empty(parts->query) || !sp_empty(parts->fragment))
 			return static_cast<GithubMrClient*>(sp_raise(&GitHubMRConfigError,
-								"SPEAR_GITHUB_BASE_URL must not carry a query or fragment"));
+								"SPEARKA_GITHUB_BASE_URL must not carry a query or fragment"));
 
 		self->base = sp_rstrip_chars(base_url, "/");
 	}
@@ -529,9 +529,9 @@ static const char *env_value(const sp_val *env, const char *name)
 /**
  * @brief Builds a client from operator configuration.
  *
- * Reads SPEAR_GITHUB_OWNER, SPEAR_GITHUB_REPO, SPEAR_GITHUB_TOKEN,
- * SPEAR_GITHUB_TOKEN_FILE (only when no token is set; a bounded read) and
- * SPEAR_GITHUB_BASE_URL.
+ * Reads SPEARKA_GITHUB_OWNER, SPEARKA_GITHUB_REPO, SPEARKA_GITHUB_TOKEN,
+ * SPEARKA_GITHUB_TOKEN_FILE (only when no token is set; a bounded read) and
+ * SPEARKA_GITHUB_BASE_URL.
  *
  * @param env  A dict standing for the environment; NULL reads the process environment.
  * @return The client; NULL with a pending error on failure.
@@ -542,8 +542,8 @@ static const char *env_value(const sp_val *env, const char *name)
 
 GithubMrClient *GithubMrClient::from_env(const sp_val *env)
 {
-	const char *token = sp_strip(env_value(env, "SPEAR_GITHUB_TOKEN"));
-	const char *token_file = sp_strip(env_value(env, "SPEAR_GITHUB_TOKEN_FILE"));
+	const char *token = sp_strip(env_value(env, "SPEARKA_GITHUB_TOKEN"));
+	const char *token_file = sp_strip(env_value(env, "SPEARKA_GITHUB_TOKEN_FILE"));
 	const char *base_url;
 
 	if (sp_empty(token) && !sp_empty(token_file)) {
@@ -562,27 +562,27 @@ GithubMrClient *GithubMrClient::from_env(const sp_val *env)
 			sp_err_clear();
 
 			return static_cast<GithubMrClient*>(sp_raise(&GitHubMRConfigError,
-								"the configured SPEAR_GITHUB_TOKEN_FILE could not be read"));
+								"the configured SPEARKA_GITHUB_TOKEN_FILE could not be read"));
 		}
 
 		token = sp_strip(sp_utf8_replace((const char *)data->data, data->len));
 
 		if (sp_empty(token) || data->len > GITHUB_MR_MAX_TOKEN_FILE_BYTES)
 			return static_cast<GithubMrClient*>(sp_raise(&GitHubMRConfigError,
-								"the configured SPEAR_GITHUB_TOKEN_FILE is empty or too "
+								"the configured SPEARKA_GITHUB_TOKEN_FILE is empty or too "
 								"large to be a token"));
 	}
 
-	if (sp_empty(sp_strip(env_value(env, "SPEAR_GITHUB_OWNER"))))
-		return static_cast<GithubMrClient*>(sp_raise(&GitHubMRConfigError, "SPEAR_GITHUB_OWNER is not configured"));
+	if (sp_empty(sp_strip(env_value(env, "SPEARKA_GITHUB_OWNER"))))
+		return static_cast<GithubMrClient*>(sp_raise(&GitHubMRConfigError, "SPEARKA_GITHUB_OWNER is not configured"));
 
-	if (sp_empty(sp_strip(env_value(env, "SPEAR_GITHUB_REPO"))))
-		return static_cast<GithubMrClient*>(sp_raise(&GitHubMRConfigError, "SPEAR_GITHUB_REPO is not configured"));
+	if (sp_empty(sp_strip(env_value(env, "SPEARKA_GITHUB_REPO"))))
+		return static_cast<GithubMrClient*>(sp_raise(&GitHubMRConfigError, "SPEARKA_GITHUB_REPO is not configured"));
 
-	base_url = env_value(env, "SPEAR_GITHUB_BASE_URL");
+	base_url = env_value(env, "SPEARKA_GITHUB_BASE_URL");
 
-	return GithubMrClient::create(env_value(env, "SPEAR_GITHUB_OWNER"),
-				      env_value(env, "SPEAR_GITHUB_REPO"), token,
+	return GithubMrClient::create(env_value(env, "SPEARKA_GITHUB_OWNER"),
+				      env_value(env, "SPEARKA_GITHUB_REPO"), token,
 				      sp_empty(base_url) ? NULL : base_url, NULL);
 }
 

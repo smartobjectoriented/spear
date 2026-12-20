@@ -532,7 +532,7 @@ static void test_browser_policy(void)
 int main(void)
 {
 	sp_init();
-	sp_env_unset("SPEAR_OBSERVE_COMMANDS");
+	sp_env_unset("SPEARKA_OBSERVE_COMMANDS");
 	SP_RUN(test_classify);
 	SP_RUN(test_readers);
 	SP_RUN(test_git_table);

@@ -5,12 +5,12 @@ Inside the model
 ================
 
 What ``llama-server`` computes between a question and its answer, from a token
-down to one stored weight.  SPEAR does not take part in it: it only exchanges
+down to one stored weight.  SPEARKA does not take part in it: it only exchanges
 text with the server.  The figures are those of the served model,
 Qwen4-35B-A3B, read from its GGUF file; the order of the operations is the one
 of ``src/models/qwen4exp.cpp`` in llama.cpp.
 
-.. figure:: /img/SPEAR-Model-Layers.svg
+.. figure:: /img/SPEARKA-Model-Layers.svg
    :width: 100%
    :alt: From a token to the weights: the 40 blocks, the two token mixers, the
          mixture of experts, and the Q8_0 storage of a weight

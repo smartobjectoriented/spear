@@ -4,7 +4,7 @@
 Security model
 ==============
 
-.. figure:: /img/SPEAR-Security.svg
+.. figure:: /img/SPEARKA-Security.svg
    :width: 100%
    :alt: Modes, capabilities and the authorization pipeline
 
@@ -19,7 +19,7 @@ checkpoint capability, and ``SAFE`` command execution.  Registry metadata is
 not an authorization substitute: every selected command and path still passes
 through the capability, workspace and command checks described below.
 
-``SAFE`` — ``spear-chat`` (no flag, or ``--safe``)
+``SAFE`` — ``spearka-chat`` (no flag, or ``--safe``)
    The default.  Read-only work.  Nothing mutates, nothing reaches the
    network.  A write is refused outright; it is not proposed.
 
@@ -30,7 +30,7 @@ through the capability, workspace and command checks described below.
    Mutation and network without confirmation.  ``--no-network`` takes the
    network away from any mode, the web tools included.
 
-The ``spear`` launcher passes the flags to ``spear-chat``, and the startup
+The ``spearka`` launcher passes the flags to ``spearka-chat``, and the startup
 banner names the active mode plus the flags that reach the other two — that
 line is the only place most users will ever read them.
 
@@ -40,7 +40,7 @@ Local operator boundary
 The modes above govern the assistant and remote/non-interactive operator
 commands. A local interactive terminal has a separate, explicitly human
 shell route in ``cli/operator_input.cpp``. It requires both terminal streams
-to be TTYs and no ``SPEAR_BRIDGE_SESSION`` marker. The top-level CLI selects
+to be TTYs and no ``SPEARKA_BRIDGE_SESSION`` marker. The top-level CLI selects
 it at startup; the model tool dispatcher cannot request it. The MCP bridge
 launches children with pipes and a bridge marker, including sessions driven
 by the local supervisor.
@@ -60,7 +60,7 @@ The control plane in front of the coding core
 
 The :term:`coding core` (:doc:`/reasoning/implementation`) never touches the host
 itself: every read, write, deletion and command it asks for is a call on
-:term:`SpearHost`, and SpearHost applies the same rules this page describes to all of
+:term:`SpearkaHost`, and SpearkaHost applies the same rules this page describes to all of
 them, whichever tool asked.
 
 **Workspace containment.** Paths are resolved, symbolic links included. Writes must land inside authorized roots; eligible host reads and outside working directories may be admitted read-only under host-read policy.
@@ -84,7 +84,7 @@ An explicit grant in the request ("you may modify the related modules", "you
 may add a new module") widens the scope in every mode, and an explicit
 prohibition ("do not change X") refuses in every mode. In AUTO, the scope
 inferred from the request — the family of the named target, the project
-boundary — is reported (logger ``spear.scope``) rather than enforced.
+boundary — is reported (logger ``spearka.scope``) rather than enforced.
 
 **Project scope.** A command that searches outside the project (``find`` or
 a recursive ``grep`` rooted elsewhere, ``locate``), or names a path of the
@@ -125,7 +125,7 @@ an expansion) is refused.
 
 **Interpreters and scripts.** Python (a script, ``-c``, a here-document), a
 shell script file, another interpreter and a program by path run like a
-build, with the rights of the process that runs ``spear-chat``. The policy
+build, with the rights of the process that runs ``spearka-chat``. The policy
 still judges what it can read: privilege (``sudo``, ``mount``), deletion and
 renaming by name (``rm``, ``mv``, ``find -delete``), credentials, and a
 command handed over where it cannot be read (``eval``, ``trap``, ``watch``,
@@ -208,8 +208,8 @@ reaches the coding core as a one-line ``refused: …`` reason
 back ``timeout``, its whole process group killed.  A turn that keeps
 repeating a refused operation is stopped (:ref:`refusal_breaker`).
 
-**External capabilities.** ``spear-capability`` and ``spear-knowledge`` are
-host commands that SpearHost answers itself, never through a shell; a
+**External capabilities.** ``spearka-capability`` and ``spearka-knowledge`` are
+host commands that SpearkaHost answers itself, never through a shell; a
 capability runs only through the gateway's scope, schema and read/write checks,
 and its MCP provider runs on the host, outside the container
 (:doc:`/using/capabilities`, :doc:`/using/knowledge`).
@@ -335,7 +335,7 @@ pipe cannot search a tree.
 Writing is refused by the classification: a redirection or a writing binary
 declares ``workspace:write``, which ``SAFE`` does not grant.  No read-only
 mount stands behind it any more, so a program that writes on its own is not
-stopped by SPEAR; a read-only Docker mount is the physical bound when one is
+stopped by SPEARKA; a read-only Docker mount is the physical bound when one is
 wanted.  ``tee`` is listed among the mutating
 binaries for exactly that reason — it writes a file with no redirection
 operator, so the ``>`` heuristic never sees it — while a redirection to
@@ -351,7 +351,7 @@ granted in ``AUTO``.
 
 ``--no-network`` is the way to an offline session, and it means the whole
 session: ``CapabilityPolicy::without_network()`` drops it from every mode,
-with ``remote:write``, the two merges and ``browser``, and the chat (``spear-chat/chat.cpp``) also withholds ``search_internet`` and ``fetch_url``.
+with ``remote:write``, the two merges and ``browser``, and the chat (``spearka-chat/chat.cpp``) also withholds ``search_internet`` and ``fetch_url``.
 Those two reach the internet from the chat process, outside the capability
 policy entirely, so a flag that only emptied the execution modes would have
 read as offline without being it.
@@ -437,7 +437,7 @@ relative or absolute.
 
 ``/tmp`` is the real ``/tmp`` of the container or host, for the file tools
 and the commands alike.  Each session also has a private scratch directory
-(under ``$SPEAR_SCRATCH_ROOT``, else ``spear/scratch`` in
+(under ``$SPEARKA_SCRATCH_ROOT``, else ``spearka/scratch`` in
 ``$XDG_CACHE_HOME`` or ``~/.cache``), its commands' ``TMPDIR``, removed when
 the session ends.  The file tools accept a path under ``/tmp`` or in that
 scratch and label it by its own path.
@@ -482,15 +482,15 @@ as ``make``, not as something containing ``secret``.
 Isolation and privileges are Docker's
 =====================================
 
-SPEAR runs an authorized command directly, as a child process in a process
+SPEARKA runs an authorized command directly, as a child process in a process
 group of its own: its working directory is the session workspace, its
 environment the session's (``PATH`` with the toolchains, ``SSH_AUTH_SOCK``
 for git over ssh, ``HOME``), its ``TMPDIR`` the session's scratch.  A timeout
-or a cancelled turn kills the whole group.  SPEAR confines nothing beneath
+or a cancelled turn kills the whole group.  SPEARKA confines nothing beneath
 the command: what the command may touch, and with which privileges, is what
-the process running ``spear-chat`` may.
+the process running ``spearka-chat`` may.
 
-In the container, that is what the launcher (``scripts/docker/spear``) gives
+In the container, that is what the launcher (``scripts/docker/spearka``) gives
 it:
 
 .. list-table::
@@ -534,29 +534,29 @@ The defaults are tightened or loosened in the ``local.conf`` of
 
    * - Variable
      - Meaning
-   * - ``SPEAR_DOCKER_NETWORK``
+   * - ``SPEARKA_DOCKER_NETWORK``
      - ``--network`` value; default ``host``.  ``none`` cuts commands off
        the network, at the cost of the inference tunnel
-   * - ``SPEAR_DOCKER_MEMORY``
+   * - ``SPEARKA_DOCKER_MEMORY``
      - memory bound of the container, swap included; default three
        quarters of the machine's memory
-   * - ``SPEAR_DOCKER_PIDS``
+   * - ``SPEARKA_DOCKER_PIDS``
      - ``--pids-limit``; default 4096
-   * - ``SPEAR_DOCKER_CPUS``
+   * - ``SPEARKA_DOCKER_CPUS``
      - ``--cpus``; unset by default
-   * - ``SPEAR_DOCKER_READ_ONLY``
+   * - ``SPEARKA_DOCKER_READ_ONLY``
      - ``0`` drops ``--read-only`` and its tmpfs mounts; default ``1``
-   * - ``SPEAR_DOCKER_REGISTRY_MOUNTS``
+   * - ``SPEARKA_DOCKER_REGISTRY_MOUNTS``
      - ``0`` binds neither the trees of the machine's registry nor the
        registry itself; default ``1``
-   * - ``SPEAR_DOCKER_ARGS``
+   * - ``SPEARKA_DOCKER_ARGS``
      - further ``docker run`` arguments, split on blanks: ``--ulimit
        nofile=4096``, a read-only bind…
 
 .. admonition:: A host run has no isolation
    :class: warning
 
-   ``spear-chat`` started outside a container runs every authorized command
+   ``spearka-chat`` started outside a container runs every authorized command
    with the user's own rights, on the user's own files and network.  The
    startup banner says so: ``commands   run directly (no container)``.  The
    execution modes and the command classification still decide what runs;

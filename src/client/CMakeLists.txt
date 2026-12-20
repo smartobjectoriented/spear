@@ -22,9 +22,9 @@ add_subdirectory(training)
 add_subdirectory(eval)
 add_subdirectory(benchmarks)
 
-add_subdirectory(spear-chat)
-add_subdirectory(spear-network-watch)
+add_subdirectory(spearka-chat)
+add_subdirectory(spearka-network-watch)
 
-spear_component(client)
+spearka_component(client)
 
 add_subdirectory(tests)

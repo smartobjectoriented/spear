@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
 //
-// SPEAR's panel: one spear-chat session per window, in the container of the
+// SPEARKA's panel: one spearka-chat session per window, in the container of the
 // project the window is open on.
 
 'use strict';
@@ -12,6 +12,7 @@ const os = require('os');
 const path = require('path');
 const vscode = require('vscode');
 const { Editor } = require('./editor');
+const { setting } = require('./settings');
 const { Session, firstConversation, newName } = require('./session');
 
 const MODES = {
@@ -43,7 +44,7 @@ class Texts
 	uri(id, file)
 	{
 		return vscode.Uri.from(
-			{ scheme: 'spear', authority: id, path: path.posix.resolve('/', file) });
+			{ scheme: 'spearka', authority: id, path: path.posix.resolve('/', file) });
 	}
 
 	provideTextDocumentContent(uri)
@@ -57,7 +58,7 @@ class Chat
 	constructor(context)
 	{
 		this.context = context;
-		this.log = vscode.window.createOutputChannel('SPEAR');
+		this.log = vscode.window.createOutputChannel('SPEARKA');
 		this.texts = new Texts();
 		this.session = null;
 		this.view = null;
@@ -86,10 +87,10 @@ class Chat
 
 	command()
 	{
-		const set = vscode.workspace.getConfiguration('spear').get('command');
+		const set = setting(vscode, 'command');
 		const data =
 			process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
-		const command = set || path.join(data, 'spear', 'chat-wrapper');
+		const command = set || path.join(data, 'spearka', 'chat-wrapper');
 
 		return fs.existsSync(command) ? command : null;
 	}
@@ -108,7 +109,7 @@ class Chat
 		if (!folder) {
 			this.add({
 				type: 'down',
-				text: 'Open the folder of a project to talk to SPEAR.'
+				text: 'Open the folder of a project to talk to SPEARKA.'
 			});
 
 			return;
@@ -117,14 +118,14 @@ class Chat
 		if (!command) {
 			this.add({
 				type: 'down',
-				text: 'SPEAR is not set up for VS Code on this machine: run `spear --vscode` in the project, then reload the window.'
+				text: 'SPEARKA is not set up for VS Code on this machine: run `spearka --vscode` in the project, then reload the window.'
 			});
 
 			return;
 		}
 
 		this.mode = this.mode ||
-			    vscode.workspace.getConfiguration('spear').get('permissions') || 'ask';
+			    setting(vscode, 'permissions') || 'ask';
 
 		const args = ['--' + this.mode];
 
@@ -153,10 +154,10 @@ class Chat
 			if (this.starting)
 				return;
 
-			let text = 'SPEAR did not start.\n' + reason;
+			let text = 'SPEARKA did not start.\n' + reason;
 
 			if (this.held)
-				text = 'This conversation is open in another SPEAR session, in a terminal or another window.';
+				text = 'This conversation is open in another SPEARKA session, in a terminal or another window.';
 			else if (session.open)
 				text = 'The session has ended.';
 
@@ -194,7 +195,7 @@ class Chat
 		if (this.session && this.session.send(request))
 			return true;
 
-		vscode.window.showWarningMessage('SPEAR is not running.', 'Start')
+		vscode.window.showWarningMessage('SPEARKA is not running.', 'Start')
 			.then((pick) => pick && this.start());
 
 		return false;
@@ -202,7 +203,7 @@ class Chat
 
 	setBusy(busy)
 	{
-		vscode.commands.executeCommand('setContext', 'spear.busy', busy);
+		vscode.commands.executeCommand('setContext', 'spearka.busy', busy);
 	}
 
 	receive(event)
@@ -212,7 +213,7 @@ class Chat
 			this.mode = event.mode;
 			this.remember(event.conversation);
 
-			// An older spear-chat does not know the request.
+			// An older spearka-chat does not know the request.
 
 			if (event.editor && !this.offered) {
 				this.offered = true;
@@ -362,7 +363,7 @@ class Chat
 		if (this.view && this.view.visible)
 			return;
 
-		vscode.window.showInformationMessage('SPEAR: ' + event.prompt, 'Answer')
+		vscode.window.showInformationMessage('SPEARKA: ' + event.prompt, 'Answer')
 			.then((pick) => pick && this.focus());
 	}
 
@@ -370,7 +371,7 @@ class Chat
 
 	focus()
 	{
-		return vscode.commands.executeCommand('spear.chat.focus');
+		return vscode.commands.executeCommand('spearka.chat.focus');
 	}
 
 	post(message)
@@ -457,7 +458,7 @@ class Chat
 		case 'command':
 			if (['mode', 'conversations', 'newConversation', 'restart', 'showLog']
 				    .includes(message.name))
-				vscode.commands.executeCommand('spear.' + message.name);
+				vscode.commands.executeCommand('spearka.' + message.name);
 			break;
 		}
 	}
@@ -470,7 +471,7 @@ class Chat
 
 	// ── the editor ───────────────────────────────────────────────────────
 
-	// Only where the user is: SPEAR reads the file itself, as it is on disk.
+	// Only where the user is: SPEARKA reads the file itself, as it is on disk.
 
 	editorPlace()
 	{
@@ -522,7 +523,7 @@ class Chat
 		vscode.commands.executeCommand('vscode.diff',
 					       this.texts.uri(change.before, change.path),
 					       this.texts.uri(change.after, change.path),
-					       `${path.basename(change.path)} (SPEAR)`,
+					       `${path.basename(change.path)} (SPEARKA)`,
 					       { preview: true });
 	}
 
@@ -532,7 +533,7 @@ class Chat
 		const target = path.isAbsolute(file) ? file : folder && path.join(folder, file);
 
 		if (!target || !fs.existsSync(target) || !fs.statSync(target).isFile()) {
-			vscode.window.setStatusBarMessage(`SPEAR: no file ${file} in this project`,
+			vscode.window.setStatusBarMessage(`SPEARKA: no file ${file} in this project`,
 							  4000);
 
 			return;
@@ -559,7 +560,7 @@ class Chat
 				description: id === this.mode ? 'current' : ''
 			}));
 		const pick = await vscode.window.showQuickPick(
-			items, { title: 'What SPEAR may do to your files' });
+			items, { title: 'What SPEARKA may do to your files' });
 
 		if (!pick || pick.id === this.mode)
 			return;
@@ -570,7 +571,7 @@ class Chat
 			this.mode = pick.id;
 		if (this.session && this.session.busy)
 			vscode.window.setStatusBarMessage(
-				'SPEAR: the permissions change after this turn', 4000);
+				'SPEARKA: the permissions change after this turn', 4000);
 	}
 
 	async newConversation()
@@ -588,7 +589,7 @@ class Chat
 	{
 		if (!this.session || !this.session.open || this.session.busy) {
 			vscode.window.showInformationMessage(
-				'SPEAR lists its conversations between two turns.');
+				'SPEARKA lists its conversations between two turns.');
 
 			return;
 		}
@@ -673,13 +674,13 @@ function activate(context)
 {
 	chat = new Chat(context);
 
-	const command = (name, run) => vscode.commands.registerCommand('spear.' + name, run);
+	const command = (name, run) => vscode.commands.registerCommand('spearka.' + name, run);
 
 	context.subscriptions.push(
 		chat.log,
 		vscode.window.registerWebviewViewProvider(
-			'spear.chat', chat, { webviewOptions: { retainContextWhenHidden: true } }),
-		vscode.workspace.registerTextDocumentContentProvider('spear', chat.texts),
+			'spearka.chat', chat, { webviewOptions: { retainContextWhenHidden: true } }),
+		vscode.workspace.registerTextDocumentContentProvider('spearka', chat.texts),
 		vscode.window.onDidChangeActiveTextEditor(() => chat.editorChanged()),
 		vscode.window.onDidChangeTextEditorSelection(() => chat.editorChanged()),
 		vscode.workspace.onDidSaveTextDocument(() => chat.editorChanged()),

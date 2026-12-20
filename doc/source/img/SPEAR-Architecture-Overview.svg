@@ -20,7 +20,7 @@
       <path d="M5.5 80 V10 H25 A16 16 0 0 1 25 42 H5.5 M24 42 L41 80" transform="translate(234 0)"/>
   </g>
 </g>
-<text x="319" y="66" font-family="Arial, Liberation Sans, sans-serif" text-anchor="start" font-size="40" font-weight="700" fill="#092e59">0.6.3</text>
+<text x="319" y="66" font-family="Arial, Liberation Sans, sans-serif" text-anchor="start" font-size="40" font-weight="700" fill="#092e59">0.6.4</text>
 <path d="M435 22V78" fill="none" stroke="#415876" stroke-width="2.5" />
 <text x="467" y="62" font-family="Arial, Liberation Sans, sans-serif" text-anchor="start" font-size="37" font-weight="700" fill="#092e59">Specification-driven Platform for Embedded Agentic Reasoning</text>
 <text x="1945" y="42" font-family="Arial, Liberation Sans, sans-serif" text-anchor="start" font-size="24" font-weight="700" fill="#092e59">Daniel Rossier</text>

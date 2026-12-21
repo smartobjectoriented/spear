@@ -340,7 +340,11 @@ VerdictEvidence *Verdict::evidence(const ToolRecord *record, verdict_label_fn la
 
 	ev->command = record->command;
 	ev->exit_code = record->exit_code;
-	ev->refused = record->refused;
+
+	/* A command the workspace policy denied never ran, as a guard refusal. */
+
+	ev->refused = record->refused ||
+		      sp_streq(spv_str_or(spv_get(meta, "execution_status"), ""), "denied");
 	ev->timed_out = record->timed_out;
 
 	return ev;
@@ -924,7 +928,9 @@ int Verdict::timeline(const Vec *log, verdict_generated_fn generated, void *ctx,
 			 * and change nothing.
 			 */
 
-			if (!item->written) {
+			if (item->refused) {
+				named = NULL;
+			} else if (!item->written) {
 				named = RequestScope::shell_destinations(stage->argv);
 			} else {
 				named = Strv::create();
@@ -940,6 +946,11 @@ int Verdict::timeline(const Vec *log, verdict_generated_fn generated, void *ctx,
 			writes = Strv::create();
 
 			for (i = 0; named && i < named->len; i++) {
+				/* A word the shell had still to expand names no file yet. */
+
+				if (sp_contains(named->items[i], "$"))
+					continue;
+
 				path = in_tree(named->items[i], sp_or(root, ""));
 
 				if (!sp_empty(path) && !is_generated(generated, ctx, path))
@@ -1596,6 +1607,45 @@ static char *mark(const char *sentence)
 	}
 
 	return sp_strdup(sentence);
+}
+
+/**
+ * @brief Gives an answer without the verdict the harness put in front of it.
+ *
+ * The verdict is the harness's word to the operator. Replayed to the model in
+ * a later turn, it reads as the model's own and gets copied as an answer.
+ *
+ * @param answer  An answer as handed over; NULL is taken as "".
+ * @return The answer from its first paragraph after the verdict, or answer
+ *         itself when it opens with none.
+ */
+
+const char *Verdict::strip_header(const char *answer)
+{
+	static const char *const heads[] = {
+		"**UNVERIFIED** \xE2\x80\x94 ",
+		"\xE2\x9A\xA0 UNVERIFIED \xE2\x80\x94 ",
+		"\xE2\x9A\xA0 REVIEW ",
+	};
+	const char *text = sp_or(answer, "");
+	const char *rest;
+	bool again = true;
+	size_t i;
+
+	while (again) {
+		again = false;
+
+		for (i = 0; i < sizeof(heads) / sizeof(heads[0]); i++) {
+			if (!sp_startswith(text, heads[i]))
+				continue;
+
+			rest = strstr(text, "\n\n");
+			text = rest ? rest + 2 : "";
+			again = true;
+		}
+	}
+
+	return text;
 }
 
 /**

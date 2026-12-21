@@ -17,6 +17,7 @@
 #include <client/cli/chat_settings.h>
 #include <client/cli/terminal_ui.h>
 #include <client/cli/tool_routing.h>
+#include <client/completion/verdict.h>
 #include <client/models/model_backend.h>
 #include <client/models/openai_client.h>
 #include <client/state/session_replay.h>
@@ -631,13 +632,18 @@ Vec *model_io_canonical_history(const sp_val *history)
 		const sp_val *message = spv_at(history, (int64_t)i);
 		const sp_val *role = spv_get(message, "role");
 		ConversationMessage *item;
+		const char *content;
 
 		if (!role)
 			return static_cast<Vec*>(sp_raise(&KeyError, "'role'"));
 
-		item = ConversationMessage::of(
-			spv_str_or(role, ""), NULL,
-			TextBlock::create(spv_str_or(spv_get(message, "content"), "")), NULL);
+		content = spv_str_or(spv_get(message, "content"), "");
+
+		if (sp_streq(spv_str_or(role, ""), "assistant"))
+			content = Verdict::strip_header(content);
+
+		item = ConversationMessage::of(spv_str_or(role, ""), NULL,
+					       TextBlock::create(content), NULL);
 
 		if (!item)
 			return NULL;

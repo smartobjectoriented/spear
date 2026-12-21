@@ -3,6 +3,15 @@ v0.7.1 (not released)
 	•	A tool call's line shows its whole command or argument, however long:
 		the terminal wraps it instead of cutting it at 90 columns.
 
+	•	A command the workspace policy denied changes no file in the turn's
+		verdict, and neither does a path the shell had still to expand
+		($VAR/...): such a turn no longer ends UNVERIFIED over files nothing
+		touched.
+
+	•	The UNVERIFIED or REVIEW notice the harness puts in front of an answer
+		stays out of the history the model reads back, so the model no longer
+		answers a later request by repeating that notice.
+
 v0.7.0 (21 dec 2026)
 
 SPEAR becomes SPEARKA.

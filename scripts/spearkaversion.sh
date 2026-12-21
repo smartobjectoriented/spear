@@ -18,7 +18,7 @@
 #
 # Usage: spearkaversion.sh
 
-SPEARKA_VERSION="0.7.0"
+SPEARKA_VERSION="0.7.1"
 
 _tree=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 

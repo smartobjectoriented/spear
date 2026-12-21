@@ -1,4 +1,4 @@
-v0.7.1 (not released)
+v0.7.1 (21 dec 2026)
 
 	•	A tool call's line shows its whole command or argument, however long:
 		the terminal wraps it instead of cutting it at 90 columns.

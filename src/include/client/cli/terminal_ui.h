@@ -620,7 +620,7 @@ void terminal_ui_close_tool_block(void);
  * @brief Prints a tool-use header.
  *
  * @param name   Tool label.
- * @param arg    What it was called with; cut to 90 visible characters.
+ * @param arg    What it was called with, shown whole.
  * @param color  Colour of the bullet; NULL for TERMINAL_UI_C_OK.
  */
 

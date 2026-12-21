@@ -2,7 +2,7 @@
 #
 # Enable once under Settings → Pages → Build and deployment → Source:
 # "GitHub Actions".  Every push to main then republishes
-# https://spearka.org/
+# https://spearka.org/: the home page from site/, the documentation under doc/.
 name: documentation
 
 on:
@@ -57,10 +57,16 @@ jobs:
           sudo apt-get update -q && sudo apt-get install -y -q doxygen graphviz
           doxygen doc/Doxyfile
 
+      - name: Assemble the site
+        run: |
+          mkdir -p _site
+          cp -r site/. _site/
+          cp -r doc/build/html _site/doc
+
       - name: Upload the built site
         uses: actions/upload-pages-artifact@v3
         with:
-          path: doc/build/html
+          path: _site
 
   deploy:
     # A pull request builds the documentation but never publishes it.

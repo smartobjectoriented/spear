@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SPEARKA — page not found</title>
+<link rel="icon" href="/spearka-favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/site.css">
+<script>
+/*
+ * The documentation was served at the root of the site before it moved to
+ * doc/: send an old address to the same page there.
+ */
+
+(function () {
+	var path = window.location.pathname;
+
+	if (path.indexOf("/doc/") !== 0 && /\.html$|\/$/.test(path)) {
+		window.location.replace("/doc" + path + window.location.hash);
+	}
+})();
+</script>
+</head>
+<body>
+<main>
+<section class="hero">
+  <h1>Page not found</h1>
+  <p class="lead">Go to the <a href="/">SPEARKA home page</a> or the
+  <a href="/doc/">documentation</a>.</p>
+</section>
+</main>
+</body>
+</html>

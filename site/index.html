@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SPEARKA — an engineering agent for specified systems</title>
+<meta name="description" content="SPEARKA keeps the specification, the code and the evidence apart: an engineering agent for code that has to do what a standard requires.">
+<link rel="icon" href="spearka-favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+
+<header class="top">
+  <a href="./" class="brand"><img src="spearka-logo-horizontal.svg" alt="SPEARKA" width="144" height="32"></a>
+  <nav>
+    <a href="doc/">Documentation</a>
+    <a href="https://github.com/spearka/spearka">GitHub</a>
+    <a href="https://github.com/spearka/spearka/releases">Releases</a>
+  </nav>
+</header>
+
+<main>
+
+<section class="hero">
+  <p class="expansion">Specification-driven Platform for Embedded Agentic Reasoning with Knowledge and Adaptation</p>
+  <h1>An engineering agent for code that has to do what a standard requires.</h1>
+  <p class="lead">A specified system has two sources of truth: the specification says what is
+  <em>required</em>, the code says what it <em>does</em>. SPEARKA keeps them apart, and keeps the
+  agent that changes the code apart from the evidence that judges the change.</p>
+  <p class="actions">
+    <a class="button primary" href="doc/start/getting_started.html">Get started</a>
+    <a class="button" href="doc/overview/architecture.html">Architecture</a>
+  </p>
+</section>
+
+<section class="modes">
+  <h2>Three ways to work</h2>
+  <div class="cards">
+    <article>
+      <span class="tag impl">Implementation</span>
+      <p>A change runs on the coding core in a contained workspace. It is
+      <code>VERIFIED</code> only if the checks that show what the answer claims ran
+      and passed after the last change.</p>
+      <a href="doc/reasoning/implementation.html">Implementation mode</a>
+    </article>
+    <article>
+      <span class="tag norm">Normative</span>
+      <p>A question about a bound standard is answered from the document first, every
+      normative claim cited. An unsupported answer is withheld, with the reason.</p>
+      <a href="doc/reasoning/standards.html">Normative mode</a>
+    </article>
+    <article>
+      <span class="tag mixed">Mixed</span>
+      <p>A change the standard governs is implemented against a constraint packet and
+      judged constraint by constraint. Missing evidence gives <em>compliance not
+      demonstrated</em>, never a guess.</p>
+      <a href="doc/reasoning/mixed.html">Mixed mode</a>
+    </article>
+  </div>
+</section>
+
+<section class="points">
+  <h2>What it guarantees</h2>
+  <ul>
+    <li><strong>Verdicts from evidence.</strong> Source predicates and the project's
+    conformance checks decide, on the final source state; a model's opinion never does.</li>
+    <li><strong>Every call controlled.</strong> The host classifies, authorizes and audits each
+    tool call, and Docker confines what runs.</li>
+    <li><strong>Local by default.</strong> Everything runs on your own machine and model
+    server; nothing leaves it unless a command is granted network access.</li>
+    <li><strong>Inside the model.</strong> The documentation follows a request from a token
+    <a href="doc/model/model_layers.html">down to the weights</a>.</li>
+  </ul>
+</section>
+
+<section class="start">
+  <h2>Quick start</h2>
+  <p>With Docker and an OpenAI-compatible model endpoint:</p>
+<pre><code>git clone https://github.com/spearka/spearka
+cd spearka
+scripts/docker/build.sh</code></pre>
+  <p>Then follow <a href="doc/start/container_run.html">Running the images</a>, or
+  <a href="doc/start/installation.html">build it natively</a> from the checkout (C++11, CMake).</p>
+</section>
+
+</main>
+
+<footer>
+  <p>Research software from the <a href="https://reds.heig-vd.ch">REDS institute</a> of HEIG-VD,
+  in active development.</p>
+</footer>
+
+</body>
+</html>

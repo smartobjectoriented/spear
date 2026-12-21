@@ -5,7 +5,7 @@ Classes: control plane
 ======================
 
 The control plane is the part of the client that receives a request and
-drives it to an end: the interactive CLI (``spear-chat``), the Task
+drives it to an end: the interactive CLI (``spearka-chat``), the Task
 Controller with Request Classification, the Session Bridge, the Local
 Supervisor and the Runtime Services they share. This page gives the classes
 and structs declared in their headers (``src/include/client/<package>/``),
@@ -21,7 +21,7 @@ the fields and operations that carry the design. Option structs
 free functions rather than classes; where those functions are the design, a
 header is drawn as a box marked ``H`` and stereotyped ``header``, listing
 some of its functions. Opaque structs declared only by name
-(``spinner_state``, ``cancellation_state``, ``spear_process_child``,
+(``spinner_state``, ``cancellation_state``, ``spearka_process_child``,
 ``chatgpt_bridge_handler``, ``runtime_observer_activity``) are not drawn.
 
 CLI: session entry
@@ -44,15 +44,15 @@ CLI: session entry
 
 .. rst-class:: center
 
-*spear-chat entry point, conversation lock and settings structs*
+*spearka-chat entry point, conversation lock and settings structs*
 
-``chat_main()`` in ``src/client/spear-chat/chat.cpp`` is the ``spear-chat``
+``chat_main()`` in ``src/client/spearka-chat/chat.cpp`` is the ``spearka-chat``
 loop. It holds a ``ConversationLock`` (``conversation_sessions.h``) so that
 two terminals cannot write the same history, and for each turn builds a
 ``TaskRequest`` and calls ``TaskController::run()``. It is not a class.
 Settings, backend selection, machine configuration and fine-tuning commands
 are modules of free functions; backend selection and machine configuration
-are the ``spear-chat setup`` commands (``src/client/cli/``), drawn in their
+are the ``spearka-chat setup`` commands (``src/client/cli/``), drawn in their
 frame. The structs shown are what they pass around:
 ``chat_settings_env_option`` and ``chat_settings_env_switch`` describe the
 command-line flags that map to environment variables,
@@ -119,7 +119,7 @@ CLI: corpora and knowledge
 one ``VectorCollection`` to the path prefix it indexes. ``CorpusIndex``
 (``corpus_mcp.h``) is the index that the corpus MCP server queries.
 ``corpus_registry_component``, ``knowledge_commands_library_skill`` and
-``claude_export_session_file`` (of ``spear-chat claude``) are plain records
+``claude_export_session_file`` (of ``spearka-chat claude``) are plain records
 returned by the corpus registry, the skill library and the export of a
 session. They are not linked
 to the other classes in the diagram.
@@ -344,13 +344,13 @@ Session Bridge: sessions
 
 .. rst-class:: center
 
-*The ChatGPT Session Bridge and the spear sessions it drives*
+*The ChatGPT Session Bridge and the spearka sessions it drives*
 
 ``Bridge`` (``chatgpt_bridge.h``) is the MCP tool surface of
 :ref:`bridge`. Each tool (``start_session``, ``send``, ``wait``,
 ``interrupt``, ``transcript``, ``supervisor_start``, …) is a static
 function, and ``call()`` dispatches to it by name. The bridge owns one
-``SpearProcess`` per session, which is a real ``spear-chat`` child with a
+``SpearkaProcess`` per session, which is a real ``spearka-chat`` child with a
 reader thread. The process tracks its turns with a ``TurnTracker`` and reads
 how each turn ended from the ``TurnRecording`` file through a
 ``turn_recording_cursor``. ``AuditReader`` serves the recorded audit and

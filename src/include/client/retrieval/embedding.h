@@ -9,14 +9,14 @@
  * the collection is queried; a query never restates which model to use.
  *
  * The active embedder resolves in this order:
- *     SPEAR_EMBED_MODEL (environment) > active-embedder.conf > "BAAI/bge-m3"
+ *     SPEARKA_EMBED_MODEL (environment) > active-embedder.conf > "BAAI/bge-m3"
  *
  * active-embedder.conf is in the configuration directory; one that is
  * present but empty, or names no known model, means EMBEDDING_DEFAULT, and
  * so do the former names "store-default" and "chroma-default".
  *
  * Vectors are computed by an OpenAI-compatible
- * /v1/embeddings endpoint (llama-server --embedding) named by SPEAR_EMBED_URL,
+ * /v1/embeddings endpoint (llama-server --embedding) named by SPEARKA_EMBED_URL,
  * or, for indexing only, by a worker on another host reached over ssh with
  * the wire format of src/include/common/sp_embed_protocol.h. A configured remote host is
  * the embedder, never a preference to fall back from.
@@ -80,7 +80,7 @@ SP_EXC_DECLARE(EmbeddingEndpointError);
 
 /** @brief Environment variable naming the embedding endpoint. */
 
-#define EMBEDDING_URL_ENV "SPEAR_EMBED_URL"
+#define EMBEDDING_URL_ENV "SPEARKA_EMBED_URL"
 
 /**
  * @brief One embedder of the registry.
@@ -159,7 +159,7 @@ const char *embedding_url_conf(void);
  * @brief Pins the GPU work of this process and of its children on one card.
  *
  * Leaves an explicit CUDA_VISIBLE_DEVICES alone. Otherwise exports the UUID
- * of SPEAR_GPU_UUID, else the one written in embedding_gpu_conf(): a UUID
+ * of SPEARKA_GPU_UUID, else the one written in embedding_gpu_conf(): a UUID
  * rather than an index, which changes with the enumeration order. Applied
  * before the first vector of the process is computed; calling it again is
  * harmless.
@@ -173,7 +173,7 @@ void embedding_pin_gpu(void);
  * A name that is not in the registry is reported once on the standard
  * error, unless it is a former name of the default.
  *
- * @return SPEAR_EMBED_MODEL, else the content of embedding_active_conf();
+ * @return SPEARKA_EMBED_MODEL, else the content of embedding_active_conf();
  *         EMBEDDING_DEFAULT when neither names a model of the registry.
  */
 
@@ -229,7 +229,7 @@ bool embedding_loaded(const char *model, bool for_indexing);
 /**
  * @brief Gives the embedding endpoint.
  *
- * @return SPEAR_EMBED_URL, else the first line of embedding_url_conf(),
+ * @return SPEARKA_EMBED_URL, else the first line of embedding_url_conf(),
  *         stripped: the base URL of a server answering /v1/embeddings. NULL
  *         when neither names one.
  */
@@ -262,7 +262,7 @@ VectorStoreVectors *embedding_endpoint_embed(const Strv *texts,
 /**
  * @brief Gives the ssh destination indexing is offloaded to.
  *
- * SPEAR_EMBED_REMOTE wins when it is set, even empty, which disables the
+ * SPEARKA_EMBED_REMOTE wins when it is set, even empty, which disables the
  * offload here; else the first line of embedding_remote_conf(). Queries are
  * never sent there.
  *
@@ -274,7 +274,7 @@ const char *embedding_remote_target(void);
 /**
  * @brief Gives the extra ssh options of the offload.
  *
- * @return The words of SPEAR_EMBED_REMOTE_SSH_OPTS when it is set; else
+ * @return The words of SPEARKA_EMBED_REMOTE_SSH_OPTS when it is set; else
  *         those of embedding_remote_conf() after its first line, with the
  *         environment variables expanded; else an empty vector.
  */
@@ -293,7 +293,7 @@ Strv *embedding_remote_ssh(const char *target);
 /**
  * @brief Gives the worker command to run on the remote host.
  *
- * SPEAR_EMBED_REMOTE_CMD, else the lines of embedding_remote_cmd_conf()
+ * SPEARKA_EMBED_REMOTE_CMD, else the lines of embedding_remote_cmd_conf()
  * that are neither blank nor comments, split as a shell would. There is no
  * built-in default: where the worker lives is a property of the host.
  *
@@ -355,7 +355,7 @@ VectorStoreVectors *embedding_protocol_response(const uint8_t *raw, size_t raw_l
 /**
  * @brief Sends texts to the remote worker and reads their vectors back.
  *
- * One ssh invocation per SPEAR_EMBED_REMOTE_BATCH texts (20000 by default),
+ * One ssh invocation per SPEARKA_EMBED_REMOTE_BATCH texts (20000 by default),
  * so memory stays bounded on both ends and a long index reports progress.
  *
  * @param texts       Texts to embed.
@@ -369,7 +369,7 @@ VectorStoreVectors *embedding_protocol_response(const uint8_t *raw, size_t raw_l
  *            ssh cannot be run, the worker exits non-zero or its answer is
  *            refused.
  * @exception KeyError when the registry does not have the model.
- * @exception ValueError when SPEAR_EMBED_REMOTE_BATCH is not a number.
+ * @exception ValueError when SPEARKA_EMBED_REMOTE_BATCH is not a number.
  */
 
 VectorStoreVectors *embedding_embed_remote(const Strv *texts,

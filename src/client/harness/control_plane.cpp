@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * SPEAR's control plane for the agent core: the host the core runs against.
+ * SPEARKA's control plane for the agent core: the host the core runs against.
  *
  * Every read, write and command the core asks for crosses the ports given to
  * the host; refusals are rewritten in the core's own tool vocabulary and
@@ -30,7 +30,7 @@ struct vocabulary_entry {
 };
 
 /*
- * SPEAR's refusals were written for its native tools. Each entry is the
+ * SPEARKA's refusals were written for its native tools. Each entry is the
  * native wording and what the core's tools make of it.
  */
 
@@ -120,7 +120,7 @@ const char *control_plane_policy_class(const char *text)
 }
 
 /**
- * @brief Rewrites a SPEAR refusal in the coding core's tool vocabulary.
+ * @brief Rewrites a SPEARKA refusal in the coding core's tool vocabulary.
  *
  * The refusals were written for the native tools (edit_file with old_text and
  * new_text, a scope_reason argument, no deletion tool). The core offers none
@@ -156,8 +156,8 @@ char *control_plane_core_vocabulary(const char *text)
  * @brief The host's private state.
  */
 
-struct spear_host_state {
-	struct spear_host_opts ports; /**< The ports, as given at construction. */
+struct spearka_host_state {
+	struct spearka_host_opts ports; /**< The ports, as given at construction. */
 	const char *session_cwd;      /**< Where a command without workdir starts. */
 	const char *session_last;     /**< Where the last command finished. */
 	const char *deleting;         /**< Path the delete_file call being authorised asked for. */
@@ -211,7 +211,7 @@ static const char *argument_text(const sp_val *arguments, const char *key)
 }
 
 /**
- * @brief Gives the refusal line, without SPEAR's internal framing.
+ * @brief Gives the refusal line, without SPEARKA's internal framing.
  *
  * @param message  Refusal as a port worded it; NULL reads as "".
  * @return "refused: <first line>", followed by the policy class when one applies.
@@ -245,7 +245,7 @@ static const char *short_refusal(const char *message)
 }
 
 /**
- * @brief Words the pending error as an operation SPEAR could not complete.
+ * @brief Words the pending error as an operation SPEARKA could not complete.
  *
  * A defect in a port must end the call, not the session. The error is cleared.
  *
@@ -254,7 +254,7 @@ static const char *short_refusal(const char *message)
 
 static const char *failed_refusal(void)
 {
-	const char *text = sp_fmt("refused: the operation failed inside SPEAR (%s: %s)",
+	const char *text = sp_fmt("refused: the operation failed inside SPEARKA (%s: %s)",
 				  sp_err_type()->name, sp_err_msg());
 
 	sp_err_clear();
@@ -273,10 +273,10 @@ static const char *failed_refusal(void)
  *         exception is left pending.
  */
 
-static const char *resolved(SpearHost *self, const char *path, const char *purpose,
+static const char *resolved(SpearkaHost *self, const char *path, const char *purpose,
 			    const char **refusal)
 {
-	const struct spear_host_opts *ports = &self->state->ports;
+	const struct spearka_host_opts *ports = &self->state->ports;
 	const char *found;
 
 	*refusal = NULL;
@@ -301,7 +301,7 @@ static const char *resolved(SpearHost *self, const char *path, const char *purpo
  *         also returned with a pending error.
  */
 
-static bool names_link(SpearHost *self, const char *path)
+static bool names_link(SpearkaHost *self, const char *path)
 {
 	const char *candidate;
 	const char *directory;
@@ -336,7 +336,7 @@ static bool names_link(SpearHost *self, const char *path)
  * @return The answer in the session format; NULL with a pending error.
  */
 
-static CommandOutcome *answer(SpearHost *self, const char *command)
+static CommandOutcome *answer(SpearkaHost *self, const char *command)
 {
 	const char *name = host_commands_recognised(command);
 	ControlPlaneDoor *door;
@@ -344,13 +344,13 @@ static CommandOutcome *answer(SpearHost *self, const char *command)
 	const char *text = NULL;
 	int64_t code;
 
-	if (sp_streq(name, "spear-capability")) {
+	if (sp_streq(name, "spearka-capability")) {
 		door = self->capabilities;
 		missing = "No external capability is available in this workspace.";
-	} else if (sp_streq(name, "spear-knowledge")) {
+	} else if (sp_streq(name, "spearka-knowledge")) {
 		door = self->knowledge;
 		missing = "No workspace knowledge is available to this turn.";
-	} else if (sp_streq(name, "spear-status")) {
+	} else if (sp_streq(name, "spearka-status")) {
 		door = self->status;
 		missing = "The runtime status is not available to this turn.";
 	} else {
@@ -383,9 +383,9 @@ static CommandOutcome *answer(SpearHost *self, const char *command)
  * @return 0, or -1 with a pending error.
  */
 
-static int follow(SpearHost *self, ToolRecord *record)
+static int follow(SpearkaHost *self, ToolRecord *record)
 {
-	struct spear_host_state *state = self->state;
+	struct spearka_host_state *state = self->state;
 	sp_val *result = sp_json_loads(record->result);
 	const char *workdir;
 	const char *output;
@@ -429,81 +429,81 @@ static int follow(SpearHost *self, ToolRecord *record)
 }
 
 /**
- * @brief Host adapter of SpearHost::authorize().
+ * @brief Host adapter of SpearkaHost::authorize().
  */
 
-const char *SpearHost::authorize_hook(const char *name, sp_val *arguments)
+const char *SpearkaHost::authorize_hook(const char *name, sp_val *arguments)
 {
 	return this->authorize(name, arguments);
 }
 
 /**
- * @brief Host adapter of SpearHost::resolve_read().
+ * @brief Host adapter of SpearkaHost::resolve_read().
  */
 
-const char *SpearHost::resolve_read_hook(const char *path, const char **refusal)
+const char *SpearkaHost::resolve_read_hook(const char *path, const char **refusal)
 {
 	return this->resolve_read(path, refusal);
 }
 
 /**
- * @brief Host adapter of SpearHost::resolve_write().
+ * @brief Host adapter of SpearkaHost::resolve_write().
  */
 
-const char *SpearHost::resolve_write_hook(const char *path, const char **refusal)
+const char *SpearkaHost::resolve_write_hook(const char *path, const char **refusal)
 {
 	return this->resolve_write(path, refusal);
 }
 
 /**
- * @brief Host adapter of SpearHost::resolve_workdir().
+ * @brief Host adapter of SpearkaHost::resolve_workdir().
  */
 
-const char *SpearHost::resolve_workdir_hook(const char *path, const char **refusal)
+const char *SpearkaHost::resolve_workdir_hook(const char *path, const char **refusal)
 {
 	return this->resolve_workdir(path, refusal);
 }
 
 /**
- * @brief Host adapter of SpearHost::write_file().
+ * @brief Host adapter of SpearkaHost::write_file().
  */
 
-const char *SpearHost::write_file_hook(const char *path, const char *content, const char *action)
+const char *SpearkaHost::write_file_hook(const char *path, const char *content, const char *action)
 {
-	return SpearHost::write_file(this, path, content, action);
+	return SpearkaHost::write_file(this, path, content, action);
 }
 
 /**
- * @brief Host adapter of SpearHost::delete_file().
+ * @brief Host adapter of SpearkaHost::delete_file().
  */
 
-const char *SpearHost::delete_file_hook(const char *path, const char *reason)
+const char *SpearkaHost::delete_file_hook(const char *path, const char *reason)
 {
-	return SpearHost::delete_file(this, path, reason);
+	return SpearkaHost::delete_file(this, path, reason);
 }
 
 /**
- * @brief Host adapter of SpearHost::run_command().
+ * @brief Host adapter of SpearkaHost::run_command().
  */
 
-CommandOutcome *SpearHost::run_command_hook(const char *command, const char *script,
+CommandOutcome *SpearkaHost::run_command_hook(const char *command, const char *script,
 					    int64_t timeout, int64_t output_chars)
 {
-	return SpearHost::run_command(this, command, script, timeout, output_chars);
+	return SpearkaHost::run_command(this, command, script, timeout, output_chars);
 }
 
 /**
- * @brief Host adapter of SpearHost::web().
+ * @brief Host adapter of SpearkaHost::web().
  */
 
-const char *SpearHost::web_hook(const char *name, sp_val *arguments, const char **status)
+const char *SpearkaHost::web_hook(const char *name, sp_val *arguments, const char **status)
 {
-	return SpearHost::web(this, name, arguments, status);
+	return SpearkaHost::web(this, name, arguments, status);
 }
 
-const char *SpearHost::browser_hook(const char *name, sp_val *arguments, const char **status)
+const char *SpearkaHost::browser_hook(const char *name, sp_val *arguments, const char **status)
 {
-	const struct spear_host_opts *ports = &this->state->ports;
+	const struct spearka_host_opts *ports = &this->state->ports;
 	if (!ports->browser ||
 	    (!sp_streq(name, "browser_list") && !sp_streq(name, "browser_call") &&
 	     !sp_streq(name, "editor"))) {
@@ -514,23 +514,23 @@ const char *SpearHost::browser_hook(const char *name, sp_val *arguments, const c
 }
 
 /**
- * @brief Host adapter of SpearHost::after_tool().
+ * @brief Host adapter of SpearkaHost::after_tool().
  */
 
-void SpearHost::after_tool_hook(ToolRecord *record)
+void SpearkaHost::after_tool_hook(ToolRecord *record)
 {
-	SpearHost::after_tool(this, record);
+	SpearkaHost::after_tool(this, record);
 }
 
 /**
- * @brief Host adapter of SpearHost::execute_tool().
+ * @brief Host adapter of SpearkaHost::execute_tool().
  */
 
-const char *SpearHost::execute_tool_hook(sp_val *state, const char *call_id, const char *name,
+const char *SpearkaHost::execute_tool_hook(sp_val *state, const char *call_id, const char *name,
 					 sp_val *arguments, const Strv *available,
 					 ToolRecord **record)
 {
-	return SpearHost::execute_tool(this, this, state, call_id, name, arguments, available,
+	return SpearkaHost::execute_tool(this, this, state, call_id, name, arguments, available,
 				       record);
 }
 
@@ -541,10 +541,10 @@ const char *SpearHost::execute_tool_hook(sp_val *state, const char *call_id, con
  * @return The host.
  */
 
-SpearHost *SpearHost::create(const struct spear_host_opts *opts)
+SpearkaHost *SpearkaHost::create(const struct spearka_host_opts *opts)
 {
-	SpearHost *self = new SpearHost();
-	struct spear_host_state *state = SP_NEW(struct spear_host_state);
+	SpearkaHost *self = new SpearkaHost();
+	struct spearka_host_state *state = SP_NEW(struct spearka_host_state);
 
 	state->ports = *opts;
 	state->session_cwd = NULL;
@@ -562,15 +562,15 @@ SpearHost *SpearHost::create(const struct spear_host_opts *opts)
 }
 
 /**
- * @brief Gives the SPEAR host a host is, if it is one.
+ * @brief Gives the SPEARKA host a host is, if it is one.
  *
  * @param host  A host the core runs against; may be NULL.
- * @return The host as a SpearHost, or NULL when it is another implementation.
+ * @return The host as a SpearkaHost, or NULL when it is another implementation.
  */
 
-SpearHost *SpearHost::from_host(Host *host)
+SpearkaHost *SpearkaHost::from_host(Host *host)
 {
-	return dynamic_cast<SpearHost *>(host);
+	return dynamic_cast<SpearkaHost *>(host);
 }
 
 /**
@@ -581,9 +581,9 @@ SpearHost *SpearHost::from_host(Host *host)
  *         returned with a pending error when the port failed: test sp_err().
  */
 
-sp_val *SpearHost::authorization_state(SpearHost *self)
+sp_val *SpearkaHost::authorization_state(SpearkaHost *self)
 {
-	const struct spear_host_opts *ports = &self->state->ports;
+	const struct spearka_host_opts *ports = &self->state->ports;
 
 	if (!ports->authorization_state)
 		return NULL;
@@ -606,11 +606,11 @@ sp_val *SpearHost::authorization_state(SpearHost *self)
  * @exception RuntimeError when no execution port was supplied.
  */
 
-const char *SpearHost::execute_tool(SpearHost *self, Host *host, sp_val *state,
+const char *SpearkaHost::execute_tool(SpearkaHost *self, Host *host, sp_val *state,
 				    const char *call_id, const char *name, sp_val *arguments,
 				    const Strv *available, ToolRecord **record)
 {
-	const struct spear_host_opts *ports = &self->state->ports;
+	const struct spearka_host_opts *ports = &self->state->ports;
 
 	if (!ports->execute_tool)
 		return static_cast<const char*>(sp_raise(&RuntimeError, "no execution port configured on this host"));
@@ -629,9 +629,9 @@ const char *SpearHost::execute_tool(SpearHost *self, Host *host, sp_val *state,
  * @return The directory.
  */
 
-const char *SpearHost::command_cwd(const sp_val *arguments)
+const char *SpearkaHost::command_cwd(const sp_val *arguments)
 {
-	const struct spear_host_state *state = this->state;
+	const struct spearka_host_state *state = this->state;
 	const char *workdir = argument_text(arguments, "workdir");
 
 	if (*workdir) {
@@ -648,7 +648,7 @@ const char *SpearHost::command_cwd(const sp_val *arguments)
  * @brief Decides whether a call may run.
  *
  * A terminal call that addresses a host
- * command is allowed without asking: SPEAR answers it and never runs it.
+ * command is allowed without asking: SPEARKA answers it and never runs it.
  * Everything else is the authorize port's verdict, asked without
  * scope_reason.
  *
@@ -659,10 +659,10 @@ const char *SpearHost::command_cwd(const sp_val *arguments)
  *         test sp_err().
  */
 
-const char *SpearHost::authorize(const char *name, sp_val *arguments)
+const char *SpearkaHost::authorize(const char *name, sp_val *arguments)
 {
-	struct spear_host_state *state = this->state;
-	const struct spear_host_opts *ports = &state->ports;
+	struct spearka_host_state *state = this->state;
+	const struct spearka_host_opts *ports = &state->ports;
 	sp_val *filtered;
 	const char *key;
 	sp_val *value;
@@ -703,7 +703,7 @@ const char *SpearHost::authorize(const char *name, sp_val *arguments)
  * @return The absolute path, or NULL when the workspace policy refused it.
  */
 
-const char *SpearHost::resolve_read(const char *path, const char **refusal)
+const char *SpearkaHost::resolve_read(const char *path, const char **refusal)
 {
 	return resolved(this, path, "read", refusal);
 }
@@ -716,7 +716,7 @@ const char *SpearHost::resolve_read(const char *path, const char **refusal)
  * @return The absolute path, or NULL when the workspace policy refused it.
  */
 
-const char *SpearHost::resolve_write(const char *path, const char **refusal)
+const char *SpearkaHost::resolve_write(const char *path, const char **refusal)
 {
 	return resolved(this, path, "write", refusal);
 }
@@ -729,7 +729,7 @@ const char *SpearHost::resolve_write(const char *path, const char **refusal)
  * @return The absolute path, or NULL when the workspace policy refused it.
  */
 
-const char *SpearHost::resolve_workdir(const char *path, const char **refusal)
+const char *SpearkaHost::resolve_workdir(const char *path, const char **refusal)
 {
 	return resolved(this, path, "workdir", refusal);
 }
@@ -747,10 +747,10 @@ const char *SpearHost::resolve_workdir(const char *path, const char **refusal)
  * @return NULL on success, else "refused: ..." as the model reads it.
  */
 
-const char *SpearHost::write_file(SpearHost *self, const char *path, const char *content,
+const char *SpearkaHost::write_file(SpearkaHost *self, const char *path, const char *content,
 				  const char *action)
 {
-	const struct spear_host_opts *ports = &self->state->ports;
+	const struct spearka_host_opts *ports = &self->state->ports;
 	const char *failure = ports->write(ports->write_ctx, path, content, action);
 
 	if (sp_err())
@@ -772,9 +772,9 @@ const char *SpearHost::write_file(SpearHost *self, const char *path, const char 
  * @return NULL on success, else "refused: ..." as the model reads it.
  */
 
-const char *SpearHost::delete_file(SpearHost *self, const char *path, const char *reason)
+const char *SpearkaHost::delete_file(SpearkaHost *self, const char *path, const char *reason)
 {
-	const struct spear_host_opts *ports = &self->state->ports;
+	const struct spearka_host_opts *ports = &self->state->ports;
 	const char *requested = self->state->deleting;
 	const char *failure = NULL;
 	bool link = names_link(self, requested);
@@ -807,10 +807,10 @@ const char *SpearHost::delete_file(SpearHost *self, const char *path, const char
  * @return The text the model reads.
  */
 
-const char *SpearHost::web(SpearHost *self, const char *name, sp_val *arguments,
+const char *SpearkaHost::web(SpearkaHost *self, const char *name, sp_val *arguments,
 			   const char **status)
 {
-	const struct spear_host_opts *ports = &self->state->ports;
+	const struct spearka_host_opts *ports = &self->state->ports;
 	const Set *allowed = NULL;
 	const char *text;
 
@@ -873,11 +873,11 @@ const char *SpearHost::web(SpearHost *self, const char *name, sp_val *arguments,
  * @return The outcome.
  */
 
-CommandOutcome *SpearHost::run_command(SpearHost *self, const char *command,
+CommandOutcome *SpearkaHost::run_command(SpearkaHost *self, const char *command,
 					       const char *script, int64_t timeout,
 					       int64_t output_chars)
 {
-	const struct spear_host_opts *ports = &self->state->ports;
+	const struct spearka_host_opts *ports = &self->state->ports;
 	CommandOutcome *outcome;
 
 	if (host_commands_recognised(command))
@@ -910,9 +910,9 @@ CommandOutcome *SpearHost::run_command(SpearHost *self, const char *command,
  * @param record  Record of the call.
  */
 
-void SpearHost::after_tool(SpearHost *self, ToolRecord *record)
+void SpearkaHost::after_tool(SpearkaHost *self, ToolRecord *record)
 {
-	const struct spear_host_opts *ports = &self->state->ports;
+	const struct spearka_host_opts *ports = &self->state->ports;
 
 	if (sp_streq(record->name, "terminal") && !record->refused && !record->timed_out) {
 		if (follow(self, record) < 0)
@@ -928,7 +928,7 @@ void SpearHost::after_tool(SpearHost *self, ToolRecord *record)
  * @return true.
  */
 
-bool SpearHost::has_web() const
+bool SpearkaHost::has_web() const
 {
 	return true;
 }
@@ -939,7 +939,7 @@ bool SpearHost::has_web() const
  * @return true with an execute_tool port.
  */
 
-bool SpearHost::has_execute_tool() const
+bool SpearkaHost::has_execute_tool() const
 {
 	return this->state->ports.execute_tool != NULL;
 }

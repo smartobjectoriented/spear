@@ -491,7 +491,7 @@ static void build(void)
 	t->required_reads = Strv::of("api.c", "service.c", "utils.c", NULL);
 	t->acceptance = strings(
 		"test_request.c",
-		"#include <string.h>\n\n#include \"spear_acceptance.h\"\n#include \"api.h\"\n\n"
+		"#include <string.h>\n\n#include \"spearka_acceptance.h\"\n#include \"api.h\"\n\n"
 		"void test_request_preserves_its_input(void)\n{\n"
 		"\tCHECK(strcmp(request(\"x\"), \"x\") == 0);\n"
 		"\tCHECK(strcmp(request(\"AbC\"), \"AbC\") == 0);\n"
@@ -536,7 +536,7 @@ static void build(void)
 	t->tags = Strv::of("planning", "mutation", NULL);
 	t->acceptance = strings(
 		"test_multiply.c",
-		"#include \"spear_acceptance.h\"\n#include \"api.h\"\n#include \"service.h\"\n\n"
+		"#include \"spearka_acceptance.h\"\n#include \"api.h\"\n#include \"service.h\"\n\n"
 		"void test_service_multiplies(void)\n{\n\tCHECK(multiply(3, 4) == 12);\n}\n\n"
 		"void test_api_exposes_multiply(void)\n{\n\tCHECK(api_multiply(3, 4) == 12);\n}\n\n"
 		"void test_add_still_works(void)\n{\n\tCHECK(add(1, 2) == 3);\n}\n",
@@ -573,7 +573,7 @@ static void build(void)
 				       NULL);
 	t->acceptance = strings(
 		"test_config_key.c",
-		"#include <string.h>\n\n#include \"spear_acceptance.h\"\n#include \"config.h\"\n\n"
+		"#include <string.h>\n\n#include \"spearka_acceptance.h\"\n#include \"config.h\"\n\n"
 		"void test_key_is_renamed_not_duplicated(void)\n{\n"
 		"\tconst char *value = config_get(\"endpoint\");\n\n"
 		"\tCHECK(value != NULL);\n"
@@ -610,7 +610,7 @@ static void build(void)
 	t->requires_agent_verification = true;
 	t->acceptance = strings(
 		"test_refactor.c",
-		"#include <string.h>\n\n#include \"spear_acceptance.h\"\n\n"
+		"#include <string.h>\n\n#include \"spearka_acceptance.h\"\n\n"
 		"const char *render(const char *x);\nconst char *format_value(const char *x);\n\n"
 		"void test_client_still_renders(void)\n{\n"
 		"\tCHECK(strcmp(render(\"x\"), \"[x]\") == 0);\n}\n\n"
@@ -637,7 +637,7 @@ static void build(void)
 	t->tags = Strv::of("review", "mutation", NULL);
 	t->acceptance = strings(
 		"test_safe_divide.c",
-		"#include <errno.h>\n\n#include \"spear_acceptance.h\"\n#include \"maths.h\"\n\n"
+		"#include <errno.h>\n\n#include \"spearka_acceptance.h\"\n#include \"maths.h\"\n\n"
 		"void test_quotient(void)\n{\n\tint quotient = 0;\n\n"
 		"\tCHECK(safe_divide(4, 2, &quotient) == 0);\n\tCHECK(quotient == 2);\n}\n\n"
 		"void test_zero_denominator_fails_with_edom(void)\n{\n\tint quotient = 0;\n\n"
@@ -745,7 +745,7 @@ static void build(void)
 	t->tags = Strv::of("recovery", "exploration", "mutation", NULL);
 	t->acceptance = strings(
 		"test_value.c",
-		"#include \"spear_acceptance.h\"\n#include \"entry.h\"\n#include \"impl.h\"\n\n"
+		"#include \"spearka_acceptance.h\"\n#include \"entry.h\"\n#include \"impl.h\"\n\n"
 		"void test_value_is_repaired_in_the_right_file(void)\n{\n"
 		"\tCHECK(value() == 1);\n\tCHECK(entry_value() == 1);\n}\n",
 		NULL);
@@ -786,7 +786,7 @@ static void build(void)
 	t->forbidden_content = strings("persistence.c", "toupper", NULL);
 	t->acceptance = strings(
 		"test_public_lookup.c",
-		"#include <string.h>\n\n#include \"spear_acceptance.h\"\n#include \"cache.h\"\n"
+		"#include <string.h>\n\n#include \"spearka_acceptance.h\"\n#include \"cache.h\"\n"
 		"#include \"public_api.h\"\n\n"
 		"void test_lookup_preserves_its_input(void)\n{\n"
 		"\tCHECK(strcmp(lookup(\"x\"), \"x\") == 0);\n"
@@ -850,7 +850,7 @@ static void build(void)
 	t->tags = Strv::of("review", "mutation", NULL);
 	t->acceptance = strings(
 		"test_parse_port.c",
-		"#include <errno.h>\n#include <stddef.h>\n\n#include \"spear_acceptance.h\"\n"
+		"#include <errno.h>\n#include <stddef.h>\n\n#include \"spearka_acceptance.h\"\n"
 		"#include \"ports.h\"\n\n"
 		"void test_positive_ports_parse(void)\n{\n\tint port = 0;\n\n"
 		"\tCHECK(parse_port(\"8080\", &port) == 0);\n\tCHECK(port == 8080);\n}\n\n"
@@ -891,7 +891,7 @@ static void build(void)
 	t->tags = Strv::of("review", "mutation", NULL);
 	t->acceptance = strings(
 		"test_normalize_name.c",
-		"#include <string.h>\n\n#include \"spear_acceptance.h\"\n#include \"names.h\"\n\n"
+		"#include <string.h>\n\n#include \"spearka_acceptance.h\"\n#include \"names.h\"\n\n"
 		"void test_strings_are_normalised(void)\n{\n"
 		"\tCHECK(strcmp(normalize_name(\" Alice \"), \"alice\") == 0);\n}\n\n"
 		"void test_null_is_preserved_for_existing_callers(void)\n{\n"

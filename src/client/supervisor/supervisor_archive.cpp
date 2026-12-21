@@ -53,9 +53,9 @@ static sp_val *read_state(const char *conf)
 }
 
 /**
- * @brief Entry point of spear-chat supervisor archive.
+ * @brief Entry point of spearka-chat supervisor archive.
  *
- *     spear-chat supervisor archive CONF PLAN
+ *     spearka-chat supervisor archive CONF PLAN
  *
  * CONF is the supervisor's state directory, PLAN the plan about to start.
  * Nothing is moved when the state is unreadable or already holds that plan.
@@ -83,7 +83,7 @@ int SupervisorArchive::main(int argc, char **argv)
 		return 0;
 
 	if (argc != 3) {
-		fprintf(stderr, "usage: spear-chat supervisor archive CONF PLAN\n");
+		fprintf(stderr, "usage: spearka-chat supervisor archive CONF PLAN\n");
 
 		return 2;
 	}
@@ -103,7 +103,7 @@ int SupervisorArchive::main(int argc, char **argv)
 	controller = shown(spv_get(state, "controller"));
 	if (strcmp(controller, "done") && strcmp(controller, "blocked") &&
 	    strcmp(controller, "stopped")) {
-		fprintf(stderr, "spear-chat supervisor: the state holds another plan's run, still %s: "
+		fprintf(stderr, "spearka-chat supervisor: the state holds another plan's run, still %s: "
 			"finish or stop it first\n", controller);
 
 		return 1;
@@ -120,7 +120,7 @@ int SupervisorArchive::main(int argc, char **argv)
 			goto fail;
 	}
 
-	printf("spear-chat supervisor: the previous run (%s) is kept in %s\n", controller, kept);
+	printf("spearka-chat supervisor: the previous run (%s) is kept in %s\n", controller, kept);
 
 	return 0;
 

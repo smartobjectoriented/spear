@@ -20,7 +20,7 @@ class Scenario;
 /**
  * @brief The system prompt the runs are measured against, read once.
  *
- * The file SPEAR_EVAL_SYSTEM_PROMPT names when it is set, otherwise the
+ * The file SPEARKA_EVAL_SYSTEM_PROMPT names when it is set, otherwise the
  * platform's own generic prompt.
  *
  * @return The prompt; NULL with a pending error when the named file cannot be read.

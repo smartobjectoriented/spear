@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Startup backend picker for spear-chat.
+ * Startup backend picker for spearka-chat.
  *
  * The backends are mutually exclusive, so this is a radio choice. It stands
  * apart from the chat application on purpose: the picker runs before the

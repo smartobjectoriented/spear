@@ -122,7 +122,7 @@ static const char *one_session(void *ctx, const char *session)
 static void test_identifiers(void)
 {
 	sp_val *event = spv_dict_of(
-		"id", spv_str("spear.turn.finished:abc:1"), "type", spv_str("spear.turn.finished"),
+		"id", spv_str("spearka.turn.finished:abc:1"), "type", spv_str("spearka.turn.finished"),
 		"session", spv_str("abc"), "group", spv_str("g"), "turn", spv_int(1),
 		"state", spv_str("idle"), "outcome", spv_str("idle"),
 		"started_at", spv_str("2026-01-01T00:00:00+01:00"),
@@ -135,12 +135,12 @@ static void test_identifiers(void)
 	SP_EXPECT_STR(bridge_subscriptions_subscription_id(
 			      "p", "https://x/é", BRIDGE_SUBSCRIPTIONS_EVENT_NAME,
 			      spv_dict_of("session", spv_str("b"), "group", spv_str("g"), NULL)),
-		      "sub_01ebdadcb870753c3f18eaa5");
-	SP_EXPECT_STR(bridge_subscriptions_event_id(event), "evt_8765bb35cb250787ed60fc281bebe5e9");
+		      "sub_627dfbe5d30d7f7f93c448f1");
+	SP_EXPECT_STR(bridge_subscriptions_event_id(event), "evt_710c9e865aff31e69557dd22bb1c67a3");
 	raw = bridge_subscriptions_encode(bridge_subscriptions_occurrence(event));
 	SP_EXPECT_STR(raw ? (const char *)raw->data : NULL,
-		      "{\"eventId\":\"evt_8765bb35cb250787ed60fc281bebe5e9\",\"name\":"
-		      "\"spear.turn.finished\",\"timestamp\":\"2026-01-01T00:00:05+01:00\","
+		      "{\"eventId\":\"evt_710c9e865aff31e69557dd22bb1c67a3\",\"name\":"
+		      "\"spearka.turn.finished\",\"timestamp\":\"2026-01-01T00:00:05+01:00\","
 		      "\"data\":{\"session\":\"abc\",\"group\":\"g\",\"turn\":1,\"outcome\":"
 		      "\"idle\",\"state\":\"idle\",\"started_at\":\"2026-01-01T00:00:00+01:00\","
 		      "\"finished_at\":\"2026-01-01T00:00:05+01:00\",\"duration_ms\":5000},"
@@ -225,7 +225,7 @@ static void test_service(void)
 	SP_EXPECT(spv_get_bool(spv_get(result, "deliveryStatus"), "active"));
 	SP_EXPECT_INT(spv_len(endpoint.posts), 1);
 
-	event = spv_dict_of("id", spv_str("spear.turn.finished:s1:1"), "session", spv_str("s1"),
+	event = spv_dict_of("id", spv_str("spearka.turn.finished:s1:1"), "session", spv_str("s1"),
 			    "group", spv_str("g"), "turn", spv_int(1), "outcome", spv_str("idle"),
 			    "finished_at", spv_str("2026-01-01T00:00:05+01:00"), NULL);
 	SP_EXPECT(service->publish(event));
@@ -240,7 +240,7 @@ static void test_service(void)
 	/* A 410 is final: no retry, the delivery is abandoned. */
 
 	endpoint.status = 410;
-	spv_set_str(event, "id", "spear.turn.finished:s1:2");
+	spv_set_str(event, "id", "spearka.turn.finished:s1:2");
 	service->publish(event);
 	service->dispatcher->idle(5);
 	SP_EXPECT_INT(spv_get_int(service->status(), "abandoned", 0), 1);

@@ -96,9 +96,9 @@ static void put(const char *path, const char *text)
 static void test_stage_layers(void)
 {
 	const char *d = sp_fs_mkdtemp(NULL, NULL, NULL);
-	const char *harness = sp_path_join(d, "spear", "client", "knowledge", NULL);
-	const char *base = sp_path_join(d, "base", "spear-private", "client", "knowledge", NULL);
-	const char *project = sp_path_join(d, "p", "spear-private", "client", "knowledge", NULL);
+	const char *harness = sp_path_join(d, "spearka", "client", "knowledge", NULL);
+	const char *base = sp_path_join(d, "base", "spearka-private", "client", "knowledge", NULL);
+	const char *project = sp_path_join(d, "p", "spearka-private", "client", "knowledge", NULL);
 	const char *out = sp_path_join(d, "out", NULL);
 	Map *named = Map::create();
 
@@ -163,7 +163,7 @@ static void test_stage_layers(void)
 
 static void test_registry(void)
 {
-	SP_EXPECT_STR(gen_registry_container_path("corpora/x"), "spear/corpora/x");
+	SP_EXPECT_STR(gen_registry_container_path("corpora/x"), "spearka/corpora/x");
 	SP_EXPECT_STR(gen_registry_container_path("/opt/llm/a/b"), "a/b");
 	SP_EXPECT(!gen_registry_container_path("/srv/x"));
 	SP_EXPECT_STR(gen_registry_container_path(sp_cat(sp_path_expanduser("~"), "/q", NULL)), "q");

@@ -13,7 +13,7 @@
 #include <common/sp.h>
 
 /**
- * @brief The state root: SPEAR_STATE_DIR, else the per-user default.
+ * @brief The state root: SPEARKA_STATE_DIR, else the per-user default.
  *
  * @return sp_app_state_dir(); it is not created.
  */
@@ -21,7 +21,7 @@
 const char *state_paths_state_dir(void);
 
 /**
- * @brief The common state root, SPEAR_COMMON_STATE_DIR.
+ * @brief The common state root, SPEARKA_COMMON_STATE_DIR.
  *
  * Read, never written: what a team ships to everyone who runs an image,
  * under each user's own state.
@@ -34,11 +34,11 @@ const char *state_paths_common_dir(void);
 /**
  * @brief The normative-standard store inside the state root.
  *
- * SPEAR_STANDARDS_ROOT moves the store without moving anything else a
+ * SPEARKA_STANDARDS_ROOT moves the store without moving anything else a
  * session accumulates, so an extraction evaluation can read a second corpus
  * with the production store untouched.
  *
- * @return SPEAR_STANDARDS_ROOT, else `<state root>/standards`.
+ * @return SPEARKA_STANDARDS_ROOT, else `<state root>/standards`.
  */
 
 const char *state_paths_standards_root(void);

@@ -27,7 +27,7 @@
 #define CAP(name) tool_primitives_capability_str(TOOL_PRIMITIVES_CAPABILITY_##name)
 
 /*
- * Credentials that sit beside what a read may be granted: SPEAR's own, in
+ * Credentials that sit beside what a read may be granted: SPEARKA's own, in
  * its state directory, and the usual stores of a home directory. A read that
  * names one is refused.
  */
@@ -286,7 +286,7 @@ static Strv *split_words(const char *text)
 /**
  * @brief Lists the credential files and directories present on this machine.
  *
- * SPEAR's own under its state directory, the usual stores of a home
+ * SPEARKA's own under its state directory, the usual stores of a home
  * directory, and the operator-configured GitLab token file under both its
  * normalized and its resolved path.
  *
@@ -295,7 +295,7 @@ static Strv *split_words(const char *text)
 
 Strv *CommandPolicy::credential_paths()
 {
-	const char *states[2] = { sp_env_get("SPEAR_STATE_DIR", ""), sp_app_state_dir() };
+	const char *states[2] = { sp_env_get("SPEARKA_STATE_DIR", ""), sp_app_state_dir() };
 	const char *homes[2] = { sp_path_expanduser("~"), sp_env_get("HOME", "") };
 	Strv *found = Strv::create();
 	const char *token_file;
@@ -304,7 +304,7 @@ Strv *CommandPolicy::credential_paths()
 	int i, j;
 
 	/* A controller socket is a privileged channel, even read-only. */
-	found->push("/run/spear-browser");
+	found->push("/run/spearka-browser");
 
 	for (i = 0; i < 4; i++) {
 		const char *base = i < 2 ? states[i] : homes[i - 2];
@@ -329,7 +329,7 @@ Strv *CommandPolicy::credential_paths()
 	 * round the check.
 	 */
 
-	token_file = sp_strip(sp_env_get("SPEAR_GITLAB_TOKEN_FILE", ""));
+	token_file = sp_strip(sp_env_get("SPEARKA_GITLAB_TOKEN_FILE", ""));
 
 	if (*token_file) {
 		resolved = sp_path_realpath(token_file);
@@ -474,7 +474,7 @@ bool AuthorizationResult::allowed() const
  * @brief Programs the deployment declares as observers, from the environment.
  *
  * An observer reads the workspace and writes only under $TMPDIR. Declared in
- * SPEAR_OBSERVE_COMMANDS (names separated by spaces or commas), it is
+ * SPEARKA_OBSERVE_COMMANDS (names separated by spaces or commas), it is
  * treated as read-only, so SAFE runs it like `grep`.
  *
  * @return The valid names declared.
@@ -483,7 +483,7 @@ bool AuthorizationResult::allowed() const
 static Set *observe_commands(void)
 {
 	Strv *names = Re::split_p("[\\s,]+", 0,
-					      sp_env_get("SPEAR_OBSERVE_COMMANDS", ""), 0);
+					      sp_env_get("SPEARKA_OBSERVE_COMMANDS", ""), 0);
 	Set *found = Set::create();
 	size_t i;
 

@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * What SPEAR adds to every request, handed to Claude Code the same way.
+ * What SPEARKA adds to every request, handed to Claude Code the same way.
  *
- * SPEAR does not leave retrieval to the model: each request is searched in
+ * SPEARKA does not leave retrieval to the model: each request is searched in
  * the corpus index and shown with the knowledge recorded for the workspace.
  * Claude Code runs a hook on every prompt and reads what it prints, so the
  * hook prints that same text, built by the same functions:
@@ -12,13 +12,13 @@
  *   ## Retrieved Context      the passages of the index that match the prompt
  *
  * Loading the embedder for each prompt would cost seconds. The MCP server of
- * the session already has it, so it also answers on a socket (spear-mcp
+ * the session already has it, so it also answers on a socket (spearka-mcp
  * --context) and the hook asks it; without a server, the hook does the work
  * itself. What is printed stays under the size Claude Code reads in full:
  * passages are left out from the end, never cut.
  *
- *   spear-chat claude context                                    the hook
- *   spear-knowledge list | show <id> | propose '<json>'     the records
+ *   spearka-chat claude context                                    the hook
+ *   spearka-knowledge list | show <id> | propose '<json>'     the records
  */
 
 #ifndef CLI_CLAUDE_CONTEXT_H
@@ -78,7 +78,7 @@ class CorpusIndex;
 char *claude_context_socket_path(void);
 
 /**
- * @brief Names a workspace as SPEAR does.
+ * @brief Names a workspace as SPEARKA does.
  *
  * A registered corpus is named by its name and rooted at its tree; any other
  * tree is "adhoc:<root>", rooted where it is.
@@ -186,7 +186,7 @@ char *claude_context_ask(const char *path, const sp_val *request);
 int claude_context_hook(const Strv *argv, FILE *in, FILE *out);
 
 /**
- * @brief Runs `spear-knowledge` as SPEAR's own turns have it.
+ * @brief Runs `spearka-knowledge` as SPEARKA's own turns have it.
  *
  * Works on the workspace of the tree the current directory is in.
  *
@@ -199,7 +199,7 @@ int claude_context_hook(const Strv *argv, FILE *in, FILE *out);
 int claude_context_knowledge_command(const Strv *argv, FILE *out);
 
 /**
- * @brief Entry point of spear-chat claude context.
+ * @brief Entry point of spearka-chat claude context.
  *
  * A first argument "knowledge" runs the knowledge command with the rest;
  * anything else runs the hook on the standard streams.

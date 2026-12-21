@@ -315,7 +315,7 @@ static int parse_int_literal(const char *text, int64_t *out)
 /**
  * @brief Creates a monitor.
  *
- * The threshold is read from SPEAR_STALL_THRESHOLD and is 8 without it.
+ * The threshold is read from SPEARKA_STALL_THRESHOLD and is 8 without it.
  *
  * @return The monitor; NULL with a pending error on failure.
  * @exception ValueError when the threshold is not a number or is below 2.
@@ -325,7 +325,7 @@ ProgressMonitor *ProgressMonitor::create()
 {
 	int64_t threshold;
 
-	if (parse_int_literal(sp_env_get("SPEAR_STALL_THRESHOLD", "8"), &threshold) < 0)
+	if (parse_int_literal(sp_env_get("SPEARKA_STALL_THRESHOLD", "8"), &threshold) < 0)
 		return NULL;
 
 	return monitor_with_threshold(threshold);

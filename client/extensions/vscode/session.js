@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
 //
-// One spear-chat process and its stream of events (spear-chat --events).
+// One spearka-chat process and its stream of events (spearka-chat --events).
 // Nothing here knows VS Code, so that the tests run it alone.
 
 'use strict';
@@ -82,7 +82,7 @@ class Session extends EventEmitter
 				event = {
 					type: 'error',
 					code: 'protocol',
-					text: `spear-chat speaks protocol ${
+					text: `spearka-chat speaks protocol ${
 						event.protocol}, this extension ${PROTOCOL}`
 				};
 			}
@@ -113,7 +113,7 @@ class Session extends EventEmitter
 		return true;
 	}
 
-	// The end of the input ends spear-chat, which `docker exec` would leave
+	// The end of the input ends spearka-chat, which `docker exec` would leave
 	// running if its own process were killed. Resolves once it has ended:
 	// only then is the conversation free for the next process.
 

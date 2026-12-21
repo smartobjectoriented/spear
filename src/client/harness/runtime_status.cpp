@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * spear-status: what this session runs on, answered by SPEAR itself.
+ * spearka-status: what this session runs on, answered by SPEARKA itself.
  *
  * The control plane answers this command from the session's own process and
  * never hands it to a shell. It states no credential: endpoints and file
@@ -39,13 +39,13 @@ static const char *read_head(const char *path, int64_t limit)
  * @brief The pid recorded in a pid file, while it still runs a program.
  *
  * @param pid_file  File holding the pid.
- * @param command   The spear-chat command the process must run.
+ * @param command   The spearka-chat command the process must run.
  * @return The pid; 0 when it is not recorded or runs something else.
  */
 
 static int64_t alive(const char *pid_file, const char *command)
 {
-	char *needle = sp_fmt("spear-chat %s", command);
+	char *needle = sp_fmt("spearka-chat %s", command);
 	size_t len = strlen(needle);
 
 	const char *recorded = read_head(pid_file, 200);
@@ -63,9 +63,9 @@ static int64_t alive(const char *pid_file, const char *command)
 		return 0;
 	}
 
-	/* The arguments are NUL-separated: "spear-chat", then the command. */
+	/* The arguments are NUL-separated: "spearka-chat", then the command. */
 
-	needle[strlen("spear-chat")] = '\0';
+	needle[strlen("spearka-chat")] = '\0';
 
 	return pid > 0 && memmem(cmdline->data, cmdline->len, needle, len) ? pid : 0;
 }
@@ -94,9 +94,9 @@ static const char *setting(const char *path)
 
 static int bridge(const char *state, Strv *lines)
 {
-	const char *session = sp_env_get("SPEAR_BRIDGE_SESSION", "");
-	const char *group = sp_env_get("SPEAR_BRIDGE_GROUP", "");
-	const char *run = sp_path_pure(sp_env_get("SPEAR_CONNECT_RUN", "/tmp/spear-connect"));
+	const char *session = sp_env_get("SPEARKA_BRIDGE_SESSION", "");
+	const char *group = sp_env_get("SPEARKA_BRIDGE_GROUP", "");
+	const char *run = sp_path_pure(sp_env_get("SPEARKA_CONNECT_RUN", "/tmp/spearka-connect"));
 	int64_t pid = alive(sp_path_div(run, "bridge.pid", NULL), "bridge");
 	const char *sessions = sp_path_div(state, "bridge", "sessions", NULL);
 	size_t count = 0;
@@ -141,8 +141,8 @@ static int bridge(const char *state, Strv *lines)
 static int supervisor(const char *state, Strv *lines)
 {
 	const char *home = sp_path_div(state, "supervisor", NULL);
-	const char *run = sp_path_pure(sp_env_get("SPEAR_SUPERVISOR_RUN",
-						  "/tmp/spear-supervisor"));
+	const char *run = sp_path_pure(sp_env_get("SPEARKA_SUPERVISOR_RUN",
+						  "/tmp/spearka-supervisor"));
 	int64_t pid = alive(sp_path_div(run, "supervisor.pid", NULL), "supervisor");
 	char *text;
 	sp_val *record, *items, *item;
@@ -232,7 +232,7 @@ RuntimeStatusDoor *RuntimeStatusDoor::create(runtime_status_facts_fn facts, void
 }
 
 /**
- * @brief Answers one spear-status command.
+ * @brief Answers one spearka-status command.
  *
  * The command must stand on its own, without arguments: anything else is
  * answered with exit code 2 and the reason. Otherwise the answer lists the
@@ -277,14 +277,14 @@ int64_t RuntimeStatusDoor::run(const char *command, const char **text)
 	if (!facts)
 		return -1;
 
-	state = sp_env_get("SPEAR_STATE_DIR", "");
+	state = sp_env_get("SPEARKA_STATE_DIR", "");
 
 	if (sp_empty(state))
 		state = spv_truthy(spv_get(facts, "state_dir")) ?
 				spv_to_str(spv_get(facts, "state_dir")) : "/state";
 
 	state = sp_path_pure(state);
-	lines = Strv::of("SPEAR runtime", NULL);
+	lines = Strv::of("SPEARKA runtime", NULL);
 
 	for (i = 0; i < SP_ARRAY_LEN(shown); i++) {
 		const sp_val *value = spv_get(facts, shown[i][1]);

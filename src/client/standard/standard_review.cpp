@@ -115,13 +115,13 @@ static char *now(void)
 /**
  * @brief Gives one operator identity for the whole session, never per row.
  *
- * @return SPEAR_OPERATOR, else USER, each stripped and when not blank; else
+ * @return SPEARKA_OPERATOR, else USER, each stripped and when not blank; else
  *         the login name of the process; else "operator".
  */
 
 const char *StandardReview::default_reviewer()
 {
-	const char *names[] = { "SPEAR_OPERATOR", "USER" };
+	const char *names[] = { "SPEARKA_OPERATOR", "USER" };
 	char *user;
 
 	for (size_t i = 0; i < SP_ARRAY_LEN(names); i++) {
@@ -1628,7 +1628,7 @@ int StandardReview::main_io(const Strv *argv, FILE *in, FILE *out)
 	parser->add("--standard", SP_TEMP(struct sp_args_opt, { .required = true }));
 	parser->add("--revision", SP_TEMP(struct sp_args_opt, { .required = true }));
 	parser->add("--root", SP_TEMP(struct sp_args_opt, {
-		.help = "standards store root (default: $SPEAR_STATE_DIR/standards)" }));
+		.help = "standards store root (default: $SPEARKA_STATE_DIR/standards)" }));
 	parser->add("--reviewer", NULL);
 	parser->add("--only-unreviewed", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE }));

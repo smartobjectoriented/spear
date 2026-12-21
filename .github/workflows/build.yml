@@ -26,7 +26,7 @@ jobs:
             poppler-utils jq git tar
 
       - name: Configure
-        run: cmake -S . -B build -DSPEAR_WERROR=ON
+        run: cmake -S . -B build -DSPEARKA_WERROR=ON
 
       - name: Build
         run: cmake --build build -j"$(nproc)"

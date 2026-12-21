@@ -13,7 +13,7 @@ are left out, not one without any.
 Views
 -----
 
-* :ref:`uml_deployment` — where SPEAR runs: the workstation, the container
+* :ref:`uml_deployment` — where SPEARKA runs: the workstation, the container
   and its image tiers, the inference host and the registries.
 * :ref:`uml_components` — the source packages and the dependencies between
   them, taken from the ``#include`` graph, and the executables of ``bin/``.

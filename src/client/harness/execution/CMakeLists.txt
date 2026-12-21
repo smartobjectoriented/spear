@@ -1,1 +1,1 @@
-spear_block(harness_execution client)
+spearka_block(harness_execution client)

@@ -311,7 +311,7 @@ static void note_scope_advisory(ToolExecutionContext *context, const char *tool,
 		     spv_dict_of("tool", spv_str(tool), "target",
 				 spv_str(sp_cpslice(target, 0, 300)), "advice",
 				 spv_str(sp_cpslice(refusal, 0, 500)), NULL));
-	sp_log_get("spear.scope")->info("scope advisory for %s %s: %s", tool,
+	sp_log_get("spearka.scope")->info("scope advisory for %s %s: %s", tool,
 		       sp_cpslice(target, 0, 200), sp_cpslice(refusal, 0, 300));
 }
 

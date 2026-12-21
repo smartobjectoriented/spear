@@ -416,7 +416,7 @@ static Strv *pdf_pages(const struct sp_bytes *data)
 	Strv *pages, *lines;
 	char *path = NULL;
 	const char *reason;
-	int fd = sp_fs_mkstemp("spear-fetch-", ".pdf", NULL, &path);
+	int fd = sp_fs_mkstemp("spearka-fetch-", ".pdf", NULL, &path);
 
 	if (fd < 0)
 		return NULL;

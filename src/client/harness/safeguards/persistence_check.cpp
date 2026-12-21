@@ -666,7 +666,7 @@ static Set *ignored_by_base(const char *base, const Strv *paths,
 	if (!paths->len)
 		return ignored;
 
-	directory = sp_fs_mkdtemp("spear-ignore-", NULL, NULL);
+	directory = sp_fs_mkdtemp("spearka-ignore-", NULL, NULL);
 
 	if (!directory)
 		return NULL;
@@ -1016,7 +1016,7 @@ static int check(const char *tree, const char *base, const char *pinned,
 	const char *top;
 	const char *digest;
 
-	*scratch = sp_fs_mkdtemp("spear-persistence-", NULL, NULL);
+	*scratch = sp_fs_mkdtemp("spearka-persistence-", NULL, NULL);
 
 	if (!*scratch)
 		return -1;

@@ -664,7 +664,7 @@ char *GenerateDiagrams::drawio(const sp_val *specs)
 	Buf *buf = Buf::create();
 	sp_val *spec;
 
-	xmlNewProp(mx, BAD_CAST "host", BAD_CAST "spear-doc");
+	xmlNewProp(mx, BAD_CAST "host", BAD_CAST "spearka-doc");
 	xmlNewProp(mx, BAD_CAST "type", BAD_CAST "device");
 
 	SPV_LIST_FOREACH(specs, spec) {
@@ -897,12 +897,12 @@ int GenerateDiagrams::main(int argc, char **argv)
 		if (!svg)
 			goto fail;
 
-		paths->push(sp_path_join(out, sp_cat("SPEAR-", spv_as_str(spv_at(spec, 0)),
+		paths->push(sp_path_join(out, sp_cat("SPEARKA-", spv_as_str(spv_at(spec, 0)),
 							     ".svg", NULL), NULL));
 		contents->push(svg);
 	}
 
-	paths->push(sp_path_join(out, "spear.drawio", NULL));
+	paths->push(sp_path_join(out, "spearka.drawio", NULL));
 	contents->push(GenerateDiagrams::drawio(ordered));
 
 	/*
@@ -914,7 +914,7 @@ int GenerateDiagrams::main(int argc, char **argv)
 	if (!text)
 		goto fail;
 
-	paths->push(sp_path_join(out, "SPEAR-Architecture-01.svg", NULL));
+	paths->push(sp_path_join(out, "SPEARKA-Architecture-01.svg", NULL));
 	contents->push(text);
 
 	for (i = 0; i < paths->len; i++) {

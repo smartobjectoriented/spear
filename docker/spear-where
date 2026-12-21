@@ -1,6 +1,0 @@
-#!/bin/bash
-# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
-#
-# The name of the corpus the current directory is in, or nothing.
-
-exec "${SPEAR_BIN_DIR:-/opt/spear/bin}/spear-chat" corpus where

@@ -3,13 +3,13 @@
 /*
  * How much the model may think before it answers: the operator's choice.
  *
- * Three profiles, set by SPEAR_THINKING (--thinking): "unrestricted" says
+ * Three profiles, set by SPEARKA_THINKING (--thinking): "unrestricted" says
  * nothing about thinking and lets the server decide, "off" asks the chat
  * template for enable_thinking=false, "bounded" sends thinking_budget_tokens=N
- * per model call (SPEAR_THINKING_BUDGET, --thinking-budget).
+ * per model call (SPEARKA_THINKING_BUDGET, --thinking-budget).
  *
  * The budget bounds the reasoning of one call. It is neither the reply cap
- * (SPEAR_MAX_TOKENS) nor the context window. "bounded" has no default budget:
+ * (SPEARKA_MAX_TOKENS) nor the context window. "bounded" has no default budget:
  * a profile that is asked for and cannot be applied is a configuration error,
  * never a quiet change of profile.
  */
@@ -63,7 +63,7 @@ public:
 	static ThinkingPolicy *create(const char *profile, const sp_val *budget);
 
 	/**
-	 * @brief Reads the policy from SPEAR_THINKING and SPEAR_THINKING_BUDGET.
+	 * @brief Reads the policy from SPEARKA_THINKING and SPEARKA_THINKING_BUDGET.
 	 *
 	 * The profile is stripped and lowercased; an empty or absent one is
 	 * "unrestricted". An empty budget is no budget.

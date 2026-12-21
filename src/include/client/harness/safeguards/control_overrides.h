@@ -6,8 +6,8 @@
  * A documented switch such as IB_FORCE_ATTACH is the operator's, not the
  * model's. A model may not set one by any spelling: a command's environment,
  * an export, a declaration, a configuration line a write would add. An
- * operator who wants it for a session names it in SPEAR_AUTHORIZED_OVERRIDES
- * before SPEAR starts, where no command of the session can reach.
+ * operator who wants it for a session names it in SPEARKA_AUTHORIZED_OVERRIDES
+ * before SPEARKA starts, where no command of the session can reach.
  *
  * Only the listed switches are judged. Every other variable is the model's to
  * set, except one whose name a command builds at run time: what it sets
@@ -30,7 +30,7 @@ const Map *control_overrides_overrides(void);
 /**
  * @brief The switches the operator granted this session.
  *
- * Read from SPEAR_AUTHORIZED_OVERRIDES at every call: a comma-separated list
+ * Read from SPEARKA_AUTHORIZED_OVERRIDES at every call: a comma-separated list
  * of names, blanks around a name ignored.
  *
  * @return The granted names; empty when the variable is unset.

@@ -116,7 +116,7 @@ static void test_paths(void)
 
 	/* Without a configured project, only paths naming theirs work. */
 
-	env = spv_dict_of("SPEAR_GITLAB_TOKEN", spv_str(TOKEN), NULL);
+	env = spv_dict_of("SPEARKA_GITLAB_TOKEN", spv_str(TOKEN), NULL);
 	client = GitlabMrClient::api_from_env(env);
 	SP_EXPECT(client && !client->project && !client->group);
 	SP_EXPECT(!gitlab_api_expand_path(client, ":id/pipelines"));
@@ -124,9 +124,9 @@ static void test_paths(void)
 	sp_err_clear();
 	SP_EXPECT_STR(gitlab_api_expand_path(client, "projects/a%2Fb"), "projects/a%2Fb");
 	SP_EXPECT(!GitlabMrClient::from_env(env));
-	SP_EXPECT_STR(sp_err_msg(), "SPEAR_GITLAB_PROJECT is not configured");
+	SP_EXPECT_STR(sp_err_msg(), "SPEARKA_GITLAB_PROJECT is not configured");
 	sp_err_clear();
-	spv_set_str(env, "SPEAR_GITLAB_PROJECT", "top/proj");
+	spv_set_str(env, "SPEARKA_GITLAB_PROJECT", "top/proj");
 	SP_EXPECT_STR(GitlabMrClient::api_from_env(env)->group, "top");
 }
 

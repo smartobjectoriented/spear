@@ -3,7 +3,7 @@
 /*
  * The session's scratch directory, every command's TMPDIR.
  *
- * One directory per SPEAR process, mode 0700, removed at exit, so the
+ * One directory per SPEARKA process, mode 0700, removed at exit, so the
  * temporary files of a session neither collide with another's nor outlive it.
  */
 
@@ -29,13 +29,13 @@ static int session_fd = -1;
 /**
  * @brief Where sessions keep their scratch, as configured.
  *
- * @return SPEAR_SCRATCH_ROOT with its ~ expanded, else "spear/scratch" under
+ * @return SPEARKA_SCRATCH_ROOT with its ~ expanded, else "spearka/scratch" under
  *         XDG_CACHE_HOME or ~/.cache; symbolic links are not followed.
  */
 
 static char *parent(void)
 {
-	const char *configured = sp_env_get("SPEAR_SCRATCH_ROOT", NULL);
+	const char *configured = sp_env_get("SPEARKA_SCRATCH_ROOT", NULL);
 	const char *cache;
 
 	if (!sp_empty(configured))
@@ -46,7 +46,7 @@ static char *parent(void)
 	if (sp_empty(cache))
 		cache = sp_path_expanduser("~/.cache");
 
-	return sp_path_div(cache, "spear", "scratch", NULL);
+	return sp_path_div(cache, "spearka", "scratch", NULL);
 }
 
 /**
@@ -250,7 +250,7 @@ const char *session_scratch_directory(bool create)
 /**
  * @brief Where sessions keep their scratch.
  *
- * SPEAR_SCRATCH_ROOT when set, else "spear/scratch" under XDG_CACHE_HOME or
+ * SPEARKA_SCRATCH_ROOT when set, else "spearka/scratch" under XDG_CACHE_HOME or
  * ~/.cache.
  *
  * @return The canonical path of that directory, which may not exist yet.

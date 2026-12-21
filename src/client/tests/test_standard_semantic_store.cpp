@@ -16,7 +16,7 @@
 
 static void test_operator_identity(void)
 {
-	sp_env_set("SPEAR_OPERATOR", "  bob  ");
+	sp_env_set("SPEARKA_OPERATOR", "  bob  ");
 
 	SP_EXPECT_STR(StandardSemanticStore::operator_identity(NULL), "bob");
 	SP_EXPECT_STR(StandardSemanticStore::operator_identity("  carol "), "carol");

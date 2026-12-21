@@ -18,7 +18,7 @@
 SP_EXC_DEFINE(TreeTruncated, Exception);
 
 static const char usage_text[] =
-	"Generic directory indexer for SPEAR ad-hoc mode.\n"
+	"Generic directory indexer for SPEARKA ad-hoc mode.\n"
 	"\n"
 	"Indexes ANY source tree (current directory by default) into a vector\n"
 	"collection named adhoc_<md5(realpath)[:8]>, unless ``--collection`` names a\n"
@@ -27,10 +27,10 @@ static const char usage_text[] =
 	"index up automatically on the next launch (or right after /reindex).\n"
 	"\n"
 	"Usage:\n"
-	"    spear-chat corpus index-dir [root] [--max-files N] [--exclude DIR]... [--collection NAME]\n"
+	"    spearka-chat corpus index-dir [root] [--max-files N] [--exclude DIR]... [--collection NAME]\n"
 	"    # root defaults to the current directory\n"
 	"    # --max-files: raise/lower the file cap (default 60000, env\n"
-	"    #   SPEAR_INDEX_MAX_FILES). It is a runaway guard, not a scope tool:\n"
+	"    #   SPEARKA_INDEX_MAX_FILES). It is a runaway guard, not a scope tool:\n"
 	"    #   truncation is silent in the index and invisible in the answers, so\n"
 	"    #   use --exclude to decide what belongs in a corpus. Hitting the cap is\n"
 	"    #   now an ERROR, not a warning: see TreeTruncated.\n"
@@ -218,7 +218,7 @@ struct index_dir_parse_args_result *index_dir_parse_args(const Strv *argv)
  * @param argv  Arguments, program name excluded.
  * @return 0; -1 with a pending error on failure.
  * @exception SystemExit as index_dir_parse_args().
- * @exception ValueError when --max-files or SPEAR_INDEX_MAX_FILES is not an
+ * @exception ValueError when --max-files or SPEARKA_INDEX_MAX_FILES is not an
  *            integer.
  */
 
@@ -236,13 +236,13 @@ int index_dir_configure(const Strv *argv)
 	tag = sp_slice(sp_md5_hex(root_dir), 0, 8);
 	collection_name = !sp_empty(r->collection) ? r->collection : sp_cat("adhoc_", tag, NULL);
 
-	/* SPEAR_DB_PATH keeps a test or a container from writing into the live store. */
+	/* SPEARKA_DB_PATH keeps a test or a container from writing into the live store. */
 
-	env = sp_env_get("SPEAR_DB_PATH", NULL);
+	env = sp_env_get("SPEARKA_DB_PATH", NULL);
 	db_path = !sp_empty(env) ? env : VectorStore::dir_in(state_paths_state_dir());
 	allow_partial = r->allow_partial;
 	max_files = r->max_files;
-	if (!max_files && parse_int(sp_env_get("SPEAR_INDEX_MAX_FILES", "60000"), &max_files) < 0)
+	if (!max_files && parse_int(sp_env_get("SPEARKA_INDEX_MAX_FILES", "60000"), &max_files) < 0)
 		return -1;
 
 	skip_dirs = Set::of(".git", ".svn", "build", "out", "output", "tmp", "dist", "__pycache__",
@@ -313,7 +313,7 @@ const char *index_dir_collection_name(void)
 /**
  * @brief Gives the directory of the vector store.
  *
- * @return SPEAR_DB_PATH, else the store directory of the state
+ * @return SPEARKA_DB_PATH, else the store directory of the state
  *         directory (VectorStore::dir_in()).
  */
 
@@ -342,7 +342,7 @@ bool index_dir_allow_partial(void)
 /**
  * @brief Gives the file cap.
  *
- * @return The value of --max-files, else SPEAR_INDEX_MAX_FILES, else 60000.
+ * @return The value of --max-files, else SPEARKA_INDEX_MAX_FILES, else 60000.
  */
 
 int64_t index_dir_max_files(void)
@@ -673,7 +673,7 @@ static int build(Vec *files)
 }
 
 /**
- * @brief Entry point of `spear-chat corpus index-dir`.
+ * @brief Entry point of `spearka-chat corpus index-dir`.
  *
  * Builds the index in a working collection and swaps it in at the end, so a
  * failure leaves the previous index intact.

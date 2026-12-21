@@ -12,10 +12,10 @@
 
 static void test_recognised(void)
 {
-	SP_EXPECT_STR(host_commands_recognised("ls; spear-status && spear-knowledge x"),
-		      "spear-status");
-	SP_EXPECT(host_commands_recognised("grep spear-status f") == NULL);
-	SP_EXPECT(host_commands_recognised("./spear-status") == NULL);
+	SP_EXPECT_STR(host_commands_recognised("ls; spearka-status && spearka-knowledge x"),
+		      "spearka-status");
+	SP_EXPECT(host_commands_recognised("grep spearka-status f") == NULL);
+	SP_EXPECT(host_commands_recognised("./spearka-status") == NULL);
 }
 
 /**
@@ -27,19 +27,19 @@ static void test_words(void)
 	const char *problem;
 	Strv *words;
 
-	words = host_commands_words("spear-capability invoke a/b '{\"x\": 1}'", "spear-capability",
+	words = host_commands_words("spearka-capability invoke a/b '{\"x\": 1}'", "spearka-capability",
 				    &problem);
 	SP_EXPECT_STR(problem, "");
 	SP_EXPECT_INT(words->len, 4);
 	SP_EXPECT_STR(words->items[3], "{\"x\": 1}");
 
-	words = host_commands_words("spear-capability list | cat", "spear-capability", &problem);
-	SP_EXPECT_STR(problem, "spear-capability must be run on its own -- not in a pipeline, a "
+	words = host_commands_words("spearka-capability list | cat", "spearka-capability", &problem);
+	SP_EXPECT_STR(problem, "spearka-capability must be run on its own -- not in a pipeline, a "
 			       "list, a redirection or a substitution.");
 	SP_EXPECT_INT(words->len, 0);
 
-	host_commands_words("spear-capability 'open", "spear-capability", &problem);
-	SP_EXPECT_STR(problem, "spear-capability: No closing quotation.");
+	host_commands_words("spearka-capability 'open", "spearka-capability", &problem);
+	SP_EXPECT_STR(problem, "spearka-capability: No closing quotation.");
 }
 
 /**

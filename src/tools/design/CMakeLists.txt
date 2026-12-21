@@ -1,3 +1,3 @@
-spear_block(design tools)
+spearka_block(design tools)
 
 add_subdirectory(logo)

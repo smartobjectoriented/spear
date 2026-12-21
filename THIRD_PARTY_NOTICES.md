@@ -1,9 +1,9 @@
 # Third-party notices
 
-SPEAR is licensed under the Apache License 2.0 (see `LICENSE`). Parts of it
+SPEARKA is licensed under the Apache License 2.0 (see `LICENSE`). Parts of it
 are copied or adapted from the projects below, under their own licenses,
 whose notices are reproduced here as those licenses require. Source reuse
-does not make SPEAR depend on these projects at runtime: none of them is
+does not make SPEARKA depend on these projects at runtime: none of them is
 imported, installed or called.
 
 ## Hermes Agent
@@ -14,13 +14,13 @@ imported, installed or called.
   license header)
 - Copyright (c) 2025 Nous Research
 
-SPEAR is written in C. Each destination below is the C translation, function
-by function, of the file SPEAR first copied or adapted from the upstream
+SPEARKA is written in C. Each destination below is the C translation, function
+by function, of the file SPEARKA first copied or adapted from the upstream
 Python; the "Use" column records how that copy was made. The copies
 themselves were kept under `archive/client/` and remain in the repository's
 history (git show f48c3cf:archive/client/).
 
-| Upstream path | Use | SPEAR destination |
+| Upstream path | Use | SPEARKA destination |
 |---|---|---|
 | `tools/fuzzy_match.py` | copied unmodified | `src/client/agent/hermes/fuzzy_match.cpp` |
 | `tools/ansi_strip.py` | copied unmodified | `src/client/agent/hermes/ansi_strip.cpp` |
@@ -40,7 +40,7 @@ history (git show f48c3cf:archive/client/).
 
 `tools/fuzzy_match.py` states that its strategy chain was inspired by
 OpenCode (https://github.com/sst/opencode, MIT); that is a design credit in
-the upstream file, not code SPEAR took from OpenCode.
+the upstream file, not code SPEARKA took from OpenCode.
 
 ```
 MIT License
@@ -72,7 +72,7 @@ SOFTWARE.
 - Version: 1.2024.7, unmodified, as `doc/utils/plantuml.jar`
 - License: GPL-3.0-or-later; Copyright (C) 2009-2024 Arnaud Roques
 
-A build tool of the documentation, distributed beside SPEAR and not part of
+A build tool of the documentation, distributed beside SPEARKA and not part of
 it: Sphinx runs it to draw the UML chapter. `java -jar doc/utils/plantuml.jar
 -license` prints its notice; the corresponding source is at the upstream
 repository under the tag `v1.2024.7`.
@@ -81,6 +81,6 @@ repository under the tag `v1.2024.7`.
 
 Inspected (https://github.com/Mintplex-Labs/anything-llm, commit 0713f551,
 MIT, Copyright (c) Mintplex Labs Inc.; its `open-computer/` subproject is
-AGPL-3.0 and was not used). No code was copied: SPEAR's tool selection is a
+AGPL-3.0 and was not used). No code was copied: SPEARKA's tool selection is a
 deterministic task-type → toolset mapping, not AnythingLLM's cross-encoder
 reranker, which only activates above fifteen tools.

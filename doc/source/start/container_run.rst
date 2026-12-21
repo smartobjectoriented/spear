@@ -4,7 +4,7 @@
 Running the images
 ==================
 
-This chapter is for a colleague who has **never built SPEAR** and wants to use
+This chapter is for a colleague who has **never built SPEARKA** and wants to use
 it: pull the image, give it your checkouts and a model endpoint, and start
 asking.  How the image is made is in :ref:`container`; nothing here needs it.
 At the institute, skip to `Running the institute images`_: they bring their
@@ -44,7 +44,7 @@ registry and are for its members.  Each release publishes two of them:
    their retrieval index and the rules written for them;
 
 ``<version>-project``
-   the base and the trees of one project, with its ``spear-private``
+   the base and the trees of one project, with its ``spearka-private``
    (:ref:`container`).
 
 Log in with your GitLab account (a personal access token with the
@@ -77,17 +77,17 @@ container reaches it through an SSH tunnel you open on your machine.
 
 2. **Pull** the image, as above.
 
-3. **Get the launcher.** ``spear`` needs only docker, ssh and curl; it
+3. **Get the launcher.** ``spearka`` needs only docker, ssh and curl; it
    opens the tunnel, mounts your state and runs the image.  It is in the
    repository under ``scripts/docker/``, and inside the image; ``--install``
-   copies it to ``~/.local/bin`` and writes ``~/.config/spear/local.conf``
-   with the image's name, so that ``spear`` alone is enough afterwards:
+   copies it to ``~/.local/bin`` and writes ``~/.config/spearka/local.conf``
+   with the image's name, so that ``spearka`` alone is enough afterwards:
 
    .. code-block:: console
 
       $ IMAGE=reds-gitlab.heig-vd.ch:5050/reds-general/spear/spear:<version>-base
-      $ docker run --rm --entrypoint cat $IMAGE /opt/spear/spear > /tmp/spear
-      $ bash /tmp/spear --install --image $IMAGE
+      $ docker run --rm --entrypoint cat $IMAGE /opt/spearka/spearka > /tmp/spearka
+      $ bash /tmp/spearka --install --image $IMAGE
 
 4. **Run** it on the corpus you want to work in, by its path under
    ``/corpora``.  The tunnel to the inference server (port 8010 there, 8082
@@ -96,21 +96,21 @@ container reaches it through an SSH tunnel you open on your machine.
 
    .. code-block:: console
 
-      $ spear --reds <account>@<inference host> --key ~/.ssh/id_reds \
+      $ spearka --reds <account>@<inference host> --key ~/.ssh/id_reds \
             --corpus opencn/opencn-ng --ask
-      $ spear --list                       # every corpus and its path
+      $ spearka --list                       # every corpus and its path
 
    What does not change from one run to the next goes in a configuration
-   file rather than on every command line: ``~/.config/spear/local.conf``
-   (``$SPEAR_CONFIG_DIR/local.conf`` when that is set), one shell
-   assignment per line.  ``REDS_HOST`` and ``SPEAR_REDS_KEY`` there
-   save the two options above, ``SPEAR_IMAGE`` saves ``--image``.
+   file rather than on every command line: ``~/.config/spearka/local.conf``
+   (``$SPEARKA_CONFIG_DIR/local.conf`` when that is set), one shell
+   assignment per line.  ``REDS_HOST`` and ``SPEARKA_REDS_KEY`` there
+   save the two options above, ``SPEARKA_IMAGE`` saves ``--image``.
 
-   A project's own settings sit in its ``spear-private/local.conf``, read
+   A project's own settings sit in its ``spearka-private/local.conf``, read
    by the project's launcher after the personal file: ``REDS_HOST`` there
-   names the project's inference host, ``SPEAR_REDS_KEY`` (set with
+   names the project's inference host, ``SPEARKA_REDS_KEY`` (set with
    ``:=``) only a default key that a personal one overrides, and
-   ``SPEAR_IMAGE`` an image other than the one ``spear-private/image.env``
+   ``SPEARKA_IMAGE`` an image other than the one ``spearka-private/image.env``
    names.  The registry's ``registry-ca.crt`` sits beside them when the
    certificate is a site's own, so that a clone of the project is all it
    takes.  Steps 2 and 3 are then one command, to run again to update the
@@ -119,15 +119,15 @@ container reaches it through an SSH tunnel you open on your machine.
    .. code-block:: console
 
       $ cd <project>
-      $ spear-private/scripts/spear-client-setup.sh
-      $ . spear-private/env.sh
-      $ spear
+      $ spearka-private/scripts/spearka-client-setup.sh
+      $ . spearka-private/env.sh
+      $ spearka
 
    It trusts the certificate, logs in with your own account
-   (``SPEAR_REGISTRY_USER`` and ``SPEAR_REGISTRY_PASSWORD`` from the
+   (``SPEARKA_REGISTRY_USER`` and ``SPEARKA_REGISTRY_PASSWORD`` from the
    environment, else asked), pulls the image and installs the launcher.
-   Nothing of the project is copied to ``~/.config/spear``: the launcher
-   reads ``spear-private/local.conf`` on every start.
+   Nothing of the project is copied to ``~/.config/spearka``: the launcher
+   reads ``spearka-private/local.conf`` on every start.
 
    Without the launcher, the same run by hand:
 
@@ -136,47 +136,47 @@ container reaches it through an SSH tunnel you open on your machine.
       $ ssh -o IdentitiesOnly=yes -i ~/.ssh/id_reds -N -f \
             -L 8082:localhost:8010 <account>@<inference host>
 
-      $ mkdir -p ~/.local/state/spear
+      $ mkdir -p ~/.local/state/spearka
       $ docker run --rm -it \
             --cap-drop ALL --security-opt no-new-privileges \
             --memory 16g --memory-swap 16g --pids-limit 4096 \
             --network host \
             --user "$(id -u):$(id -g)" \
-            -e SPEAR_API_BASE=http://127.0.0.1:8082/v1 \
-            -e SPEAR_MODEL_NAME=qwen4 \
-            -e SPEAR_STATE_DIR=/state -e HOME=/state/home \
-            -v ~/.local/state/spear:/state \
+            -e SPEARKA_API_BASE=http://127.0.0.1:8082/v1 \
+            -e SPEARKA_MODEL_NAME=qwen4 \
+            -e SPEARKA_STATE_DIR=/state -e HOME=/state/home \
+            -v ~/.local/state/spearka:/state \
             -w /corpora/opencn/opencn-ng \
             reds-gitlab.heig-vd.ch:5050/reds-general/spear/spear:<version>-base --ask
 
    Docker is what bounds and confines the commands (:ref:`isolation`).  The
    launcher gives the container three quarters of the machine's memory;
-   ``SPEAR_DOCKER_MEMORY`` in the configuration file names another bound, and
-   the other ``SPEAR_DOCKER_*`` variables change the rest
+   ``SPEARKA_DOCKER_MEMORY`` in the configuration file names another bound, and
+   the other ``SPEARKA_DOCKER_*`` variables change the rest
    (:doc:`/using/configuration`).
 
    git works in the container as on the host, every command included
    (:doc:`/harness/security_model`): when ``SSH_AUTH_SOCK`` names your
-   ssh-agent, the launcher binds its socket at ``/run/spear/ssh-agent.sock``
+   ssh-agent, the launcher binds its socket at ``/run/spearka/ssh-agent.sock``
    (no private key is ever mounted) and your ``~/.ssh/known_hosts`` read-only,
    for ``GIT_SSH_COMMAND`` to trust; a host it does not know is accepted on
    first use into the state's home.  Your ``git config --global`` ``user.name``
    and ``user.email`` become ``GIT_AUTHOR_*`` and ``GIT_COMMITTER_*`` unless
-   your environment sets them.  ``SPEAR_DOCKER_SSH_AGENT=0`` keeps the agent
+   your environment sets them.  ``SPEARKA_DOCKER_SSH_AGENT=0`` keeps the agent
    out.  With a GitLab token configured (``client/GITLAB.md``), git over HTTPS
    to that GitLab authenticates with it.
 
    The paths under ``/corpora`` are those of the building machine, relative to
    its home: ``opencn/opencn-ng`` (and ``opencn/opencn-ng/linux/usr``),
    ``soo/so3/so3``, ``soo/so3/doc``, ``sye/sye_sol``,
-   ``pos/pos_sol/so3`` and so on; ``spear --list`` prints them all.
+   ``pos/pos_sol/so3`` and so on; ``spearka --list`` prints them all.
 
 5. **Work on your own checkout** rather than the baked copy: mount it at the
    same path, and it shadows the copy while the index keeps serving.
 
    .. code-block:: console
 
-      $ spear --reds <account>@<inference host> --key ~/.ssh/id_reds \
+      $ spearka --reds <account>@<inference host> --key ~/.ssh/id_reds \
             --mount ~/opencn/opencn-ng:opencn/opencn-ng --corpus opencn/opencn-ng --ask
 
    The index describes the baked revision; after large changes to your tree,
@@ -188,13 +188,13 @@ container reaches it through an SSH tunnel you open on your machine.
 
    .. code-block:: console
 
-      $ cd ~/src/my-checkout && spear
-      SPEAR image, in /corpora/<path of the corpus>
+      $ cd ~/src/my-checkout && spearka
+      SPEARKA image, in /corpora/<path of the corpus>
         corpus      <corpus name>
-        spear-chat  SPEAR on this tree (--ask, --safe, --auto)
-        spear-connect  SPEAR's checkout to ChatGPT (status, stop, restart, logs)
+        spearka-chat  SPEARKA on this tree (--ask, --safe, --auto)
+        spearka-connect  SPEARKA's checkout to ChatGPT (status, stop, restart, logs)
         claude      Claude Code on this tree, with the rules, skills and index of the corpus
-      spear:/corpora/<path of the corpus>$
+      spearka:/corpora/<path of the corpus>$
 
    The current directory is bound into the container.  When it is a checkout
    of one of the image's corpora, at the same path under your home as the
@@ -207,21 +207,21 @@ container reaches it through an SSH tunnel you open on your machine.
 
    Three commands are there:
 
-   ``spear-chat``
-      SPEAR, as the steps above start it.  It needs a model: the inference
+   ``spearka-chat``
+      SPEARKA, as the steps above start it.  It needs a model: the inference
       host, or a hosted one named in the configuration file, in which case no
       tunnel is opened.
 
       .. code-block:: console
 
-         $ cat ~/.config/spear/local.conf
-         SPEAR_IMAGE=<registry>/spear:<version>-<entity>
-         SPEAR_PROVIDER=anthropic
-         SPEAR_MODEL=<model name>
+         $ cat ~/.config/spearka/local.conf
+         SPEARKA_IMAGE=<registry>/spearka:<version>-<entity>
+         SPEARKA_PROVIDER=anthropic
+         SPEARKA_MODEL=<model name>
          ANTHROPIC_API_KEY=<key>
 
-   ``spear-connect``
-      When the container has the SPEAR checkout bound (``SPEAR_SOURCE``,
+   ``spearka-connect``
+      When the container has the SPEARKA checkout bound (``SPEARKA_SOURCE``,
       ``/opt/llm/spear`` by default), opening a shell also starts the
       ChatGPT session bridge and tunnel quietly in the background
       (:doc:`/using/supervision`); the container's own PID-1 shell stops them on exit; an additional shell does not own their lifecycle.  The command
@@ -234,17 +234,17 @@ container reaches it through an SSH tunnel you open on your machine.
       it asks you to log in with your own account on the first run, and the
       login stays in your state volume.  The rules and skills that apply to
       the corpus are laid out in the container's home, never in your tree,
-      and the corpus index is its ``spear-corpus`` MCP server
+      and the corpus index is its ``spearka-corpus`` MCP server
       (:ref:`mcp_server`).
 
-      It works from the knowledge base ``spear-chat`` works from, and gets it
+      It works from the knowledge base ``spearka-chat`` works from, and gets it
       the same way:
 
       .. list-table::
          :header-rows: 1
          :widths: 34 66
 
-         * - What a SPEAR request starts from
+         * - What a SPEARKA request starts from
            - How Claude Code gets it
          * - the rules of the knowledge layers that apply to the corpus, the rules
              learned with ``/recall``, the corpus's map, the project's
@@ -256,18 +256,18 @@ container reaches it through an SSH tunnel you open on your machine.
            - printed by a hook on every prompt; ``search_corpus`` searches
              further
          * - the knowledge recorded for the workspace
-           - printed by the same hook; ``spear-knowledge`` lists the
+           - printed by the same hook; ``spearka-knowledge`` lists the
              records and proposes new ones
 
       Retrieval is not left to the model's choice in either: the hook runs
-      SPEAR's own search on each prompt.  ``/memory``, ``/skills`` and
+      SPEARKA's own search on each prompt.  ``/memory``, ``/skills`` and
       ``/mcp`` show, inside Claude Code, what a session was given.  A prompt
       is given at most what Claude Code reads in full, some 10 000
       characters: the knowledge, then as many passages as fit.
 
-      **From an editor.**  ``spear --vscode`` sets up a VS Code that stays on
+      **From an editor.**  ``spearka --vscode`` sets up a VS Code that stays on
       your machine (:ref:`vscode`).  To run VS Code's server in the container
-      instead, its name is ``spear-<tree>-<n>``:
+      instead, its name is ``spearka-<tree>-<n>``:
       attach to it (*Dev Containers: Attach to Running Container*),
       open the tree, and install the Claude Code extension in the container.
       The extension starts its own copy of the program, which reads the same
@@ -280,11 +280,11 @@ container reaches it through an SSH tunnel you open on your machine.
 
    .. code-block:: console
 
-      $ scripts/docker/add-claude.sh <registry>/spear:<version>-<entity>
+      $ scripts/docker/add-claude.sh <registry>/spearka:<version>-<entity>
 
-   **Your browser.**  The image carries the browser stack, and ``spear``
-   copies the SPEAR Chrome extension to
-   ``~/.local/share/spear-chrome/extension``; it says so when you have to
+   **Your browser.**  The image carries the browser stack, and ``spearka``
+   copies the SPEARKA Chrome extension to
+   ``~/.local/share/spearka-chrome/extension``; it says so when you have to
    load it — once, unpacked, in ``chrome://extensions`` — or reload it after
    an update.  A session in ``--ask`` or ``--auto`` can then drive your
    Chrome: on its first browser action the launcher opens the extension's
@@ -294,25 +294,25 @@ container reaches it through an SSH tunnel you open on your machine.
 7. **Hand your work on** as an image.  The corpora added with ``/corpus
    add`` are in your machine's registry (:ref:`machine_corpora`); what a
    session indexes and records stays in your state directory
-   (``~/.local/state/spear``): the index ``/reindex`` builds, the knowledge
+   (``~/.local/state/spearka``): the index ``/reindex`` builds, the knowledge
    you accepted, the skills that were saved and the rules taught with
    ``/recall``.  ``--build`` writes all of it into a new image, on top of
    everything the image you run already holds:
 
    .. code-block:: console
 
-      $ spear --build <registry>/spear:<version>-<name>
+      $ spearka --build <registry>/spearka:<version>-<name>
          registry  1 added: <corpus>
          index     <collection>  (<n> chunks)
          knowledge <n> active records
          skills    1 added: <skill>
          rules     <n> learned
-      built <registry>/spear:<version>-<name>
+      built <registry>/spearka:<version>-<name>
 
    Both assistants then start from it: a colleague who runs the new image
-   gets these additions in ``spear-chat`` and in ``claude`` alike.  Knowledge
+   gets these additions in ``spearka-chat`` and in ``claude`` alike.  Knowledge
    an assistant only proposed stays behind until you accept it
-   (``/knowledge accept <id>`` in ``spear-chat``).
+   (``/knowledge accept <id>`` in ``spearka-chat``).
 
    The source trees are not copied.  A corpus whose tree is under your home
    is named by its path relative to it, so whoever runs the new image from a
@@ -323,7 +323,7 @@ container reaches it through an SSH tunnel you open on your machine.
 
 The ``--ask`` at the end is the permission mode (:ref:`usage`): confirm each
 edit and command.  ``--safe`` is read-only, ``--auto`` runs without asking.
-Everything a session accumulates stays in ``~/.local/state/spear`` on your machine.
+Everything a session accumulates stays in ``~/.local/state/spearka`` on your machine.
 
 .. _machine_corpora:
 
@@ -331,36 +331,36 @@ The corpora of this machine
 ===========================
 
 Adding a corpus is declaring a tree in the registry of your machine,
-``projects.json`` of the configuration directory (``SPEAR_CONFIG_DIR``, else
-``$XDG_CONFIG_HOME/spear``, else ``~/.config/spear``):
+``projects.json`` of the configuration directory (``SPEARKA_CONFIG_DIR``, else
+``$XDG_CONFIG_HOME/spearka``, else ``~/.config/spearka``):
 
 .. code-block:: console
 
-   $ spear-chat corpus add my-driver ~/work/my-driver
+   $ spearka-chat corpus add my-driver ~/work/my-driver
 
-At every start ``spear`` binds each tree of that registry that exists on this
+At every start ``spearka`` binds each tree of that registry that exists on this
 machine into the container **at its own path**, read-write like the current
 directory, so the paths of the registry hold inside as they do outside.  A
 relative path is rooted where the harness roots it on this machine:
-``SPEAR_CORPUS_ROOT``, else the SPEAR checkout.  A tree inside another bind
+``SPEARKA_CORPUS_ROOT``, else the SPEARKA checkout.  A tree inside another bind
 is left to it, and a tree this machine does not have is passed over; the
 session counts it at start among the corpora that are not mounted.  A tree
 is refused, with one line saying why, when it would cover the image
-(``/opt/spear``, ``/corpora``), the state (``/state`` or the state
+(``/opt/spearka``, ``/corpora``), the state (``/state`` or the state
 directory), the configuration directory, a system directory, or the whole
 home.
 
 The registry file itself is bound read-write at
-``/opt/spear/machine-registry.json`` (``SPEAR_MACHINE_REGISTRY``).  The
+``/opt/spearka/machine-registry.json`` (``SPEARKA_MACHINE_REGISTRY``).  The
 container reads the image's registry first, which wins on a name, then this
 one, which adds names, then the knowledge layers'.  ``/corpus add`` in the
 container writes this file, so what it declares is declared on your
 machine: a directory bound at its own path, the current one included, can
 be added there.  A tree the container does not have, or one that exists only
 in it (under ``/corpora``, for instance), cannot: declare it on the host and
-start ``spear`` again.
+start ``spearka`` again.
 
-``SPEAR_DOCKER_REGISTRY_MOUNTS=0`` in ``local.conf`` binds neither the trees
+``SPEARKA_DOCKER_REGISTRY_MOUNTS=0`` in ``local.conf`` binds neither the trees
 nor the registry.
 
 A registry a container session kept in the state directory
@@ -413,23 +413,23 @@ To see the list an image expects, ask it:
 .. code-block:: console
 
    $ docker run --rm --entrypoint cat ghcr.io/spearka/spearka:<version>-public \
-         /opt/spear/client/projects.json
+         /opt/spearka/client/projects.json
 
 Running it
 ==========
 
 .. code-block:: console
 
-   $ mkdir -p ~/.local/state/spear
+   $ mkdir -p ~/.local/state/spearka
    $ docker run --rm -it \
          --cap-drop ALL --security-opt no-new-privileges \
          --memory 2g --memory-swap 2g --pids-limit 256 --cpus 8 \
          --network host \
          --user "$(id -u):$(id -g)" \
-         -e SPEAR_API_BASE=http://127.0.0.1:8080/v1 \
-         -e SPEAR_STATE_DIR=/state -e HOME=/state/home \
-         -e SPEAR_DB_PATH=/state/vector-store \
-         -v ~/.local/state/spear:/state \
+         -e SPEARKA_API_BASE=http://127.0.0.1:8080/v1 \
+         -e SPEARKA_STATE_DIR=/state -e HOME=/state/home \
+         -e SPEARKA_DB_PATH=/state/vector-store \
+         -v ~/.local/state/spearka:/state \
          -v ~/soo:/corpora/soo \
          -w /corpora/soo/so3/so3 \
          ghcr.io/spearka/spearka:<version>-public
@@ -445,14 +445,14 @@ Each line has a reason:
    One bound for the container as a whole — the harness, its index and every
    command — with no escape into swap.
 
-``--network host`` and ``SPEAR_API_BASE``
+``--network host`` and ``SPEARKA_API_BASE``
    The model endpoint.  With host networking ``127.0.0.1`` means your machine,
    so a server — or an SSH tunnel to one — listening locally is reachable as is.
 
 ``--user`` and the state volume
    Conversations, :term:`workspace knowledge`, the audit trail and — through
-   ``SPEAR_DB_PATH`` — the retrieval index you build are written to
-   ``~/.local/state/spear`` as you, and survive the container.  Without the volume
+   ``SPEARKA_DB_PATH`` — the retrieval index you build are written to
+   ``~/.local/state/spearka`` as you, and survive the container.  Without the volume
    they are lost when it exits.
 
 ``-v ~/soo:/corpora/soo`` and ``-w``
@@ -460,9 +460,9 @@ Each line has a reason:
    The working directory picks the corpus the session opens on.
 
 Anything after the image name goes to the :term:`harness` unchanged, as it would to
-``spear-chat``, e.g. ``--auto``, ``--fresh`` or ``--temp 0.1`` (:ref:`usage`).
+``spearka-chat``, e.g. ``--auto``, ``--fresh`` or ``--temp 0.1`` (:ref:`usage`).
 The launcher's own backend flags — ``--reds``, ``--local`` — do not apply: the
-endpoint is ``SPEAR_API_BASE``.
+endpoint is ``SPEARKA_API_BASE``.
 
 The first session: indexing
 ===========================
@@ -499,4 +499,4 @@ When something is wrong
 
 The chat opens but every answer fails
    The endpoint is not reachable from the container: check
-   ``curl $SPEAR_API_BASE/models`` on the host.
+   ``curl $SPEARKA_API_BASE/models`` on the host.

@@ -1,4 +1,4 @@
-' Shared look of the SPEAR UML diagrams.
+' Shared look of the SPEARKA UML diagrams.
 skinparam shadowing false
 skinparam defaultFontName Helvetica
 skinparam defaultFontSize 12

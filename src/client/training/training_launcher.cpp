@@ -55,13 +55,13 @@ static const char PREPARE_REMOTE_SCRIPT[] =
 	"case \"$remote\" in \"$root\"/jobs/\"$job\") ;; *) exit 41;; esac\n"
 	"umask 077\n"
 	"mkdir -p \"$remote/bundle\" \"$remote/output\" \"$remote/logs\" \"$remote/state\"\n"
-	"printf '%s\\n' \"$job\" > \"$remote/.spear-training-job\"\n";
+	"printf '%s\\n' \"$job\" > \"$remote/.spearka-training-job\"\n";
 
 static const char PREFLIGHT_SCRIPT[] =
 	"set -eu\n"
 	"root=$1; job=$2; remote=$3; ax=$4; config=$5; examples=$6; bundle_sum=$7; visible=$8\n"
 	"case \"$remote\" in \"$root\"/jobs/\"$job\") ;; *) exit 41;; esac\n"
-	"test \"$(cat \"$remote/.spear-training-job\")\" = \"$job\"\n"
+	"test \"$(cat \"$remote/.spearka-training-job\")\" = \"$job\"\n"
 	"cd \"$remote/bundle\"\n"
 	"if test -n \"$visible\"; then export CUDA_VISIBLE_DEVICES=\"$visible\"; fi\n"
 	"actual=$(sha256sum checksums.sha256 | awk '{print $1}')\n"
@@ -73,8 +73,8 @@ static const char START_SCRIPT[] =
 	"set -eu\n"
 	"        root=$1; job=$2; remote=$3; ax=$4; config=$5; visible=$6\n"
 	"case \"$remote\" in \"$root\"/jobs/\"$job\") ;; *) exit 41;; esac\n"
-	"test \"$(cat \"$remote/.spear-training-job\")\" = \"$job\"\n"
-	"cat > \"$remote/run.sh\" <<'SPEAR_RUN'\n"
+	"test \"$(cat \"$remote/.spearka-training-job\")\" = \"$job\"\n"
+	"cat > \"$remote/run.sh\" <<'SPEARKA_RUN'\n"
 	"#!/bin/sh\n"
 	"set -u\n"
 	"remote=$1; ax=$2; config=$3\n"
@@ -91,7 +91,7 @@ static const char START_SCRIPT[] =
 	"mv \"state/.exit_code.$$\" state/exit_code\n"
 	"date -u +%Y-%m-%dT%H:%M:%SZ > state/completed_at\n"
 	"exit \"$code\"\n"
-	"SPEAR_RUN\n"
+	"SPEARKA_RUN\n"
 	"chmod 700 \"$remote/run.sh\"\n"
 	"nohup setsid \"$remote/run.sh\" \"$remote\" \"$ax\" \"$config\" \"$visible\" </dev/null "
 		">/dev/null 2>&1 &\n"
@@ -102,7 +102,7 @@ static const char STATUS_SCRIPT[] =
 	"set -eu\n"
 	"root=$1; job=$2; remote=$3; expected=$4\n"
 	"case \"$remote\" in \"$root\"/jobs/\"$job\") ;; *) exit 41;; esac\n"
-	"test \"$(cat \"$remote/.spear-training-job\" 2>/dev/null || true)\" = \"$job\" || { "
+	"test \"$(cat \"$remote/.spearka-training-job\" 2>/dev/null || true)\" = \"$job\" || { "
 		"printf 'identity=invalid\\n'; exit 0; }\n"
 	"test -f \"$remote/state/started_at\" && printf 'started_at=%s\\n' \"$(cat "
 		"\"$remote/state/started_at\")\"\n"
@@ -114,13 +114,13 @@ static const char STATUS_SCRIPT[] =
 		"true)\" = \"$expected\" && kill -0 -- \"-$expected\" 2>/dev/null; then\n"
 	" printf 'running=1\\n'\n"
 	"else printf 'lost=1\\n'; fi\n"
-	"tail -n 50 \"$remote/logs/train.log\" 2>/dev/null | sed 's/^/SPEAR_LOG:/' || true\n";
+	"tail -n 50 \"$remote/logs/train.log\" 2>/dev/null | sed 's/^/SPEARKA_LOG:/' || true\n";
 
 static const char STOP_SCRIPT[] =
 	"set -eu\n"
 	"root=$1; job=$2; remote=$3; expected=$4; timeout=$5\n"
 	"case \"$remote\" in \"$root\"/jobs/\"$job\") ;; *) exit 41;; esac\n"
-	"test \"$(cat \"$remote/.spear-training-job\")\" = \"$job\"\n"
+	"test \"$(cat \"$remote/.spearka-training-job\")\" = \"$job\"\n"
 	"actual=$(cat \"$remote/state/pgid\")\n"
 	"test \"$actual\" = \"$expected\"\n"
 	"case \"$actual\" in ''|*[!0-9]*) exit 42;; esac\n"
@@ -135,7 +135,7 @@ static const char LOGS_SCRIPT[] =
 	"set -eu\n"
 	"root=$1; job=$2; remote=$3; lines=$4\n"
 	"case \"$remote\" in \"$root\"/jobs/\"$job\") ;; *) exit 41;; esac\n"
-	"test \"$(cat \"$remote/.spear-training-job\")\" = \"$job\"\n"
+	"test \"$(cat \"$remote/.spearka-training-job\")\" = \"$job\"\n"
 	"tail -n \"$lines\" \"$remote/logs/train.log\" 2>/dev/null || true\n";
 
 /**
@@ -1304,7 +1304,7 @@ static char *expected_group(const TrainingJob *job)
  * unreadable value is dropped rather than reported wrongly. The last
  * occurrence is the most recent progress reported.
  *
- * @param output  Status script output, log lines prefixed with SPEAR_LOG:.
+ * @param output  Status script output, log lines prefixed with SPEARKA_LOG:.
  * @return Dict of the figures found among loss, step, epoch and learning_rate.
  */
 
@@ -1328,8 +1328,8 @@ static sp_val *parse_metrics(const char *output)
 	size_t i;
 
 	for (i = 0; i < lines->len; i++) {
-		if (sp_startswith(lines->items[i], "SPEAR_LOG:"))
-			log->push(lines->items[i] + strlen("SPEAR_LOG:"));
+		if (sp_startswith(lines->items[i], "SPEARKA_LOG:"))
+			log->push(lines->items[i] + strlen("SPEARKA_LOG:"));
 	}
 
 	text = sp_cpslice(sp_join("\n", log), -16000, SP_END);

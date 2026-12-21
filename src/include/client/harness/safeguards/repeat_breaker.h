@@ -56,7 +56,7 @@ public:
 	/**
 	 * @brief Identical successful calls in a row that stop a turn.
 	 *
-	 * Read once from SPEAR_SUCCESS_REPEATS; 4 when the variable is unset.
+	 * Read once from SPEARKA_SUCCESS_REPEATS; 4 when the variable is unset.
 	 *
 	 * @return The limit; 0 with a pending error on failure.
 	 * @exception ValueError when the variable is not an integer.

@@ -42,8 +42,8 @@ static void init(void)
 	};
 	size_t i;
 
-	source = sp_strdup(sp_env_get("SPEAR_EVAL_COLLECTION", ""));
-	questions = sp_strdup(sp_env_get("SPEAR_EVAL_QUESTIONS", ""));
+	source = sp_strdup(sp_env_get("SPEARKA_EVAL_COLLECTION", ""));
+	questions = sp_strdup(sp_env_get("SPEARKA_EVAL_QUESTIONS", ""));
 	models = Map::create();
 
 	for (i = 0; i < SP_ARRAY_LEN(table); i++)
@@ -69,7 +69,7 @@ const char *bench_embedders_here(void)
 /**
  * @brief Gives the collection whose chunks are embedded again.
  *
- * @return SPEAR_EVAL_COLLECTION as first read, "" when unset.
+ * @return SPEARKA_EVAL_COLLECTION as first read, "" when unset.
  */
 
 const char *bench_embedders_source(void)
@@ -82,7 +82,7 @@ const char *bench_embedders_source(void)
 /**
  * @brief Gives the file of the question set.
  *
- * @return SPEAR_EVAL_QUESTIONS as first read, "" when unset.
+ * @return SPEARKA_EVAL_QUESTIONS as first read, "" when unset.
  */
 
 const char *bench_embedders_questions(void)
@@ -813,8 +813,8 @@ int bench_embedders_main(int argc, char **argv)
 		}
 
 		if (sp_empty(bench_embedders_source()) || sp_empty(bench_embedders_questions())) {
-			fprintf(stderr, "bench_embedders: set SPEAR_EVAL_COLLECTION and "
-					"SPEAR_EVAL_QUESTIONS\n");
+			fprintf(stderr, "bench_embedders: set SPEARKA_EVAL_COLLECTION and "
+					"SPEARKA_EVAL_QUESTIONS\n");
 
 			return 1;
 		}

@@ -3,23 +3,23 @@
 /*
  * The rules and skills of this install, laid out for Claude Code.
  *
- * SPEAR injects a corpus's rules on every request and offers it the skills
+ * SPEARKA injects a corpus's rules on every request and offers it the skills
  * whose scope matches. Claude Code has the same two notions under other
- * names, so a project tree can carry them without SPEAR running at all:
+ * names, so a project tree can carry them without SPEARKA running at all:
  *
- *   .claude/rules/spear-<rule>.md        loaded with the project's memory
+ *   .claude/rules/spearka-<rule>.md        loaded with the project's memory
  *   .claude/skills/<skill>/SKILL.md      offered by description
  *
  * The export is a tar on the standard output unless a directory is named.
  * Only what applies to the named corpus is written; without --corpus, only
  * what applies to every tree. A rule scoped to a path of this machine is left
- * out. What a SPEAR turn is shown beside the rule directory goes along, each
+ * out. What a SPEARKA turn is shown beside the rule directory goes along, each
  * as a rule of its own:
  *
- *   spear.learned.md          the rules learned on this machine
- *   spear.corpus-map.md       the corpus's map, the tree's own or the shipped one
- *   spear.project.md          what the project declares: identity, build, test
- *   spear.knowledge-base.md   what reaches a request by itself, and the tools
+ *   spearka.learned.md          the rules learned on this machine
+ *   spearka.corpus-map.md       the corpus's map, the tree's own or the shipped one
+ *   spearka.project.md          what the project declares: identity, build, test
+ *   spearka.knowledge-base.md   what reaches a request by itself, and the tools
  *
  * Throughout this header `files` is a map from a path relative to the project
  * tree to the file's text (const char *).
@@ -34,7 +34,7 @@
  * @brief Prefix of an exported rule's file name.
  */
 
-#define CLAUDE_EXPORT_RULE_PREFIX "spear-"
+#define CLAUDE_EXPORT_RULE_PREFIX "spearka-"
 
 /**
  * @brief Name of the map a tree carries for its own corpus.
@@ -127,7 +127,7 @@ int claude_export_corpus_map(const char *tree, const char *root, const char *cor
 			     const Strv *roots, const char **label, const char **text);
 
 /**
- * @brief Writes the rule that says what this session shares with SPEAR and how it arrives.
+ * @brief Writes the rule that says what this session shares with SPEARKA and how it arrives.
  *
  * @param corpus  The corpus name; NULL or "" for an unregistered tree.
  * @return The rule's text.
@@ -160,7 +160,7 @@ int claude_export_write_tar(const Map *files, FILE *out);
 int claude_export_write_tree(const Map *files, const char *directory);
 
 /**
- * @brief Entry point of spear-chat claude export.
+ * @brief Entry point of spearka-chat claude export.
  *
  * `--corpus NAME` selects what is exported, `--tree DIR` the working
  * directory whose map is read (the current one by default), `--out DIR` a

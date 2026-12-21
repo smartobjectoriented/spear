@@ -185,7 +185,7 @@ static char *read_conf(const char *path)
  * @brief Pins the GPU work of this process and of its children on one card.
  *
  * Leaves an explicit CUDA_VISIBLE_DEVICES alone. Otherwise exports the UUID
- * of SPEAR_GPU_UUID, else the one written in embedding_gpu_conf(): a UUID
+ * of SPEARKA_GPU_UUID, else the one written in embedding_gpu_conf(): a UUID
  * rather than an index, which changes with the enumeration order. Applied
  * before the first vector of the process is computed; calling it again is
  * harmless.
@@ -199,7 +199,7 @@ void embedding_pin_gpu(void)
 	if (!sp_empty(sp_env_get("CUDA_VISIBLE_DEVICES", NULL)))
 		return;
 
-	uuid = sp_env_get("SPEAR_GPU_UUID", NULL);
+	uuid = sp_env_get("SPEARKA_GPU_UUID", NULL);
 	if (sp_empty(uuid)) {
 		char *text = read_conf(embedding_gpu_conf());
 
@@ -226,14 +226,14 @@ static void pin_gpu_once(void)
  * A name that is not in the registry is reported once on the standard
  * error, unless it is a former name of the default.
  *
- * @return SPEAR_EMBED_MODEL, else the content of embedding_active_conf();
+ * @return SPEARKA_EMBED_MODEL, else the content of embedding_active_conf();
  *         EMBEDDING_DEFAULT when neither names a model of the registry.
  */
 
 const char *embedding_active_model(void)
 {
 	static bool warned;
-	const char *m = sp_env_get("SPEAR_EMBED_MODEL", NULL);
+	const char *m = sp_env_get("SPEARKA_EMBED_MODEL", NULL);
 
 	if (sp_empty(m)) {
 		char *text = read_conf(embedding_active_conf());
@@ -374,7 +374,7 @@ static bool cuda_available(void)
  * @brief Chooses the device a use runs on, the key the model is kept under.
  *
  * Indexing takes the GPU; querying stays on the CPU, one sentence per turn.
- * SPEAR_EMBED_DEVICE forces either one.
+ * SPEARKA_EMBED_DEVICE forces either one.
  *
  * @param for_indexing  Whether the use is indexing.
  * @return "cuda", "cpu" or the forced value.
@@ -382,7 +382,7 @@ static bool cuda_available(void)
 
 static const char *device(bool for_indexing)
 {
-	const char *forced = sp_env_get("SPEAR_EMBED_DEVICE", NULL);
+	const char *forced = sp_env_get("SPEARKA_EMBED_DEVICE", NULL);
 
 	if (!sp_empty(forced))
 		return forced;
@@ -456,7 +456,7 @@ bool embedding_loaded(const char *model, bool for_indexing)
 /**
  * @brief Gives the embedding endpoint.
  *
- * @return SPEAR_EMBED_URL, else the first line of embedding_url_conf(),
+ * @return SPEARKA_EMBED_URL, else the first line of embedding_url_conf(),
  *         stripped: the base URL of a server answering /v1/embeddings. NULL
  *         when neither names one.
  */
@@ -759,7 +759,7 @@ VectorStoreVectors *embedding_endpoint_embed(const Strv *texts,
 /**
  * @brief Gives the ssh destination indexing is offloaded to.
  *
- * SPEAR_EMBED_REMOTE wins when it is set, even empty, which disables the
+ * SPEARKA_EMBED_REMOTE wins when it is set, even empty, which disables the
  * offload here; else the first line of embedding_remote_conf(). Queries are
  * never sent there.
  *
@@ -771,8 +771,8 @@ const char *embedding_remote_target(void)
 	char *text;
 	Strv *lines;
 
-	if (sp_env_has("SPEAR_EMBED_REMOTE")) {
-		char *v = sp_strip(sp_env_get("SPEAR_EMBED_REMOTE", ""));
+	if (sp_env_has("SPEARKA_EMBED_REMOTE")) {
+		char *v = sp_strip(sp_env_get("SPEARKA_EMBED_REMOTE", ""));
 
 		return sp_empty(v) ? NULL : v;
 	}
@@ -791,7 +791,7 @@ const char *embedding_remote_target(void)
 /**
  * @brief Gives the extra ssh options of the offload.
  *
- * @return The words of SPEAR_EMBED_REMOTE_SSH_OPTS when it is set; else
+ * @return The words of SPEARKA_EMBED_REMOTE_SSH_OPTS when it is set; else
  *         those of embedding_remote_conf() after its first line, with the
  *         environment variables expanded; else an empty vector.
  */
@@ -800,8 +800,8 @@ Strv *embedding_remote_ssh_opts(void)
 {
 	char *text, *nl;
 
-	if (sp_env_has("SPEAR_EMBED_REMOTE_SSH_OPTS"))
-		return sp_split(sp_env_get("SPEAR_EMBED_REMOTE_SSH_OPTS", ""), NULL);
+	if (sp_env_has("SPEARKA_EMBED_REMOTE_SSH_OPTS"))
+		return sp_split(sp_env_get("SPEARKA_EMBED_REMOTE_SSH_OPTS", ""), NULL);
 
 	text = read_conf(embedding_remote_conf());
 	if (text) {
@@ -839,7 +839,7 @@ Strv *embedding_remote_ssh(const char *target)
 /**
  * @brief Gives the worker command to run on the remote host.
  *
- * SPEAR_EMBED_REMOTE_CMD, else the lines of embedding_remote_cmd_conf()
+ * SPEARKA_EMBED_REMOTE_CMD, else the lines of embedding_remote_cmd_conf()
  * that are neither blank nor comments, split as a shell would. There is no
  * built-in default: where the worker lives is a property of the host.
  *
@@ -850,7 +850,7 @@ Strv *embedding_remote_ssh(const char *target)
 
 Strv *embedding_remote_command(void)
 {
-	const char *raw = sp_env_get("SPEAR_EMBED_REMOTE_CMD", NULL);
+	const char *raw = sp_env_get("SPEARKA_EMBED_REMOTE_CMD", NULL);
 	Strv *argv;
 
 	if (!raw) {
@@ -984,6 +984,7 @@ struct sp_bytes embedding_protocol_request(const Strv *texts, const sp_val *sema
 		request = spv_dict();
 
 	spv_set(request, EMBED_PROTOCOL_VERSION_KEY, spv_int(EMBED_PROTOCOL_VERSION));
+	spv_set(request, EMBED_PROTOCOL_FORMER_KEY, spv_int(EMBED_PROTOCOL_VERSION));
 	spv_set(request, "texts", spv_from_strv(texts));
 	text = sp_json_dumps(request);
 	out.data = (const uint8_t *)text;
@@ -1003,7 +1004,7 @@ static void *not_a_worker(const char *target)
 {
 	return sp_raise(&RemoteEmbeddingError,
 			"remote embedding on %s returned no protocol header — the command ran, but it "
-			"is not a SPEAR embedding worker",
+			"is not a SPEARKA embedding worker",
 			target);
 }
 
@@ -1048,10 +1049,10 @@ VectorStoreVectors *embedding_protocol_response(const uint8_t *raw, size_t raw_l
 		return static_cast<VectorStoreVectors*>(not_a_worker(target));
 	}
 
-	if (!spv_is_dict(header) || !spv_has(header, EMBED_PROTOCOL_VERSION_KEY))
+	version = EmbedProtocol::version_of(header);
+	if (!version)
 		return static_cast<VectorStoreVectors*>(not_a_worker(target));
 
-	version = spv_get(header, EMBED_PROTOCOL_VERSION_KEY);
 	if (!spv_eq(version, spv_int(EMBED_PROTOCOL_VERSION)))
 		return static_cast<VectorStoreVectors*>(sp_raise(&RemoteEmbeddingError,
 				"protocol version mismatch with the worker on %s: it speaks version %s "
@@ -1098,7 +1099,7 @@ VectorStoreVectors *embedding_protocol_response(const uint8_t *raw, size_t raw_l
 /**
  * @brief Sends texts to the remote worker and reads their vectors back.
  *
- * One ssh invocation per SPEAR_EMBED_REMOTE_BATCH texts (20000 by default),
+ * One ssh invocation per SPEARKA_EMBED_REMOTE_BATCH texts (20000 by default),
  * so memory stays bounded on both ends and a long index reports progress.
  *
  * @param texts       Texts to embed.
@@ -1112,7 +1113,7 @@ VectorStoreVectors *embedding_protocol_response(const uint8_t *raw, size_t raw_l
  *            ssh cannot be run, the worker exits non-zero or its answer is
  *            refused.
  * @exception KeyError when the registry does not have the model.
- * @exception ValueError when SPEAR_EMBED_REMOTE_BATCH is not a number.
+ * @exception ValueError when SPEARKA_EMBED_REMOTE_BATCH is not a number.
  */
 
 VectorStoreVectors *embedding_embed_remote(const Strv *texts,
@@ -1134,7 +1135,7 @@ VectorStoreVectors *embedding_embed_remote(const Strv *texts,
 
 		return static_cast<VectorStoreVectors*>(sp_raise(&RemoteEmbeddingError,
 				"remote embedding is configured for %s, but the worker command is not. "
-				"Set SPEAR_EMBED_REMOTE_CMD, or write the command in %s.",
+				"Set SPEARKA_EMBED_REMOTE_CMD, or write the command in %s.",
 				target, embedding_remote_cmd_conf()));
 	}
 
@@ -1150,7 +1151,7 @@ VectorStoreVectors *embedding_embed_remote(const Strv *texts,
 	 * to amortise the load.
 	 */
 
-	step_text = sp_env_get("SPEAR_EMBED_REMOTE_BATCH", "20000");
+	step_text = sp_env_get("SPEARKA_EMBED_REMOTE_BATCH", "20000");
 	if (!sp_parse_int(sp_strip(step_text), &step))
 		return static_cast<VectorStoreVectors*>(sp_raise(&ValueError, "invalid literal for int() with base 10: %s",
 				sp_repr(step_text)));

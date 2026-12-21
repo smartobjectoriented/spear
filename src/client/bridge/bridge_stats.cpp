@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * One-shot statistics on a SPEAR session the ChatGPT bridge drives: the
+ * One-shot statistics on a SPEARKA session the ChatGPT bridge drives: the
  * session picked, its recorded tool calls counted by status, and the summary
  * printed. It reads through the bridge's read-only tools and never acts.
  */
@@ -316,7 +316,7 @@ int bridge_stats_stats(Client *client, const char *session, FILE *out)
 }
 
 /**
- * @brief Runs "spear-connect stats".
+ * @brief Runs "spearka-connect stats".
  *
  * @param argc  Number of arguments, the program name included.
  * @param argv  [SESSION_ID] [--state-dir DIR] [--url URL].
@@ -326,8 +326,8 @@ int bridge_stats_stats(Client *client, const char *session, FILE *out)
 int bridge_stats_main(int argc, char **argv)
 {
 	struct sp_args_parser_opt popts = {
-		.prog = "spear-connect stats",
-		.description = "One-shot statistics on a SPEAR session the bridge drives "
+		.prog = "spearka-connect stats",
+		.description = "One-shot statistics on a SPEARKA session the bridge drives "
 			       "(read-only).",
 	};
 	Args *parser = Args::create(&popts);
@@ -340,9 +340,9 @@ int bridge_stats_main(int argc, char **argv)
 		.help = "a bridge session id; default: the newest running one, else the "
 			"newest one at all" }));
 	parser->add("--state-dir", SP_TEMP(struct sp_args_opt, {
-		.dflt = spv_str(sp_env_get("SPEAR_STATE_DIR", "/state")) }));
+		.dflt = spv_str(sp_env_get("SPEARKA_STATE_DIR", "/state")) }));
 	parser->add("--url", SP_TEMP(struct sp_args_opt, {
-		.dflt = spv_str(sp_env_get("SPEAR_BRIDGE_URL", bridge_watch_default_url())) }));
+		.dflt = spv_str(sp_env_get("SPEARKA_BRIDGE_URL", bridge_watch_default_url())) }));
 	args = parser->parse_argv(argc, argv);
 
 	if (!args)
@@ -368,7 +368,7 @@ int bridge_stats_main(int argc, char **argv)
 	}
 
 	if (sp_err_is(&StatsError) || sp_err_is(&WatchError)) {
-		fprintf(stderr, "spear-connect stats: %s\n", sp_err_msg());
+		fprintf(stderr, "spearka-connect stats: %s\n", sp_err_msg());
 		sp_err_clear();
 
 		return 1;

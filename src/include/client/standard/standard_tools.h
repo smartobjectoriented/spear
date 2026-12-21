@@ -232,7 +232,7 @@ sp_val *standard_tool_refusal_to_dict(const sp_val *payload);
 /**
  * @brief Decides the retrieval mode of one search.
  *
- * SPEAR_STANDARD_RETRIEVAL_MODE wins, so one session can try another mode
+ * SPEARKA_STANDARD_RETRIEVAL_MODE wins, so one session can try another mode
  * without rewriting what the document records; else the document's own
  * mode; else "hybrid". An exported-but-empty variable counts as unset. A
  * misspelled one is an error: falling back to hybrid would quietly

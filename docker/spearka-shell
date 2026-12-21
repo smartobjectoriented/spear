@@ -1,0 +1,104 @@
+#!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
+# A shell in the container, in the tree the launcher bound: SPEARKA and Claude
+# Code are two commands of it.
+
+CORPUS="$(spearka-where 2>/dev/null)"
+
+BOLD="" DIM="" OFF=""
+[ -t 1 ] && BOLD=$'\e[1m' DIM=$'\e[2m' OFF=$'\e[0m'
+
+# The key a `git push` signs with, held by an agent: SPEARKA's commands inherit
+# the agent's socket, never the key. One agent per container, shared by every
+# shell opened in it.
+
+GIT_KEY="${SPEARKA_GIT_SSH_KEY:-$HOME/.ssh/spearka-git}"
+
+if [ -z "$SSH_AUTH_SOCK" ] && [ -r "$GIT_KEY" ]; then
+    export SSH_AUTH_SOCK=/tmp/spearka-ssh-agent.sock
+    ssh-add -l >/dev/null 2>&1
+    if [ $? = 2 ]; then
+        rm -f "$SSH_AUTH_SOCK"
+        ssh-agent -a "$SSH_AUTH_SOCK" >/dev/null && ssh-add -q "$GIT_KEY" </dev/null \
+            || unset SSH_AUTH_SOCK
+    fi
+fi
+
+# What the tree is comes first and apart: it is a fact about this directory,
+# not something to type.
+
+echo "${BOLD}SPEARKA${OFF} ${DIM}in${OFF} $PWD"
+
+if [ -n "$CORPUS" ]; then
+    echo "This tree is the corpus ${BOLD}$CORPUS${OFF} of the image: its index, rules and skills are in place."
+else
+    echo "This tree is not a corpus of the image: it has no index of its own, and gets"
+    echo "the rules that apply everywhere."
+fi
+
+echo
+echo "Commands:"
+echo "  ${BOLD}spearka-chat${OFF}   SPEARKA on this tree (--ask, --safe, --auto)"
+
+if [ -f "${SPEARKA_SOURCE:-/opt/llm/spear}/src/include/client/bridge/chatgpt_bridge.h" ]; then
+    echo "  ${BOLD}spearka-connect${OFF} SPEARKA's checkout to ChatGPT (status, stop, restart, logs)"
+
+    # What a normal launch suffices for: the connect watcher runs from
+    # here, so that opening a shell is the whole act. The launcher binds
+    # the checkout's own docker/spearka-connect over the image's copy when
+    # it bound a checkout, so the version that runs is the one the
+    # checkout carries. An unconfigured state (no tunnel id, no key) makes
+    # the start fail quietly and nothing is started; a bridge or tunnel
+    # that already runs is kept, never restarted. Sessions are never
+    # touched: they belong to spearka-chat.
+    (spearka-connect start --quiet </dev/null >/dev/null 2>&1 &)
+fi
+
+if [ -x /opt/claude/.local/bin/claude ]; then
+    echo "  ${BOLD}claude${OFF}       Claude Code on this tree"
+
+    # For an editor attached to this container: its extension starts Claude
+    # Code without the command above.
+
+    (spearka-claude-setup >/dev/null 2>&1 &)
+fi
+
+echo
+echo "${DIM}What you register and index here stays in your state directory. To hand it"
+echo "on as an image: leave this shell, then  spearka --build <tag>${OFF}"
+echo
+
+# The prompt is the shell's own: the user the container runs as has no entry
+# in its passwd, so bash would call it "I have no name!", and no startup file
+# of the host is here. It shows what a host prompt usually does -- where, and
+# on which branch -- under a name that says this is the container.
+
+RC="$(mktemp)"
+
+cat > "$RC" <<'RC'
+__spearka_branch() {
+    local branch
+
+    branch="$(git symbolic-ref --short -q HEAD 2>/dev/null)" || return
+    printf ' \001\e[33m\002(%s)\001\e[0m\002' "$branch"
+}
+
+PS1='\[\e[1;32m\]spearka\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]$(__spearka_branch)\$ '
+
+alias ls='ls --color=auto'
+alias grep='grep --color=auto'
+
+# The container's own shell ends the container: what spearka-connect started is
+# stopped first, so that the bridge ends its sessions and the tunnel says
+# goodbye. docker stop sends TERM, which an interactive shell would ignore
+# without a trap, and an exit from that trap does not run the EXIT trap.
+
+if [ $$ = 1 ]; then
+    __spearka_connect_stop() { spearka-connect stop --quiet >/dev/null 2>&1; }
+    trap '__spearka_connect_stop; exit 143' TERM
+    trap __spearka_connect_stop EXIT
+fi
+RC
+
+exec bash --rcfile "$RC" -i

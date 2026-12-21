@@ -32,7 +32,7 @@ Common library
 
 ``src/common`` (headers in ``src/include/common``, all included by
 ``<common/sp.h>``) is a C++11 runtime modelled on the parts of the Python
-standard library that SPEAR needs. Its types are plain classes whose
+standard library that SPEARKA needs. Its types are plain classes whose
 constructor is a static ``create()``; objects live on the garbage-collected
 heap, and failures are reported through a per-thread pending exception
 rather than C++ exceptions.
@@ -58,7 +58,7 @@ rather than C++ exceptions.
 
 *Core of the common library: Object, exceptions, strings, collections and sp_val*
 
-``Object`` (``sp_core.h``) is the root of every polymorphic class in SPEAR:
+``Object`` (``sp_core.h``) is the root of every polymorphic class in SPEARKA:
 its ``operator new`` allocates on the collected heap. An exception type is
 an ``sp_exc_type`` record chained to its base, so ``sp_err_is()`` tests a
 subclass the way Python's ``except`` does; ``sp_raise()`` sets the pending
@@ -199,15 +199,15 @@ decode with the same code.
 
 ``sp_app_run_commands()`` dispatches a multi-command program on a table of
 ``sp_command`` records and returns the subcommand's status;
-``spear-tools`` is built that way (see :ref:`uml_classes_support_tools`), and
-so is ``spear-chat``, whose command groups are tables of their own.
+``spearka-tools`` is built that way (see :ref:`uml_classes_support_tools`), and
+so is ``spearka-chat``, whose command groups are tables of their own.
 ``sp_app_list_commands()`` prints a table for ``-h``, and an entry that reads
 its own arguments answers ``-h`` through ``sp_app_help()`` before anything
 else. A program with one entry calls ``sp_app_init()`` and returns the entry's
 status from ``main()``, which ``SP_PROGRAM`` makes weak so that a test linking
 the same library brings its own. ``sp_app_config_dir()`` and
 ``sp_app_state_dir()`` give the per-user configuration and state
-directories (``SPEAR_CONFIG_DIR``, ``SPEAR_STATE_DIR``, else the XDG ones),
+directories (``SPEARKA_CONFIG_DIR``, ``SPEARKA_STATE_DIR``, else the XDG ones),
 apart from the checkout that ``sp_app_root()`` names.
 ``Args`` is ``argparse``: it owns three
 ``ArgsGroup`` objects (positionals, optionals, subparsers), and the parsed
@@ -509,14 +509,14 @@ scope is a ``memory_scope`` of the ``state`` package. ``runner_run_one()``
 runs one task under one ``AblationConfig``; ``scoring_score_task()``
 checks the result, including the acceptance tests, into a ``TaskScore``.
 ``benchmarks.h`` declares only functions, as does ``acceptance_child.h``,
-the entry of ``spear-chat acceptance-child``.
+the entry of ``spearka-chat acceptance-child``.
 
 .. _uml_classes_support_tools:
 
 Tools
 -----
 
-``spear-tools`` (``src/tools/spear-tools/tools.cpp``) is one executable with
+``spearka-tools`` (``src/tools/spearka-tools/tools.cpp``) is one executable with
 a table of eleven ``sp_command`` entries; each entry calls the ``main()`` of
 a design or docker tool.
 
@@ -537,7 +537,7 @@ a design or docker tool.
 
 .. rst-class:: center
 
-*spear-tools design commands*
+*spearka-tools design commands*
 
 The design tools (``src/tools/design``, headers in
 ``src/include/tools/design``) are classes of statics. ``GenerateDiagrams``
@@ -565,7 +565,7 @@ proof page.
 
 .. rst-class:: center
 
-*spear-tools docker commands*
+*spearka-tools docker commands*
 
 The docker tools (``src/tools/docker``) stage what an image contains: the
 corpora, standards, knowledge, rules and skills, the exported index
@@ -594,7 +594,7 @@ Embedding worker
 
 .. rst-class:: center
 
-*The embedding worker spear-embed-server*
+*The embedding worker spearka-embed-server*
 
 ``EmbedServer`` (``src/server/embed/worker.cpp``, header
 ``src/include/server/embed/worker.h``) reads one ``EmbedProtocol`` request

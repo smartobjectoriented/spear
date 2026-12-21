@@ -133,7 +133,7 @@ public:
 	/**
 	 * @brief Tells whether the causal review is enabled.
 	 *
-	 * @return false only when SPEAR_CAUSAL_REVIEW is "0".
+	 * @return false only when SPEARKA_CAUSAL_REVIEW is "0".
 	 */
 
 	static bool enabled();

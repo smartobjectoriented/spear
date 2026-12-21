@@ -49,7 +49,7 @@ public:
 	/**
 	 * @brief How this client names itself to a server.
 	 *
-	 * @return The clientInfo dict: {"name": "spear", "version": "1"}.
+	 * @return The clientInfo dict: {"name": "spearka", "version": "1"}.
 	 */
 
 	static sp_val *client();

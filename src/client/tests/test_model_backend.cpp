@@ -426,8 +426,8 @@ static void test_anthropic_messages(void)
 	sp_val *sent;
 	int ticks = 0;
 
-	sp_env_unset("SPEAR_THINKING");
-	sp_env_unset("SPEAR_THINKING_BUDGET");
+	sp_env_unset("SPEARKA_THINKING");
+	sp_env_unset("SPEARKA_THINKING_BUDGET");
 	s.events = sp_json_loads(
 		"[{\"type\":\"message_start\",\"message\":{\"content\":[],\"usage\":"
 		"{\"input_tokens\":7,\"output_tokens\":0,\"cache_read_input_tokens\":3}}},"

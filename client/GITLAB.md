@@ -1,6 +1,6 @@
 # GitLab tools — operator setup
 
-SPEAR reaches GitLab through controller-side adapters
+SPEARKA reaches GitLab through controller-side adapters
 (`src/client/harness/gitlab_api.cpp` for the API, `gitlab_mr.cpp` for the
 guarded merge). The host, the API base and the token are operator
 configuration: the model names an API path, never a URL, a host or a token,
@@ -12,43 +12,43 @@ configured project and for any other project or group the token can see.
 
 ## Environment
 
-The controller (spear-chat, and the bridge/worker of `spear-connect`)
+The controller (spearka-chat, and the bridge/worker of `spearka-connect`)
 inherits its environment:
 
 | Variable | Meaning |
 |---|---|
-| `SPEAR_GITLAB_TOKEN_FILE` | Path to a file whose content is the token. Setting it, or `SPEAR_GITLAB_TOKEN`, enables the GitLab tools. |
-| `SPEAR_GITLAB_TOKEN` | The token itself. Prefer the file. |
-| `SPEAR_GITLAB_PROJECT` | The default project, e.g. `mecatronyx/opencnc/opencn-ng`: what `:id` and a project-relative path name, the project of the reports, and the one project the merge tool may touch. Optional for `gitlab_api`, required for the merge tool and the reports. |
-| `SPEAR_GITLAB_GROUP` | What `:group` names. Defaults to the top-level namespace of `SPEAR_GITLAB_PROJECT` (`mecatronyx`). |
-| `SPEAR_GITLAB_BASE_URL` | Optional. Strict HTTPS with an API path (e.g. `https://gitlab.example.com/api/v4`); defaults to `https://gitlab.com/api/v4`. GraphQL goes to its sibling, `.../api/graphql`. Plain HTTP, or a URL with a query, fragment or userinfo, is refused. |
+| `SPEARKA_GITLAB_TOKEN_FILE` | Path to a file whose content is the token. Setting it, or `SPEARKA_GITLAB_TOKEN`, enables the GitLab tools. |
+| `SPEARKA_GITLAB_TOKEN` | The token itself. Prefer the file. |
+| `SPEARKA_GITLAB_PROJECT` | The default project, e.g. `mecatronyx/opencnc/opencn-ng`: what `:id` and a project-relative path name, the project of the reports, and the one project the merge tool may touch. Optional for `gitlab_api`, required for the merge tool and the reports. |
+| `SPEARKA_GITLAB_GROUP` | What `:group` names. Defaults to the top-level namespace of `SPEARKA_GITLAB_PROJECT` (`mecatronyx`). |
+| `SPEARKA_GITLAB_BASE_URL` | Optional. Strict HTTPS with an API path (e.g. `https://gitlab.example.com/api/v4`); defaults to `https://gitlab.com/api/v4`. GraphQL goes to its sibling, `.../api/graphql`. Plain HTTP, or a URL with a query, fragment or userinfo, is refused. |
 
-A project's `spear-private/local.conf` may set `SPEAR_GITLAB_PROJECT` and
-`SPEAR_GITLAB_GROUP`; keep the token in your own configuration, never in a
+A project's `spearka-private/local.conf` may set `SPEARKA_GITLAB_PROJECT` and
+`SPEARKA_GITLAB_GROUP`; keep the token in your own configuration, never in a
 project's tree.
 
 ### In the container
 
-The `spear` launcher passes `SPEAR_GITLAB_PROJECT`, `SPEAR_GITLAB_GROUP` and
-`SPEAR_GITLAB_BASE_URL` from either `local.conf` into the container, and
-`SPEAR_GITLAB_TOKEN` by name only (its value never appears in docker's
+The `spearka` launcher passes `SPEARKA_GITLAB_PROJECT`, `SPEARKA_GITLAB_GROUP` and
+`SPEARKA_GITLAB_BASE_URL` from either `local.conf` into the container, and
+`SPEARKA_GITLAB_TOKEN` by name only (its value never appears in docker's
 command line). The simplest setup:
 
 ```
-install -m 600 /dev/stdin "$SPEAR_STATE_DIR/connect/gitlab.token" <<< "<token>"
+install -m 600 /dev/stdin "$SPEARKA_STATE_DIR/connect/gitlab.token" <<< "<token>"
 ```
 
-and, in `~/.config/spear/local.conf`:
+and, in `~/.config/spearka/local.conf`:
 
 ```
-SPEAR_GITLAB_TOKEN_FILE="$SPEAR_STATE_DIR/connect/gitlab.token"
-SPEAR_GITLAB_PROJECT=mecatronyx/opencnc/opencn-ng
+SPEARKA_GITLAB_TOKEN_FILE="$SPEARKA_STATE_DIR/connect/gitlab.token"
+SPEARKA_GITLAB_PROJECT=mecatronyx/opencnc/opencn-ng
 ```
 
 A token file under the state directory is read at `/state/...` in the
-container; `$SPEAR_STATE_DIR/connect/gitlab.token` is picked up even when
-`SPEAR_GITLAB_TOKEN_FILE` is not set. A file elsewhere is bound read-only at
-`/run/spear-gitlab.token`.
+container; `$SPEARKA_STATE_DIR/connect/gitlab.token` is picked up even when
+`SPEARKA_GITLAB_TOKEN_FILE` is not set. A file elsewhere is bound read-only at
+`/run/spearka-gitlab.token`.
 
 ## Token
 
@@ -58,10 +58,10 @@ Reporter, branches Developer, Pages settings and CI variables Maintainer.
 A project or group access token cannot reach what it was not granted.
 
 Store it in a private file **outside every writable corpus root**,
-ideally `$SPEAR_STATE_DIR/connect/gitlab.token` (chmod 600). That location
-is a declared SPEAR credential path: reads of it are refused, to the file
+ideally `$SPEARKA_STATE_DIR/connect/gitlab.token` (chmod 600). That location
+is a declared SPEARKA credential path: reads of it are refused, to the file
 tools and to the commands that name it. Any other location you configure
-via `SPEAR_GITLAB_TOKEN_FILE` is protected the same way — the configured
+via `SPEARKA_GITLAB_TOKEN_FILE` is protected the same way — the configured
 path, and the path it resolves to, are credential paths too.
 
 Never paste the token into a chat message, a commit, a shell command or a
@@ -74,7 +74,7 @@ and the session is not offline (`--no-network`):
 
 * `gitlab_api(method, path, body, max_pages)` — one REST call. `path` is
   relative to `/api/v4`: `projects/:id/pipelines?ref=main`. `:id` is the
-  URL-encoded `SPEAR_GITLAB_PROJECT`, `:group` the group; a path whose first
+  URL-encoded `SPEARKA_GITLAB_PROJECT`, `:group` the group; a path whose first
   segment is no top-level resource (`pipelines?ref=main`) is taken relative
   to the project, and another project is named by its URL-encoded path
   (`projects/group%2Fproject/issues`). A host, `..`, userinfo, a fragment,
@@ -113,11 +113,11 @@ non-coding main turns or from `!gitlab`.
 
 ## git over HTTPS
 
-When a token is configured, every command SPEAR runs gives git a credential
-helper for the GitLab host of `SPEAR_GITLAB_BASE_URL` (gitlab.com by
+When a token is configured, every command SPEARKA runs gives git a credential
+helper for the GitLab host of `SPEARKA_GITLAB_BASE_URL` (gitlab.com by
 default), so `git clone`, `fetch` and `push` of `https://<host>/...`
 authenticate as `oauth2` with the token. The helper reads the token when git
-asks for it, from `SPEAR_GITLAB_TOKEN` or the token file: it is in no argv,
+asks for it, from `SPEARKA_GITLAB_TOKEN` or the token file: it is in no argv,
 configuration value or log. Pushing needs the `write_repository` scope (or
 `api`). The push itself is a git command like any other: every form runs,
 asked in `--ask` and `--safe`, granted in `--auto`
@@ -155,7 +155,7 @@ ask.
 
 `gitlab_mr_merge` is stricter than a `gitlab_api` PUT on
 `merge_requests/:iid/merge`, and both remain: the merge tool needs
-`SPEAR_GITLAB_PROJECT`, the dedicated `gitlab:merge` capability, and
+`SPEARKA_GITLAB_PROJECT`, the dedicated `gitlab:merge` capability, and
 re-reads the merge request first.
 
 ### What merge enforces

@@ -64,7 +64,7 @@ static void test_latency(void)
 
 int main(void)
 {
-	char pattern[] = "/tmp/spear-knowledge-XXXXXX";
+	char pattern[] = "/tmp/spearka-knowledge-XXXXXX";
 
 	temporary = mkdtemp(pattern);
 	setenv("TMPDIR", temporary, 1);

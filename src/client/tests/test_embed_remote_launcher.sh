@@ -5,20 +5,20 @@
 # embeds the corpora, on its own function with fixtures: no docker, no ssh.
 
 set -e
-repo=$(cd "${1:?usage: $0 /path/to/spear-checkout}" && pwd)
+repo=$(cd "${1:?usage: $0 /path/to/spearka-checkout}" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
-eval "$(sed -n '/^embed_remote_args() {/,/^}/p' "$repo/scripts/docker/spear")"
+eval "$(sed -n '/^embed_remote_args() {/,/^}/p' "$repo/scripts/docker/spearka")"
 declare -F embed_remote_args >/dev/null || fail "no embed_remote_args in the launcher"
 
 HOME="$tmp/home"
-CONFIG_DIR="$HOME/.config/spear"
+CONFIG_DIR="$HOME/.config/spearka"
 STATE="$tmp/state"
 mkdir -p "$CONFIG_DIR" "$HOME/.ssh" "$STATE/home/.ssh"
-unset SPEAR_EMBED_REMOTE SPEAR_EMBED_REMOTE_SSH_OPTS SPEAR_EMBED_REMOTE_CMD
+unset SPEARKA_EMBED_REMOTE SPEARKA_EMBED_REMOTE_SSH_OPTS SPEARKA_EMBED_REMOTE_CMD
 
 run() {
     ENVS=()
@@ -42,28 +42,28 @@ printf '# the worker\n\n~/embed/run-worker.sh --x\n' > "$CONFIG_DIR/active-embed
 touch "$HOME/.ssh/key" "$HOME/.ssh/key.pub"
 run
 case " ${ENVS[*]} " in
-    *" SPEAR_EMBED_REMOTE=op@gpu "*"SSH_OPTS=-o IdentitiesOnly=yes -i /run/spear/embed-remote.pub "*"REMOTE_CMD=~/embed/run-worker.sh --x "*) ;;
+    *" SPEARKA_EMBED_REMOTE=op@gpu "*"SSH_OPTS=-o IdentitiesOnly=yes -i /run/spearka/embed-remote.pub "*"REMOTE_CMD=~/embed/run-worker.sh --x "*) ;;
     *) fail "passed: ${ENVS[*]}" ;;
 esac
-[ "${BINDS[*]}" = "-v $HOME/.ssh/key.pub:/run/spear/embed-remote.pub:ro" ] || fail "bound: ${BINDS[*]}"
+[ "${BINDS[*]}" = "-v $HOME/.ssh/key.pub:/run/spearka/embed-remote.pub:ro" ] || fail "bound: ${BINDS[*]}"
 
 # The container's own key is preferred, and the known hosts follow.
 
 touch "$STATE/home/.ssh/key" "$HOME/.ssh/known_hosts"
 run
 case " ${ENVS[*]} " in
-    *"-i /state/home/.ssh/key -o GlobalKnownHostsFile=/run/spear/known_hosts "*) ;;
+    *"-i /state/home/.ssh/key -o GlobalKnownHostsFile=/run/spearka/known_hosts "*) ;;
     *) fail "with the container's key: ${ENVS[*]}" ;;
 esac
 [ ${#BINDS[@]} -eq 0 ] || fail "bound: ${BINDS[*]}"
 
 # The environment wins, and an empty one keeps the embedding local.
 
-SPEAR_EMBED_REMOTE="other@gpu"
+SPEARKA_EMBED_REMOTE="other@gpu"
 run
-case " ${ENVS[*]} " in *" SPEAR_EMBED_REMOTE=other@gpu "*) ;; *) fail "environment: ${ENVS[*]}" ;; esac
-SPEAR_EMBED_REMOTE=""
+case " ${ENVS[*]} " in *" SPEARKA_EMBED_REMOTE=other@gpu "*) ;; *) fail "environment: ${ENVS[*]}" ;; esac
+SPEARKA_EMBED_REMOTE=""
 run
-[ "${ENVS[*]}" = "-e SPEAR_EMBED_REMOTE=" ] || fail "disabled, yet: ${ENVS[*]}"
+[ "${ENVS[*]}" = "-e SPEARKA_EMBED_REMOTE=" ] || fail "disabled, yet: ${ENVS[*]}"
 
 echo "embedding host: ok"

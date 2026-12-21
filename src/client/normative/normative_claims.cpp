@@ -248,7 +248,7 @@ static void not_identifiers_init(void)
 		"NOT", "THE", "ALL", "ANY", "ONE", "TWO", "MAY", "SHALL", "SHOULD", "MUST", "RULE",
 		"SECTION", "TABLE", "FIGURE", "ANSI", "IEEE", "ISO", "IEC", "RFC", "NIST", "KIB",
 		"MIB", "GIB", "TIB", "PIB", "EIB", NULL);
-	Strv *bodies = Re::split_p("[,\\s]+", 0, sp_or(getenv("SPEAR_STANDARD_BODIES"),
+	Strv *bodies = Re::split_p("[,\\s]+", 0, sp_or(getenv("SPEARKA_STANDARD_BODIES"),
 								   ""), 0);
 	size_t i;
 
@@ -264,7 +264,7 @@ static void not_identifiers_init(void)
  * @brief Gives the upper-case tokens that have the identifier shape and are not field names.
  *
  * Acronyms every technical document uses about itself, binary size units,
- * and the standards bodies named by the SPEAR_STANDARD_BODIES environment
+ * and the standards bodies named by the SPEARKA_STANDARD_BODIES environment
  * variable (comma or space separated), read once.
  *
  * @return The set, in upper case.

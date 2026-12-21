@@ -29,7 +29,7 @@ SP_EXC_DEFINE(InternalError, VectorStoreError);
 
 #define ITEMS_FILE "items.sqlite3"
 #define HEADER_SIZE 4096
-#define MAGIC "SPEARHNS"
+#define MAGIC "SPEARKAHNS"
 #define NODE_DELETED 1u
 #define NO_ENTRY UINT64_MAX
 #define MAX_LEVEL 15

@@ -36,7 +36,7 @@ It also says what the container bounds: privileges, memory, processes and
 network (:ref:`isolation`). :doc:`/harness/network` tells apart the paths a
 command, a Web tool and a browser call take to the network.
 
-:doc:`/harness/browser` is SPEAR Chrome: how SPEAR drives the user's own
+:doc:`/harness/browser` is SPEARKA Chrome: how SPEARKA drives the user's own
 Chrome, and where that path's boundary runs.
 
 :doc:`/harness/final_harness_audit` closes the section with the whole harness on one

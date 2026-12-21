@@ -15,9 +15,9 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
-# The release this is: "[spear vX.Y.Z] <script> <args>" on stderr, once.
+# The release this is: "[spearka vX.Y.Z] <script> <args>" on stderr, once.
 [ -r "$HERE/../../scripts/common/banner.sh" ] && . "$HERE/../../scripts/common/banner.sh"
-MANIFEST="${SPEAR_RUNTIME_MANIFEST:-$HERE/../runtime/manifest.json}"
+MANIFEST="${SPEARKA_RUNTIME_MANIFEST:-$HERE/../runtime/manifest.json}"
 
 if [ "${1:-}" = --manifest ]; then
     MANIFEST="${2:-}"
@@ -60,7 +60,7 @@ for name in "${names[@]}"; do
         continue
     fi
 
-    SPEAR_SERVER_MODEL_REVISION="$(jq -r .revision <<< "$entry")" \
+    SPEARKA_SERVER_MODEL_REVISION="$(jq -r .revision <<< "$entry")" \
         "$HERE/fetch-model.sh" "$(jq -r .repository <<< "$entry")" "$file" "$DEST"
 
     if [ "$(stat -c %s "$DEST/$file" 2>/dev/null || echo 0)" != "$size" ]; then

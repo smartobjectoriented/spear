@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * The command runner and the audit log of SPEAR tool execution.
+ * The command runner and the audit log of SPEARKA tool execution.
  *
  * ToolRuntimeCommandRunner runs an authorized argv as a direct child of
- * SPEAR, in the workspace; AuditLogger records every mutating tool attempt.
+ * SPEARKA, in the workspace; AuditLogger records every mutating tool attempt.
  * Isolation and privileges are the container's: the runner confines nothing.
  */
 
@@ -82,8 +82,8 @@ static char *decoded_head(const char *data, size_t len, int64_t max)
 
 #define GITLAB_CREDENTIAL_HELPER                                                      \
 	"!f() { test \"$1\" = get || return 0; echo username=oauth2; "                \
-	"if test -n \"$SPEAR_GITLAB_TOKEN\"; then echo \"password=$SPEAR_GITLAB_TOKEN\"; " \
-	"else echo \"password=$(cat \"$SPEAR_GITLAB_TOKEN_FILE\")\"; fi; }; f"
+	"if test -n \"$SPEARKA_GITLAB_TOKEN\"; then echo \"password=$SPEARKA_GITLAB_TOKEN\"; " \
+	"else echo \"password=$(cat \"$SPEARKA_GITLAB_TOKEN_FILE\")\"; fi; }; f"
 
 /**
  * @brief Gives the value of a variable of a "KEY=VALUE" list.
@@ -133,8 +133,8 @@ static void git_defaults(Strv *env)
 			env->push(defaults[i]);
 	}
 
-	token = env_get(env, "SPEAR_GITLAB_TOKEN");
-	token_file = env_get(env, "SPEAR_GITLAB_TOKEN_FILE");
+	token = env_get(env, "SPEARKA_GITLAB_TOKEN");
+	token_file = env_get(env, "SPEARKA_GITLAB_TOKEN_FILE");
 
 	if (sp_empty(token) && sp_empty(token_file))
 		return;
@@ -142,7 +142,7 @@ static void git_defaults(Strv *env)
 	if (count_text && (!sp_parse_int(count_text, &count) || count < 0))
 		return;
 
-	base = sp_strip(sp_or(env_get(env, "SPEAR_GITLAB_BASE_URL"), ""));
+	base = sp_strip(sp_or(env_get(env, "SPEARKA_GITLAB_BASE_URL"), ""));
 	host = Re::match_p("https://[^/?#@\\s]+", 0, sp_empty(base) ? "https://gitlab.com" : base);
 
 	if (!host)
@@ -161,7 +161,7 @@ static void git_defaults(Strv *env)
 }
 
 /**
- * @brief SPEAR's environment, with TMPDIR set to the session's scratch and git's defaults.
+ * @brief SPEARKA's environment, with TMPDIR set to the session's scratch and git's defaults.
  *
  * @return The "KEY=VALUE" list a spawn takes.
  */
@@ -302,7 +302,7 @@ ToolResult *ToolRuntimeCommandRunner::run(const Workspace *workspace, const Strv
 }
 
 /**
- * @brief Tells whether SPEAR runs in a container, where commands are confined
+ * @brief Tells whether SPEARKA runs in a container, where commands are confined
  *        by the container runtime.
  *
  * @return true when /.dockerenv or /run/.containerenv exists.

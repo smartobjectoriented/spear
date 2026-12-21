@@ -15,7 +15,7 @@
 #
 # Configuration, for every value:
 #
-#     SPEAR_SERVER_<NAME> in the environment  >  server.conf  >  nothing
+#     SPEARKA_SERVER_<NAME> in the environment  >  server.conf  >  nothing
 #
 # and where "nothing" will not do, this says which value is missing and stops.
 # It guesses no path, no port and no context size: a default that happens to
@@ -34,12 +34,18 @@ KEYS=(LLAMA_BIN MODEL CTX NATIVE_CTX ARCH HOST PORT PARALLEL NGL THREADS NCPUMOE
 # comments; it is also what would otherwise silently overwrite a deliberate
 # one-off override on the command line.
 for _k in "${KEYS[@]}"; do
-    eval "_env_$_k=\${SPEAR_SERVER_$_k-}"
+    eval "_env_$_k=\${SPEARKA_SERVER_$_k-}"
 done
 
-SPEAR_SERVER_ROOT="${SPEAR_SERVER_ROOT:-$HOME/spear-runtime}"
-CONF="${SPEAR_SERVER_CONF:-$SPEAR_SERVER_ROOT/config/server.conf}"
-GPU_CONF="${SPEAR_SERVER_GPU_CONF:-$SPEAR_SERVER_ROOT/config/gpu.conf}"
+SPEARKA_SERVER_ROOT="${SPEARKA_SERVER_ROOT:-$HOME/spearka-runtime}"
+
+# A host set up before 0.7 keeps its runtime in spear-runtime.
+
+if [ ! -e "$SPEARKA_SERVER_ROOT" ] && [ -d "${SPEARKA_SERVER_ROOT%spearka-runtime}spear-runtime" ]; then
+    SPEARKA_SERVER_ROOT="${SPEARKA_SERVER_ROOT%spearka-runtime}spear-runtime"
+fi
+CONF="${SPEARKA_SERVER_CONF:-$SPEARKA_SERVER_ROOT/config/server.conf}"
+GPU_CONF="${SPEARKA_SERVER_GPU_CONF:-$SPEARKA_SERVER_ROOT/config/gpu.conf}"
 
 # shellcheck source=/dev/null
 [ -r "$CONF" ] && . "$CONF"
@@ -48,15 +54,15 @@ GPU_CONF="${SPEAR_SERVER_GPU_CONF:-$SPEAR_SERVER_ROOT/config/gpu.conf}"
 
 for _k in "${KEYS[@]}"; do
     eval "_v=\$_env_$_k"
-    [ -n "$_v" ] && eval "SPEAR_SERVER_$_k=\$_v"
+    [ -n "$_v" ] && eval "SPEARKA_SERVER_$_k=\$_v"
 done
 unset _k _v
 
 # ── what this deployment has not said ────────────────────────────────
 missing=()
-[ -n "${SPEAR_SERVER_LLAMA_BIN:-}" ] || missing+=("SPEAR_SERVER_LLAMA_BIN   the llama-server binary")
-[ -n "${SPEAR_SERVER_MODEL:-}" ]     || missing+=("SPEAR_SERVER_MODEL       absolute path to the GGUF (first shard)")
-[ -n "${SPEAR_SERVER_CTX:-}" ]       || missing+=("SPEAR_SERVER_CTX         context window, in tokens")
+[ -n "${SPEARKA_SERVER_LLAMA_BIN:-}" ] || missing+=("SPEARKA_SERVER_LLAMA_BIN   the llama-server binary")
+[ -n "${SPEARKA_SERVER_MODEL:-}" ]     || missing+=("SPEARKA_SERVER_MODEL       absolute path to the GGUF (first shard)")
+[ -n "${SPEARKA_SERVER_CTX:-}" ]       || missing+=("SPEARKA_SERVER_CTX         context window, in tokens")
 
 if [ "${#missing[@]}" -gt 0 ]; then
     {
@@ -68,24 +74,24 @@ if [ "${#missing[@]}" -gt 0 ]; then
     exit 78                      # EX_CONFIG
 fi
 
-[ -x "$SPEAR_SERVER_LLAMA_BIN" ] || {
-    echo "serve.sh: not an executable: $SPEAR_SERVER_LLAMA_BIN" >&2
+[ -x "$SPEARKA_SERVER_LLAMA_BIN" ] || {
+    echo "serve.sh: not an executable: $SPEARKA_SERVER_LLAMA_BIN" >&2
     echo "  build it with server/inference/install-llamacpp.sh" >&2
     exit 78
 }
-[ -r "$SPEAR_SERVER_MODEL" ] || {
-    echo "serve.sh: no readable model: $SPEAR_SERVER_MODEL" >&2
+[ -r "$SPEARKA_SERVER_MODEL" ] || {
+    echo "serve.sh: no readable model: $SPEARKA_SERVER_MODEL" >&2
     echo "  fetch it with server/scripts/fetch-model.sh" >&2
     exit 78
 }
-case "$SPEAR_SERVER_CTX" in
-    ''|*[!0-9]*) echo "serve.sh: SPEAR_SERVER_CTX is not a number: $SPEAR_SERVER_CTX" >&2; exit 78 ;;
+case "$SPEARKA_SERVER_CTX" in
+    ''|*[!0-9]*) echo "serve.sh: SPEARKA_SERVER_CTX is not a number: $SPEARKA_SERVER_CTX" >&2; exit 78 ;;
 esac
-case "${SPEAR_SERVER_PARALLEL:-1}" in
-    ''|*[!0-9]*|0) echo "serve.sh: SPEAR_SERVER_PARALLEL is not a positive number: $SPEAR_SERVER_PARALLEL" >&2; exit 78 ;;
+case "${SPEARKA_SERVER_PARALLEL:-1}" in
+    ''|*[!0-9]*|0) echo "serve.sh: SPEARKA_SERVER_PARALLEL is not a positive number: $SPEARKA_SERVER_PARALLEL" >&2; exit 78 ;;
 esac
-case "${SPEAR_SERVER_NATIVE_CTX:-0}" in
-    *[!0-9]*) echo "serve.sh: SPEAR_SERVER_NATIVE_CTX is not a number: $SPEAR_SERVER_NATIVE_CTX" >&2; exit 78 ;;
+case "${SPEARKA_SERVER_NATIVE_CTX:-0}" in
+    *[!0-9]*) echo "serve.sh: SPEARKA_SERVER_NATIVE_CTX is not a number: $SPEARKA_SERVER_NATIVE_CTX" >&2; exit 78 ;;
 esac
 
 # ── the card ─────────────────────────────────────────────────────────
@@ -93,8 +99,8 @@ esac
 # initialisation. With --n-gpu-layers 99 and several visible cards, llama.cpp
 # spreads the layers over ALL of them, which on a shared host means landing on
 # somebody else's GPU. An already-set CUDA_VISIBLE_DEVICES is the caller's.
-if [ -z "${CUDA_VISIBLE_DEVICES:-}" ] && [ -n "${SPEAR_SERVER_GPU_UUID:-}" ]; then
-    export CUDA_VISIBLE_DEVICES="$SPEAR_SERVER_GPU_UUID"
+if [ -z "${CUDA_VISIBLE_DEVICES:-}" ] && [ -n "${SPEARKA_SERVER_GPU_UUID:-}" ]; then
+    export CUDA_VISIBLE_DEVICES="$SPEARKA_SERVER_GPU_UUID"
 fi
 echo "serving on GPU ${CUDA_VISIBLE_DEVICES:-<unpinned>}" >&2
 
@@ -127,11 +133,11 @@ gpu_ready() {
     done
 }
 
-if [ "${SPEAR_SERVER_NGL:-99}" != 0 ] && [ "${CUDA_VISIBLE_DEVICES:-}" != -1 ] \
+if [ "${SPEARKA_SERVER_NGL:-99}" != 0 ] && [ "${CUDA_VISIBLE_DEVICES:-}" != -1 ] \
         && command -v nvidia-smi >/dev/null; then
-    WAIT="${SPEAR_SERVER_GPU_WAIT:-300}"
+    WAIT="${SPEARKA_SERVER_GPU_WAIT:-300}"
     case "$WAIT" in
-        ''|*[!0-9]*) echo "serve.sh: SPEAR_SERVER_GPU_WAIT is not a number: $WAIT" >&2; exit 78 ;;
+        ''|*[!0-9]*) echo "serve.sh: SPEARKA_SERVER_GPU_WAIT is not a number: $WAIT" >&2; exit 78 ;;
     esac
     deadline=$((SECONDS + WAIT))
 
@@ -139,7 +145,7 @@ if [ "${SPEAR_SERVER_NGL:-99}" != 0 ] && [ "${CUDA_VISIBLE_DEVICES:-}" != -1 ] \
         if [ "$SECONDS" -ge "$deadline" ]; then
             echo "serve.sh: GPU ${CUDA_VISIBLE_DEVICES:-<any>} not available after ${WAIT}s;" \
                  "not serving from the CPU" >&2
-            echo "  check the driver with nvidia-smi, or set SPEAR_SERVER_NGL=0 to serve" \
+            echo "  check the driver with nvidia-smi, or set SPEARKA_SERVER_NGL=0 to serve" \
                  "from the CPU on purpose" >&2
             exit 69              # EX_UNAVAILABLE
         fi
@@ -148,7 +154,7 @@ if [ "${SPEAR_SERVER_NGL:-99}" != 0 ] && [ "${CUDA_VISIBLE_DEVICES:-}" != -1 ] \
 fi
 
 # The build links shared libraries beside the binary.
-export LD_LIBRARY_PATH="$(dirname "$SPEAR_SERVER_LLAMA_BIN")${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export LD_LIBRARY_PATH="$(dirname "$SPEARKA_SERVER_LLAMA_BIN")${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
 # ── mixture-of-experts offload ───────────────────────────────────────
 # A MoE model can keep its experts in CPU RAM so a small GPU holds only
@@ -156,44 +162,44 @@ export LD_LIBRARY_PATH="$(dirname "$SPEAR_SERVER_LLAMA_BIN")${LD_LIBRARY_PATH:+:
 # meaningless. Guessed from the filename, because that is the only thing we
 # have before the weights are opened -- and overridable for when the guess is
 # wrong or the GPU is large enough not to care.
-if [ -n "${SPEAR_SERVER_NCPUMOE:-}" ]; then
-    NCPUMOE="$SPEAR_SERVER_NCPUMOE"
+if [ -n "${SPEARKA_SERVER_NCPUMOE:-}" ]; then
+    NCPUMOE="$SPEARKA_SERVER_NCPUMOE"
 else
-    case "$(basename "$SPEAR_SERVER_MODEL")" in
+    case "$(basename "$SPEARKA_SERVER_MODEL")" in
         *A3B*|*a3b*|*MoE*|*moe*|*Next*|*next*) NCPUMOE=99 ;;
         *)                                     NCPUMOE=0  ;;
     esac
 fi
 
-LORA="${SPEAR_SERVER_LORA:-}"
+LORA="${SPEARKA_SERVER_LORA:-}"
 [ "$LORA" = "none" ] && LORA=""
 if [ -n "$LORA" ] && [ ! -r "$LORA" ]; then
     echo "serve.sh: adapter not readable, serving the base model: $LORA" >&2
     LORA=""
 fi
 
-ARGS=(--model "$SPEAR_SERVER_MODEL"
-      --ctx-size "$SPEAR_SERVER_CTX"
-      --parallel "${SPEAR_SERVER_PARALLEL:-1}"
-      --n-gpu-layers "${SPEAR_SERVER_NGL:-99}"
+ARGS=(--model "$SPEARKA_SERVER_MODEL"
+      --ctx-size "$SPEARKA_SERVER_CTX"
+      --parallel "${SPEARKA_SERVER_PARALLEL:-1}"
+      --n-gpu-layers "${SPEARKA_SERVER_NGL:-99}"
       --flash-attn on
       --cache-type-k q8_0
       --cache-type-v q8_0
-      --host "${SPEAR_SERVER_HOST:-127.0.0.1}"
-      --port "${SPEAR_SERVER_PORT:-8080}"
+      --host "${SPEARKA_SERVER_HOST:-127.0.0.1}"
+      --port "${SPEARKA_SERVER_PORT:-8080}"
       --jinja)
 
 # Unset means "let llama.cpp decide for this host", which is usually better
 # than a number chosen on a different one.
-[ -n "${SPEAR_SERVER_THREADS:-}" ] && ARGS+=(--threads "$SPEAR_SERVER_THREADS")
+[ -n "${SPEARKA_SERVER_THREADS:-}" ] && ARGS+=(--threads "$SPEARKA_SERVER_THREADS")
 [ "$NCPUMOE" -gt 0 ] 2>/dev/null && ARGS+=(--n-cpu-moe "$NCPUMOE")
 [ -n "$LORA" ] && ARGS+=(--lora "$LORA")
 
 # The model card's sampling and reasoning flags, one word each: the
 # manifest's model_flags, written into server.conf by the bootstrap.
 
-if [ -n "${SPEAR_SERVER_MODEL_ARGS:-}" ]; then
-    read -r -a MODEL_ARGS <<< "$SPEAR_SERVER_MODEL_ARGS"
+if [ -n "${SPEARKA_SERVER_MODEL_ARGS:-}" ]; then
+    read -r -a MODEL_ARGS <<< "$SPEARKA_SERVER_MODEL_ARGS"
     ARGS+=("${MODEL_ARGS[@]}")
 fi
 
@@ -206,24 +212,24 @@ fi
 # The window that matters is a slot's: --ctx-size is shared by the --parallel
 # slots, so three slots of the trained length need no scaling at all.
 
-SLOT_CTX=$((SPEAR_SERVER_CTX / ${SPEAR_SERVER_PARALLEL:-1}))
-if [ "${SPEAR_SERVER_NATIVE_CTX:-0}" -gt 0 ] \
-        && [ "$SLOT_CTX" -gt "$SPEAR_SERVER_NATIVE_CTX" ]; then
-    SCALE=$(awk -v c="$SLOT_CTX" -v n="$SPEAR_SERVER_NATIVE_CTX" \
+SLOT_CTX=$((SPEARKA_SERVER_CTX / ${SPEARKA_SERVER_PARALLEL:-1}))
+if [ "${SPEARKA_SERVER_NATIVE_CTX:-0}" -gt 0 ] \
+        && [ "$SLOT_CTX" -gt "$SPEARKA_SERVER_NATIVE_CTX" ]; then
+    SCALE=$(awk -v c="$SLOT_CTX" -v n="$SPEARKA_SERVER_NATIVE_CTX" \
                 'BEGIN { printf "%g", c / n }')
     # llama-server caps each slot at the trained length it reads from the
     # GGUF, YaRN or not: measured, --ctx-size 524288 served 262144. Raising
     # that metadata key is what lets the slot use the window; the key is
     # named after the architecture, which a shell cannot read from the file.
-    [ -n "${SPEAR_SERVER_ARCH:-}" ] || {
-        echo "serve.sh: SPEAR_SERVER_ARCH is required past the trained context" >&2
+    [ -n "${SPEARKA_SERVER_ARCH:-}" ] || {
+        echo "serve.sh: SPEARKA_SERVER_ARCH is required past the trained context" >&2
         echo "  (the GGUF general.architecture, e.g. qwen4exp)" >&2
         exit 78
     }
     ARGS+=(--rope-scaling yarn --rope-scale "$SCALE"
-           --yarn-orig-ctx "$SPEAR_SERVER_NATIVE_CTX"
-           --override-kv "$SPEAR_SERVER_ARCH.context_length=int:$SLOT_CTX")
-    echo "slot context $SLOT_CTX > trained $SPEAR_SERVER_NATIVE_CTX: YaRN x$SCALE" >&2
+           --yarn-orig-ctx "$SPEARKA_SERVER_NATIVE_CTX"
+           --override-kv "$SPEARKA_SERVER_ARCH.context_length=int:$SLOT_CTX")
+    echo "slot context $SLOT_CTX > trained $SPEARKA_SERVER_NATIVE_CTX: YaRN x$SCALE" >&2
 fi
 
-exec "$SPEAR_SERVER_LLAMA_BIN" "${ARGS[@]}" "$@"
+exec "$SPEARKA_SERVER_LLAMA_BIN" "${ARGS[@]}" "$@"

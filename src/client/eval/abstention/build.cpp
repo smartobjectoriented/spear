@@ -27,7 +27,7 @@
 /**
  * @brief The system prompt these runs are measured against.
  *
- * The file named by SPEAR_EVAL_SYSTEM_PROMPT when that variable is set,
+ * The file named by SPEARKA_EVAL_SYSTEM_PROMPT when that variable is set,
  * otherwise the platform's generic prompt. Resolved on first use and kept.
  *
  * @return The prompt; NULL with a pending error on failure.
@@ -43,7 +43,7 @@ const char *build_system(void)
 	if (system)
 		return system;
 
-	configured = sp_env_get("SPEAR_EVAL_SYSTEM_PROMPT", NULL);
+	configured = sp_env_get("SPEARKA_EVAL_SYSTEM_PROMPT", NULL);
 
 	if (configured && *configured) {
 		text = sp_fs_read_text(configured);

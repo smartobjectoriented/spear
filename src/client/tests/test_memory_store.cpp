@@ -143,7 +143,7 @@ int main(int argc, char **argv)
 {
 	sp_init();
 	sp_app_init(argc, argv);
-	dir = sp_fs_mkdtemp("spear-test-memory-", NULL, NULL);
+	dir = sp_fs_mkdtemp("spearka-test-memory-", NULL, NULL);
 	SP_RUN(test_records);
 	SP_RUN(test_select);
 	SP_RUN(test_add);

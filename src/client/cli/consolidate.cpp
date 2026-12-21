@@ -157,7 +157,7 @@ static void print_totals(const sp_val *counts)
 }
 
 /**
- * @brief Entry point of spear-chat setup consolidate.
+ * @brief Entry point of spearka-chat setup consolidate.
  *
  * @param argc  Argument count.
  * @param argv  Argument vector.
@@ -181,14 +181,14 @@ int Consolidate::main(int argc, char **argv)
 
 	sources = spv_to_strv(spv_get(args, "sources"));
 	apply = spv_get_bool(args, "apply");
-	common_dir = sp_env_get("SPEAR_COMMON_STATE_DIR", NULL);
+	common_dir = sp_env_get("SPEARKA_COMMON_STATE_DIR", NULL);
 	into = spv_get_str(args, "into");
 	if (sp_empty(into))
 		into = sp_empty(common_dir) ? NULL
 					    : sp_path_join(common_dir, "knowledge.sqlite3", NULL);
 
 	if (!into) {
-		parser->error("name the common store: --into, or SPEAR_COMMON_STATE_DIR");
+		parser->error("name the common store: --into, or SPEARKA_COMMON_STATE_DIR");
 
 		return Args::exit_code();
 	}

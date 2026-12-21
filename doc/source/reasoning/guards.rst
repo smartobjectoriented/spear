@@ -3,7 +3,7 @@
 Normative answer guards
 #######################
 
-On a normative turn, SPEAR records what the turn was actually shown and checks
+On a normative turn, SPEARKA records what the turn was actually shown and checks
 the answer against it before the answer reaches you. This page explains what
 is recorded, what is checked, and what to do when a check fires. The verdicts
 of change-making turns are a separate matter: see :ref:`evidence_verdicts`.
@@ -71,16 +71,16 @@ What the guards check
        is not the obligation
    * - No normative call
      - a normative turn is about to answer having retrieved nothing
-     - nothing to do — SPEAR issues the retrieval itself and continues
+     - nothing to do — SPEARKA issues the retrieval itself and continues
 
 The first six are checks on the answer. The last is a repair: the turn is sent
 to the document before it is allowed to finish.
 
-Why SPEAR withholds
-*******************
+Why SPEARKA withholds
+*********************
 
 When a check fires and the draft cannot be corrected from what was retrieved,
-SPEAR does not publish it with a hedge. It withholds it, names the condition,
+SPEARKA does not publish it with a hedge. It withholds it, names the condition,
 and lists the clauses the turn did read:
 
 .. code-block:: text
@@ -122,7 +122,7 @@ of the conversation it was generated from:
 
 .. code-block:: console
 
-   $ ls "${SPEAR_STATE_DIR:-$HOME/.local/state/spear}/audit"
+   $ ls "${SPEARKA_STATE_DIR:-$HOME/.local/state/spearka}/audit"
    checkpoints  runtime-trace.jsonl  sessions  tool-actions.jsonl  tool-results
    training-data
 

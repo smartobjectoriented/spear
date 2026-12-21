@@ -135,7 +135,7 @@ Strv *bake_state_bake_skills(const char *source, const char *target);
 int64_t bake_state_bake_learned_rules(const char *source, const char *rules_dir);
 
 /**
- * @brief Entry point of spear-chat setup bake-state.
+ * @brief Entry point of spearka-chat setup bake-state.
  *
  * Takes two arguments: the state directory and the home directory of the
  * user. Prints one line per kind of content baked, then opens the image's

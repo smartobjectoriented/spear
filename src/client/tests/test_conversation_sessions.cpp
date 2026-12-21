@@ -107,7 +107,7 @@ static void test_lock_and_remove(void)
 	SP_EXPECT_STR(sp_err_msg(), "no session named nope");
 	sp_err_clear();
 	SP_EXPECT_INT(conversation_sessions_remove(default_file, "work", NULL), -1);
-	SP_EXPECT_STR(sp_err_msg(), "session work is open in another spear-chat");
+	SP_EXPECT_STR(sp_err_msg(), "session work is open in another spearka-chat");
 	sp_err_clear();
 	lock->release();
 	SP_EXPECT(!ConversationLock::held_elsewhere(work));

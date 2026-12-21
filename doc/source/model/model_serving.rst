@@ -37,9 +37,9 @@ manifest's ``server_defaults``, into this command line:
 
 The last three lines are the model card's sampling and thinking settings: the
 manifest's ``model_flags``, which the bootstrap writes into ``server.conf`` as
-``SPEAR_SERVER_MODEL_ARGS``.  They set no reasoning effort: the Qwen4
+``SPEARKA_SERVER_MODEL_ARGS``.  They set no reasoning effort: the Qwen4
 template refuses a request that turns thinking off
-(``enable_thinking=false``, as SPEAR's planning call does) while the server
+(``enable_thinking=false``, as SPEARKA's planning call does) while the server
 also names an effort.
 
 The flags that matter
@@ -60,8 +60,8 @@ The flags that matter
    slots of 1048576 tokens each, the length the model was trained at.  A slot
    longer than the trained length would be served with YaRN:
    ``serve.sh`` adds the RoPE scaling and overrides the GGUF's
-   ``context_length`` when ``SPEAR_SERVER_CTX`` exceeds
-   ``SPEAR_SERVER_NATIVE_CTX``, because ``llama-server`` otherwise caps each
+   ``context_length`` when ``SPEARKA_SERVER_CTX`` exceeds
+   ``SPEARKA_SERVER_NATIVE_CTX``, because ``llama-server`` otherwise caps each
    slot at the trained length.  YaRN is static and would touch every short
    prompt too, so it is switched on only past that length.  The
    :term:`harness` still truncates long tool outputs at ``max_output_chars``
@@ -72,7 +72,7 @@ The flags that matter
    Concurrent sessions.  Three slots let several people, or a benchmark and a
    person, use the server at once: each runs at about 28 tokens/s instead of
    38 for one slot alone, for about 84 tokens/s in all.  Set
-   ``SPEAR_SERVER_CTX`` to the number of slots times the per-slot window,
+   ``SPEARKA_SERVER_CTX`` to the number of slots times the per-slot window,
    since the context is shared; :ref:`inference_host` gives the VRAM that
    takes.
 
@@ -81,7 +81,7 @@ The launcher holds no flag values
 
 ``serve.sh`` contains no context size, no model path and no thread count,
 and its port fallback (8080) is not the profile's.  Those come from ``<runtime>/config/server.conf``, or from
-``SPEAR_SERVER_*`` in the environment; ``server/config/server.conf.example``
+``SPEARKA_SERVER_*`` in the environment; ``server/config/server.conf.example``
 documents every key.  The script itself contributes only what is a property of
 the *build* rather than of a deployment:
 
@@ -95,8 +95,8 @@ the *build* rather than of a deployment:
    required for the chat template and therefore for tool calling;
 
 the YaRN flags
-   derived from ``SPEAR_SERVER_CTX``, ``SPEAR_SERVER_NATIVE_CTX`` and
-   ``SPEAR_SERVER_ARCH`` as above.
+   derived from ``SPEARKA_SERVER_CTX``, ``SPEARKA_SERVER_NATIVE_CTX`` and
+   ``SPEARKA_SERVER_ARCH`` as above.
 
 Context size has no built-in default at all: it must be stated by the
 deployment rather than inherited from whichever launcher happens to run.
@@ -104,21 +104,21 @@ deployment rather than inherited from whichever launcher happens to run.
 Changing the model or the adapter
 =================================
 
-Both are keys of ``server.conf`` — ``SPEAR_SERVER_MODEL`` and
-``SPEAR_SERVER_LORA`` (``none`` for the base model) — followed by a restart of
+Both are keys of ``server.conf`` — ``SPEARKA_SERVER_MODEL`` and
+``SPEARKA_SERVER_LORA`` (``none`` for the base model) — followed by a restart of
 the service.  ``serve.sh`` refuses to start on an unreadable model, and serves
 the base model, saying so, when the adapter is unreadable.
 
 Service placement
 =================
 
-On the host the server is ``spear-inference.service``, a system unit
+On the host the server is ``spearka-inference.service``, a system unit
 (:ref:`inference_host`, step 6), so it sits in ``system.slice``:
 
 .. code-block:: console
 
-   $ cat /proc/$(systemctl show spear-inference -p MainPID --value)/cgroup
-   0::/system.slice/spear-inference.service
+   $ cat /proc/$(systemctl show spearka-inference -p MainPID --value)/cgroup
+   0::/system.slice/spearka-inference.service
 
 This placement matters when the harness runs on the same machine in its
 container: the container has a cgroup of its own, disjoint from

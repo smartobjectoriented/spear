@@ -18,7 +18,7 @@
  * @brief The illustration, which is not a technical figure.
  */
 
-#define ILLUSTRATION "SPEAR-Architecture-Illustration-01.svg"
+#define ILLUSTRATION "SPEARKA-Architecture-Illustration-01.svg"
 
 /**
  * @brief The file a reference in a page names.
@@ -255,7 +255,7 @@ static bool has_sources(const char *package)
  * @param argc  Argument count (arguments are ignored).
  * @param argv  Arguments.
  * @return 0 when everything resolves; 1 with the problems on stderr, or
- *         when spear-tools generate-diagrams --check fails.
+ *         when spearka-tools generate-diagrams --check fails.
  */
 
 int CheckDocs::main(int argc, char **argv)
@@ -362,7 +362,7 @@ int CheckDocs::main(int argc, char **argv)
 
 				xmlFreeDoc(doc);
 
-				if (sp_startswith(fname, "SPEAR-") && !sp_streq(fname, ILLUSTRATION))
+				if (sp_startswith(fname, "SPEARKA-") && !sp_streq(fname, ILLUSTRATION))
 					Set::add(figures, fname);
 			}
 		}
@@ -467,7 +467,7 @@ int CheckDocs::main(int argc, char **argv)
 	}
 
 	expected = Set::create();
-	found = sp_fs_glob(sp_path_join(root, "img", NULL), "SPEAR-*.svg");
+	found = sp_fs_glob(sp_path_join(root, "img", NULL), "SPEARKA-*.svg");
 	if (!found)
 		goto fail;
 
@@ -551,7 +551,7 @@ int CheckDocs::main(int argc, char **argv)
 	fflush(stdout);
 
 	{
-		const char *check[] = { "spear-tools generate-diagrams", "--check", NULL };
+		const char *check[] = { "spearka-tools generate-diagrams", "--check", NULL };
 
 		/* It reports its own findings. */
 

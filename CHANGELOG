@@ -1,3 +1,30 @@
+v0.7.0 (21 dec 2026)
+
+SPEAR becomes SPEARKA.
+
+	•	The Specification-driven Platform for Embedded Agentic Reasoning with
+		Knowledge and Adaptation is named SPEARKA: the launcher is `spearka`,
+		the session `spearka-chat`, the settings are SPEARKA_*, in
+		~/.config/spearka, and the images are spearka:<version>-<tier>.
+
+	•	What was set up before keeps working for this version. SPEAR_*
+		settings, ~/.config/spear, ~/.local/state/spear and a project's
+		launcher or image of 0.6 are still read, the spear* commands lead to
+		the present ones, and a setting of the VS Code extension counts until
+		its new name is set. The former names go in 0.8.
+
+	•	An image of 0.7 needs a launcher of 0.7, and says so: update the
+		checkout, or the project with `spearka-init --refresh`.
+
+	•	Everything else is named SPEARKA too: a project's spearka-private, the
+		paths in the images (/opt/spearka, /run/spearka), the inference host's
+		~/spearka-runtime and spearka-inference unit, the image labels, the
+		index volumes and the Chrome pairing host. `spearka-init` renames a
+		project's spear-private, with git when the project tracks it; until
+		then it is still read, as are a host's spear-runtime, an index volume
+		filled before, ~/.local/share/spear-chrome and the labels of an image
+		of 0.6.
+
 v0.6.4 (20 dec 2026)
 
 A session runs the project's simulator, and leaves other sessions alone.

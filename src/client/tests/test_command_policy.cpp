@@ -525,14 +525,14 @@ static void test_browser_policy(void)
 	SP_EXPECT(Set::has(policy->for_mode(EXECUTION_MODE_AUTO), "browser"));
 	SP_EXPECT(!Set::has(offline->for_mode(EXECUTION_MODE_ASK), "browser"));
 	SP_EXPECT(!Set::has(offline->for_mode(EXECUTION_MODE_AUTO), "browser"));
-	SP_EXPECT(CommandPolicy::holds_credentials("/run/spear-browser/browser.sock"));
-	SP_EXPECT(CommandPolicy::holds_credentials("/run/spear-browser/relay.py"));
+	SP_EXPECT(CommandPolicy::holds_credentials("/run/spearka-browser/browser.sock"));
+	SP_EXPECT(CommandPolicy::holds_credentials("/run/spearka-browser/relay.py"));
 }
 
 int main(void)
 {
 	sp_init();
-	sp_env_unset("SPEAR_OBSERVE_COMMANDS");
+	sp_env_unset("SPEARKA_OBSERVE_COMMANDS");
 	SP_RUN(test_classify);
 	SP_RUN(test_readers);
 	SP_RUN(test_git_table);

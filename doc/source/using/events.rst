@@ -3,17 +3,17 @@
 The session as events
 #####################
 
-``spear-chat --events`` is the same session for a program instead of a
+``spearka-chat --events`` is the same session for a program instead of a
 terminal: what it would draw is written on standard output as JSON, one object
 per line, and what the operator would type is read from standard input the same
-way. SPEAR's VS Code panel (:ref:`vscode`) is built on it.
+way. SPEARKA's VS Code panel (:ref:`vscode`) is built on it.
 
 .. code-block:: console
 
-   $ spear --chat --ask            # in a project: its container, the host's paths
-   $ spear-chat --events --ask     # in the container
+   $ spearka --chat --ask            # in a project: its container, the host's paths
+   $ spearka-chat --events --ask     # in the container
 
-Every other option of ``spear-chat`` applies. The rules are those of any
+Every other option of ``spearka-chat`` applies. The rules are those of any
 session: the permission mode decides what is asked, and the audit and
 ``/undo`` see no difference.
 

@@ -6,17 +6,19 @@
 #     bash <checkout>/client/deploy/install.sh
 #
 # The programs are built INSIDE the checkout (bin/), beside the data
-# files they read: spear-chat.sh finds them there by absolute path. Run as
+# files they read: spearka-chat.sh finds them there by absolute path. Run as
 # root, the missing system packages are installed; otherwise they are named
 # and the install stops.
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ROOT="$(cd "$APP_DIR/.." && pwd)"
-BUILD="${SPEAR_BUILD_DIR:-$ROOT/build}"
-. "$ROOT/scripts/common/spear-bin.sh"
-CONFIG_DIR="$(spear_config_dir)"
-MODELS="${SPEAR_EMBED_MODELS_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/spear/models}"
+BUILD="${SPEARKA_BUILD_DIR:-$ROOT/build}"
+. "$ROOT/scripts/common/spearka-bin.sh"
+CONFIG_DIR="$(spearka_config_dir)"
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}"
+[ -e "$CACHE/spearka" ] || [ ! -d "$CACHE/spear" ] || SPEARKA_EMBED_MODELS_DIR="${SPEARKA_EMBED_MODELS_DIR:-$CACHE/spear/models}"
+MODELS="${SPEARKA_EMBED_MODELS_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/spearka/models}"
 
 step() { printf '\n\033[1m== %s\033[0m\n' "$1"; }
 
@@ -50,13 +52,13 @@ fi
 step "harness ($BUILD)"
 cmake -S "$ROOT" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release >/dev/null
 cmake --build "$BUILD" -j"$(nproc)" >/dev/null
-echo "  $(find "$ROOT/bin" -maxdepth 1 -type f -name 'spear-*' | wc -l) programs in $ROOT/bin"
+echo "  $(find "$ROOT/bin" -maxdepth 1 -type f -name 'spearka-*' | wc -l) programs in $ROOT/bin"
 
 # The embeddings come from llama-server: the one the configuration names, the
 # one on the PATH, or one built here from the manifest's pinned revision.
 
 step "llama-server"
-LLAMA="${SPEAR_EMBED_LLAMA_BIN:-${SPEAR_SERVER_LLAMA_BIN:-$(command -v llama-server || true)}}"
+LLAMA="${SPEARKA_EMBED_LLAMA_BIN:-${SPEARKA_SERVER_LLAMA_BIN:-$(command -v llama-server || true)}}"
 if [ -n "$LLAMA" ] && [ -x "$LLAMA" ]; then
     echo "  present -> $LLAMA"
 else
@@ -76,15 +78,15 @@ jq -e --arg n "$EMB" '.embedding.models[] | select(.name == $n)' \
 echo "  active: $EMB"
 "$ROOT/server/scripts/fetch-embed-models.sh" "$MODELS" "$EMB"
 
-if [ -n "${SPEAR_EMBED_URL:-}" ] || [ -s "$CONFIG_DIR/active-embed-url.conf" ]; then
-    echo "  endpoint: ${SPEAR_EMBED_URL:-$(head -1 "$CONFIG_DIR/active-embed-url.conf")}"
+if [ -n "${SPEARKA_EMBED_URL:-}" ] || [ -s "$CONFIG_DIR/active-embed-url.conf" ]; then
+    echo "  endpoint: ${SPEARKA_EMBED_URL:-$(head -1 "$CONFIG_DIR/active-embed-url.conf")}"
 else
-    echo "  endpoint: started by spear-chat.sh on loopback when needed"
-    echo "    (SPEAR_EMBED_LLAMA_BIN=$LLAMA SPEAR_EMBED_MODELS_DIR=$MODELS in local.conf)"
+    echo "  endpoint: started by spearka-chat.sh on loopback when needed"
+    echo "    (SPEARKA_EMBED_LLAMA_BIN=$LLAMA SPEARKA_EMBED_MODELS_DIR=$MODELS in local.conf)"
 fi
 
 step "verification"
 cd "$APP_DIR"
-"$ROOT/bin/spear-chat" corpus status 2>/dev/null || echo "  (no index yet — copy them over or rebuild)"
+"$ROOT/bin/spearka-chat" corpus status 2>/dev/null || echo "  (no index yet — copy them over or rebuild)"
 echo
-echo "Install complete. Run: $APP_DIR/spear-chat.sh"
+echo "Install complete. Run: $APP_DIR/spearka-chat.sh"

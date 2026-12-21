@@ -41,7 +41,7 @@
  * The deployment's own file, never the repository's: commands, endpoints
  * and server names are not public material.
  *
- * @return SPEAR_CAPABILITIES_FILE when set and not empty, else
+ * @return SPEARKA_CAPABILITIES_FILE when set and not empty, else
  *         capabilities.json under the configuration directory.
  */
 
@@ -51,7 +51,7 @@ const char *turn_context_capabilities_file(void)
 	const char *value;
 
 	if (!capabilities_file) {
-		value = sp_env_get("SPEAR_CAPABILITIES_FILE", NULL);
+		value = sp_env_get("SPEARKA_CAPABILITIES_FILE", NULL);
 		capabilities_file = !sp_empty(value) ? value :
 				    sp_app_config_file("capabilities.json");
 	}
@@ -1173,7 +1173,7 @@ static sp_val *render_phase(const struct turn_context_select_turn_context_opts *
 			   "\n\n## Learning from this task\n"
 			   "When a durable project fact or reusable build procedure is established "
 			   "by concrete evidence, consider proposing it via "
-			   "spear-knowledge propose '<JSON with kind, subject, statement, tags>'. "
+			   "spearka-knowledge propose '<JSON with kind, subject, statement, tags>'. "
 			   "Include the conditions and relevant source path in the statement. "
 			   "Do not record transient failures, guesses or secrets. Proposals are "
 			   "not active knowledge until reviewed; no extra work is required "
@@ -1273,7 +1273,7 @@ static sp_val *render_phase(const struct turn_context_select_turn_context_opts *
  *
  * @param on_core  Whether the phase runs on the coding core.
  * @param reserve  Receives the reservation, in tokens.
- * @return 0, or -1 with ValueError pending when SPEAR_MAX_TOKENS is not an
+ * @return 0, or -1 with ValueError pending when SPEARKA_MAX_TOKENS is not an
  *         integer.
  */
 
@@ -1288,7 +1288,7 @@ static int output_reserve(bool on_core, int64_t *reserve)
 		return 0;
 	}
 
-	*reserve = sp_to_int(sp_env_get("SPEAR_MAX_TOKENS", "8192"));
+	*reserve = sp_to_int(sp_env_get("SPEARKA_MAX_TOKENS", "8192"));
 
 	return sp_err() ? -1 : 0;
 }
@@ -1304,7 +1304,7 @@ static int output_reserve(bool on_core, int64_t *reserve)
  * @return The workspace, the selection of each phase and what each phase
  *         renders to; NULL with a pending error.
  * @exception OSError when a rule file cannot be read.
- * @exception ValueError when SPEAR_MAX_TOKENS is not an integer.
+ * @exception ValueError when SPEARKA_MAX_TOKENS is not an integer.
  * @exception Exception what the knowledge store, the capability registry or
  *            a gateway raises.
  */

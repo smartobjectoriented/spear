@@ -25,7 +25,7 @@ class StandardCheck;
 class StandardCheck {
 public:
 	/**
-	 * @brief Entry point of spear-chat standard check.
+	 * @brief Entry point of spearka-chat standard check.
 	 *
 	 * Never fails the start: a store that cannot be read is reported as
 	 * unavailable.

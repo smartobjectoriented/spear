@@ -5,11 +5,11 @@
  *
  * The coding core's surface is six tools and stays six. A turn that may use
  * external capabilities reaches them through its terminal, with one command
- * that SPEAR answers itself and never hands to a shell:
+ * that SPEARKA answers itself and never hands to a shell:
  *
- *     spear-capability list
- *     spear-capability describe <id>
- *     spear-capability invoke <id> '<arguments as one JSON object>'
+ *     spearka-capability list
+ *     spearka-capability describe <id>
+ *     spearka-capability invoke <id> '<arguments as one JSON object>'
  *
  * Every call is judged here, against this turn's own decision (which
  * providers its workspace and task class admit), never against what a
@@ -66,7 +66,7 @@ typedef bool (*capability_gateway_may_mutate_fn)(void *ctx);
 
 /** @brief The host command the gateway answers. */
 
-#define CAPABILITY_GATEWAY_COMMAND "spear-capability"
+#define CAPABILITY_GATEWAY_COMMAND "spearka-capability"
 
 /** @brief Longest gateway command answered, in code points. */
 

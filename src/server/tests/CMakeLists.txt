@@ -1,1 +1,1 @@
-spear_tests(server spearserver)
+spearka_tests(server spearkaserver)

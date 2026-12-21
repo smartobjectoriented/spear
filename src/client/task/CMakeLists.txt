@@ -1,2 +1,2 @@
-spear_block(task client)
+spearka_block(task client)
 add_subdirectory(classification)

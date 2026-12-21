@@ -305,7 +305,7 @@ sp_val *model_io_sanitize_history(const sp_val *history)
  * @brief Settles the initial context window and its source from the environment.
  *
  * @return 0, or -1 with a pending error.
- * @exception ValueError when SPEAR_CTX is not an integer.
+ * @exception ValueError when SPEARKA_CTX is not an integer.
  */
 
 static int ctx_init(void)
@@ -317,12 +317,12 @@ static int ctx_init(void)
 		return 0;
 
 	fallback = sp_fmt("%d", MODEL_IO_DEFAULT_CTX);
-	value = sp_to_int(sp_env_get("SPEAR_CTX", fallback));
+	value = sp_to_int(sp_env_get("SPEARKA_CTX", fallback));
 	SP_PROPAGATE(-1);
 	ctx_limit = value;
 
 	if (!ctx_source)
-		ctx_source = !sp_empty(sp_env_get("SPEAR_CTX", NULL)) ? "SPEAR_CTX" : "default";
+		ctx_source = !sp_empty(sp_env_get("SPEARKA_CTX", NULL)) ? "SPEARKA_CTX" : "default";
 
 	ctx_limit_ready = true;
 
@@ -332,8 +332,8 @@ static int ctx_init(void)
 /**
  * @brief Gives the context window the session plans against, in tokens.
  *
- * @return The window; 0 with a pending error when SPEAR_CTX is not an integer.
- * @exception ValueError when SPEAR_CTX is not an integer.
+ * @return The window; 0 with a pending error when SPEARKA_CTX is not an integer.
+ * @exception ValueError when SPEARKA_CTX is not an integer.
  */
 
 int64_t model_io_ctx_limit(void)
@@ -365,7 +365,7 @@ void model_io_set_ctx_limit(int64_t tokens)
 const char *model_io_ctx_source(void)
 {
 	if (!ctx_source)
-		ctx_source = !sp_empty(sp_env_get("SPEAR_CTX", NULL)) ? "SPEAR_CTX" : "default";
+		ctx_source = !sp_empty(sp_env_get("SPEARKA_CTX", NULL)) ? "SPEARKA_CTX" : "default";
 
 	return ctx_source;
 }
@@ -554,7 +554,7 @@ int64_t model_io_served_context_window(const char *api_base, double timeout, con
 }
 
 /**
- * @brief Settles the context window: an explicit SPEAR_CTX, else the server, else the default.
+ * @brief Settles the context window: an explicit SPEARKA_CTX, else the server, else the default.
  *
  * @param env           The environment as a dict of strings; NULL for the process's own.
  * @param api_base      The server's base URL.
@@ -563,7 +563,7 @@ int64_t model_io_served_context_window(const char *api_base, double timeout, con
  * @param discover_ctx  Passed to @p discover.
  * @param source        Receives where the window came from.
  * @return The window in tokens; 0 with a pending error.
- * @exception ValueError when SPEAR_CTX is set and is not an integer.
+ * @exception ValueError when SPEARKA_CTX is set and is not an integer.
  */
 
 int64_t model_io_resolve_context_window(const sp_val *env, const char *api_base,
@@ -575,16 +575,16 @@ int64_t model_io_resolve_context_window(const sp_val *env, const char *api_base,
 	int64_t value;
 
 	if (env)
-		explicit_ = spv_str_or(spv_get(env, "SPEAR_CTX"), "");
+		explicit_ = spv_str_or(spv_get(env, "SPEARKA_CTX"), "");
 	else
-		explicit_ = sp_env_get("SPEAR_CTX", "");
+		explicit_ = sp_env_get("SPEARKA_CTX", "");
 
 	explicit_ = sp_strip(explicit_ ? explicit_ : "");
 
 	if (!sp_empty(explicit_)) {
 		value = sp_to_int(explicit_);
 		SP_PROPAGATE(0);
-		*source = "SPEAR_CTX";
+		*source = "SPEARKA_CTX";
 
 		return value;
 	}

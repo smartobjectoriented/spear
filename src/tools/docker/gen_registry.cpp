@@ -29,7 +29,7 @@ char *gen_registry_container_path(const char *raw)
 	/* Inside the repository. */
 
 	if (!sp_path_isabs(raw))
-		return sp_cat("spear/", raw, NULL);
+		return sp_cat("spearka/", raw, NULL);
 
 	prefixes[0] = sp_cat(sp_path_expanduser("~"), "/", NULL);
 	prefixes[1] = "/opt/llm/";

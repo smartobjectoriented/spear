@@ -78,7 +78,7 @@ void corpus_registry_set_projects_file(const char *path)
 /**
  * @brief Directory a relative corpus path is rooted at.
  *
- * SPEAR_CORPUS_ROOT when set, else the repository root. It is a fixed prefix
+ * SPEARKA_CORPUS_ROOT when set, else the repository root. It is a fixed prefix
  * for the registry, distinct from the root of the session's current corpus.
  *
  * @return The directory; "" when there is none.
@@ -87,7 +87,7 @@ void corpus_registry_set_projects_file(const char *path)
 const char *corpus_registry_corpora_root(void)
 {
 	if (!corpora_root) {
-		const char *named = sp_env_get("SPEAR_CORPUS_ROOT", NULL);
+		const char *named = sp_env_get("SPEARKA_CORPUS_ROOT", NULL);
 
 		corpora_root = sp_empty(named) ? chat_settings_root_dir() : named;
 
@@ -322,7 +322,7 @@ static sp_val *read_registry(const char *path)
  * @brief The machine's registry, when a container reads it beside the image's.
  *
  * The launcher mounts the host's projects.json and names it in
- * SPEAR_MACHINE_REGISTRY; the trees it declares are mounted at their own
+ * SPEARKA_MACHINE_REGISTRY; the trees it declares are mounted at their own
  * paths, so its paths hold inside as on the host.
  *
  * @return The file's path; NULL when none is named or it is the registry itself.
@@ -330,7 +330,7 @@ static sp_val *read_registry(const char *path)
 
 const char *corpus_registry_machine_file(void)
 {
-	const char *file = sp_env_get("SPEAR_MACHINE_REGISTRY", NULL);
+	const char *file = sp_env_get("SPEARKA_MACHINE_REGISTRY", NULL);
 	const char *real, *registry;
 
 	if (sp_empty(file))
@@ -351,7 +351,7 @@ const char *corpus_registry_machine_file(void)
  *
  * Inside a container the corpora root is the image's, which is not where the
  * host resolves its own relative entries; the launcher names the host's in
- * SPEAR_MACHINE_CORPUS_ROOT.
+ * SPEARKA_MACHINE_CORPUS_ROOT.
  *
  * @param val  The entry: a legacy path string or a dict.
  * @return The entry, its path absolute when the host's root is known.
@@ -359,7 +359,7 @@ const char *corpus_registry_machine_file(void)
 
 static sp_val *machine_entry(const sp_val *val)
 {
-	const char *root = sp_env_get("SPEAR_MACHINE_CORPUS_ROOT", NULL);
+	const char *root = sp_env_get("SPEARKA_MACHINE_CORPUS_ROOT", NULL);
 	const char *path;
 	sp_val *out;
 
@@ -408,7 +408,7 @@ static int write_registry(const char *path, const sp_val *projects)
  * targets are registered are attached.
  *
  * @param projects  The projects, {name: spec}, modified in place.
- * @param registry  The host's registry, as SPEAR_SOURCE_REGISTRY names it.
+ * @param registry  The host's registry, as SPEARKA_SOURCE_REGISTRY names it.
  * @return 0, or -1 with a pending error.
  */
 
@@ -500,7 +500,7 @@ static sp_val *layer_registry(void)
  * one on a name, and both over the corpus declarations of the knowledge
  * layers (rag/projects.json), which only add names. Reserved names and
  * unusable families are reported once on the standard error stream and
- * ignored. When SPEAR_SOURCE_REGISTRY names
+ * ignored. When SPEARKA_SOURCE_REGISTRY names
  * the registry of a mounted source checkout's host, its declared standards
  * and corpus relationships are overlaid. Every path is returned resolved.
  *
@@ -593,7 +593,7 @@ sp_val *corpus_registry_load_projects(void)
 	 * per-project normative scope than the baked image.
 	 */
 
-	source = sp_env_get("SPEAR_SOURCE_REGISTRY", NULL);
+	source = sp_env_get("SPEARKA_SOURCE_REGISTRY", NULL);
 
 	if (!sp_empty(source) && overlay_source(projects, source) < 0)
 		return NULL;
@@ -731,8 +731,8 @@ int corpus_registry_save_projects(const sp_val *projects)
 	 */
 
 	message = sp_fmt("cannot write the corpus registry (%s): %s\n"
-			 "Declare the corpus on the host (spear-chat corpus add NAME PATH) "
-			 "and start spear again: it mounts the trees of that registry. A "
+			 "Declare the corpus on the host (spearka-chat corpus add NAME PATH) "
+			 "and start spearka again: it mounts the trees of that registry. A "
 			 "one-off tree can be reached with --corpora instead.",
 			 machine ? machine : file, why);
 	sp_raise_with(&SystemExit, spv_str(message), "%s", message);
@@ -1511,7 +1511,7 @@ static const char *typed_path(const char *path)
  * @brief Tells why a tree cannot go into the machine's registry from here.
  *
  * Inside a container only the trees the launcher binds at their own path
- * (SPEAR_HOST_TREES, colon-separated) are where the host has them; the rest
+ * (SPEARKA_HOST_TREES, colon-separated) are where the host has them; the rest
  * exists in this container only.
  *
  * @param path  The tree, canonical.
@@ -1520,7 +1520,7 @@ static const char *typed_path(const char *path)
 
 static const char *not_on_host(const char *path)
 {
-	const char *listed = sp_env_get("SPEAR_HOST_TREES", NULL);
+	const char *listed = sp_env_get("SPEARKA_HOST_TREES", NULL);
 	Strv *trees;
 	size_t i;
 
@@ -1539,7 +1539,7 @@ static const char *not_on_host(const char *path)
 
 	return sp_fmt("%s is not a tree of the host mounted at its own path: the machine's "
 		      "registry would name a place the host does not have. Declare the tree "
-		      "on the host (spear-chat corpus add NAME PATH) and start spear again.",
+		      "on the host (spearka-chat corpus add NAME PATH) and start spearka again.",
 		      path);
 }
 
@@ -1597,8 +1597,8 @@ static char *command_add(sp_val *projects, const Strv *rest,
 	if (!sp_fs_is_dir(path)) {
 		if (corpus_registry_machine_file())
 			return sp_fmt("not a directory in this container: %s. A tree of the host "
-				      "is mounted once it is declared there (spear-chat corpus add "
-				      "NAME PATH on the host) and spear is started again.", path);
+				      "is mounted once it is declared there (spearka-chat corpus add "
+				      "NAME PATH on the host) and spearka is started again.", path);
 
 		return sp_fmt("not a directory: %s", path);
 	}
@@ -1707,7 +1707,7 @@ static char *command_add(sp_val *projects, const Strv *rest,
 		return sp_strdup(error);
 
 	return sp_fmt("registered '%s' (%s) -> %s\n"
-		      "  index it:  spear-chat --corpus %s   then /reindex\n"
+		      "  index it:  spearka-chat --corpus %s   then /reindex\n"
 		      "  a tree inside another corpus is excluded from it on the "
 		      "next /reindex", name, spv_to_str(spv_get(spec, "kind")), path, name);
 }

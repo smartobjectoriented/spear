@@ -74,7 +74,7 @@ static void test_add_search(void)
 
 	SP_EXPECT(Httpd::start(server) == 0);
 	sp_env_set(EMBEDDING_URL_ENV, sp_fmt("http://127.0.0.1:%d", server->get_port()));
-	sp_env_set("SPEAR_EMBED_MODEL", EMBEDDING_DEFAULT);
+	sp_env_set("SPEARKA_EMBED_MODEL", EMBEDDING_DEFAULT);
 
 	SP_EXPECT_INT(history_index_add(db, spv_dict_of("ts", spv_str("1"), "role", spv_str("user"),
 							 "content", spv_str(sp_repeat("x", 45)), NULL),
@@ -92,7 +92,7 @@ static void test_add_search(void)
 	found = history_index_search(db, "xxy", 1);
 	SP_EXPECT(found && sp_startswith(found, "[1 · user · p]\nxxx"));
 
-	sp_env_unset("SPEAR_EMBED_MODEL");
+	sp_env_unset("SPEARKA_EMBED_MODEL");
 	sp_env_unset(EMBEDDING_URL_ENV);
 	Httpd::close(server);
 	sp_fs_rmtree(dir, true);

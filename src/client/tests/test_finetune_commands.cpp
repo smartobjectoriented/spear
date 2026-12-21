@@ -115,13 +115,13 @@ static void test_handle(void)
 
 static void test_default_trajectory_file(void)
 {
-	sp_env_unset("SPEAR_TRAJECTORY_FILE");
-	sp_env_unset("SPEAR_STATE_DIR");
+	sp_env_unset("SPEARKA_TRAJECTORY_FILE");
+	sp_env_unset("SPEARKA_STATE_DIR");
 	sp_env_set("XDG_STATE_HOME", "/xdg");
-	SP_EXPECT_STR(finetune_commands_default_trajectory_file(), "/xdg/spear/trajectories.jsonl");
-	sp_env_set("SPEAR_STATE_DIR", "/s/t");
+	SP_EXPECT_STR(finetune_commands_default_trajectory_file(), "/xdg/spearka/trajectories.jsonl");
+	sp_env_set("SPEARKA_STATE_DIR", "/s/t");
 	SP_EXPECT_STR(finetune_commands_default_trajectory_file(), "/s/t/trajectories.jsonl");
-	sp_env_set("SPEAR_TRAJECTORY_FILE", "/x.jsonl");
+	sp_env_set("SPEARKA_TRAJECTORY_FILE", "/x.jsonl");
 	SP_EXPECT_STR(finetune_commands_default_trajectory_file(), "/x.jsonl");
 }
 

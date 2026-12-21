@@ -7,7 +7,7 @@
 #include <client/training/training_launcher.h>
 
 #define JOB_ID "ftjob_aaaaaaaaaaaaaaaaaaaaaaaa"
-#define REMOTE "/srv/spear/jobs/" JOB_ID
+#define REMOTE "/srv/spearka/jobs/" JOB_ID
 
 /** A runner that answers every command with one fixed output. */
 
@@ -65,7 +65,7 @@ static SshTrainingLauncher *make_launcher(struct fake_runner *fake)
 	ScriptedRunner *runner = new ScriptedRunner();
 
 	config->host = "gpu.example";
-	config->remote_root = "/srv/spear";
+	config->remote_root = "/srv/spearka";
 	config->inference_service_type = "disabled";
 	runner->fake = fake;
 
@@ -119,13 +119,13 @@ static void test_status(void)
 
 	expect_status("started_at=2026-01-01T00:00:00Z\nterminal=1\nexit_code=0\n"
 		      "completed_at=2026-01-02T00:00:00Z\n"
-		      "SPEAR_LOG:{'loss': 0.5, 'learning_rate': 0.0001, 'epoch': 1.5}\n",
+		      "SPEARKA_LOG:{'loss': 0.5, 'learning_rate': 0.0001, 'epoch': 1.5}\n",
 		      "{\"completed_at\": \"2026-01-02T00:00:00Z\", \"exit_code\": 0, "
 		      "\"identity_valid\": true, \"metrics\": {\"epoch\": 1.5, "
 		      "\"learning_rate\": 0.0001, \"loss\": 0.5}, \"output_reference\": \""
 		      REMOTE "/output\", \"process_running\": false, \"started_at\": "
 		      "\"2026-01-01T00:00:00Z\", \"terminal\": true}");
-	expect_status("running=1\nSPEAR_LOG:step 3/10 Loss: 1.25\n",
+	expect_status("running=1\nSPEARKA_LOG:step 3/10 Loss: 1.25\n",
 		      "{\"completed_at\": null, \"exit_code\": null, \"identity_valid\": true, "
 		      "\"metrics\": {\"loss\": 1.25}, \"output_reference\": \"" REMOTE
 		      "/output\", \"process_running\": true, \"started_at\": null, "
@@ -144,7 +144,7 @@ static void test_status(void)
 
 	make_launcher(&fake)->status(make_job());
 	SP_EXPECT_STR(sp_join(" ", fake.argv),
-		      "ssh -- gpu.example sh -s -- /srv/spear " JOB_ID " " REMOTE " 123");
+		      "ssh -- gpu.example sh -s -- /srv/spearka " JOB_ID " " REMOTE " 123");
 }
 
 /**

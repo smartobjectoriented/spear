@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * SPEAR's control plane for the agent core: the host the core runs against.
+ * SPEARKA's control plane for the agent core: the host the core runs against.
  *
  * The core asks to read, write and run; this decides whether it may, and
  * records what happened. Every operation crosses the same boundary whichever
@@ -20,7 +20,7 @@
  *                  the script that carries the session around it.
  *   after_tool     the evidence and audit record of every call.
  *
- * The SPEAR operations behind these are passed in as ports, so this module
+ * The SPEARKA operations behind these are passed in as ports, so this module
  * has no dependency on the chat client, and the core has none on this one.
  */
 
@@ -33,7 +33,7 @@
 class CommandOutcome;
 class ControlPlaneDoor;
 class Host;
-class SpearHost;
+class SpearkaHost;
 class ToolRecord;
 
 /**
@@ -188,7 +188,7 @@ typedef const char *(*control_plane_execute_tool_fn)(void *ctx, Host *host, sp_v
 const char *control_plane_policy_class(const char *text);
 
 /**
- * @brief Rewrites a SPEAR refusal in the coding core's tool vocabulary.
+ * @brief Rewrites a SPEARKA refusal in the coding core's tool vocabulary.
  *
  * The refusals were written for the native tools (edit_file with old_text and
  * new_text, a scope_reason argument, no deletion tool). The core offers none
@@ -222,26 +222,26 @@ public:
 	virtual int64_t run(const char *command, const char **text) = 0;
 };
 
-struct spear_host_state;
+struct spearka_host_state;
 
 /**
  * @brief The concrete host the coding core runs against.
  *
- * The three doors may be set or replaced after SpearHost::create().
+ * The three doors may be set or replaced after SpearkaHost::create().
  */
 
-class SpearHost : public Host {
+class SpearkaHost : public Host {
 public:
 
-	/** Answers spear-capability; NULL when the turn has no external capability. */
+	/** Answers spearka-capability; NULL when the turn has no external capability. */
 
 	ControlPlaneDoor *capabilities;
 
-	/** Answers spear-knowledge; NULL when the turn has no workspace knowledge. */
+	/** Answers spearka-knowledge; NULL when the turn has no workspace knowledge. */
 
 	ControlPlaneDoor *knowledge;
 
-	/** Answers spear-status; NULL when the runtime status is not available. */
+	/** Answers spearka-status; NULL when the runtime status is not available. */
 
 	ControlPlaneDoor *status;
 
@@ -250,7 +250,7 @@ public:
 	 * the host view handed to the core.
 	 */
 
-	struct spear_host_state *state;
+	struct spearka_host_state *state;
 
 	/**
 	 * @brief Builds a host over its ports.
@@ -259,16 +259,16 @@ public:
 	 * @return The host.
 	 */
 
-	static SpearHost *create(const struct spear_host_opts *opts);
+	static SpearkaHost *create(const struct spearka_host_opts *opts);
 
 	/**
-	 * @brief Gives the SPEAR host a host is, if it is one.
+	 * @brief Gives the SPEARKA host a host is, if it is one.
 	 *
 	 * @param host  A host the core runs against; may be NULL.
-	 * @return The host as a SpearHost, or NULL when it is another implementation.
+	 * @return The host as a SpearkaHost, or NULL when it is another implementation.
 	 */
 
-	static SpearHost *from_host(Host *host);
+	static SpearkaHost *from_host(Host *host);
 
 	/**
 	 * @brief Gives what decides whether a refused capability could be granted now.
@@ -278,7 +278,7 @@ public:
 	 *         returned with a pending error when the port failed: test sp_err().
 	 */
 
-	static sp_val *authorization_state(SpearHost *self);
+	static sp_val *authorization_state(SpearkaHost *self);
 
 	/**
 	 * @brief Hands one whole call to the execution port.
@@ -295,7 +295,7 @@ public:
 	 * @exception RuntimeError when no execution port was supplied.
 	 */
 
-	static const char *execute_tool(SpearHost *self, Host *host, sp_val *state,
+	static const char *execute_tool(SpearkaHost *self, Host *host, sp_val *state,
 					const char *call_id, const char *name, sp_val *arguments,
 					const Strv *available,
 					ToolRecord **record);
@@ -316,7 +316,7 @@ public:
 	 * @brief Decides whether a call may run.
 	 *
 	 * A terminal call that addresses a host
-	 * command is allowed without asking: SPEAR answers it and never runs it.
+	 * command is allowed without asking: SPEARKA answers it and never runs it.
 	 * Everything else is the authorize port's verdict, asked without
 	 * scope_reason.
 	 *
@@ -372,7 +372,7 @@ public:
 	 * @return NULL on success, else "refused: ..." as the model reads it.
 	 */
 
-	static const char *write_file(SpearHost *self, const char *path,
+	static const char *write_file(SpearkaHost *self, const char *path,
 				      const char *content, const char *action);
 
 	/**
@@ -388,7 +388,7 @@ public:
 	 * @return NULL on success, else "refused: ..." as the model reads it.
 	 */
 
-	static const char *delete_file(SpearHost *self, const char *path,
+	static const char *delete_file(SpearkaHost *self, const char *path,
 				       const char *reason);
 
 	/**
@@ -405,7 +405,7 @@ public:
 	 * @return The text the model reads.
 	 */
 
-	static const char *web(SpearHost *self, const char *name, sp_val *arguments,
+	static const char *web(SpearkaHost *self, const char *name, sp_val *arguments,
 			       const char **status);
 
 	/**
@@ -424,7 +424,7 @@ public:
 	 * @return The outcome.
 	 */
 
-	static CommandOutcome *run_command(SpearHost *self, const char *command,
+	static CommandOutcome *run_command(SpearkaHost *self, const char *command,
 						   const char *script, int64_t timeout,
 						   int64_t output_chars);
 
@@ -439,7 +439,7 @@ public:
 	 * @param record  Record of the call.
 	 */
 
-	static void after_tool(SpearHost *self, ToolRecord *record);
+	static void after_tool(SpearkaHost *self, ToolRecord *record);
 
 	bool has_web() const override;
 	bool has_execute_tool() const override;
@@ -470,7 +470,7 @@ protected:
  * by the pointer handed back to it.
  */
 
-struct spear_host_opts {
+struct spearka_host_opts {
 	const char *workspace_root;
 	control_plane_authorize_fn authorize;
 	void *authorize_ctx;

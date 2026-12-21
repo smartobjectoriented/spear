@@ -933,7 +933,7 @@ static const char *env_lookup(const Map *environment, const char *name)
 }
 
 /**
- * @brief Tells whether SPEAR_TRACE asks for tracing.
+ * @brief Tells whether SPEARKA_TRACE asks for tracing.
  *
  * @param environment  Variables to read (values are `const char *`); NULL for
  *                     the process environment.
@@ -942,7 +942,7 @@ static const char *env_lookup(const Map *environment, const char *name)
 
 bool tracing_tracing_enabled(const Map *environment)
 {
-	char *value = sp_lower(sp_strip(sp_or(env_lookup(environment, "SPEAR_TRACE"), "")));
+	char *value = sp_lower(sp_strip(sp_or(env_lookup(environment, "SPEARKA_TRACE"), "")));
 
 	return sp_streq(value, "1") || sp_streq(value, "true") || sp_streq(value, "yes") ||
 	       sp_streq(value, "on");
@@ -951,7 +951,7 @@ bool tracing_tracing_enabled(const Map *environment)
 /**
  * @brief Creates the emitter the environment asks for.
  *
- * @param default_path  Trace file used when SPEAR_TRACE_FILE names none.
+ * @param default_path  Trace file used when SPEARKA_TRACE_FILE names none.
  * @param environment   Variables to read (values are `const char *`); NULL
  *                      for the process environment.
  * @return An emitter writing JSONL when tracing is enabled, else a disabled one.
@@ -965,7 +965,7 @@ TraceEmitter *tracing_create_trace_emitter(const char *default_path,
 	if (!tracing_tracing_enabled(environment))
 		return TraceEmitter::create(NullTraceRecorder::create());
 
-	path = env_lookup(environment, "SPEAR_TRACE_FILE");
+	path = env_lookup(environment, "SPEARKA_TRACE_FILE");
 
 	if (sp_empty(path))
 		path = default_path;

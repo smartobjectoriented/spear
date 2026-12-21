@@ -1,5 +1,5 @@
 add_subdirectory(docker)
 add_subdirectory(design)
-add_subdirectory(spear-tools)
+add_subdirectory(spearka-tools)
 
-spear_component(tools)
+spearka_component(tools)

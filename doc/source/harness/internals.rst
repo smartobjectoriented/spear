@@ -5,7 +5,7 @@ Runtime internals
 ==================
 
 What a contributor needs to know about who owns what inside the runtime. A
-user of SPEAR can skip this page; :doc:`/overview/architecture` is the picture
+user of SPEARKA can skip this page; :doc:`/overview/architecture` is the picture
 from the outside.
 
 Task ownership
@@ -36,7 +36,7 @@ The :term:`coding core` builds its own request from the selected rules, project
 metadata, skills, :term:`workspace knowledge` and admitted capabilities, and
 reads the tree through its tools; it does not compact, it stops at half the
 window and asks for a summary.  Each of its model responses is bounded by
-``SPEAR_RESPONSE_MAX_TOKENS`` (:doc:`/using/configuration`).
+``SPEARKA_RESPONSE_MAX_TOKENS`` (:doc:`/using/configuration`).
 
 Workspace knowledge is owned by ``workspace_knowledge.cpp`` and described in
 :doc:`/using/knowledge`; external capabilities by ``capabilities.cpp``,
@@ -56,7 +56,7 @@ results or checkpoints makes the associated evidence unavailable.
 Dependency direction
 ====================
 
-Lower runtime modules do not import the chat (``spear-chat/chat.cpp``) or
+Lower runtime modules do not import the chat (``spearka-chat/chat.cpp``) or
 the ``cli/`` modules it is built from.  The client owns backend construction, project selection, terminal
 commands, human confirmation and presentation.  ``TaskController`` depends on
 provider-neutral policies and protocols; ``AgentRuntime`` does not depend on
@@ -96,7 +96,7 @@ Coding-loop observation and supervision
 =======================================
 
 ``agent/integration/agent_core_turn.cpp`` owns the integration between the coding loop and
-SpearHost, including the current objective, evidence record callback,
+SpearkaHost, including the current objective, evidence record callback,
 progress/exploration advisories from ``exploration/`` and causal, trajectory
 and strategy guidance from ``learning/``.
 The model chooses the next call; deterministic observation does not prove

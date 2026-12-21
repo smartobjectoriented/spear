@@ -184,7 +184,7 @@ static FakeBackend fake;
 
 static void test_record_and_replay(void)
 {
-	char *dir = sp_fs_mkdtemp("spear-test-replay-", NULL, NULL);
+	char *dir = sp_fs_mkdtemp("spearka-test-replay-", NULL, NULL);
 	char *path = sp_path_join(dir, "sub", "rec.jsonl", NULL);
 	ToolRecord item = { .call_id = "c1", .name = "read", .result = "data", .ok = true };
 	ToolRecord bad = item;
@@ -260,15 +260,15 @@ static void test_conditions_from_env(void)
 {
 	static const char *const refused[][2] = {
 		{ "{\"context_window\": 10}",
-		  "SPEAR_REPLAY_CONDITIONS is missing response_cap, thinking_profile; no value is "
+		  "SPEARKA_REPLAY_CONDITIONS is missing response_cap, thinking_profile; no value is "
 		  "implied" },
-		{ "[1]", "SPEAR_REPLAY_CONDITIONS must be a JSON object" },
-		{ "{\"x\":1,\"a\":2}", "SPEAR_REPLAY_CONDITIONS states unknown field(s) 'a', 'x'" },
+		{ "[1]", "SPEARKA_REPLAY_CONDITIONS must be a JSON object" },
+		{ "{\"x\":1,\"a\":2}", "SPEARKA_REPLAY_CONDITIONS states unknown field(s) 'a', 'x'" },
 		{ "{\"context_window\":10,\"response_cap\":5,\"thinking_profile\":\"off\","
 		  "\"thinking_budget\":3}",
 		  "thinking_budget is set but thinking_profile is 'off': a budget applies only to "
 		  "the bounded profile" },
-		{ "nope", "SPEAR_REPLAY_CONDITIONS must be a JSON object stating context_window, "
+		{ "nope", "SPEARKA_REPLAY_CONDITIONS must be a JSON object stating context_window, "
 		  "response_cap, thinking_profile, thinking_budget" },
 		{ "{\"context_window\":true,\"response_cap\":5,\"thinking_profile\":\"off\","
 		  "\"thinking_budget\":null}",
@@ -294,7 +294,7 @@ static void test_conditions_from_env(void)
 }
 
 /**
- * @brief The window SPEAR_CTX states completes a header when the backend has none.
+ * @brief The window SPEARKA_CTX states completes a header when the backend has none.
  *
  * The original passed the variable's text to a check that only counts
  * numbers, so the environment was never asked.
@@ -302,15 +302,15 @@ static void test_conditions_from_env(void)
 
 static void test_env_window(void)
 {
-	char *dir = sp_fs_mkdtemp("spear-test-replay-", NULL, NULL);
+	char *dir = sp_fs_mkdtemp("spearka-test-replay-", NULL, NULL);
 	char *path = sp_path_join(dir, "rec.jsonl", NULL);
 	BareBackend bare;
 	ReplayBackend *replay;
 
-	sp_env_set("SPEAR_CTX", " 4096 ");
-	sp_env_set("SPEAR_THINKING", "off");
+	sp_env_set("SPEARKA_CTX", " 4096 ");
+	sp_env_set("SPEARKA_THINKING", "off");
 	SP_EXPECT(RecordingBackend::create(&bare, path) != NULL);
-	sp_env_unset("SPEAR_CTX");
+	sp_env_unset("SPEARKA_CTX");
 	replay = ReplayBackend::create(path, NULL);
 	SP_EXPECT(replay != NULL);
 	SP_EXPECT_INT(spv_as_int(replay->context_window(), 0), 4096);
@@ -318,7 +318,7 @@ static void test_env_window(void)
 	SP_EXPECT_INT(spv_get_int(replay->conditions, "response_cap", 0), 16384);
 	SP_EXPECT(replay->apply_runtime_conditions());
 	SP_EXPECT_INT(ctx_limit, 4096);
-	SP_EXPECT_STR(sp_env_get("SPEAR_CTX", NULL), "4096");
+	SP_EXPECT_STR(sp_env_get("SPEARKA_CTX", NULL), "4096");
 	sp_err_clear();
 	sp_fs_rmtree(dir, true);
 }
@@ -334,7 +334,7 @@ int main(int argc, char **argv)
 	sp_init();
 	sp_app_init(argc, argv);
 	sp_env_set(SESSION_REPLAY_RESULT_KEY_ENV, "k1");
-	sp_env_unset("SPEAR_CTX");
+	sp_env_unset("SPEARKA_CTX");
 	SP_RUN(test_record_and_replay);
 	SP_RUN(test_conditions_from_env);
 	SP_RUN(test_env_window);

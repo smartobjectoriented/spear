@@ -96,7 +96,7 @@ static const Vec *narrowed(const Vec *tools, const Strv *names)
 /**
  * @brief Rounds between two compactions.
  *
- * Read once from SPEAR_COMPACTION_COOLDOWN, 4 when unset.
+ * Read once from SPEARKA_COMPACTION_COOLDOWN, 4 when unset.
  *
  * @return The number of rounds.
  * @exception ValueError when the variable is not an integer; test with sp_err().
@@ -111,7 +111,7 @@ int64_t agent_model_turn_compaction_cooldown_rounds(void)
 	if (loaded)
 		return value;
 
-	parsed = sp_to_int(sp_env_get("SPEAR_COMPACTION_COOLDOWN", "4"));
+	parsed = sp_to_int(sp_env_get("SPEARKA_COMPACTION_COOLDOWN", "4"));
 
 	if (sp_err())
 		return 0;
@@ -125,7 +125,7 @@ int64_t agent_model_turn_compaction_cooldown_rounds(void)
 /**
  * @brief The context pressure that overrides the cooldown.
  *
- * Read once from SPEAR_COMPACTION_URGENT, 0.92 when unset.
+ * Read once from SPEARKA_COMPACTION_URGENT, 0.92 when unset.
  *
  * @return The fraction of the window in use past which compaction cannot wait.
  * @exception ValueError when the variable is not a number; test with sp_err().
@@ -140,7 +140,7 @@ double agent_model_turn_compaction_urgent(void)
 	if (loaded)
 		return value;
 
-	parsed = sp_to_float(sp_env_get("SPEAR_COMPACTION_URGENT", "0.92"));
+	parsed = sp_to_float(sp_env_get("SPEARKA_COMPACTION_URGENT", "0.92"));
 
 	if (sp_err())
 		return 0;

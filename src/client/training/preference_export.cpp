@@ -23,7 +23,7 @@
 static Args *make_parser(void)
 {
 	struct sp_args_parser_opt popts = {
-		.description = "Mine grounded preference data from canonical SPEAR episodes.",
+		.description = "Mine grounded preference data from canonical SPEARKA episodes.",
 	};
 	Args *parser = Args::create(&popts);
 

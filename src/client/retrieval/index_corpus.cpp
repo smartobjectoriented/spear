@@ -172,7 +172,7 @@ void index_corpus_configure(const Strv *argv)
 	index_corpus_parse_args(argv, &root, &collection);
 	project_root = sp_path_abspath(root ? root : sp_or(sp_fs_getcwd(), "."));
 	sp_err_clear();
-	env = sp_env_get("SPEAR_DB_PATH", NULL);
+	env = sp_env_get("SPEARKA_DB_PATH", NULL);
 	db_path = !sp_empty(env) ? env : VectorStore::dir_in(state_paths_state_dir());
 	collection_name = collection
 				  ? collection
@@ -209,7 +209,7 @@ const char *index_corpus_project_root(void)
 /**
  * @brief Gives the directory of the vector store.
  *
- * @return SPEAR_DB_PATH, else the store directory of the state
+ * @return SPEARKA_DB_PATH, else the store directory of the state
  *         directory (VectorStore::dir_in()).
  */
 
@@ -858,7 +858,7 @@ static int run(void)
 }
 
 /**
- * @brief Entry point of `spear-chat corpus index`: `[checkout] [--collection NAME]`.
+ * @brief Entry point of `spearka-chat corpus index`: `[checkout] [--collection NAME]`.
  *
  * Builds the index in a working collection and swaps it in at the end, so a
  * failure leaves the previous index intact. --help and -h print the usage

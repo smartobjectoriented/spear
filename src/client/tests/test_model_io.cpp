@@ -98,10 +98,10 @@ static void test_resolve_context_window(void)
 	const char *source = NULL;
 
 	SP_EXPECT_INT(model_io_resolve_context_window(
-			      spv_dict_of("SPEAR_CTX", spv_str(" 1234 "), NULL), "http://x/v1",
+			      spv_dict_of("SPEARKA_CTX", spv_str(" 1234 "), NULL), "http://x/v1",
 			      NULL, silent_server, NULL, &source),
 		      1234);
-	SP_EXPECT_STR(source, "SPEAR_CTX");
+	SP_EXPECT_STR(source, "SPEARKA_CTX");
 	SP_EXPECT_INT(model_io_resolve_context_window(empty, "http://x/v1", "anthropic",
 						      silent_server, NULL, &source),
 		      32768);

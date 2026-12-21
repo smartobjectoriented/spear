@@ -2,15 +2,15 @@
 !include style.iuml
 autonumber
 actor Operator
-participant "spear-chat corpus reindex\n(CorpusCommand::reindex)" as Cmd
+participant "spearka-chat corpus reindex\n(CorpusCommand::reindex)" as Cmd
 participant "index_dir_main()\n(same process, build)" as Idx
 participant "embedding\n(client)" as Emb
 participant "ssh" as SSH
-participant "spear-chat corpus embed-worker\n(EmbedWorker::main)" as Worker
+participant "spearka-chat corpus embed-worker\n(EmbedWorker::main)" as Worker
 participant "embedding endpoint\n(inference host)" as EP
 participant "VectorStore /\nVectorCollection" as Store
 
-Operator -> Cmd : spear-chat corpus reindex [names]
+Operator -> Cmd : spearka-chat corpus reindex [names]
 loop each registered corpus name
   Cmd -> Cmd : session_workspace_set_project(spec)
   Cmd -> Idx : corpus_search_reindex():\nindex_dir_main(<corpus root>, options, --collection)
@@ -21,12 +21,12 @@ loop each registered corpus name
   Idx -> Emb : embedding_embed_documents(docs, batch)
   Emb -> Emb : embedding_remote_target() != NULL
   Emb -> Emb : embedding_embed_remote(texts, model, target)
-  loop each slice of SPEAR_EMBED_REMOTE_BATCH texts (20000)
+  loop each slice of SPEARKA_EMBED_REMOTE_BATCH texts (20000)
     Emb -> Emb : embedding_protocol_request(part, semantics)
     loop attempt = 1 .. REMOTE_ATTEMPTS (3)
       Emb -> SSH : sp_proc_run(ssh target embed-worker, payload on stdin)
       SSH -> Worker : texts, model, batch
-      Worker -> Worker : SPEAR_EMBED_REMOTE="" (compute here)
+      Worker -> Worker : SPEARKA_EMBED_REMOTE="" (compute here)
       Worker -> EP : embedding_embed_documents()\n-> embedding_endpoint_embed()
       EP --> Worker : vectors
       Worker --> SSH : "count dim" + float32 vectors on stdout

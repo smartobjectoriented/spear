@@ -181,7 +181,7 @@ public:
  * @brief Prints the assistant's heading, once per accepted interactive entry.
  */
 
-void terminal_ui_print_spear_heading(void);
+void terminal_ui_print_spearka_heading(void);
 
 /**
  * @brief Reads one message from the operator, a multiline paste included.
@@ -479,7 +479,7 @@ public:
 /**
  * @brief The liveness clock of the process.
  *
- * @return The clock, its step allowance set from SPEAR_HARNESS_STEP_ALLOWANCE.
+ * @return The clock, its step allowance set from SPEARKA_HARNESS_STEP_ALLOWANCE.
  */
 
 Liveness *terminal_ui_liveness(void);
@@ -487,7 +487,7 @@ Liveness *terminal_ui_liveness(void);
 /**
  * @brief How long a turn may show no sign of life before it is cancelled.
  *
- * @return Seconds, from SPEAR_TURN_LIVENESS; 900 when unset.
+ * @return Seconds, from SPEARKA_TURN_LIVENESS; 900 when unset.
  */
 
 int64_t terminal_ui_turn_liveness_seconds(void);

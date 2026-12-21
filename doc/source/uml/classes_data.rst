@@ -39,7 +39,7 @@ Retrieval
 
 *Retrieval: vector store, collections, embedding model and indexers*
 
-``VectorStore`` (``src/include/client/retrieval/vector_store.h``) is SPEAR's
+``VectorStore`` (``src/include/client/retrieval/vector_store.h``) is SPEARKA's
 own embedded vector database: one catalog, opened read-write or read-only,
 holding one ``VectorCollection`` handle per collection. A collection keeps its
 documents in SQLite and its vectors in an HNSW index (``vindex``), in the
@@ -48,8 +48,8 @@ take their filters as the option structs. ``EmbeddingModel``
 (``embedding.h``) is the table of known models with the prefixes they need;
 the ``embedding_*`` functions embed locally or on a remote GPU and return a
 ``VectorStoreVectors`` block. ``IndexCorpusFile`` and ``index_dir_file`` are
-the files collected by the two indexers, ``spear-chat corpus index`` and
-``spear-chat corpus index-dir`` (see :ref:`retrieval`).
+the files collected by the two indexers, ``spearka-chat corpus index`` and
+``spearka-chat corpus index-dir`` (see :ref:`retrieval`).
 
 .. raw:: html
 
@@ -420,11 +420,11 @@ Command entry classes
 
 *Command entry classes: one command each*
 
-Each class here is the entry point of one command of ``spear-chat``, drawn in
+Each class here is the entry point of one command of ``spearka-chat``, drawn in
 the frame of its group with, in parentheses, the package that declares it
 (``src/include/client/cli/``...).  Each has a single static ``main`` (``CorpusCommand``
 adds ``reindex``) that the group's table in
-``src/client/spear-chat/chat.cpp`` names; they hold no state, so the diagram
+``src/client/spearka-chat/chat.cpp`` names; they hold no state, so the diagram
 shows only what they reach in other packages.  ``Consolidate`` merges users'
 knowledge into the team's common store; ``IndexStatus``, ``CorpusCheck``
 and ``EmbedWorker`` inspect or serve the vector store and

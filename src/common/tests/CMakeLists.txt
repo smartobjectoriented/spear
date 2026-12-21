@@ -1,1 +1,1 @@
-spear_tests(common spearcommon)
+spearka_tests(common spearkacommon)

@@ -89,7 +89,7 @@ static void test_startup_at_root(void)
 
 	sp_fs_write_text(registry_file, "{}");
 	corpus_registry_set_projects_file(registry_file);
-	sp_env_set("SPEAR_STATE_DIR", dir);
+	sp_env_set("SPEARKA_STATE_DIR", dir);
 	SP_EXPECT(chdir("/") == 0);
 
 	spec = corpus_registry_resolve_project_at_startup();
@@ -134,8 +134,8 @@ static void test_machine_registry(void)
 	sp_fs_write_text(machine, "{\"a\": {\"path\": \"/host/a\", \"standards\": [\"x\"]}, "
 				  "\"m\": {\"path\": \"/host/m\"}, \"r\": \"rel/r\"}");
 	corpus_registry_set_projects_file(image);
-	sp_env_set("SPEAR_MACHINE_REGISTRY", machine);
-	sp_env_set("SPEAR_MACHINE_CORPUS_ROOT", "/host");
+	sp_env_set("SPEARKA_MACHINE_REGISTRY", machine);
+	sp_env_set("SPEARKA_MACHINE_CORPUS_ROOT", "/host");
 
 	p = corpus_registry_load_projects();
 	SP_EXPECT_STR(spv_get_str(spv_get(p, "a"), "path"), "/corpora/a");
@@ -156,13 +156,13 @@ static void test_machine_registry(void)
 	answer = corpus_registry_handle_corpus_command(Strv::of("rm", "a", NULL), NULL);
 	SP_EXPECT(sp_contains(answer, "corpus of the image"));
 
-	sp_env_set("SPEAR_HOST_TREES", "/host");
+	sp_env_set("SPEARKA_HOST_TREES", "/host");
 	answer = corpus_registry_handle_corpus_command(Strv::of("add", "u", tree, NULL), NULL);
 	SP_EXPECT(sp_contains(answer, "not a tree of the host"));
 
-	sp_env_unset("SPEAR_HOST_TREES");
-	sp_env_unset("SPEAR_MACHINE_REGISTRY");
-	sp_env_unset("SPEAR_MACHINE_CORPUS_ROOT");
+	sp_env_unset("SPEARKA_HOST_TREES");
+	sp_env_unset("SPEARKA_MACHINE_REGISTRY");
+	sp_env_unset("SPEARKA_MACHINE_CORPUS_ROOT");
 	sp_fs_rmtree(dir, true);
 }
 

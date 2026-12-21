@@ -139,7 +139,7 @@ char *operator_input_corpus_mention_hint(const char *user_input, const sp_val *p
 		Set::add(hinted_corpora, name);
 
 		return sp_fmt("'%s' is a registered corpus (%s), but your tools run "
-			      "in %s. To work there: cd %s && spear-chat", name, path,
+			      "in %s. To work there: cd %s && spearka-chat", name, path,
 			      session_workspace_project_root(), path);
 	}
 
@@ -361,7 +361,7 @@ char *operator_input_auto_detect_and_run(const char *user_msg, const Vec *collec
 
 bool operator_input_local_operator_terminal(void)
 {
-	return !getenv("SPEAR_BRIDGE_SESSION") && isatty(0) && isatty(1);
+	return !getenv("SPEARKA_BRIDGE_SESSION") && isatty(0) && isatty(1);
 }
 
 /**

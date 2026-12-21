@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Draws the SPEAR mark, its wordmark and the two lockups, and writes the four
+ * Draws the SPEARKA mark, its wordmark and the two lockups, and writes the four
  * canonical SVGs into doc/source/img.
  */
 
@@ -26,6 +26,7 @@ static const struct {
 	{ 'E', 42, "M40 10 H5.5 V80 H40 M5.5 45 H34" },
 	{ 'A', 48, "M5.5 80 L24 10 L42.5 80 M13 56 H35" },
 	{ 'R', 46, "M5.5 80 V10 H25 A16 16 0 0 1 25 42 H5.5 M24 42 L41 80" },
+	{ 'K', 46, "M5.5 10 V80 M39 10 L5.5 50 M18.5 35 L41 80" },
 };
 
 /**
@@ -62,7 +63,7 @@ const char *GenIdentity::mark_lined(void)
  * @brief One monoline capital of the wordmark, drawn on a 70-unit cap height
  *        with its baseline at y=80, from its own x origin.
  *
- * @param ch       'S', 'P', 'E', 'A' or 'R'.
+ * @param ch       'S', 'P', 'E', 'A', 'R' or 'K'.
  * @param advance  Receives the letter's advance width.
  * @return The path data; NULL with a pending KeyError for another letter.
  * @exception KeyError for a letter that is not drawn.
@@ -84,7 +85,7 @@ const char *GenIdentity::letter(char ch, double *advance)
 }
 
 /**
- * @brief SPEAR, as paths.
+ * @brief SPEARKA, as paths.
  *
  * @param fill     Stroke colour.
  * @param x        Horizontal offset of the group.
@@ -98,7 +99,7 @@ char *GenIdentity::wordmark(const char *fill, double x, double y, double scale,
 			    double *advance)
 {
 	Strv *parts = Strv::create();
-	const char *word = "SPEAR", *p;
+	const char *word = "SPEARKA", *p;
 	double cursor = 0.0;
 
 	for (p = word; *p; p++) {
@@ -234,26 +235,26 @@ int GenIdentity::main(int argc, char **argv)
 
 	if (sp_app_help(argc, argv,
 			"\n"
-			"Writes the SPEAR identity SVGs into doc/source/img."))
+			"Writes the SPEARKA identity SVGs into doc/source/img."))
 		return 0;
 
 	/* The mark alone: the sidebar (html_logo), and anywhere it stands at 64 px. */
 
-	if (write_svg(out, written, "spear-mark.svg",
+	if (write_svg(out, written, "spearka-mark.svg",
 		  GenIdentity::svg(64, 64, GenIdentity::mark_lined(), GEN_IDENTITY_NAME " mark",
 				   GEN_IDENTITY_FULL)))
 		goto fail;
 
 	/* The favicon, at 16 px, where the line would only muddy the bar. */
 
-	if (write_svg(out, written, "spear-favicon.svg",
+	if (write_svg(out, written, "spearka-favicon.svg",
 		  GenIdentity::svg(64, 64, GEN_IDENTITY_MARK, GEN_IDENTITY_NAME " mark",
 				   GEN_IDENTITY_FULL)))
 		goto fail;
 
-	/* Mark + SPEAR, for use outside the manual (README, slides, banners). */
+	/* Mark + SPEARKA, for use outside the manual (README, slides, banners). */
 
-	if (lockup(out, written, "spear-logo-horizontal.svg", GEN_IDENTITY_MARK, 0.92, 0.50, 64,
+	if (lockup(out, written, "spearka-logo-horizontal.svg", GEN_IDENTITY_MARK, 0.92, 0.50, 64,
 		   16, 6))
 		goto fail;
 
@@ -263,7 +264,7 @@ int GenIdentity::main(int argc, char **argv)
 	 * was the last thing here that needed a font to be installed.
 	 */
 
-	if (lockup(out, written, "spear-logo.svg", GenIdentity::mark_lined(), 1.45, 0.72, 104, 26,
+	if (lockup(out, written, "spearka-logo.svg", GenIdentity::mark_lined(), 1.45, 0.72, 104, 26,
 		   8))
 		goto fail;
 

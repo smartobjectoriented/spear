@@ -2,9 +2,9 @@
 /* Copyright (C) 2026 heig-vd */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * A local supervisor over a SPEAR session the bridge drives.
+ * A local supervisor over a SPEARKA session the bridge drives.
  *
- *     spear-chat supervisor local plan.json [--state-dir DIR] [--url URL]
+ *     spearka-chat supervisor local plan.json [--state-dir DIR] [--url URL]
  *                      [--interval S] [--step] [--run] [--status]
  *                      [--journal] [--review accept|refuse] [--stop]
  *
@@ -29,7 +29,7 @@
  * audit is found by change against the baseline, never by "newest". Anything
  * missing, ambiguous, incomplete, malformed or unverifiable blocks the item.
  *
- * State lives under $SPEAR_STATE_DIR/supervisor, atomic, under the
+ * State lives under $SPEARKA_STATE_DIR/supervisor, atomic, under the
  * per-directory controller lock and the per-worker lease.
  */
 
@@ -246,12 +246,12 @@ const Set *local_supervisor_recoverable_reasons(void);
 const Set *local_supervisor_command_tools(void);
 
 /**
- * @brief Where the per-worker leases live: $SPEAR_STATE_DIR/supervisor-leases.
+ * @brief Where the per-worker leases live: $SPEARKA_STATE_DIR/supervisor-leases.
  *
  * One location for the machine, not the controller's own state directory.
  * The environment is read once, at the first call.
  *
- * @return The directory, under /state when SPEAR_STATE_DIR is unset.
+ * @return The directory, under /state when SPEARKA_STATE_DIR is unset.
  */
 
 const char *local_supervisor_lease_root(void);
@@ -805,7 +805,7 @@ public:
 	/**
 	 * @brief Calls one bridge tool.
 	 *
-	 * @param name       The tool; "send" and "wait" are sent as spear-supervisor.
+	 * @param name       The tool; "send" and "wait" are sent as spearka-supervisor.
 	 * @param arguments  Its arguments, a dict.
 	 * @return The tool's decoded JSON answer; NULL with a pending error.
 	 * @exception BridgeUnreachable when there is no answer or a server error.
@@ -828,7 +828,7 @@ public:
 char *local_supervisor_render_status(const sp_val *status);
 
 /**
- * @brief Entry point of spear-chat supervisor local.
+ * @brief Entry point of spearka-chat supervisor local.
  *
  * A SIGTERM during --run is recorded as an explicit operator stop; an
  * interrupt leaves the durable run resumable.

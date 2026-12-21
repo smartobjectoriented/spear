@@ -5,8 +5,8 @@
  * Controller-side GitHub pull request status and merge adapter.
  *
  * The adapter touches one operator-configured repository only
- * (SPEAR_GITHUB_OWNER and SPEAR_GITHUB_REPO), with a token taken from
- * SPEAR_GITHUB_TOKEN or SPEAR_GITHUB_TOKEN_FILE. None of the three is ever
+ * (SPEARKA_GITHUB_OWNER and SPEARKA_GITHUB_REPO), with a token taken from
+ * SPEARKA_GITHUB_TOKEN or SPEARKA_GITHUB_TOKEN_FILE. None of the three is ever
  * supplied by a model.
  *
  * The token is only ever sent as the Authorization request header. Requests
@@ -209,9 +209,9 @@ public:
 	/**
 	 * @brief Builds a client from operator configuration.
 	 *
-	 * Reads SPEAR_GITHUB_OWNER, SPEAR_GITHUB_REPO, SPEAR_GITHUB_TOKEN,
-	 * SPEAR_GITHUB_TOKEN_FILE (only when no token is set; a bounded read) and
-	 * SPEAR_GITHUB_BASE_URL.
+	 * Reads SPEARKA_GITHUB_OWNER, SPEARKA_GITHUB_REPO, SPEARKA_GITHUB_TOKEN,
+	 * SPEARKA_GITHUB_TOKEN_FILE (only when no token is set; a bounded read) and
+	 * SPEARKA_GITHUB_BASE_URL.
 	 *
 	 * @param env  A dict standing for the environment; NULL reads the process environment.
 	 * @return The client; NULL with a pending error on failure.

@@ -1,0 +1,6 @@
+#!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
+# The name of the corpus the current directory is in, or nothing.
+
+exec "${SPEARKA_BIN_DIR:-/opt/spearka/bin}/spearka-chat" corpus where

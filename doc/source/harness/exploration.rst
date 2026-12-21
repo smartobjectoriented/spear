@@ -5,9 +5,9 @@ Exploration, progress and learning
 
 This chapter describes the coding-core path. It is an implementation map, not
 a claim that the agent converges reliably. The same model and tool loop serve
-ordinary engineering work and requests to improve SPEAR itself.
+ordinary engineering work and requests to improve SPEARKA itself.
 
-.. figure:: /img/SPEAR-Exploration.svg
+.. figure:: /img/SPEARKA-Exploration.svg
    :width: 100%
    :alt: Coding-core feedback loop, evidence and advisory mechanisms
 
@@ -26,7 +26,7 @@ dispatches them, appends results, and asks the model again. A text-only final
 answer, a budget, cancellation or an enforced guard can end the loop.
 
 ``src/client/agent/integration/agent_core_turn.cpp`` is the integration point. It assembles
-the prompt, connects the coding loop to SpearHost and observes canonical
+the prompt, connects the coding loop to SpearkaHost and observes canonical
 execution records. The ``record`` callback updates evidence and monitoring;
 ``pending_advisory`` is returned to the loop through its advisory callback.
 The appended advisory is guidance, not part of the original tool observation.
@@ -39,7 +39,7 @@ exploration, and is not enabled merely because the model reads many files.
 Context and objective
 *********************
 
-Before the loop, ``spear-chat/chat.cpp``, ``cli/turn_context.cpp`` and
+Before the loop, ``spearka-chat/chat.cpp``, ``cli/turn_context.cpp`` and
 ``context/context_selection.cpp`` select workspace rules, skills, knowledge,
 metadata, capabilities and retrieval. Coding retrieval is optional and may
 supply leads from indexed corpora. The model can still read the current tree.
@@ -81,7 +81,7 @@ Feedback mechanisms
    * - ``exploration/progress_monitor.cpp``
      - ``ProgressMonitor::observe_core_result()``: hash successful nonempty raw results;
        repeated, empty or failed results are non-progress signals. Default
-       ``SPEAR_STALL_THRESHOLD=8`` (stall at threshold minus one).
+       ``SPEARKA_STALL_THRESHOLD=8`` (stall at threshold minus one).
      - Coding path emits an objective advisory and trace at the threshold,
        not a new hard stop. The normative path uses its own observation and
        termination integration.
@@ -97,7 +97,7 @@ Feedback mechanisms
    * - ``learning/causal_review.cpp``
      - ``CausalReview::observe()``: bounded comparisons of command outcomes,
        mutation generations and ambiguous or masked statuses. Enabled by
-       default unless ``SPEAR_CAUSAL_REVIEW=0``.
+       default unless ``SPEARKA_CAUSAL_REVIEW=0``.
      - Experimental reasoning guidance, not causal proof or a verdict.
    * - ``learning/trajectory_learning.cpp``
      - ``EpisodeCollector`` records bounded observations; ``EpisodeStore::recall()``
@@ -136,7 +136,7 @@ recorded comparison are not part of the source tree, and nothing
 activates it.
 
 At an existing stall or periodic-review trigger, after the current tool
-batch, the candidate requests a compact ``SPEAR_CHECKPOINT`` JSON line
+batch, the candidate requests a compact ``SPEARKA_CHECKPOINT`` JSON line
 in the next ordinary model response. The model-visible tool messages carry
 numbered observation IDs. The model proposes one of four decisions:
 ``CONTINUE``, ``REORIENT``, ``COMPLETE`` or ``BLOCKED``, citing
@@ -184,7 +184,7 @@ a fixed budget. Record the exact request and actual tool responses.
 Compare paired runs with the same task and environment. To isolate the
 standalone-request heuristic, compare otherwise identical harness snapshots
 with only that behavior changed. To investigate task subject separately,
-use matched tasks of similar complexity on SPEAR and another repository,
+use matched tasks of similar complexity on SPEARKA and another repository,
 and explicitly record remaining differences. To investigate a monitor,
 change only that monitor's advisory behavior, not permissions or the task.
 Repeat live runs because model inference and external sources can vary;

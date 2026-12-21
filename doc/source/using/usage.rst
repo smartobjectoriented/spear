@@ -1,8 +1,8 @@
 .. _usage:
 
-==========
-spear-chat
-==========
+============
+spearka-chat
+============
 
 This page is the day-to-day surface: the commands outside the chat, the
 commands inside it, where the assistant's knowledge comes from and on what
@@ -43,52 +43,52 @@ Command line
 
    * - Command
      - Purpose
-   * - ``spear-chat``
+   * - ``spearka-chat``
      - the assistant; uses the corpus containing the current directory, else
        an ad-hoc one on it
-   * - ``spear-chat --corpus <name>``
+   * - ``spearka-chat --corpus <name>``
      - open a registered corpus by name (aliases ``--project``,
        ``--checkout``)
-   * - ``spear-chat --here``
+   * - ``spearka-chat --here``
      - ad-hoc, on the current directory
-   * - ``spear-chat --with <name>`` / ``--without <name>``
+   * - ``spearka-chat --with <name>`` / ``--without <name>``
      - federate an extra corpus into this session, or drop one that would be
        attached
-   * - ``spear-chat --ask`` / ``--auto`` / ``--safe``
+   * - ``spearka-chat --ask`` / ``--auto`` / ``--safe``
      - the permission mode, as above
-   * - ``spear-chat --no-network``
+   * - ``spearka-chat --no-network``
      - no network in any mode
-   * - ``spear-chat --local`` / ``--remote`` / ``--reds``
+   * - ``spearka-chat --local`` / ``--remote`` / ``--reds``
      - which backend to talk to; without one, an interactive launch shows a
        picker and preselects the last choice. ``--pod`` is an alias of
        ``--remote``
-   * - ``spear-chat --remote --pod-host H --pod-port P``
+   * - ``spearka-chat --remote --pod-host H --pod-port P``
      - point at a remote pod without editing ``local.conf``
-   * - ``spear-chat --provider anthropic --model <id>``
+   * - ``spearka-chat --provider anthropic --model <id>``
      - use the Anthropic API instead of an OpenAI-compatible endpoint; it
        answers normative and general questions, and does not drive the coding
        core
-   * - ``spear-chat --ctx 65536 --temp 0.1 …``
+   * - ``spearka-chat --ctx 65536 --temp 0.1 …``
      - session settings, each also an environment variable; ``--help`` lists
        them all and the flag wins
-   * - ``spear-chat --fresh``
+   * - ``spearka-chat --fresh``
      - start without this corpus's stored conversation, and leave it stored
-   * - ``spear-chat --record FILE`` / ``--replay FILE``
+   * - ``spearka-chat --record FILE`` / ``--replay FILE``
      - write down every model turn, or answer from a recording while the
        tools, files and gates still run for real
-   * - ``spear-chat corpus list|add|rm|scan|where``
+   * - ``spearka-chat corpus list|add|rm|scan|where``
      - manage the corpus registry (``/corpus`` in the chat)
-   * - ``spear-chat corpus reindex [NAME…]``
+   * - ``spearka-chat corpus reindex [NAME…]``
      - rebuild the index of registered corpora from a shell, as ``/reindex``
        does
-   * - ``spear-chat corpus index-dir [dir] [--max-files N] [--exclude D]``
+   * - ``spearka-chat corpus index-dir [dir] [--max-files N] [--exclude D]``
      - index any tree
-   * - ``spear-chat corpus status``
+   * - ``spearka-chat corpus status``
      - the active embedder and every collection of the index
-   * - ``spear-chat <group> --help``
+   * - ``spearka-chat <group> --help``
      - the commands of a group (``corpus``, ``eval``, ``setup``,
        ``standard``, ``supervisor``, ``training``, ``bridge``, ``claude``);
-       ``spear-chat <group> <command> --help`` describes one
+       ``spearka-chat <group> <command> --help`` describes one
 
 .. note::
 
@@ -96,7 +96,7 @@ Command line
    attached. To work on another tree, ``cd`` into it — no flag relocates the
    workspace. See :doc:`/using/projects`.
 
-``spear-chat corpus scan <workspace>`` splits a multi-component tree into
+``spearka-chat corpus scan <workspace>`` splits a multi-component tree into
 per-component corpora by file count; the chat offers the same split
 automatically when you open such a workspace.  The command-line tool and the
 in-chat ``/corpus`` are one implementation — same registry, same walk.
@@ -170,10 +170,10 @@ the checkout's updated launcher:
 
 .. code-block:: bash
 
-   spear --import-file "$HOME/Downloads/example.png"
+   spearka --import-file "$HOME/Downloads/example.png"
 
-Then, in the container, start ``spear-chat-source`` (or the rebuilt
-``spear-chat``) and copy the file:
+Then, in the container, start ``spearka-chat-source`` (or the rebuilt
+``spearka-chat``) and copy the file:
 
 .. code-block:: bash
 
@@ -181,7 +181,7 @@ Then, in the container, start ``spear-chat-source`` (or the rebuilt
 
 The import is a read-only Docker bind of that one file, not a mount of
 the whole home directory. The option is repeatable; basenames must be
-distinct. Select only files intended to be accessible to SPEAR. A remote
+distinct. Select only files intended to be accessible to SPEARKA. A remote
 AUTO session can read the imported file by absolute path under its
 normal host-read policy. No remote host-shell execution is introduced.
 A running container must be relaunched to add an import.
@@ -209,9 +209,9 @@ Session commands:
 ``/session [list|new <name>|switch <name>|rm <name>]``
    Named conversations on the same corpus. Each keeps its own history beside
    the default one, so a second line of work does not overwrite the first.
-   ``spear-chat --session <name>`` opens one from the start, and
+   ``spearka-chat --session <name>`` opens one from the start, and
    ``switch default`` returns to the unnamed one. A conversation is open in
-   one spear-chat at a time: a second process, in another terminal or another
+   one spearka-chat at a time: a second process, in another terminal or another
    container on the same state directory, is refused it and told to pick
    another, which is how two sessions run side by side on one tree. A switch
    drops what the previous answer engaged, as ``/clear`` does. Training
@@ -219,7 +219,7 @@ Session commands:
 
 ``/corpus [list|add|rm|scan]``
    The registry, without leaving the session.  Registering does not switch
-   corpus (``spear-chat --corpus <name>`` does), but a tree registered inside
+   corpus (``spearka-chat --corpus <name>`` does), but a tree registered inside
    another is excluded from it at the next ``/reindex`` — which is the usual
    reason to register one.
 
@@ -268,7 +268,7 @@ readline. ``quit``, ``exit`` or ``q`` ends the session.
 
 In an interactive terminal, each submitted prompt has a blue-background
 **YOU** heading and highlighted input, including multiline pastes. The
-**SPEAR** heading is green; normal tool activity is muted and the answer
+**SPEARKA** heading is green; normal tool activity is muted and the answer
 uses the terminal's normal text color. Readline editing and history are
 unchanged. The new headings fall back to plain text for ``NO_COLOR`` or
 ``TERM=dumb``. Piped sessions and the ChatGPT bridge retain their original
@@ -293,27 +293,27 @@ http/https only and refuses any host resolving to a private, loopback or
 link-local address.  It reaches the internet, not the LAN the assistant happens
 to sit on.  A long PDF comes back in slices, and the result names the ``pages``
 range that continues it.  The coding-core fetch is read-only. The legacy registered tool may accept ``save_as=<path>`` for a separately authorized, complete download.  The
-provider selection (Brave when ``SPEAR_BRAVE_API_KEY`` is configured, the
+provider selection (Brave when ``SPEARKA_BRAVE_API_KEY`` is configured, the
 keyless DDGS backends otherwise) and the evidence limitations are described in
 :doc:`/using/web_research`; from the :term:`harness` side, in :ref:`the-web-pair`.
 
 Browser Use
 ===========
 
-In a container started by ``spear`` (:ref:`container_run`), SPEAR can drive
-your own Chrome through the SPEAR Chrome extension: read and act on pages,
+In a container started by ``spearka`` (:ref:`container_run`), SPEARKA can drive
+your own Chrome through the SPEARKA Chrome extension: read and act on pages,
 list and manage tabs, bookmarks, downloads and site settings.  The image
 carries the browser stack; the launcher copies the extension to
-``~/.local/share/spear-chrome/extension``, which you load once, unpacked, from
+``~/.local/share/spearka-chrome/extension``, which you load once, unpacked, from
 ``chrome://extensions`` (the launcher says when it changed and must be
 reloaded).  On the first browser action of a session the launcher opens
-SPEAR Chrome's connect page — starting Chrome if needed — and SPEAR waits
+SPEARKA Chrome's connect page — starting Chrome if needed — and SPEARKA waits
 until you choose the tabs and click *Allow*; the approval lasts until Chrome
-closes.  When automatic pairing is unavailable, an interactive ``spear-chat``
+closes.  When automatic pairing is unavailable, an interactive ``spearka-chat``
 prints a one-use pairing address to paste into the extension; never paste it
 into the chat.  The browser tools exist in ``--ask`` and ``--auto`` only,
 never in ``--safe`` or with ``--no-network``; ``--ask`` confirms every action
-that is not a read.  A tab SPEAR controls is framed in green, and Chrome is
+that is not a read.  A tab SPEARKA controls is framed in green, and Chrome is
 handed back after each turn.  :ref:`browser` covers the extension and its
 security boundary.
 
@@ -343,7 +343,7 @@ What a turn is allowed to do
 
 Which :term:`request class` a turn falls into decides which path runs it
 (:doc:`/reasoning/index`): an implementation request runs on the :term:`coding core`
-behind :term:`SpearHost` (in a standard-bound session, on the normative
+behind :term:`SpearkaHost` (in a standard-bound session, on the normative
 runtime's change workflow, :doc:`/reasoning/workflow`), a
 question about a bound standard on the :term:`normative runtime`,
 and a change that must satisfy the standard through the :term:`MIXED` orchestration.

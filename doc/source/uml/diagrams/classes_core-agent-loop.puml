@@ -80,7 +80,7 @@ package "models" as ext_models #FFFFFF {
 }
 
 package "harness" as ext_harness #FFFFFF {
-  class SpearHost
+  class SpearkaHost
 }
 
 note top of loop_run_opts
@@ -103,5 +103,5 @@ Host ..> CommandOutcome : run_command() returns
 Host ..> ToolRecord : after_tool()
 dispatch_handler ..> Host : run()
 dispatch_handler ..> ToolRecord : fills
-SpearHost --|> Host
+SpearkaHost --|> Host
 @enduml

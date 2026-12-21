@@ -9,7 +9,7 @@
  * and memories, so the chat picks the index up at its next launch or right
  * after /reindex.
  *
- *     spear-chat corpus index-dir [root] [--max-files N] [--exclude DIR]...
+ *     spearka-chat corpus index-dir [root] [--max-files N] [--exclude DIR]...
  *         [--collection NAME] [--include-build] [--allow-partial]
  *
  * --max-files is a runaway guard, not a scope tool: reaching it is an error,
@@ -37,7 +37,7 @@ SP_EXC_DECLARE(TreeTruncated);
 
 /** @brief Name of the executable whose entry point is index_dir_main(). */
 
-#define INDEX_DIR_PROGRAM "spear-chat corpus index-dir"
+#define INDEX_DIR_PROGRAM "spearka-chat corpus index-dir"
 
 /** @brief Size above which a file is not indexed. */
 
@@ -97,7 +97,7 @@ struct index_dir_parse_args_result *index_dir_parse_args(const Strv *argv);
  * @param argv  Arguments, program name excluded.
  * @return 0; -1 with a pending error on failure.
  * @exception SystemExit as index_dir_parse_args().
- * @exception ValueError when --max-files or SPEAR_INDEX_MAX_FILES is not an
+ * @exception ValueError when --max-files or SPEARKA_INDEX_MAX_FILES is not an
  *            integer.
  */
 
@@ -123,7 +123,7 @@ const char *index_dir_collection_name(void);
 /**
  * @brief Gives the directory of the vector store.
  *
- * @return SPEAR_DB_PATH, else the store directory of the state
+ * @return SPEARKA_DB_PATH, else the store directory of the state
  *         directory (VectorStore::dir_in()).
  */
 
@@ -140,7 +140,7 @@ bool index_dir_allow_partial(void);
 /**
  * @brief Gives the file cap.
  *
- * @return The value of --max-files, else SPEAR_INDEX_MAX_FILES, else 60000.
+ * @return The value of --max-files, else SPEARKA_INDEX_MAX_FILES, else 60000.
  */
 
 int64_t index_dir_max_files(void);
@@ -226,7 +226,7 @@ bool index_dir_wanted(const char *name);
 Vec *index_dir_collect(void);
 
 /**
- * @brief Entry point of `spear-chat corpus index-dir`.
+ * @brief Entry point of `spearka-chat corpus index-dir`.
  *
  * Builds the index in a working collection and swaps it in at the end, so a
  * failure leaves the previous index intact.

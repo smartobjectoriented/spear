@@ -34,20 +34,20 @@ if command -v nvidia-smi >/dev/null; then
     # Shared machine: check the allocated GPU REALLY exists, and see what is
     # already running on it. A missing UUID means wrong machine, or a GPU
     # pulled out — better known before building and downloading anything.
-    if [ -n "${SPEAR_GPU_UUID:-}" ]; then
-        if nvidia-smi --query-gpu=uuid --format=csv,noheader | grep -qF "$SPEAR_GPU_UUID"; then
-            ok "allocated GPU present: $SPEAR_GPU_UUID"
+    if [ -n "${SPEARKA_GPU_UUID:-}" ]; then
+        if nvidia-smi --query-gpu=uuid --format=csv,noheader | grep -qF "$SPEARKA_GPU_UUID"; then
+            ok "allocated GPU present: $SPEARKA_GPU_UUID"
             nvidia-smi --query-gpu=name,memory.total,memory.used,utilization.gpu \
-                       --format=csv,noheader -i "$SPEAR_GPU_UUID" | sed 's/^/    /'
+                       --format=csv,noheader -i "$SPEARKA_GPU_UUID" | sed 's/^/    /'
             echo "    processes already on it:"
             nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader \
-                       -i "$SPEAR_GPU_UUID" 2>/dev/null | sed 's/^/      /' \
+                       -i "$SPEARKA_GPU_UUID" 2>/dev/null | sed 's/^/      /' \
                 || echo "      (none)"
         else
-            bad "allocated GPU NOT FOUND: $SPEAR_GPU_UUID"
+            bad "allocated GPU NOT FOUND: $SPEARKA_GPU_UUID"
         fi
     else
-        warn "SPEAR_GPU_UUID not supplied — shared machine, a GPU must be pinned"
+        warn "SPEARKA_GPU_UUID not supplied — shared machine, a GPU must be pinned"
     fi
 else
     bad "nvidia-smi missing — bge-m3 will have to index on CPU (slow but working)"
@@ -87,7 +87,7 @@ done
 
 echo "== source trees (decides: rebuild the indexes, or copy the index) =="
 # Whatever THIS machine has registered, not a list of somebody's checkouts.
-REG="${SPEAR_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/spear}/projects.json"
+REG="${SPEARKA_CONFIG_DIR:-${SPEAR_CONFIG_DIR:-$(d="${XDG_CONFIG_HOME:-$HOME/.config}"; [ ! -e "$d/spearka" ] && [ -d "$d/spear" ] && echo "$d/spear" || echo "$d/spearka")}}/projects.json"
 if [ -r "$REG" ]; then
     jq -r '.[] | objects | select(has("path")) | .path' "$REG" \
     | while read -r D; do [ -d "$D" ] && ok "$D" || warn "$D missing"; done

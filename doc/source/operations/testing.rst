@@ -4,7 +4,7 @@
 Testing
 =======
 
-.. figure:: /img/SPEAR-Testing.svg
+.. figure:: /img/SPEARKA-Testing.svg
    :width: 100%
    :alt: Test topology
 
@@ -18,7 +18,7 @@ everything and runs them all through ``ctest``:
 
 .. code-block:: console
 
-   $ cd ~/spear
+   $ cd ~/spearka
    $ make test
    100% tests passed, 0 tests failed out of …
 
@@ -36,7 +36,7 @@ blocks (``src/client/tests/``), ``server_*`` for the embedding worker
 (``src/server/tests/``) and ``tools_*`` for the documentation and image tools
 (``src/tools/``).  A program runs every check it holds
 and reports each failure with its file and line (``src/include/common/sp_test.h``); its
-exit status is what ``ctest`` counts.  ``-DSPEAR_BUILD_TESTS=OFF`` leaves them
+exit status is what ``ctest`` counts.  ``-DSPEARKA_BUILD_TESTS=OFF`` leaves them
 out of the build.
 
 Together they cover the :term:`coding core` and its :term:`control plane`, the
@@ -104,4 +104,4 @@ Live smoke test
 
 The end-to-end check that serving and the backend contract are both healthy is
 in :ref:`backends_smoke_test`; the expected answer is ``stop`` /
-``SPEAR-BACKEND-OK`` / no tool call.
+``SPEARKA-BACKEND-OK`` / no tool call.

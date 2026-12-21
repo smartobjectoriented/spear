@@ -38,7 +38,7 @@ package "cli" <<Frame>> {
   }
 }
 
-package "spear-chat claude" <<Frame>> {
+package "spearka-chat claude" <<Frame>> {
   class claude_export_session_file <<struct>> {
     + name : const char*
     + found : const Vec*

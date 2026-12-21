@@ -7,29 +7,29 @@ set -e
 # Print before the resource overlay, the corpus checks or the embedding
 # endpoint. A cold start can spend a long time in those steps before the
 # banner is visible.
-printf '%s\n' '  Starting SPEAR... Please wait (the first launch may take a while).' >&2
+printf '%s\n' '  Starting SPEARKA... Please wait (the first launch may take a while).' >&2
 
-# The programs and the data files they read are the image's, unless SPEAR_APP
+# The programs and the data files they read are the image's, unless SPEARKA_APP
 # names another tree of the same layout, with its programs in bin/:
-# spear-chat-source points it at a snapshot of a checkout's code.
+# spearka-chat-source points it at a snapshot of a checkout's code.
 
-APP="${SPEAR_APP:-/opt/spear/client}"
-BIN=/opt/spear/bin
-if [ -n "${SPEAR_APP:-}" ] && [ -x "$SPEAR_APP/bin/spear-chat" ]; then
-    BIN="$SPEAR_APP/bin"
+APP="${SPEARKA_APP:-/opt/spearka/client}"
+BIN=/opt/spearka/bin
+if [ -n "${SPEARKA_APP:-}" ] && [ -x "$SPEARKA_APP/bin/spearka-chat" ]; then
+    BIN="$SPEARKA_APP/bin"
 fi
-export SPEAR_APP_DIR="$APP" SPEAR_BIN_DIR="$BIN"
+export SPEARKA_APP_DIR="$APP" SPEARKA_BIN_DIR="$BIN"
 
 # Merge the project's published knowledge over the image's common store in a
 # session-local directory. Never overwrite the image or the host checkout.
-if [ -n "${SPEAR_PROJECT_PRIVATE:-}" ]; then
-    . /opt/spear/project-content.sh
+if [ -n "${SPEARKA_PROJECT_PRIVATE:-}" ]; then
+    . /opt/spearka/project-content.sh
 fi
 
 # 1. The corpora. An empty mount point is the difference between "the model
 #    answers from the index" and "the model cites files that do not exist".
-if [ -z "$(ls -A "${SPEAR_CORPUS_ROOT:-/corpora}" 2>/dev/null)" ]; then
-    echo "Nothing mounted at ${SPEAR_CORPUS_ROOT:-/corpora}." >&2
+if [ -z "$(ls -A "${SPEARKA_CORPUS_ROOT:-/corpora}" 2>/dev/null)" ]; then
+    echo "Nothing mounted at ${SPEARKA_CORPUS_ROOT:-/corpora}." >&2
     echo "Mount your checkouts there -- see docker/README.md." >&2
     exit 1
 fi
@@ -41,9 +41,9 @@ fi
 # absent is a packaging fault, not a user choice: unchecked, the harness says
 # "no index for this corpus yet (optional)" and starts with no retrieval at
 # all. A corpus the user registered without one is a tree nobody indexed yet.
-# spear-chat corpus check reports the two apart, every name included.
+# spearka-chat corpus check reports the two apart, every name included.
 printf '%s\n' '  Checking corpora and indexes...' >&2
-"$BIN/spear-chat" corpus check
+"$BIN/spearka-chat" corpus check
 
 # The normative store. An image that carries a standard nothing is bound to
 # opens looking capable and answers every normative question from the source
@@ -53,11 +53,11 @@ printf '%s\n' '  Checking corpora and indexes...' >&2
 # The binding is computed by the harness, never written by hand: it carries
 # fingerprints of the corpus and of the retrieval configuration, and a
 # fabricated one passes inspection and fails later.
-"$BIN/spear-chat" standard check
+"$BIN/spearka-chat" standard check
 
 # 2. The embedding endpoint every search goes through: the operator's
-#    SPEAR_EMBED_URL, or the image's llama-server started on loopback.
-. /opt/spear/embed-endpoint.sh
+#    SPEARKA_EMBED_URL, or the image's llama-server started on loopback.
+. /opt/spearka/embed-endpoint.sh
 
 printf '%s\n' '  Loading the chat session...' >&2
-exec "$BIN/spear-chat" "$@"
+exec "$BIN/spearka-chat" "$@"

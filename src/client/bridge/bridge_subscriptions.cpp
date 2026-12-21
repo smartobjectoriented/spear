@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * MCP Events for the ChatGPT bridge: the catalog of spear.turn.finished, the
+ * MCP Events for the ChatGPT bridge: the catalog of spearka.turn.finished, the
  * subscriptions a principal makes to it (kept on disk, secrets included),
  * the signed challenge a callback URL must echo, and the fan-out of each
  * turn's end to the subscriptions it matches, each delivery retried on its
@@ -347,7 +347,7 @@ sp_val *bridge_subscriptions_catalog(const Set *groups)
 	return spv_list_of(1, spv_dict_of(
 		"name", spv_str(BRIDGE_SUBSCRIPTIONS_EVENT_NAME),
 		"description",
-		spv_str("A submitted turn of a supervised SPEAR session ended: its prompt "
+		spv_str("A submitted turn of a supervised SPEARKA session ended: its prompt "
 			"came back, it was interrupted, or the session exited. Carries "
 			"the session, group, turn number, outcome and times, never the "
 			"console or the conversation: read those with read_output, "
@@ -371,7 +371,7 @@ static void SP_PRINTF(1, 2) log_line(const char *fmt, ...)
 	va_start(ap, fmt);
 	text = sp_vfmt(fmt, ap);
 	va_end(ap);
-	fprintf(stderr, "[spear-chat bridge] events %s\n", text);
+	fprintf(stderr, "[spearka-chat bridge] events %s\n", text);
 	fflush(stderr);
 }
 
@@ -863,7 +863,8 @@ static sp_val *arguments_of(const sp_val *params)
 	sp_val *arguments, *group, *session, *out;
 	Strv *keys;
 
-	if (!sp_streq(spv_get_str(params, "name"), BRIDGE_SUBSCRIPTIONS_EVENT_NAME))
+	if (!sp_streq(spv_get_str(params, "name"), BRIDGE_SUBSCRIPTIONS_EVENT_NAME) &&
+	    !sp_streq(spv_get_str(params, "name"), BRIDGE_SUBSCRIPTIONS_FORMER_EVENT_NAME))
 		return static_cast<sp_val*>(event_error(BRIDGE_SUBSCRIPTIONS_NOT_FOUND, "NotFound",
 				   spv_dict_of("kind", spv_str("event"), NULL)));
 

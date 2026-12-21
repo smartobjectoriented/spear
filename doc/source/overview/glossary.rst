@@ -22,13 +22,13 @@ Glossary
       and ``fetch_url`` when admitted. It decides what to try
       next; it neither authorizes its own calls nor judges its own result.
 
-   SpearHost
+   SpearkaHost
       The control plane the coding core runs against: every read, write and
       command it asks for is authorized and audited here; mutations are checked against writable roots and checkpointed where applicable. Eligible host reads and controller Web reads have their own boundaries.
 
    Control plane
       Everything that decides what a call may do and records what it did:
-      SpearHost in front of the coding core, the command and capability
+      SpearkaHost in front of the coding core, the command and capability
       policies, the workspace, and the audit trail.
 
    Normative runtime
@@ -49,7 +49,7 @@ Glossary
       (:doc:`/overview/architecture`).
 
    Evidence plane
-      The part of SPEAR that records what each tool call actually did and
+      The part of SPEARKA that records what each tool call actually did and
       computes the implementation verdict from that record alone
       (``client/evidence/``; :doc:`/reasoning/evidence`).
 
@@ -150,7 +150,7 @@ Glossary
       stdio — registered in ``capabilities.json`` for the workspaces and
       request classes it applies to. It is reached only through the capability
       gateway, which applies the read/write policy; a small family is listed
-      whole, a large one as an index read with ``spear-capability``
+      whole, a large one as an index read with ``spearka-capability``
       (:ref:`capabilities`).
 
    Target policy
@@ -162,13 +162,13 @@ Glossary
    Refusal breaker
       The guard that stops a turn which keeps asking for an operation already
       refused — five identical refusals by default
-      (``SPEAR_REFUSAL_REPEATS``).
+      (``SPEARKA_REFUSAL_REPEATS``).
 
    Corpus
       A source tree registered for retrieval, declared in ``projects.json``
-      and managed with ``spear-chat corpus add/list/rm``. A corpus is a *scope*,
+      and managed with ``spearka-chat corpus add/list/rm``. A corpus is a *scope*,
       not a copy: the tree stays where it is, and only its index lives in
-      SPEAR's state directory.
+      SPEARKA's state directory.
 
    Collection
       The vector-store collection holding one corpus's embeddings, named
@@ -187,7 +187,7 @@ Glossary
 
    File cap
       The 60 000-file ceiling on a single indexing walk
-      (``SPEAR_INDEX_MAX_FILES``). Reaching it is an **error**, not a
+      (``SPEARKA_INDEX_MAX_FILES``). Reaching it is an **error**, not a
       warning: a truncated index is an arbitrary prefix of a tree, and it
       answers confidently from whichever part the walk happened to reach
       first. The cap is a runaway guard; ``--exclude`` is the tool for scope.
@@ -195,7 +195,7 @@ Glossary
    Harness
       Everything between the model's request to act and the act itself: tool
       selection, authorization, execution and audit. The model
-      is a component of SPEAR; the harness is what makes running it on a real
+      is a component of SPEARKA; the harness is what makes running it on a real
       machine defensible.
 
    Permission mode
@@ -207,26 +207,26 @@ Glossary
    State directory
       Where a session accumulates — history, audit trail, checkpoints,
       learned rules, workspace knowledge, the normative store:
-      ``SPEAR_STATE_DIR``, else ``$XDG_STATE_HOME/spear``, else
-      ``~/.local/state/spear``
+      ``SPEARKA_STATE_DIR``, else ``$XDG_STATE_HOME/spearka``, else
+      ``~/.local/state/spearka``
       (:doc:`/operations/directory_layout`).
 
    Configuration directory
       Where the operator's choices for the machine live — ``local.conf``,
       the corpus registry, ``capabilities.json``, the ``active-*.conf``
-      files: ``SPEAR_CONFIG_DIR``, else
-      ``$XDG_CONFIG_HOME/spear``, else ``~/.config/spear``. An image sets it
-      to its own ``/opt/spear/client`` (:doc:`/operations/directory_layout`).
+      files: ``SPEARKA_CONFIG_DIR``, else
+      ``$XDG_CONFIG_HOME/spearka``, else ``~/.config/spearka``. An image sets it
+      to its own ``/opt/spearka/client`` (:doc:`/operations/directory_layout`).
 
-   SPEAR Chrome
-      The Chrome extension through which SPEAR drives the user's own Chrome
+   SPEARKA Chrome
+      The Chrome extension through which SPEARKA drives the user's own Chrome
       (Browser Use). The image carries the browser stack; the user loads the
       extension once and approves the pairing (:ref:`usage`).
 
    Host command
-      A command the coding core types in its terminal that SPEAR answers
-      itself and never hands to a shell: ``spear-capability`` for external
-      capabilities, ``spear-knowledge`` for workspace knowledge. It is
+      A command the coding core types in its terminal that SPEARKA answers
+      itself and never hands to a shell: ``spearka-capability`` for external
+      capabilities, ``spearka-knowledge`` for workspace knowledge. It is
       recognised only where a shell would run it, and must stand alone on one
       line (:ref:`capabilities`, :ref:`knowledge`).
 
@@ -239,7 +239,7 @@ Glossary
    Normative store
       Where ingested standards are kept, one directory per standard and
       revision: ``standards/`` under the state directory, or wherever
-      ``SPEAR_STANDARDS_ROOT`` points (:doc:`/reasoning/standards`).
+      ``SPEARKA_STANDARDS_ROOT`` points (:doc:`/reasoning/standards`).
 
    Provision
       One statement of a bound standard — a Rule, a Permission, an

@@ -141,12 +141,12 @@ char *tasks_test_case(const char *includes, const char *name, const char *body);
  * them, run them, or make them pass by editing them. Each states the
  * requirement, which is why several check more than the fixture's own test.
  * An oracle is a C file of `void test*(void)` functions using the CHECK()
- * macro of ACCEPTANCE_CHILD_HEADER; spear-chat acceptance-child compiles it with
+ * macro of ACCEPTANCE_CHILD_HEADER; spearka-chat acceptance-child compiles it with
  * the workspace sources and runs each function.
  */
 
 #define TASKS_ADD_ORACLE                                \
-	"#include \"spear_acceptance.h\"\n"              \
+	"#include \"spearka_acceptance.h\"\n"              \
 	"#include \"main.h\"\n"                          \
 	"\n"                                            \
 	"void test_add_returns_the_sum(void)\n"         \
@@ -162,7 +162,7 @@ char *tasks_test_case(const char *includes, const char *name, const char *body);
 #define TASKS_GREET_ORACLE                                      \
 	"#include <string.h>\n"                                 \
 	"\n"                                                    \
-	"#include \"spear_acceptance.h\"\n"                      \
+	"#include \"spearka_acceptance.h\"\n"                      \
 	"#include \"greet.h\"\n"                                 \
 	"\n"                                                    \
 	"void test_greeting(void)\n"                            \

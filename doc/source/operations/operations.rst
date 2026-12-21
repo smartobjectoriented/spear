@@ -29,24 +29,24 @@ running without an index is running a different and much worse assistant.
 
 .. code-block:: console
 
-   $ spear-chat
+   $ spearka-chat
    > /corpus                    # is this tree registered, and indexed?
    > /reindex                   # build or rebuild the index
 
 For a tree you are passing through, ``--here`` registers it ad hoc. For one you
-return to, register it properly with ``spear-chat corpus add`` and set
+return to, register it properly with ``spearka-chat corpus add`` and set
 ``autoindex`` so a missing index is built on sight.
 
 An index built with a retired embedder
 --------------------------------------
 
-*Symptom* — the session start or ``spear-chat corpus status`` reports a
+*Symptom* — the session start or ``spearka-chat corpus status`` reports a
 collection "indexed with all-MiniLM-L6-v2, which is no longer served:
 /reindex", and retrieval answers nothing from it.
 
 ``BAAI/bge-m3`` is the one default embedder (:ref:`embedding-offload`); a
 collection embedded with another model cannot be queried with it.  ``/reindex``
-in a session on that corpus, or ``spear-chat corpus reindex <name>``, rebuilds
+in a session on that corpus, or ``spearka-chat corpus reindex <name>``, rebuilds
 it.
 
 Backend unavailable
@@ -59,9 +59,9 @@ Check the endpoint directly:
 
 .. code-block:: console
 
-   $ curl -s "$SPEAR_API_BASE/models"
+   $ curl -s "$SPEARKA_API_BASE/models"
 
-``SPEAR_API_BASE`` is the endpoint the session talks to, ending in ``/v1``;
+``SPEARKA_API_BASE`` is the endpoint the session talks to, ending in ``/v1``;
 the port each backend listens on is in :doc:`/model/backends`.  The banner
 names the backend the session is talking to. If it names one you did
 not expect, a remembered choice in ``active-backend.conf`` is being reused —
@@ -169,7 +169,7 @@ Where to look next
 
 .. code-block:: console
 
-   $ ls "${SPEAR_STATE_DIR:-$HOME/.local/state/spear}/audit/sessions"
+   $ ls "${SPEARKA_STATE_DIR:-$HOME/.local/state/spearka}/audit/sessions"
 
 The state directory and its defaults are in :ref:`persistent-state`.
 
@@ -196,7 +196,7 @@ What a command may touch is not the harness's to refuse: it runs with the
 container's rights (:ref:`isolation`).  ``Permission denied``, ``Read-only
 file system`` or an out-of-memory kill come from Docker's options — the
 user mapping, a read-only mount, ``--memory`` or ``--pids-limit`` — and are
-changed through the ``SPEAR_DOCKER_*`` variables (:doc:`/using/configuration`).
+changed through the ``SPEARKA_DOCKER_*`` variables (:doc:`/using/configuration`).
 
 Cleaning up after an interrupted session
 ========================================
@@ -220,7 +220,7 @@ The paths below are relative to the state directory
 
 Server log
    Server-side: model load, context, slot activity.  In the journal
-   (``sudo journalctl -u spear-inference``), or in the file the unit was
+   (``sudo journalctl -u spearka-inference``), or in the file the unit was
    rendered with ``--log``.
 
 ``audit/tool-actions.jsonl``
@@ -240,10 +240,10 @@ benchmark run with:
 
 .. code-block:: console
 
-   $ spear-chat --trace                  # or SPEAR_TRACE=1
+   $ spearka-chat --trace                  # or SPEARKA_TRACE=1
 
 Events are appended to ``audit/runtime-trace.jsonl``; ``--trace-file``
-(``SPEAR_TRACE_FILE``) chooses another location.  Traces record timing, counts, provider and model
+(``SPEARKA_TRACE_FILE``) chooses another location.  Traces record timing, counts, provider and model
 identifiers, normalized outcomes and safe tool metadata.  They do **not** record
 raw prompts, model responses, command strings, tool content, query or note
 values, environment variables, or authorization data.  Workspace-relative file

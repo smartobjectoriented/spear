@@ -5,7 +5,7 @@
  * The model reviewers and repair architects of the supervisor.
  *
  * The local reviewer sends one OpenAI-compatible completion to the operator's
- * own loopback endpoint (SPEAR_API_BASE, SPEAR_MODEL_NAME): no external API,
+ * own loopback endpoint (SPEARKA_API_BASE, SPEARKA_MODEL_NAME): no external API,
  * no credential, no remote fallback. The OpenAI reviewer is a separate,
  * explicitly selected provider reached at its fixed HTTPS endpoint with the
  * operator's key. Both are shown the operator's item and the attributed
@@ -30,7 +30,7 @@
 #include <common/sp.h>
 
 /**
- * @brief The endpoint and model SPEAR's own chat uses when nothing names another.
+ * @brief The endpoint and model SPEARKA's own chat uses when nothing names another.
  */
 
 #define LOCAL_SUPERVISOR_REVIEW_DEFAULT_API_BASE "http://127.0.0.1:8080/v1"
@@ -246,7 +246,7 @@ sp_val *local_supervisor_review_parse_verdict(const char *text,
 struct local_supervisor_review_model_reviewer_opts {
 	const char *api_base; /**< The operator's loopback endpoint. */
 	const char *model;    /**< The served model. */
-	sp_val *timeout;      /**< Seconds; NULL reads SPEAR_REVIEW_TIMEOUT, 120 when unset. */
+	sp_val *timeout;      /**< Seconds; NULL reads SPEARKA_REVIEW_TIMEOUT, 120 when unset. */
 	int64_t max_tokens;   /**< Bound of the answer. */
 	local_supervisor_review_opener_fn opener; /**< NULL for the HTTP transport. */
 	void *opener_ctx;
@@ -272,7 +272,7 @@ struct local_supervisor_review_model_reviewer_opts {
  * @param ctx       Receives the pointer to pass to it.
  * @return 0, or -1 with a pending error.
  * @exception ReviewConfigError when the endpoint or the model is refused.
- * @exception ValueError when SPEAR_REVIEW_TIMEOUT is not a number.
+ * @exception ValueError when SPEARKA_REVIEW_TIMEOUT is not a number.
  */
 
 int local_supervisor_review_model_reviewer(
@@ -296,7 +296,7 @@ const char *local_supervisor_review_validate_openai_model(const char *model);
 struct local_supervisor_review_openai_reviewer_opts {
 	const char *model;   /**< Required: the model called against the API. */
 	const char *api_key; /**< Required: the operator's key, used for the call only. */
-	sp_val *timeout;     /**< Seconds; NULL reads SPEAR_REVIEW_TIMEOUT, 120 when unset. */
+	sp_val *timeout;     /**< Seconds; NULL reads SPEARKA_REVIEW_TIMEOUT, 120 when unset. */
 	local_supervisor_review_opener_fn opener; /**< NULL for HTTP with redirects refused. */
 	void *opener_ctx;
 	const sp_val *environment; /**< Accepted and not read. */
@@ -316,7 +316,7 @@ struct local_supervisor_review_openai_reviewer_opts {
  * @param ctx       Receives the pointer to pass to it.
  * @return 0, or -1 with a pending error.
  * @exception ReviewConfigError when the model or the key is missing.
- * @exception ValueError when SPEAR_REVIEW_TIMEOUT is not a number.
+ * @exception ValueError when SPEARKA_REVIEW_TIMEOUT is not a number.
  */
 
 int local_supervisor_review_openai_reviewer(
@@ -375,7 +375,7 @@ sp_val *local_supervisor_review_parse_repair(const char *text);
 struct local_supervisor_review_local_repairer_opts {
 	const char *api_base; /**< Required: the operator's loopback endpoint. */
 	const char *model;    /**< Required: the served model. */
-	sp_val *timeout;      /**< Seconds; NULL reads SPEAR_REVIEW_TIMEOUT, 120 when unset. */
+	sp_val *timeout;      /**< Seconds; NULL reads SPEARKA_REVIEW_TIMEOUT, 120 when unset. */
 	local_supervisor_review_opener_fn opener; /**< NULL for the HTTP transport. */
 	void *opener_ctx;
 	int64_t max_tokens;   /**< Bound of the answer. */
@@ -399,7 +399,7 @@ struct local_supervisor_review_local_repairer_opts {
  * @param ctx     Receives the pointer to pass to it.
  * @return 0, or -1 with a pending error.
  * @exception ReviewConfigError when the endpoint or the model is refused.
- * @exception ValueError when SPEAR_REVIEW_TIMEOUT is not a number.
+ * @exception ValueError when SPEARKA_REVIEW_TIMEOUT is not a number.
  */
 
 int local_supervisor_review_local_repairer(
@@ -413,7 +413,7 @@ int local_supervisor_review_local_repairer(
 struct local_supervisor_review_openai_repairer_opts {
 	const char *model;   /**< Required: the model called against the API. */
 	const char *api_key; /**< Required: the operator's key, used for the call only. */
-	sp_val *timeout;     /**< Seconds; NULL reads SPEAR_REVIEW_TIMEOUT, 120 when unset. */
+	sp_val *timeout;     /**< Seconds; NULL reads SPEARKA_REVIEW_TIMEOUT, 120 when unset. */
 	local_supervisor_review_opener_fn opener; /**< NULL for HTTP with redirects refused. */
 	void *opener_ctx;
 };
@@ -431,7 +431,7 @@ struct local_supervisor_review_openai_repairer_opts {
  * @param ctx     Receives the pointer to pass to it.
  * @return 0, or -1 with a pending error.
  * @exception ReviewConfigError when the model or the key is missing.
- * @exception ValueError when SPEAR_REVIEW_TIMEOUT is not a number.
+ * @exception ValueError when SPEARKA_REVIEW_TIMEOUT is not a number.
  */
 
 int local_supervisor_review_openai_repairer(

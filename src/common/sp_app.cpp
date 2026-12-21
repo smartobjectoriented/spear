@@ -10,8 +10,8 @@
 #include <string.h>
 #include <unistd.h>
 
-#ifndef SPEAR_SOURCE_DIR
-#define SPEAR_SOURCE_DIR "."
+#ifndef SPEARKA_SOURCE_DIR
+#define SPEARKA_SOURCE_DIR "."
 #endif
 
 static Strv *app_argv;
@@ -48,6 +48,30 @@ static char *dir_of(const char *path)
 }
 
 /**
+ * @brief Gives the SPEAR_* variables of before 0.7 their present names.
+ *
+ * A SPEARKA_* variable already set wins. The entries are listed first:
+ * setenv() may move the environment.
+ */
+
+static void adopt_former_names(void)
+{
+	Strv *entries = Strv::create();
+
+	for (char **entry = environ; entry && *entry; entry++)
+		if (!strncmp(*entry, "SPEAR_", 6) && strchr(*entry, '='))
+			entries->push(sp_strdup(*entry));
+
+	for (size_t i = 0; i < entries->len; i++) {
+		const char *name = entries->items[i] + strlen("SPEAR_");
+		const char *equals = strchr(name, '=');
+
+		setenv(sp_cat("SPEARKA_", sp_strndup(name, (size_t)(equals - name)), NULL),
+		       equals + 1, 0);
+	}
+}
+
+/**
  * @brief Records the program's arguments; every main() calls it after sp_init().
  *
  * @param argc  Argument count of main().
@@ -56,6 +80,7 @@ static char *dir_of(const char *path)
 
 void sp_app_init(int argc, char **argv)
 {
+	adopt_former_names();
 	app_argv = Strv::from_argv(argc, argv);
 }
 
@@ -190,7 +215,7 @@ const Strv *sp_app_argv(void)
 /**
  * @brief The name the program was started as, without its directory.
  *
- * @return The base name of argv[0]; "spear" before sp_app_init().
+ * @return The base name of argv[0]; "spearka" before sp_app_init().
  */
 
 const char *sp_app_prog(void)
@@ -199,7 +224,7 @@ const char *sp_app_prog(void)
 	const char *slash;
 
 	if (!arg0)
-		return "spear";
+		return "spearka";
 
 	slash = strrchr(arg0, '/');
 
@@ -226,7 +251,7 @@ const char *sp_app_exe(void)
 	if (len > 0)
 		exe = sp_strndup(buf, (size_t)len);
 	else
-		exe = sp_strdup(sp_or(Strv::at(sp_app_argv(), 0), "spear"));
+		exe = sp_strdup(sp_or(Strv::at(sp_app_argv(), 0), "spearka"));
 
 	return exe;
 }
@@ -234,13 +259,13 @@ const char *sp_app_exe(void)
 /**
  * @brief Directory holding the harness executables.
  *
- * @return SPEAR_BIN_DIR when set and not empty, else the directory of the
+ * @return SPEARKA_BIN_DIR when set and not empty, else the directory of the
  *         running executable.
  */
 
 const char *sp_app_bin_dir(void)
 {
-	const char *env = env_nonempty("SPEAR_BIN_DIR");
+	const char *env = env_nonempty("SPEARKA_BIN_DIR");
 
 	return env ? env : dir_of(sp_app_exe());
 }
@@ -248,7 +273,7 @@ const char *sp_app_bin_dir(void)
 /**
  * @brief Path of another harness executable, to start it as a child.
  *
- * @param name  Executable name, e.g. "spear-chat corpus index-dir".
+ * @param name  Executable name, e.g. "spearka-chat corpus index-dir".
  * @return name under sp_app_bin_dir(); whether it exists is not checked.
  */
 
@@ -260,15 +285,15 @@ char *sp_app_program(const char *name)
 /**
  * @brief Root of the tree holding client/, server/ and scripts/.
  *
- * @return SPEAR_ROOT when set and not empty, else the tree the program was
+ * @return SPEARKA_ROOT when set and not empty, else the tree the program was
  *         built from.
  */
 
 const char *sp_app_root(void)
 {
-	const char *env = env_nonempty("SPEAR_ROOT");
+	const char *env = env_nonempty("SPEARKA_ROOT");
 
-	return env ? env : SPEAR_SOURCE_DIR;
+	return env ? env : SPEARKA_SOURCE_DIR;
 }
 
 /**
@@ -278,13 +303,13 @@ const char *sp_app_root(void)
  * and no machine setting is read from here: see sp_app_config_dir() and
  * sp_app_state_dir().
  *
- * @return SPEAR_APP_DIR when set and not empty, else client/ under
+ * @return SPEARKA_APP_DIR when set and not empty, else client/ under
  *         sp_app_root().
  */
 
 const char *sp_app_dir(void)
 {
-	const char *env = env_nonempty("SPEAR_APP_DIR");
+	const char *env = env_nonempty("SPEARKA_APP_DIR");
 
 	return env ? env : sp_cat(sp_app_root(), "/client", NULL);
 }
@@ -303,20 +328,35 @@ char *sp_app_file(const char *relative)
 }
 
 /**
+ * @brief The spearka directory of a base, or the former spear one.
+ *
+ * @param base  Directory holding it, e.g. ~/.config.
+ * @return <base>/spearka; <base>/spear while only that one exists.
+ */
+
+static char *named_dir(const char *base)
+{
+	char *present = sp_path_div(base, "spearka", NULL);
+	char *former = sp_path_div(base, "spear", NULL);
+
+	return !sp_fs_exists(present) && sp_fs_is_dir(former) ? former : present;
+}
+
+/**
  * @brief A per-user directory of the XDG base directory layout.
  *
  * A relative XDG value is ignored, as the specification requires.
  *
- * @param spear_var  SPEAR_* variable that names the directory outright.
+ * @param spearka_var  SPEARKA_* variable that names the directory outright.
  * @param xdg_var    XDG variable naming the base, e.g. XDG_CONFIG_HOME.
  * @param home_rel   The base under the home directory when xdg_var is not
  *                   usable, e.g. ".config".
- * @return spear_var, else <xdg_var>/spear, else <home>/<home_rel>/spear.
+ * @return spearka_var, else <xdg_var>/spearka, else <home>/<home_rel>/spearka.
  */
 
-static char *user_dir(const char *spear_var, const char *xdg_var, const char *home_rel)
+static char *user_dir(const char *spearka_var, const char *xdg_var, const char *home_rel)
 {
-	const char *env = env_nonempty(spear_var);
+	const char *env = env_nonempty(spearka_var);
 	const char *xdg;
 
 	if (env)
@@ -325,35 +365,35 @@ static char *user_dir(const char *spear_var, const char *xdg_var, const char *ho
 	xdg = env_nonempty(xdg_var);
 
 	if (xdg && xdg[0] == '/')
-		return sp_path_div(xdg, "spear", NULL);
+		return named_dir(xdg);
 
-	return sp_path_div(sp_path_home(), home_rel, "spear", NULL);
+	return named_dir(sp_path_join(sp_path_home(), home_rel, NULL));
 }
 
 /**
  * @brief Where this machine's configuration lives: local.conf, the corpus
  *        registry and the active-*.conf choices.
  *
- * @return SPEAR_CONFIG_DIR when set and not empty, else
- *         $XDG_CONFIG_HOME/spear, else ~/.config/spear; not created.
+ * @return SPEARKA_CONFIG_DIR when set and not empty, else
+ *         $XDG_CONFIG_HOME/spearka, else ~/.config/spearka; not created.
  */
 
 const char *sp_app_config_dir(void)
 {
-	return user_dir("SPEAR_CONFIG_DIR", "XDG_CONFIG_HOME", ".config");
+	return user_dir("SPEARKA_CONFIG_DIR", "XDG_CONFIG_HOME", ".config");
 }
 
 /**
  * @brief Where everything a session accumulates lives: history, audit trail,
  *        knowledge and the retrieval index.
  *
- * @return SPEAR_STATE_DIR when set and not empty, else
- *         $XDG_STATE_HOME/spear, else ~/.local/state/spear; not created.
+ * @return SPEARKA_STATE_DIR when set and not empty, else
+ *         $XDG_STATE_HOME/spearka, else ~/.local/state/spearka; not created.
  */
 
 const char *sp_app_state_dir(void)
 {
-	return user_dir("SPEAR_STATE_DIR", "XDG_STATE_HOME", ".local/state");
+	return user_dir("SPEARKA_STATE_DIR", "XDG_STATE_HOME", ".local/state");
 }
 
 /**

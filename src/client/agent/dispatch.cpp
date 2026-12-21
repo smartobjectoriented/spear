@@ -336,7 +336,7 @@ const char *dispatch_write_file(Host *host, sp_val *state, const char *call_id,
 /**
  * @brief Deletes a file as a declared, audited file operation.
  *
- * SPEAR's own: Hermes deletes with `rm`, which SPEAR's command policy refuses.
+ * SPEARKA's own: Hermes deletes with `rm`, which SPEARKA's command policy refuses.
  * Arguments read: "path", "reason".
  *
  * @param host     Control plane the call crosses.

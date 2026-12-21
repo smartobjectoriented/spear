@@ -1,1 +1,1 @@
-spear_block(harness_safeguards client)
+spearka_block(harness_safeguards client)

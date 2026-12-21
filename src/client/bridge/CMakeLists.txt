@@ -1,1 +1,1 @@
-spear_block(bridge client)
+spearka_block(bridge client)

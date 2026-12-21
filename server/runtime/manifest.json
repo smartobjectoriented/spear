@@ -1,5 +1,5 @@
 {
-  "spear_runtime_manifest": 1,
+  "spearka_runtime_manifest": 1,
   "profile": {
     "name": "qwen4-35b-a3b-q8-cuda13",
     "description": "The deployment this manifest was measured against: one 96 GB Blackwell card, CUDA 13, a Q8_0 Qwen4-35B-A3B served in three slots of 1048576 tokens, and a bge-m3 embedding worker.",
@@ -74,9 +74,9 @@
   },
   "embedding": {
     "protocol_version": 1,
-    "protocol_key": "spear_embed_protocol",
+    "protocol_key": "spearka_embed_protocol",
     "protocol_header": "src/include/common/sp_embed_protocol.h",
-    "worker": "spear-embed-server",
+    "worker": "spearka-embed-server",
     "build": "embed/build",
     "bin": "embed/bin",
     "launcher": "embed/run-worker.sh",
@@ -87,7 +87,7 @@
       "ctx_size": 32768,
       "batch_size": 16384,
       "parallel": 8,
-      "reason": "One llama-server in router mode serves every model below under its registry name, loading each on first use. The batch holds a whole text: an embedding is computed in one pass, so a text longer than the batch is refused rather than cut. Eight slots share the context, so the worker's concurrent batches (SPEAR_EMBED_CONCURRENCY, 4 by default) are computed together instead of one after the other."
+      "reason": "One llama-server in router mode serves every model below under its registry name, loading each on first use. The batch holds a whole text: an embedding is computed in one pass, so a text longer than the batch is refused rather than cut. Eight slots share the context, so the worker's concurrent batches (SPEARKA_EMBED_CONCURRENCY, 4 by default) are computed together instead of one after the other."
     },
     "models": [
       {
@@ -118,16 +118,16 @@
     "semantics": "The CLIENT owns model, prefix, cap, normalisation and batching; the server owns device and loading. The models are 16-bit conversions of the client's registry entries, served under the registry's names; the probe values are what this profile's client asks for, recorded so a bootstrap can verify the answer has the right shape."
   },
   "server_defaults": {
-    "SPEAR_SERVER_CTX": "3145728",
-    "SPEAR_SERVER_NATIVE_CTX": "1048576",
-    "SPEAR_SERVER_ARCH": "qwen4exp",
-    "SPEAR_SERVER_PARALLEL": "3",
-    "SPEAR_SERVER_NGL": "99",
-    "SPEAR_SERVER_THREADS": "16",
-    "SPEAR_SERVER_HOST": "127.0.0.1",
-    "SPEAR_SERVER_PORT": "8010",
-    "SPEAR_SERVER_NCPUMOE": "0",
-    "SPEAR_SERVER_LORA": "none"
+    "SPEARKA_SERVER_CTX": "3145728",
+    "SPEARKA_SERVER_NATIVE_CTX": "1048576",
+    "SPEARKA_SERVER_ARCH": "qwen4exp",
+    "SPEARKA_SERVER_PARALLEL": "3",
+    "SPEARKA_SERVER_NGL": "99",
+    "SPEARKA_SERVER_THREADS": "16",
+    "SPEARKA_SERVER_HOST": "127.0.0.1",
+    "SPEARKA_SERVER_PORT": "8010",
+    "SPEARKA_SERVER_NCPUMOE": "0",
+    "SPEARKA_SERVER_LORA": "none"
   },
   "server_fixed_flags": {
     "reason": "Decided by server/inference/serve.sh for every deployment, listed here so verification can prove the launcher still emits them rather than trusting that it does.",
@@ -139,7 +139,7 @@
     ]
   },
   "model_flags": {
-    "reason": "The model card's sampling and thinking settings. The bootstrap writes them into server.conf as SPEAR_SERVER_MODEL_ARGS, and verification proves the launcher emits them. No server-side reasoning effort: one conflicts with requests that turn thinking off (HTTP 500).",
+    "reason": "The model card's sampling and thinking settings. The bootstrap writes them into server.conf as SPEARKA_SERVER_MODEL_ARGS, and verification proves the launcher emits them. No server-side reasoning effort: one conflicts with requests that turn thinking off (HTTP 500).",
     "flags": [
       "--reasoning-format auto",
       "--no-reasoning-preserve",

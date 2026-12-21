@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * spear-status: what this session runs on, answered by SPEAR itself.
+ * spearka-status: what this session runs on, answered by SPEARKA itself.
  *
  * A turn cannot see its own model, mode, bridge or supervisor from the
  * shell. The control plane answers this command from the session's own
@@ -32,18 +32,18 @@ typedef sp_val *(*runtime_status_facts_fn)(void *ctx);
 
 /** Name of the command the control plane answers. */
 
-#define RUNTIME_STATUS_COMMAND "spear-status"
+#define RUNTIME_STATUS_COMMAND "spearka-status"
 
 /** The prompt section that tells the model the command exists. */
 
 #define RUNTIME_STATUS_HINT                                                              \
-	"\n\n## SPEAR runtime\n\n`spear-status` in the terminal, on its own, prints this " \
+	"\n\n## SPEARKA runtime\n\n`spearka-status` in the terminal, on its own, prints this " \
 	"session's runtime: execution mode, model and endpoint, isolation, workspace, "      \
 	"the bridge session and the local supervisor's state. Files outside the "          \
 	"workspace are readable by absolute path; credentials are never shown.\n"
 
 /**
- * @brief Answers spear-status from the facts the session hands it.
+ * @brief Answers spearka-status from the facts the session hands it.
  */
 
 class RuntimeStatusDoor : public ControlPlaneDoor {
@@ -62,7 +62,7 @@ public:
 	static RuntimeStatusDoor *create(runtime_status_facts_fn facts, void *ctx);
 
 	/**
-	 * @brief Answers one spear-status command.
+	 * @brief Answers one spearka-status command.
 	 *
 	 * The command must stand on its own, without arguments: anything else is
 	 * answered with exit code 2 and the reason. Otherwise the answer lists the

@@ -388,8 +388,8 @@ char *RenderIllustration::render(const sp_val *spec)
 
 	parts->extend(RenderIllustration::group(
 		spv_get_str(cont, "label"), M - 14, 100, cont_w + 28, cont_h,
-		Strv::of("spear -> container shell -> spear-chat inside the container",
-			   "General Implementation Path: classification -> coding core -> SpearHost",
+		Strv::of("spearka -> container shell -> spearka-chat inside the container",
+			   "General Implementation Path: classification -> coding core -> SpearkaHost",
 			   NULL)));
 	if (draw_boxes(parts, boxes, spv_get(cont, "boxes"), M, 150, COLS, -1))
 		return NULL;

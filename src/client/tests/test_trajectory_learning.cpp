@@ -63,7 +63,7 @@ static ToolRecord *terminal(const char *command, sp_val *meta)
 
 static void test_round_trip(void)
 {
-	char *dir = sp_fs_mkdtemp("spear-traj-", "", NULL);
+	char *dir = sp_fs_mkdtemp("spearka-traj-", "", NULL);
 	char *root = sp_path_join(dir, "root", NULL);
 	EpisodeCollector *c;
 	EpisodeStore *store;

@@ -204,14 +204,14 @@ static int report_index(const sp_val *projects)
 		if (print_wrapped(unindexed) < 0)
 			return -1;
 
-		printf("  To index one: cd into its tree, spear-chat, then /reindex.\n");
+		printf("  To index one: cd into its tree, spearka-chat, then /reindex.\n");
 	}
 
 	return 0;
 }
 
 /**
- * @brief Entry point of spear-chat corpus check.
+ * @brief Entry point of spearka-chat corpus check.
  *
  * @param argc  Argument count.
  * @param argv  Argument vector; no argument is read.

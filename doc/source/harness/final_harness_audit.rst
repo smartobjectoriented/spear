@@ -8,7 +8,7 @@ This page records the production profile of the harness: what is on by
 default, what is optional, what is experimental. It describes the
 implementation, not a promise of model quality.
 
-.. figure:: /img/SPEAR-Architecture_dark.svg
+.. figure:: /img/SPEARKA-Architecture_dark.svg
    :width: 100%
    :alt: The agent harness in one picture: layers, roles and boundaries
 
@@ -25,7 +25,7 @@ Production maturity
 CORE / DEFAULT ON
 
 * request classification and routing (``TaskController``, ``answer_scope``)
-* the :term:`coding core` and ``SpearHost``, its :term:`control plane`
+* the :term:`coding core` and ``SpearkaHost``, its :term:`control plane`
 * the evidence plane: canonical evidence, source epochs, the implementation
   verdict and project validation
 * the :term:`MIXED` orchestration: :term:`constraint packet`, :term:`structural coverage`,
@@ -45,7 +45,7 @@ CORE / DEFAULT ON
 OPTIONAL
 
 * deterministic planning when ``PlanningPolicy`` identifies a complex task
-* runtime tracing, when ``SPEAR_TRACE`` turns it on (``tracing.cpp``)
+* runtime tracing, when ``SPEARKA_TRACE`` turns it on (``tracing.cpp``)
 * external capabilities, when a deployment registers MCP providers
   (``capability_gateway.cpp``)
 * Browser Use: ``browser_list`` and ``browser_call``, in ``ASK`` and ``AUTO``
@@ -87,8 +87,8 @@ Security and provider boundary
 
 All command execution still passes ``ToolRouter``'s authorization and the
 CommandPolicy/CommandRunner boundary — the coding core's included,
-through :term:`SpearHost`. The host commands, including ``spear-capability`` and
-``spear-knowledge``, are answered by SpearHost and never reach a shell; the MCP
+through :term:`SpearkaHost`. The host commands, including ``spearka-capability`` and
+``spearka-knowledge``, are answered by SpearkaHost and never reach a shell; the MCP
 providers behind the first run on the host, outside the container, under the
 gateway's read/write policy. The browser controller runs in the container,
 behind its own tool allowlist and the main role only.

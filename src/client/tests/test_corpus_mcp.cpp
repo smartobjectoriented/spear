@@ -41,11 +41,11 @@ static void test_handle(void)
 			     "\"params\":{\"protocolVersion\":\"2024-11-05\"}}"),
 		      "{\"jsonrpc\": \"2.0\", \"id\": 1, \"result\": {\"protocolVersion\": "
 		      "\"2024-11-05\", \"capabilities\": {\"tools\": {}}, \"serverInfo\": "
-		      "{\"name\": \"spear-corpus\", \"version\": \"0\"}}}");
+		      "{\"name\": \"spearka-corpus\", \"version\": \"0\"}}}");
 	SP_EXPECT_STR(answer("{\"jsonrpc\":\"2.0\",\"id\":\"a\",\"method\":\"initialize\"}"),
 		      "{\"jsonrpc\": \"2.0\", \"id\": \"a\", \"result\": {\"protocolVersion\": "
 		      "\"2025-06-18\", \"capabilities\": {\"tools\": {}}, \"serverInfo\": "
-		      "{\"name\": \"spear-corpus\", \"version\": \"0\"}}}");
+		      "{\"name\": \"spearka-corpus\", \"version\": \"0\"}}}");
 	SP_EXPECT_STR(answer("{\"jsonrpc\":\"2.0\",\"method\":\"ping\"}"), "null");
 	SP_EXPECT_STR(answer("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}"),
 		      "{\"jsonrpc\": \"2.0\", \"id\": 2, \"result\": {}}");

@@ -3,14 +3,14 @@
 Rebuilding the runtime
 ======================
 
-The server side of a SPEAR deployment is a directory, not a package:
+The server side of a SPEARKA deployment is a directory, not a package:
 
 .. code-block:: text
 
    <runtime>/
      llama.cpp/        a pinned revision of llama.cpp, built
      models/gguf/      the served weights
-     embed/            the embedding worker (spear-embed-server), built, and its launcher
+     embed/            the embedding worker (spearka-embed-server), built, and its launcher
      models/embed/     the embedding models, GGUF
      config/           server.conf and gpu.conf
      log/              empty; whatever supervises the server owns the output
@@ -22,7 +22,7 @@ on the machine:
 
 .. code-block:: sh
 
-   ./scripts/bootstrap-runtime.sh --root ~/spear-runtime
+   ./scripts/bootstrap-runtime.sh --root ~/spearka-runtime
 
 What makes that reconstruction meaningful is not the script.  It is
 ``server/runtime/manifest.json``.
@@ -53,10 +53,10 @@ or a filesystem path.  Those arrive as arguments:
 
 .. code-block:: sh
 
-   ./scripts/bootstrap-runtime.sh --root /srv/spear-runtime \
+   ./scripts/bootstrap-runtime.sh --root /srv/spearka-runtime \
        --gpu GPU-00000000-0000-0000-0000-000000000000
 
-``--gpu`` (or ``SPEAR_GPU_UUID``) is written into ``config/gpu.conf`` on the
+``--gpu`` (or ``SPEARKA_GPU_UUID``) is written into ``config/gpu.conf`` on the
 machine that owns the card.  A card is an allocation, granted and revoked by
 whoever administers the host; it is not a property of the project.
 
@@ -111,7 +111,7 @@ llama.cpp            HEAD equals the pinned commit, **and** the built binary
                      reports that build number — the only evidence the checkout
                      was not moved after the build
 model shards         each present at exactly the manifest's byte size
-embedding worker     ``spear-embed-server`` built, the
+embedding worker     ``spearka-embed-server`` built, the
                      checkout's protocol version the manifest's, and every
                      default embedding model present at its byte size
 configuration        present — and then left alone entirely
@@ -135,7 +135,7 @@ carries the publisher's sha256 for every shard, and:
 
 .. code-block:: sh
 
-   ./scripts/bootstrap-runtime.sh --root ~/spear-runtime --verify --checksum
+   ./scripts/bootstrap-runtime.sh --root ~/spearka-runtime --verify --checksum
 
 reads all 49 GB and proves them.  It is off by default because hashing 49 GB
 is not something a routine check should do, and on demand because "probably
@@ -153,7 +153,7 @@ The state check proves the files.  It does not prove the worker.
 
 .. code-block:: sh
 
-   ./scripts/bootstrap-runtime.sh --root ~/spear-runtime --verify --probe
+   ./scripts/bootstrap-runtime.sh --root ~/spearka-runtime --verify --probe
 
 runs the real launcher, sends one short text through the real wire protocol,
 and checks that the answer has the dimension the profile says it must —

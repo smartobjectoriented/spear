@@ -71,7 +71,7 @@ static void test_write_report(void)
 	SP_EXPECT_INT(reporting_write_report(sample_rows(), directory, &json_path, &md_path), 0);
 	SP_EXPECT_STR(md_path, sp_path_join(directory, "summary.md", NULL));
 	SP_EXPECT_STR(sp_fs_read_text(md_path),
-		      "# SPEAR benchmark summary\n\nRuns: 5\nTask successes: 3 (60.0%)\n"
+		      "# SPEARKA benchmark summary\n\nRuns: 5\nTask successes: 3 (60.0%)\n"
 		      "Functionally correct: 2 (40.0%)\n\nA gap between the two is runs that "
 		      "left the right file behind without doing what the task asked.\n\n"
 		      "| configuration/task class | N | task success | functionally correct | "

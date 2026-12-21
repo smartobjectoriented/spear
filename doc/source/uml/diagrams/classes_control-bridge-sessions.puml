@@ -21,7 +21,7 @@ package "bridge" <<Frame>> {
     + close() : void
   }
   class bridge_opts <<struct>> {
-    + spear_args : const Strv*
+    + spearka_args : const Strv*
     + allowed : const Strv*
     + thinking : ThinkingPolicy*
     + event_sink : bridge_events_sink_fn
@@ -36,7 +36,7 @@ package "bridge" <<Frame>> {
     + event_group : Strv*
     + event_callback_host : Strv*
   }
-  class SpearProcess {
+  class SpearkaProcess {
     + session_id : const char*
     + group : const char*
     + command : Strv*
@@ -44,7 +44,7 @@ package "bridge" <<Frame>> {
     + prompts : int64_t
     + sent : int64_t
     + last_reason : const char*
-    + {static} create(const char*, const Strv*, const char*, ...) : SpearProcess*
+    + {static} create(const char*, const Strv*, const char*, ...) : SpearkaProcess*
     + alive() : bool
     + state() : char*
     + send(const char*) : bool
@@ -107,16 +107,16 @@ package "common" <<Frame>> {
 
 bridge_opts ..> Bridge : configures
 chatgpt_bridge_options ..> Bridge : chatgpt_bridge_main()
-Bridge *--> "*" SpearProcess : sessions
+Bridge *--> "*" SpearkaProcess : sessions
 Bridge *--> "1" AuditReader : audit
 Bridge o--> "0..1" EventService : event_service
 Bridge o--> "0..1" ThinkingPolicy : thinking
 Bridge *--> "1" Lock : lock
 Bridge ..> Reply : chatgpt_bridge_respond()
-SpearProcess *--> "1" TurnTracker : tracker
-SpearProcess *--> "1" TurnRecording : turns
-SpearProcess *--> "0..1" turn_recording_cursor : pending
-SpearProcess *--> "1" Thread : reader
+SpearkaProcess *--> "1" TurnTracker : tracker
+SpearkaProcess *--> "1" TurnRecording : turns
+SpearkaProcess *--> "0..1" turn_recording_cursor : pending
+SpearkaProcess *--> "1" Thread : reader
 TurnRecording ..> turn_recording_cursor
 turn_tracker_opts ..> TurnTracker : configures
 @enduml

@@ -351,7 +351,7 @@ char *standard_vector_index_cached_revision(const char *model_id);
  * @brief The embedder for a standard of this origin.
  *
  * Each choice the options leave open falls back to the environment
- * (SPEAR_STANDARD_EMBED_MODEL, _REVISION and _REMOTE), then to a default:
+ * (SPEARKA_STANDARD_EMBED_MODEL, _REVISION and _REMOTE), then to a default:
  * BAAI/bge-m3, at the revision the local model cache holds, on this machine.
  *
  * @param source_origin  Classification of the corpus; NULL for a licensed standard.

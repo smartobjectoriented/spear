@@ -1,1 +1,1 @@
-spear_block(embed server)
+spearka_block(embed server)

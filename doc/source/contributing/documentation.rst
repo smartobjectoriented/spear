@@ -18,12 +18,12 @@ Layout
        <section>/*.rst              the chapters, one directory per section
        _static/theme_overrides.css  small readability overrides
        img/
-         spear.drawio               editable pages generated from the spec
-         SPEAR-<Page>.svg           vector figures used by the manual
+         spearka.drawio               editable pages generated from the spec
+         SPEARKA-<Page>.svg           vector figures used by the manual
      design/diagrams.json           canonical detailed diagram specifications
      design/architecture_overview.svg  canonical hand-laid-out overview
      design/generate_diagrams.[ch]  deterministic renderer and freshness check
-     design/check_docs.[ch]         the offline preflight (spear-tools check-docs)
+     design/check_docs.[ch]         the offline preflight (spearka-tools check-docs)
      requirements.txt               the Sphinx toolchain (local and CI)
      Doxyfile                       the class reference, built into api/
      utils/uml.py                   renders the UML chapter's diagrams
@@ -41,7 +41,7 @@ projects' manuals.
 
 The Sphinx configuration is the one shared by the sibling projects' manuals,
 taken verbatim so they build and look the same; ``doc/README`` lists the few
-places where SPEAR's differs.  Do not add project-specific styling or options.
+places where SPEARKA's differs.  Do not add project-specific styling or options.
 
 Writing a page
 **************
@@ -49,7 +49,7 @@ Writing a page
 * Every page carries a label (``.. _name:`` above its title), so a reference
   to it can be a ``:ref:`` that breaks the build if its target disappears.
 * Cross-references are absolute (``:doc:`/harness/network```), and so are
-  image paths (``/img/SPEAR-Layout.svg``): a relative reference changes
+  image paths (``/img/SPEARKA-Layout.svg``): a relative reference changes
   meaning with the directory of the page that writes it.
 * ``index.rst`` follows the shared landing page: the logotype, one hidden
   numbered toctree, a centred title, and sections that list ``:ref:`` links.
@@ -60,9 +60,9 @@ Building
 
 .. code-block:: console
 
-   $ cd ~/spear/doc
+   $ cd ~/spearka/doc
    $ make html                 # -> build/html/index.html
-   $ make latexpdf             # -> build/latex/SPEAR.pdf
+   $ make latexpdf             # -> build/latex/SPEARKA.pdf
    $ xdg-open build/html/index.html
 
 Every target runs ``sphinx-build``; ``doc/requirements.txt`` is the toolchain
@@ -97,7 +97,7 @@ documentation without publishing it.
 The version string
 ==================
 
-``doc/source/conf.py`` takes ``release`` from ``scripts/spearversion.sh``, the helper
+``doc/source/conf.py`` takes ``release`` from ``scripts/spearkaversion.sh``, the helper
 behind the entry points' release banner, so the documentation is never bumped
 by hand (:ref:`release_process`).
 
@@ -109,15 +109,15 @@ Diagrams
 The architecture figures are defined in ``doc/design/diagrams.json``.
 Each page has a title, subtitle, typed boxes, grid positions, directed edges
 and a scope note. The renderer produces both the editable multipage
-``source/img/spear.drawio`` and the matching SVG figures. This keeps the
+``source/img/spearka.drawio`` and the matching SVG figures. This keeps the
 diagram source and Sphinx output synchronized without a GUI or a font
 installation. The old PNG exports are superseded by the SVG figures.
 
 .. code-block:: console
 
-   $ spear-tools generate-diagrams
-   $ spear-tools generate-diagrams --check
-   $ spear-tools check-docs
+   $ spearka-tools generate-diagrams
+   $ spearka-tools generate-diagrams --check
+   $ spearka-tools check-docs
 
 Edit the JSON specification and regenerate both formats in the same change.
 The draw.io pages remain editable for inspection and design exploration;
@@ -131,14 +131,14 @@ runtime components, harness, security, network, source
 layout, testing, bound workflow, evidence, MIXED, exploration and supervision.
 
 The Architecture chapter opens with the editable overview
-``doc/source/img/SPEAR-Architecture-Overview.svg``. Keep the functional
+``doc/source/img/SPEARKA-Architecture-Overview.svg``. Keep the functional
 directory labels in sync with ``doc/design/illustration_spec.json`` and
 check the knowledge layers against ``client/knowledge/README.md``.
-The ``spear-tools render-illustration`` command generates the separate
-``SPEAR-Architecture-Illustration-01.svg`` from the spec. Its ``--check``
+The ``spearka-tools render-illustration`` command generates the separate
+``SPEARKA-Architecture-Illustration-01.svg`` from the spec. Its ``--check``
 option checks the generated file only.
 
-The technical overview ``SPEAR-Architecture-01.svg`` is copied from the
+The technical overview ``SPEARKA-Architecture-01.svg`` is copied from the
 canonical vector source ``doc/design/architecture_overview.svg`` by that
 renderer and remains in the Source architecture section. The detailed
 package map remains editable in the multipage draw.io file.

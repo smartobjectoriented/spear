@@ -10,7 +10,7 @@ answer about the codebase, because that is what the conversation has been about.
 The reading was real and the names were real, so nothing in the answer looks
 wrong. It is simply an answer to a larger question than the one asked.
 
-SPEAR draws one distinction to prevent this:
+SPEARKA draws one distinction to prevent this:
 
 .. rubric:: The rule
 
@@ -85,7 +85,7 @@ Practical consequences
   the document; "and what about that other thing we saw" gets the conversation.
 * To compare, say so. A comparison is a MIXED question and is given both sides.
 * ``/clear`` starts a fresh conversation when a session has drifted far from
-  what you now want to ask; ``spear-chat --fresh`` starts a session without
+  what you now want to ask; ``spearka-chat --fresh`` starts a session without
   the stored conversation and leaves it for later. ``/session new <name>``
   keeps both: it starts another conversation and leaves this one as it is.
 * ``/history`` shows what the session is carrying.

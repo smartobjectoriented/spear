@@ -178,14 +178,14 @@ char *gitlab_api_expand_path(const GitlabMrClient *client, const char *path)
 		if (sp_streq(segment, ":id")) {
 			if (!client->project)
 				return static_cast<char*>(sp_raise(&GitLabMRConfigError,
-						"SPEAR_GITLAB_PROJECT is not configured; name the "
+						"SPEARKA_GITLAB_PROJECT is not configured; name the "
 						"project in the path (projects/<url-encoded path>)"));
 
 			segments->items[i] = Url::quote(client->project, "");
 		} else if (sp_streq(segment, ":group")) {
 			if (!client->group)
 				return static_cast<char*>(sp_raise(&GitLabMRConfigError,
-						"neither SPEAR_GITLAB_GROUP nor SPEAR_GITLAB_PROJECT is "
+						"neither SPEARKA_GITLAB_GROUP nor SPEARKA_GITLAB_PROJECT is "
 						"configured; name the group in the path"));
 
 			segments->items[i] = Url::quote(client->group, "");
@@ -203,7 +203,7 @@ char *gitlab_api_expand_path(const GitlabMrClient *client, const char *path)
 	else if (!in_table(first, top_level, SP_ARRAY_LEN(top_level))) {
 		if (!client->project)
 			return static_cast<char*>(sp_raise(&GitLabMRConfigError,
-					"SPEAR_GITLAB_PROJECT is not configured; name the project "
+					"SPEARKA_GITLAB_PROJECT is not configured; name the project "
 					"in the path (projects/<url-encoded path>/...)"));
 
 		where = sp_fmt("projects/%s/%s", Url::quote(client->project, ""), where);

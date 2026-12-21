@@ -467,7 +467,7 @@ int CapabilitiesBench::latency_bench(void)
 {
 	static const char *const keys[] = { "connect+list", "cached list", "describe",
 					    "invoke" };
-	char *server = sp_app_program("spear-mcp-fixture-server");
+	char *server = sp_app_program("spearka-mcp-fixture-server");
 	Map *rows = Map::create();
 	size_t i;
 	int run;
@@ -508,7 +508,7 @@ int CapabilitiesBench::latency_bench(void)
 
 		clock = perf_counter();
 
-		if (door->run("spear-capability describe fixture/lookup_component",
+		if (door->run("spearka-capability describe fixture/lookup_component",
 				&text) < 0)
 			return -1;
 
@@ -517,7 +517,7 @@ int CapabilitiesBench::latency_bench(void)
 		clock = perf_counter();
 
 		if (door->run(
-				"spear-capability invoke fixture/lookup_component "
+				"spearka-capability invoke fixture/lookup_component "
 				"'{\"name\": \"uart\"}'",
 				&text) < 0)
 			return -1;

@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Implementation turns, run by the agent core and recorded by SPEAR.
+ * Implementation turns, run by the agent core and recorded by SPEARKA.
  *
  * The core runs the turn: its prompt, its tools, its loop. This module only
- * connects it to SPEAR: it supplies the control plane as the core's host,
+ * connects it to SPEARKA: it supplies the control plane as the core's host,
  * records every call into the working state, the evidence and the canonical
- * tool log, and gives the answer SPEAR's verdict.
+ * tool log, and gives the answer SPEARKA's verdict.
  */
 
 #ifndef AGENT_INTEGRATION_AGENT_CORE_TURN_H
@@ -28,7 +28,7 @@ class Verdict;
 /**
  * @brief The most one model response may generate, reasoning included.
  *
- * Read once from SPEAR_RESPONSE_MAX_TOKENS, 49152 when unset. It stays below
+ * Read once from SPEARKA_RESPONSE_MAX_TOKENS, 49152 when unset. It stays below
  * the core's reservation; a response cut here ends as truncated, which the
  * core retries and reports.
  *
@@ -129,7 +129,7 @@ ProjectValidationEvidence *agent_core_turn_repairable_failure(
 	const RefusalBreaker *breaker);
 
 /**
- * @brief What a repair pass is told: the failed validation as SPEAR ran it.
+ * @brief What a repair pass is told: the failed validation as SPEARKA ran it.
  *
  * @param failed  The validation that failed.
  * @param epoch   Source epoch it ran on.

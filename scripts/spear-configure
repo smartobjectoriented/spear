@@ -1,12 +1,1 @@
-#!/bin/bash
-# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
-#
-# Write local.conf in the configuration directory (~/.config/spear), this
-# machine's configuration, from what the machine already has. See
-# src/include/client/cli/machine_config.h, or spear-configure --help.
-REPO="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
-# The release this is: "[spear vX.Y.Z] <script> <args>" on stderr, once.
-[ -r "$REPO/scripts/common/banner.sh" ] && . "$REPO/scripts/common/banner.sh"
-. "$REPO/scripts/common/spear-bin.sh"
-MACHINE_CONFIG="$(spear_program spear-chat)" || exit 1
-exec "$MACHINE_CONFIG" setup machine-config "$@"
+spearka-configure

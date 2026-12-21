@@ -1,6 +1,6 @@
 # GitHub pull request tools — operator setup
 
-SPEAR can read the status and CI checks of, and merge, pull requests of
+SPEARKA can read the status and CI checks of, and merge, pull requests of
 **one** configured GitHub repository through a controller-side adapter
 (`src/client/harness/github_mr.cpp`). Everything the adapter uses — endpoint, owner,
 repository, token — is operator configuration. The model never supplies a
@@ -13,15 +13,15 @@ There is **no CI-exception path** for GitHub: unlike `!gitlab merge
 ## Environment
 
 The bridge/worker process inherits its environment, so set these where
-`spear-connect` (bridge and worker) is launched:
+`spearka-connect` (bridge and worker) is launched:
 
 | Variable | Meaning |
 |---|---|
-| `SPEAR_GITHUB_OWNER` | The one repository owner this session may touch, e.g. `smartobjectoriented`. Together with `SPEAR_GITHUB_REPO` it enables the merge tool; without it the status command reports missing configuration. |
-| `SPEAR_GITHUB_REPO` | The one repository name, e.g. `opencn`. |
-| `SPEAR_GITHUB_TOKEN` | The token itself. Prefer `SPEAR_GITHUB_TOKEN_FILE`. |
-| `SPEAR_GITHUB_TOKEN_FILE` | Path to a file whose content is the token (bounded read; empty or oversized content is refused). |
-| `SPEAR_GITHUB_BASE_URL` | Optional. Must be strict HTTPS with a bare host (no userinfo, query or fragment), e.g. `https://github.example.com/api/v3`. Defaults to the fixed `https://api.github.com`. Plain HTTP or a URL with credentials, query or fragment is rejected before any request. |
+| `SPEARKA_GITHUB_OWNER` | The one repository owner this session may touch, e.g. `spearka`. Together with `SPEARKA_GITHUB_REPO` it enables the merge tool; without it the status command reports missing configuration. |
+| `SPEARKA_GITHUB_REPO` | The one repository name, e.g. `opencn`. |
+| `SPEARKA_GITHUB_TOKEN` | The token itself. Prefer `SPEARKA_GITHUB_TOKEN_FILE`. |
+| `SPEARKA_GITHUB_TOKEN_FILE` | Path to a file whose content is the token (bounded read; empty or oversized content is refused). |
+| `SPEARKA_GITHUB_BASE_URL` | Optional. Must be strict HTTPS with a bare host (no userinfo, query or fragment), e.g. `https://github.example.com/api/v3`. Defaults to the fixed `https://api.github.com`. Plain HTTP or a URL with credentials, query or fragment is rejected before any request. |
 
 Do **not** pass the token through a shell environment that ends up in a
 command's argv or a subprocess environment; the adapter reads the
@@ -40,15 +40,15 @@ Store it in a private file **outside every writable corpus root** the
 session can read or write, ideally:
 
 ```
-$SPEAR_STATE_DIR/connect/github.token   (chmod 600)
+$SPEARKA_STATE_DIR/connect/github.token   (chmod 600)
 ```
 
-and point `SPEAR_GITHUB_TOKEN_FILE` at it. That location is a declared
-SPEAR credential path: reads of it are refused, to the file tools and to
+and point `SPEARKA_GITHUB_TOKEN_FILE` at it. That location is a declared
+SPEARKA credential path: reads of it are refused, to the file tools and to
 the commands that name it. Any other location you configure via
-`SPEAR_GITHUB_TOKEN_FILE` is protected the same way — the configured
+`SPEARKA_GITHUB_TOKEN_FILE` is protected the same way — the configured
 path, and the path it resolves to, are credential paths too — but keep it
-outside the corpus and private to the SPEAR user regardless.
+outside the corpus and private to the SPEARKA user regardless.
 
 Never paste the token into a chat message, a commit, a shell command or a
 tool argument. If it leaks, revoke it in GitHub and issue a new one.
@@ -82,7 +82,7 @@ model-driven call does — typing the command is a request, not an approval.
 * `github_mr_status(number)` — read-only. `github_mr_merge(number,
   expected_sha)` — mutating. Both are exposed to the **main role in
   non-coding turns** when the session is not offline (`--no-network`).
-  Merge additionally requires `SPEAR_GITHUB_OWNER`, `SPEAR_GITHUB_REPO`
+  Merge additionally requires `SPEARKA_GITHUB_OWNER`, `SPEARKA_GITHUB_REPO`
   and ask/auto mode. Status without configuration reports the missing
   setting.
 * Read-only, planning, explorer and reviewer turns never see the merge

@@ -28,42 +28,42 @@
  */
 
 static const struct chat_settings_env_option env_options[] = {
-	{ "--api-base", "SPEAR_API_BASE", "OpenAI-compatible endpoint URL" },
-	{ "--ctx", "SPEAR_CTX",
+	{ "--api-base", "SPEARKA_API_BASE", "OpenAI-compatible endpoint URL" },
+	{ "--ctx", "SPEARKA_CTX",
 	  "context window in tokens (default: asked of the server, else 32768)" },
-	{ "--max-tokens", "SPEAR_MAX_TOKENS", "cap on one reply" },
-	{ "--thinking", "SPEAR_THINKING", "unrestricted (default), off or bounded" },
-	{ "--thinking-budget", "SPEAR_THINKING_BUDGET",
+	{ "--max-tokens", "SPEARKA_MAX_TOKENS", "cap on one reply" },
+	{ "--thinking", "SPEARKA_THINKING", "unrestricted (default), off or bounded" },
+	{ "--thinking-budget", "SPEARKA_THINKING_BUDGET",
 	  "reasoning tokens per model call, with --thinking bounded" },
-	{ "--temp", "SPEAR_TEMP", "sampling temperature (default 0.25)" },
-	{ "--max-tool-rounds", "SPEAR_MAX_TOOL_ROUNDS", "tool rounds per task" },
-	{ "--max-commands", "SPEAR_MAX_COMMANDS", "bash commands per task" },
-	{ "--operator", "SPEAR_OPERATOR", "operator name recorded in the audit trail" },
-	{ "--state-dir", "SPEAR_STATE_DIR", "where the session ACCUMULATES" },
-	{ "--corpus-root", "SPEAR_CORPUS_ROOT", "prefix for relative corpus paths" },
-	{ "--db-path", "SPEAR_DB_PATH", "vector store directory" },
-	{ "--embed-remote", "SPEAR_EMBED_REMOTE", "ssh host that embeds the corpora" },
-	{ "--trace-file", "SPEAR_TRACE_FILE", "runtime trace destination" },
-	{ "--session", "SPEAR_SESSION",
+	{ "--temp", "SPEARKA_TEMP", "sampling temperature (default 0.25)" },
+	{ "--max-tool-rounds", "SPEARKA_MAX_TOOL_ROUNDS", "tool rounds per task" },
+	{ "--max-commands", "SPEARKA_MAX_COMMANDS", "bash commands per task" },
+	{ "--operator", "SPEARKA_OPERATOR", "operator name recorded in the audit trail" },
+	{ "--state-dir", "SPEARKA_STATE_DIR", "where the session ACCUMULATES" },
+	{ "--corpus-root", "SPEARKA_CORPUS_ROOT", "prefix for relative corpus paths" },
+	{ "--db-path", "SPEARKA_DB_PATH", "vector store directory" },
+	{ "--embed-remote", "SPEARKA_EMBED_REMOTE", "ssh host that embeds the corpora" },
+	{ "--trace-file", "SPEARKA_TRACE_FILE", "runtime trace destination" },
+	{ "--session", "SPEARKA_SESSION",
 	  "open this named conversation of the corpus instead of its "
-	  "default one; each is held by one spear-chat at a time" },
-	{ "--record", "SPEAR_RECORD_TURNS", "record this session's model turns to a file" },
-	{ "--replay", "SPEAR_REPLAY_TURNS",
+	  "default one; each is held by one spearka-chat at a time" },
+	{ "--record", "SPEARKA_RECORD_TURNS", "record this session's model turns to a file" },
+	{ "--replay", "SPEARKA_REPLAY_TURNS",
 	  "replay a recorded file instead of calling the model" },
-	{ "--standard-embed-model", "SPEAR_STANDARD_EMBED_MODEL",
+	{ "--standard-embed-model", "SPEARKA_STANDARD_EMBED_MODEL",
 	  "embedding model for /standard indexes" },
-	{ "--standard-embed-revision", "SPEAR_STANDARD_EMBED_REVISION",
+	{ "--standard-embed-revision", "SPEARKA_STANDARD_EMBED_REVISION",
 	  "its pinned revision (required with the model)" },
-	{ "--standard-embed-remote", "SPEAR_STANDARD_EMBED_REMOTE",
+	{ "--standard-embed-remote", "SPEARKA_STANDARD_EMBED_REMOTE",
 	  "ssh host allowed to embed a PUBLIC standard" },
-	{ "--standard-embed-device", "SPEAR_STANDARD_EMBED_DEVICE",
+	{ "--standard-embed-device", "SPEARKA_STANDARD_EMBED_DEVICE",
 	  "cpu (default) or cuda, for a local standard build" },
 	{ NULL, NULL, NULL },
 };
 
 static const struct chat_settings_env_switch env_switches[] = {
-	{ "--trace", "SPEAR_TRACE", "1", "record a runtime JSONL trace" },
-	{ "--fresh", "SPEAR_FRESH", "1",
+	{ "--trace", "SPEARKA_TRACE", "1", "record a runtime JSONL trace" },
+	{ "--fresh", "SPEARKA_FRESH", "1",
 	  "start without this corpus's stored conversation, and "
 	  "leave it as it is; knowledge, rules and configuration "
 	  "still apply" },
@@ -162,7 +162,7 @@ static void settle(void)
 
 	app_dir = sp_app_dir();
 	root_dir = sp_path_dirname(app_dir);
-	llama_server_url = sp_env_get("SPEAR_API_BASE", "http://127.0.0.1:8080/v1");
+	llama_server_url = sp_env_get("SPEARKA_API_BASE", "http://127.0.0.1:8080/v1");
 
 	/*
 	 * A test run that names no index or state gets a temporary one: the
@@ -173,12 +173,12 @@ static void settle(void)
 	test_state = state_paths_test_state_root();
 	die_on_error();
 
-	state_dir = env_nonempty("SPEAR_STATE_DIR");
+	state_dir = env_nonempty("SPEARKA_STATE_DIR");
 
 	if (!state_dir)
 		state_dir = sp_empty(test_state) ? state_paths_state_dir() : test_state;
 
-	db_path = env_nonempty("SPEAR_DB_PATH");
+	db_path = env_nonempty("SPEARKA_DB_PATH");
 
 	if (!db_path)
 		db_path = VectorStore::dir_in(state_dir);
@@ -193,12 +193,12 @@ static void settle(void)
 	 * programs and learn the place from the environment.
 	 */
 
-	shipped_db_path = sp_or(env_nonempty("SPEAR_SHIPPED_DB_PATH"), "");
-	project_db_path = sp_or(env_nonempty("SPEAR_PROJECT_DB_PATH"), "");
+	shipped_db_path = sp_or(env_nonempty("SPEARKA_SHIPPED_DB_PATH"), "");
+	project_db_path = sp_or(env_nonempty("SPEARKA_PROJECT_DB_PATH"), "");
 
-	if (!sp_empty(shipped_db_path) && !env_nonempty("SPEAR_DB_PATH") &&
+	if (!sp_empty(shipped_db_path) && !env_nonempty("SPEARKA_DB_PATH") &&
 	    sp_empty(test_state)) {
-		sp_env_set("SPEAR_DB_PATH", db_path);
+		sp_env_set("SPEARKA_DB_PATH", db_path);
 		die_on_error();
 	}
 
@@ -217,7 +217,7 @@ static void settle(void)
 	die_on_error();
 	checkpoint_root = sp_fmt("%s/audit/checkpoints", state_dir);
 
-	capture = sp_lower(sp_strip(sp_env_get("SPEAR_TRAINING_CAPTURE", "1")));
+	capture = sp_lower(sp_strip(sp_env_get("SPEARKA_TRAINING_CAPTURE", "1")));
 	training_capture_enabled = !(sp_streq(capture, "0") || sp_streq(capture, "false") ||
 				     sp_streq(capture, "no") || sp_streq(capture, "off"));
 
@@ -227,12 +227,12 @@ static void settle(void)
 	}
 
 	/*
-	 * SPEAR_STANDARDS_ROOT selects another standards store without moving
+	 * SPEARKA_STANDARDS_ROOT selects another standards store without moving
 	 * anything else; the readers that do not come through here honour the
 	 * same variable.
 	 */
 
-	standard_store = StandardStore::create(sp_or(env_nonempty("SPEAR_STANDARDS_ROOT"),
+	standard_store = StandardStore::create(sp_or(env_nonempty("SPEARKA_STANDARDS_ROOT"),
 						  sp_fmt("%s/standards", state_dir)));
 	die_on_error();
 	standard_operator = StandardOperator::create(standard_store);
@@ -406,7 +406,7 @@ const char *chat_settings_root_dir(void)
 /**
  * @brief Gives the endpoint the model is reached at.
  *
- * @return SPEAR_API_BASE when set, else "http://127.0.0.1:8080/v1".
+ * @return SPEARKA_API_BASE when set, else "http://127.0.0.1:8080/v1".
  */
 
 const char *chat_settings_llama_server_url(void)
@@ -419,7 +419,7 @@ const char *chat_settings_llama_server_url(void)
 /**
  * @brief Gives the directory of the retrieval index the session writes.
  *
- * @return SPEAR_DB_PATH when set, else vector-store under the state
+ * @return SPEARKA_DB_PATH when set, else vector-store under the state
  *         directory (a temporary one in a test run).
  */
 
@@ -437,7 +437,7 @@ const char *chat_settings_db_path(void)
  * as opposed to what the session ships with. The directory exists once this
  * returns.
  *
- * @return SPEAR_STATE_DIR when set and not empty; a temporary one in a test
+ * @return SPEARKA_STATE_DIR when set and not empty; a temporary one in a test
  *         run; else the per-user default of sp_app_state_dir().
  */
 
@@ -451,7 +451,7 @@ const char *chat_settings_state_dir(void)
 /**
  * @brief Gives the index an image ships, read after the session's own.
  *
- * @return SPEAR_SHIPPED_DB_PATH, "" when unset.
+ * @return SPEARKA_SHIPPED_DB_PATH, "" when unset.
  */
 
 const char *chat_settings_shipped_db_path(void)
@@ -464,7 +464,7 @@ const char *chat_settings_shipped_db_path(void)
 /**
  * @brief Gives the index a project ships.
  *
- * @return SPEAR_PROJECT_DB_PATH, "" when unset.
+ * @return SPEARKA_PROJECT_DB_PATH, "" when unset.
  */
 
 const char *chat_settings_project_db_path(void)
@@ -588,7 +588,7 @@ TrainingStore *chat_settings_training_store(void)
 /**
  * @brief Gives the store of ingested standards.
  *
- * @return The store rooted at SPEAR_STANDARDS_ROOT when set and not empty,
+ * @return The store rooted at SPEARKA_STANDARDS_ROOT when set and not empty,
  *         else at standards under the state directory.
  */
 

@@ -7,7 +7,7 @@ A request about what a bound document requires — "what does Rule 7.1-3
 require?", "how are the descriptor words parsed?" — is a **NORMATIVE**
 request. It is answered by the :term:`normative runtime`, from the document first, and
 every normative claim in the answer carries the provision it rests on. This is
-the part of SPEAR that is not a coding assistant feature.
+the part of SPEARKA that is not a coding assistant feature.
 
 An engineering answer about a specified system has two kinds of source, and
 they are not interchangeable. The **specification** says what is required. The
@@ -15,9 +15,9 @@ they are not interchangeable. The **specification** says what is required. The
 first from the second is wrong even when every sentence in it is true of the
 code, because it reports a project's decisions as the document's requirements.
 
-SPEAR keeps the two roles apart:
+SPEARKA keeps the two roles apart:
 
-.. figure:: /img/SPEAR-Evidence.svg
+.. figure:: /img/SPEARKA-Evidence.svg
    :width: 100%
 
    Two sources, two roles. Only the document establishes what is required.
@@ -32,7 +32,7 @@ Which documents are supported
 *****************************
 
 There is no list of supported standards, and that is deliberate. Extraction is
-generic: any specification-style PDF can be ingested, and what SPEAR derives
+generic: any specification-style PDF can be ingested, and what SPEARKA derives
 from it — provisions, their kinds, their ordinals, their sections and pages —
 is read from the document's own structure.
 
@@ -140,7 +140,7 @@ What ingestion produces
 =======================
 
 The store is ``standards/`` in the state directory
-(``~/.local/state/spear``, ``$SPEAR_STATE_DIR``); ``SPEAR_STANDARDS_ROOT``
+(``~/.local/state/spearka``, ``$SPEARKA_STATE_DIR``); ``SPEARKA_STANDARDS_ROOT``
 names another.
 
 .. code-block:: text
@@ -191,7 +191,7 @@ another must not inherit its settings.
    /standard retrieval <id> <revision> hybrid       for a document not bound
 
 A document that declares nothing gets ``hybrid`` with completion 0.
-``SPEAR_STANDARD_RETRIEVAL_MODE`` and ``SPEAR_STANDARD_EVIDENCE_COMPLETION``
+``SPEARKA_STANDARD_RETRIEVAL_MODE`` and ``SPEARKA_STANDARD_EVIDENCE_COMPLETION``
 still override the document for one session; ``/standard status`` and the
 startup banner say when they do.
 
@@ -324,7 +324,7 @@ only structures a person has approved:
 
 .. code-block:: text
 
-   spear-chat standard structure-review --standard <id> --revision <revision> --bitfields
+   spearka-chat standard structure-review --standard <id> --revision <revision> --bitfields
    /standard approve-bitfield <id> <revision> <candidate-id> <verdict> <role,role,...>
    /standard build-structure <id> <revision>
 
@@ -332,13 +332,13 @@ The structure review is operator-only: it shows each candidate as a grid with
 its warnings and its sources, and prints the ``approve-bitfield`` command that
 records a person's verdict on it. ``build-structure`` promotes the approved candidates and only those. An
 unapproved one has no route to an answer however it is asked for — which is
-the point: a bit layout SPEAR guessed at is exactly the kind of thing that
+the point: a bit layout SPEARKA guessed at is exactly the kind of thing that
 looks authoritative and is not.
 
 .. important::
 
    A PDF has no other way in. ``.pdf`` is not among the extensions a corpus
-   indexes, so ``spear-chat corpus index`` will not read one. If all you want
+   indexes, so ``spearka-chat corpus index`` will not read one. If all you want
    is retrieval over a document — no citations, no force, no approval step —
    convert it to text or Markdown first and register *that* as a corpus. That is what the
    ``posix-api`` corpus is: man pages as ``.txt``.
@@ -442,7 +442,7 @@ answers from two different editions without noticing.
 
 The machine's binding governs the **registered projects** (and, for one that
 lists ``standards`` in ``projects.json``, only those). A session in a tree no
-project declares -- SPEAR's own checkout, a scratch directory -- opens
+project declares -- SPEARKA's own checkout, a scratch directory -- opens
 unbound: the banner names the machine's binding and says it does not apply
 here, no standard is checked at startup and no turn is grounded in it.
 ``/standard use`` (or ``/standard add``) in that session binds it there, for
@@ -455,7 +455,7 @@ to.
 What binding changes
 ====================
 
-A bound session does not behave differently on every turn. SPEAR decides per
+A bound session does not behave differently on every turn. SPEARKA decides per
 turn whether the turn *engages* the document — a question that asks what
 something means, how a structure is composed or how it should be read engages
 it; a request to fetch, install or change something does not.
@@ -505,7 +505,7 @@ A section is not a provision. One retrieved unit routinely carries a Rule, a
 Permission and an Observation that share an ordinal, and a claim grounded by
 one of them is not grounded by the others.
 
-SPEAR therefore records provisions, not section numbers. A provision's
+SPEARKA therefore records provisions, not section numbers. A provision's
 identity is its **section**, its **kind** (Rule, Permission, Observation, …)
 and its **ordinal** (``provision_identity.cpp``); its page and source id are
 carried with it but are not part of the identity. Two provisions that print
@@ -515,7 +515,7 @@ means is ambiguous — which the guards report rather than resolve by guessing.
 Normative force
 ***************
 
-Provisions are not equal. SPEAR orders what a claim may assert against what its
+Provisions are not equal. SPEARKA orders what a claim may assert against what its
 evidence supports:
 
 .. code-block:: text
@@ -540,7 +540,7 @@ may restate a rule correctly, restate it as it was understood five years ago,
 or describe a local convention that the document never mentions. Nothing about
 its position in the tree makes it normative.
 
-SPEAR grounds a name read out of a repository for exactly one purpose:
+SPEARKA grounds a name read out of a repository for exactly one purpose:
 **existence**. It establishes that the name was really in front of the model
 and was not invented. It carries no modality, no authority and no clause, and
 it cannot raise the level a claim is entitled to.
@@ -558,10 +558,10 @@ itself is still reported.
    presented as the specification. Every sentence can be accurate about the
    code and the answer still be wrong about the document.
 
-When SPEAR withholds an answer
-******************************
+When SPEARKA withholds an answer
+********************************
 
-Where the retrieved evidence does not support the draft, SPEAR does not publish
+Where the retrieved evidence does not support the draft, SPEARKA does not publish
 the draft with a caveat. It withholds it and says which check failed:
 
 .. code-block:: text

@@ -5,14 +5,14 @@ Implementation mode
 
 A request to change, build or inspect a working tree — with no standard
 engaged — is an **IMPLEMENTATION** request. It runs on the **coding core**, a
-standalone agentic loop, behind **SpearHost**, the :term:`control plane` that decides
+standalone agentic loop, behind **SpearkaHost**, the :term:`control plane` that decides
 what each of its calls may do and records what each one did. Without a
 standard engaged, requests that name no subject at all (**GENERAL**) take the
 same path.
 
 .. code-block:: text
 
-   request ──► coding core ──► SpearHost ──► commands / workspace
+   request ──► coding core ──► SpearkaHost ──► commands / workspace
                    ▲               │
                    └── results ◄───┴──► canonical execution evidence
                                                │
@@ -20,7 +20,7 @@ same path.
                                 implementation evidence (the verdict)
 
 The split is the point. The :term:`coding core` decides *what to try next*; it does not
-decide whether it may, and it does not decide whether it succeeded. :term:`SpearHost`
+decide whether it may, and it does not decide whether it succeeded. :term:`SpearkaHost`
 holds the first, and the evidence plane (:ref:`evidence_verdicts`) holds the
 second.
 
@@ -82,8 +82,8 @@ context before the loop; it is not a coding-core search-corpus tool.
 See :doc:`/using/web_research`.
 
 External capabilities, workspace knowledge and the session's own runtime are
-reached through the terminal with the ``spear-capability``,
-``spear-knowledge`` and ``spear-status`` host commands, which SpearHost
+reached through the terminal with the ``spearka-capability``,
+``spearka-knowledge`` and ``spearka-status`` host commands, which SpearkaHost
 answers itself rather than running a shell (:doc:`/using/capabilities`,
 :doc:`/using/knowledge`).
 
@@ -96,7 +96,7 @@ instead. Enforced tool guardrails and repeated refusals can end a turn as STALLE
 The core sends no sampling parameters, so the server's own sampling applies
 and ``--temp`` and ``--max-tokens`` serve the other paths, not this one. Its
 output reservation is its own, and every model response it requests is bounded
-by ``SPEAR_RESPONSE_MAX_TOKENS`` (:doc:`/using/configuration`), so one runaway
+by ``SPEARKA_RESPONSE_MAX_TOKENS`` (:doc:`/using/configuration`), so one runaway
 reply cannot consume the turn.
 
 .. note::
@@ -110,10 +110,10 @@ knowledge, and the external capabilities it admits — and, when available, retr
 never by resemblance to the request; nothing scoped to another project reaches
 the turn, and every eligible skill is offered (:ref:`context_selection`).
 
-SpearHost — the execution boundary
-**********************************
+SpearkaHost — the execution boundary
+************************************
 
-Every call the coding core makes crosses SpearHost, whichever tool made it:
+Every call the coding core makes crosses SpearkaHost, whichever tool made it:
 
 ``authorize``
    the session's permission mode (``--safe``, ``--ask``, ``--auto``), read-only
@@ -129,8 +129,8 @@ Every call the coding core makes crosses SpearHost, whichever tool made it:
 
 ``run_command``
    the command policy (what may run, what it may write, whether it may reach
-   the network) and the command runner. ``spear-capability``, ``spear-knowledge`` and
-   ``spear-status`` are answered here and never run.
+   the network) and the command runner. ``spearka-capability``, ``spearka-knowledge`` and
+   ``spearka-status`` are answered here and never run.
 
 ``web`` / ``browser``
    the session's network setting and, for the browser, the ``browser``
@@ -202,7 +202,7 @@ One repair after a failed project validation
 When the coding pass ends and the project's own validation -- its declared or
 probed build or test command (:term:`declared and probed commands`) -- then runs
 on the final state and fails, the coding core gets exactly one more pass. It is
-given that validation as SPEAR ran it: the kind and origin of the command, the
+given that validation as SPEARKA ran it: the kind and origin of the command, the
 command, its exit status, the bounded output and the source epoch it judged.
 Whatever the repair pass leaves is validated again at its own epoch; a failure
 then, a validation that could not run, or a repair pass that stopped before

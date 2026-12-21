@@ -161,7 +161,7 @@ static void test_parsers(void)
 static void test_endpoints(void)
 {
 	SP_EXPECT(!local_supervisor_review_validate_endpoint("", NULL));
-	SP_EXPECT_STR(sp_err_msg(), "no review endpoint: set SPEAR_API_BASE or --api-base to the "
+	SP_EXPECT_STR(sp_err_msg(), "no review endpoint: set SPEARKA_API_BASE or --api-base to the "
 		      "local OpenAI-compatible endpoint");
 	sp_err_clear();
 	SP_EXPECT(!local_supervisor_review_validate_endpoint("ftp://localhost", NULL));

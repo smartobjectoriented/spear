@@ -1,6 +1,6 @@
 # Which GPU this deployment may use.
 #
-# Copy to ~/spear-runtime/config/gpu.conf. Kept apart from server.conf
+# Copy to ~/spearka-runtime/config/gpu.conf. Kept apart from server.conf
 # because on a shared machine the card is an allocation, granted and revoked
 # by whoever administers the host, while everything else is ours.
 #
@@ -14,4 +14,4 @@
 #
 # An already-exported CUDA_VISIBLE_DEVICES is the caller's decision and is
 # left alone.
-SPEAR_SERVER_GPU_UUID=GPU-00000000-0000-0000-0000-000000000000
+SPEARKA_SERVER_GPU_UUID=GPU-00000000-0000-0000-0000-000000000000

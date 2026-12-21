@@ -14,9 +14,9 @@
 /**
  * @brief Entry point of EMBED_WORKER_PROGRAM.
  *
- * Embeds on this machine whatever the offload settings say: SPEAR_EMBED_REMOTE
+ * Embeds on this machine whatever the offload settings say: SPEARKA_EMBED_REMOTE
  * is emptied first, so a stray configuration cannot ship the batch on again,
- * and SPEAR_EMBED_DEVICE defaults to "cuda".
+ * and SPEARKA_EMBED_DEVICE defaults to "cuda".
  *
  * @param argc  Argument count.
  * @param argv  Argument vector; no argument is read.
@@ -37,7 +37,7 @@ int EmbedWorker::main(int argc, char **argv)
 			"writes the vectors on the standard output."))
 		return 0;
 
-	if (!sp_env_setdefault("SPEAR_EMBED_DEVICE", "cuda"))
+	if (!sp_env_setdefault("SPEARKA_EMBED_DEVICE", "cuda"))
 		sp_err_clear();
 
 	/*
@@ -46,7 +46,7 @@ int EmbedWorker::main(int argc, char **argv)
 	 * batch on again.
 	 */
 
-	sp_env_set("SPEAR_EMBED_REMOTE", "");
+	sp_env_set("SPEARKA_EMBED_REMOTE", "");
 	raw = sp_file_read_all(stdin);
 	if (!raw)
 		goto fail;

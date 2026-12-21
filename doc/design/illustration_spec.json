@@ -1,19 +1,19 @@
 {
-  "title": "SPEAR architecture",
-  "subtitle": "ARCHITECTURE-01: SPEAR Client in the operator container, SPEAR Server on the inference host",
-  "output": "SPEAR-Architecture-Illustration-01.png",
-  "note": "Every labelled directory block is one source directory (src/client/, or src/server/ and server/ for the SPEAR Server). The operator terminal, SPEAR Chrome in the user's Chrome and the General Implementation Path are routes and external actors, not directory blocks. SpearHost (harness/) is the client-side tool-execution and control-policy boundary, not the SPEAR Server and not the client/server boundary. exploration/ advises; learning/ guides causally; neither authorizes. EXPLORATION-03C is not active.",
+  "title": "SPEARKA architecture",
+  "subtitle": "ARCHITECTURE-01: SPEARKA Client in the operator container, SPEARKA Server on the inference host",
+  "output": "SPEARKA-Architecture-Illustration-01.png",
+  "note": "Every labelled directory block is one source directory (src/client/, or src/server/ and server/ for the SPEARKA Server). The operator terminal, SPEARKA Chrome in the user's Chrome and the General Implementation Path are routes and external actors, not directory blocks. SpearkaHost (harness/) is the client-side tool-execution and control-policy boundary, not the SPEARKA Server and not the client/server boundary. exploration/ advises; learning/ guides causally; neither authorizes. EXPLORATION-03C is not active.",
   "container": {
-    "label": "SPEAR Client - operator container",
+    "label": "SPEARKA Client - operator container",
     "boxes": [
-      ["operator", null, "Operator terminal", "spear -> container shell", "actor"],
-      ["chat", "spear-chat/", "Client Program", "spear-chat: the chat and its command groups", "control"],
+      ["operator", null, "Operator terminal", "spearka -> container shell", "actor"],
+      ["chat", "spearka-chat/", "Client Program", "spearka-chat: the chat and its command groups", "control"],
       ["cli", "cli/", "Interactive CLI", "turn_context.cpp; commands; tools", "control"],
       ["bridge", "bridge/", "Session Bridge", "chatgpt_bridge.cpp", "control"],
       ["supervisor", "supervisor/", "Local Supervisor", "local_supervisor.cpp", "control"],
       ["task", "task/", "Task Controller", "task_controller.cpp", "control"],
       ["classification", "task/classification/", "Request Classification", "answer_scope.cpp", "control"],
-      ["general_path", null, "General Implementation Path", "route: classification -> coding core -> SpearHost", "route"],
+      ["general_path", null, "General Implementation Path", "route: classification -> coding core -> SpearkaHost", "route"],
       ["context", "context/", "Context Selection", "context_selection.cpp", "data"],
       ["agent", "agent/", "Coding Core", "loop.cpp; integration/; hermes/", "control"],
       ["normative", "normative/", "Normative Runtime", "AgentRuntime", "norm"],
@@ -24,7 +24,7 @@
       ["models", "models/", "Model Backend", "model_backend.cpp", "model"],
       ["retrieval", "retrieval/", "Retrieval / RAG", "index_corpus.cpp", "data"],
       ["standard", "standard/", "Standards", "standard_store.cpp", "norm"],
-      ["harness", "harness/", "Tool Execution Host (SpearHost)", "control_plane.cpp; tool_router.cpp", "control"],
+      ["harness", "harness/", "Tool Execution Host (SpearkaHost)", "control_plane.cpp; tool_router.cpp", "control"],
       ["execution", "harness/execution/", "Workspace & Execution", "workspace.cpp; tool_runtime.cpp", "data"],
       ["web", "harness/web/", "Native Web Tools", "web_search.cpp; web_fetch.cpp", "data"],
       ["mcp", "harness/mcp/", "External MCP", "mcp_provider.cpp", "data"],
@@ -34,9 +34,9 @@
       ["completion", "completion/", "Completion / Finalization", "verdict.cpp", "evidence"],
       ["state", "state/", "Persistent State", "session_store.cpp", "evidence"],
       ["training", "training/", "Offline Training", "training_controller.cpp", "model"],
-      ["eval", "eval/", "Evaluation", "run_eval.cpp; spear-chat eval", "evidence"],
+      ["eval", "eval/", "Evaluation", "run_eval.cpp; spearka-chat eval", "evidence"],
       ["benchmarks", "benchmarks/", "Benchmarks", "acceptance.cpp; tasks; scoring", "evidence"],
-      ["netwatch", "spear-network-watch/", "Tunnel Watcher", "network_watch.cpp; host side, beside the launcher", "control"]
+      ["netwatch", "spearka-network-watch/", "Tunnel Watcher", "network_watch.cpp; host side, beside the launcher", "control"]
     ],
     "edges": [
       ["operator", "chat"],
@@ -65,10 +65,10 @@
     ]
   },
   "server": {
-    "label": "SPEAR Server - inference host",
+    "label": "SPEARKA Server - inference host",
     "boxes": [
-      ["inference", "server/inference/", "Inference Service", "llama-server; spear-inference", "model"],
-      ["embedserver", "server/spear-embed-server/", "Embedding Server", "program the SSH call runs", "model"],
+      ["inference", "server/inference/", "Inference Service", "llama-server; spearka-inference", "model"],
+      ["embedserver", "server/spearka-embed-server/", "Embedding Server", "program the SSH call runs", "model"],
       ["embedding", "server/embed/", "Embedding Worker", "worker.cpp", "model"]
     ],
     "edges": [
@@ -83,6 +83,6 @@
   "external": [
     ["chatgpt", null, "ChatGPT", "MCP bridge client", "actor"],
     ["endpoints", null, "Model endpoints", "OpenAI-compatible", "actor"],
-    ["chrome", null, "User's Chrome", "SPEAR Chrome extension; approved tabs", "actor"]
+    ["chrome", null, "User's Chrome", "SPEARKA Chrome extension; approved tabs", "actor"]
   ]
 }

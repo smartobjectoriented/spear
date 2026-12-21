@@ -62,7 +62,7 @@ public:
 /**
  * @brief Tells where the trajectory recorder writes, resolved as it resolves it.
  *
- * @return SPEAR_TRAJECTORY_FILE, else trajectories.jsonl under the state
+ * @return SPEARKA_TRAJECTORY_FILE, else trajectories.jsonl under the state
  *         directory.
  */
 

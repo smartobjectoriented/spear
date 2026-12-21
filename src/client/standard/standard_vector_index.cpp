@@ -379,7 +379,7 @@ struct standard_vector_index_rows *OffloadedStandardEmbedder::embed_documents(co
 		return static_cast<struct standard_vector_index_rows*>(sp_raise(&RuntimeError,
 				"embedding on %s failed; refusing to fall back to local CPU for "
 				"a corpus this size — fix the host or unset "
-				"SPEAR_STANDARD_EMBED_REMOTE", this->target));
+				"SPEARKA_STANDARD_EMBED_REMOTE", this->target));
 	}
 
 	return rows_of(vectors);
@@ -613,7 +613,7 @@ char *standard_vector_index_cached_revision(const char *model_id)
  * @brief The embedder for a standard of this origin.
  *
  * Each choice the options leave open falls back to the environment
- * (SPEAR_STANDARD_EMBED_MODEL, _REVISION and _REMOTE), then to a default:
+ * (SPEARKA_STANDARD_EMBED_MODEL, _REVISION and _REMOTE), then to a default:
  * BAAI/bge-m3, at the revision the local model cache holds, on this machine.
  * The revision is recorded in the index either way, and an offloaded
  * embedder checks that the GPU host resolves the model to the same one.
@@ -637,11 +637,11 @@ StandardEmbedder *standard_vector_index_embedder(
 	if (!source_origin)
 		source_origin = STANDARD_VECTOR_INDEX_LICENSED_ORIGIN;
 
-	model_id = sp_or(opts->model_id, sp_env_get("SPEAR_STANDARD_EMBED_MODEL", NULL));
+	model_id = sp_or(opts->model_id, sp_env_get("SPEARKA_STANDARD_EMBED_MODEL", NULL));
 	if (sp_empty(model_id))
 		model_id = STANDARD_VECTOR_INDEX_DEFAULT_MODEL;
 
-	revision = sp_or(opts->model_revision, sp_env_get("SPEAR_STANDARD_EMBED_REVISION", NULL));
+	revision = sp_or(opts->model_revision, sp_env_get("SPEARKA_STANDARD_EMBED_REVISION", NULL));
 	if (sp_empty(revision)) {
 		revision = standard_vector_index_cached_revision(model_id);
 		if (!revision)
@@ -650,7 +650,7 @@ StandardEmbedder *standard_vector_index_embedder(
 
 	/* An empty target is a choice too: this machine, whatever the environment. */
 
-	target = sp_strip(opts->target ? opts->target : sp_env_get("SPEAR_STANDARD_EMBED_REMOTE", ""));
+	target = sp_strip(opts->target ? opts->target : sp_env_get("SPEARKA_STANDARD_EMBED_REMOTE", ""));
 
 	if (!sp_empty(target) &&
 	    (!sp_streq(source_origin, STANDARD_VECTOR_INDEX_LICENSED_ORIGIN) || opts->allow_offload)) {

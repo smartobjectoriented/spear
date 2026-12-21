@@ -132,7 +132,7 @@ public:
 	/**
 	 * @brief Gives the operator identity verdicts are recorded under.
 	 *
-	 * @return SPEAR_OPERATOR, else USER, each stripped and when not blank; else
+	 * @return SPEARKA_OPERATOR, else USER, each stripped and when not blank; else
 	 *         "operator".
 	 */
 

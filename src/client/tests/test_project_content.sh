@@ -5,12 +5,12 @@
 # the snapshot's intentional link to the image's knowledge, the merge of the
 # project's published knowledge over the image's common store, TMPDIR,
 # snapshot reuse and content hashing, and the refusal of a symlinked
-# knowledge file. The fake spear-chat stands for the image entrypoint, which
-# merges again whenever SPEAR_PROJECT_PRIVATE survives the launcher: no
+# knowledge file. The fake spearka-chat stands for the image entrypoint, which
+# merges again whenever SPEARKA_PROJECT_PRIVATE survives the launcher: no
 # double merge. No network, no private content, no real sqlite.
 
 set -e
-repo=$(cd "${1:?usage: $0 /path/to/spear-checkout}" && pwd)
+repo=$(cd "${1:?usage: $0 /path/to/spearka-checkout}" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 image="$tmp/image"
@@ -34,10 +34,10 @@ printf 'knowledge\n' > "$project/client/knowledge/rag/knowledge.sqlite3"
 printf 'image\n' > "$common/knowledge.sqlite3"
 touch "$common/other-entry"
 
-# The fake spear-chat simulates the image entrypoint: SPEAR_APP drives where
+# The fake spearka-chat simulates the image entrypoint: SPEARKA_APP drives where
 # it looks, and the merge would come from the image's own helper, only when
-# SPEAR_PROJECT_PRIVATE survived the launcher.
-cat > "$src/bin/spear-chat" <<'STUB'
+# SPEARKA_PROJECT_PRIVATE survived the launcher.
+cat > "$src/bin/spearka-chat" <<'STUB'
 #!/bin/bash
 set -e
 # setup consolidate --into DEST SRC --apply: no real sqlite, it appends SRC's
@@ -49,11 +49,11 @@ if [ "$1" = setup ]; then
     cat "$5" >> "$4"
     exit 0
 fi
-# The launcher consumed SPEAR_PROJECT_PRIVATE; the entrypoint must never
+# The launcher consumed SPEARKA_PROJECT_PRIVATE; the entrypoint must never
 # see it, or it would merge a second time.
-[ -z "${SPEAR_PROJECT_PRIVATE:-}" ] \
-    || { echo "fake entrypoint: SPEAR_PROJECT_PRIVATE still set" >&2; exit 1; }
-APP="${SPEAR_APP:-$FAKE_IMAGE_APP}"
+[ -z "${SPEARKA_PROJECT_PRIVATE:-}" ] \
+    || { echo "fake entrypoint: SPEARKA_PROJECT_PRIVATE still set" >&2; exit 1; }
+APP="${SPEARKA_APP:-$FAKE_IMAGE_APP}"
 # The image's knowledge, its indexes with it, stays a link, never copied.
 test -L "$APP/knowledge"
 test "$(readlink "$APP/knowledge")" = "$FAKE_IMAGE_APP/knowledge"
@@ -61,16 +61,16 @@ grep -Fxq "$EXPECTED_MARKER" "$APP/knowledge/rules.d/base.txt"
 if [ "${EXPECT_PROJECT_OVERLAY:-}" = 1 ]; then
     # The launcher ran the checkout's helper: merged knowledge, and the
     # image's entries reachable through links.
-    grep -Fxq image "$SPEAR_COMMON_STATE_DIR/knowledge.sqlite3"
-    grep -Fxq knowledge "$SPEAR_COMMON_STATE_DIR/knowledge.sqlite3"
-    test -e "$SPEAR_COMMON_STATE_DIR/other-entry"
+    grep -Fxq image "$SPEARKA_COMMON_STATE_DIR/knowledge.sqlite3"
+    grep -Fxq knowledge "$SPEARKA_COMMON_STATE_DIR/knowledge.sqlite3"
+    test -e "$SPEARKA_COMMON_STATE_DIR/other-entry"
 else
     # Nothing to merge: the image's common store stands.
-    test "$SPEAR_COMMON_STATE_DIR" = "$FAKE_IMAGE_COMMON"
+    test "$SPEARKA_COMMON_STATE_DIR" = "$FAKE_IMAGE_COMMON"
 fi
 printf '%s\n' "$APP"
 STUB
-chmod +x "$src/bin/spear-chat"
+chmod +x "$src/bin/spearka-chat"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 launch() {
@@ -78,30 +78,30 @@ launch() {
     # assignments only, the launcher itself takes no arguments here.
     local marker="$1"; shift
     env -i PATH="$src/bin:/usr/bin:/bin" TMPDIR="$tmp" \
-        SPEAR_SOURCE="$src" SPEAR_SOURCE_BIN="$src/bin" \
-        SPEAR_IMAGE_APP="$image" SPEAR_SNAPSHOTS="$snapshots" \
+        SPEARKA_SOURCE="$src" SPEARKA_SOURCE_BIN="$src/bin" \
+        SPEARKA_IMAGE_APP="$image" SPEARKA_SNAPSHOTS="$snapshots" \
         FAKE_IMAGE_APP="$image" FAKE_IMAGE_HELPER="$repo/docker/project-content.sh" \
-        SPEAR_COMMON_STATE_DIR="$common" FAKE_IMAGE_COMMON="$common" \
+        SPEARKA_COMMON_STATE_DIR="$common" FAKE_IMAGE_COMMON="$common" \
         EXPECTED_MARKER="$marker" "$@" \
-        bash "$repo/docker/spear-chat-source" 2>"$tmp/err" \
+        bash "$repo/docker/spearka-chat-source" 2>"$tmp/err" \
         || { cat "$tmp/err" >&2; return 1; }
 }
 
 # The plain launch has no private content: the fixture expects no overlay.
 base=$(launch base EXPECT_PROJECT_OVERLAY=0) || fail "plain source launch"
-merged=$(launch base EXPECT_PROJECT_OVERLAY=1 SPEAR_PROJECT_PRIVATE="$project") || fail "source launch with project overlay"
+merged=$(launch base EXPECT_PROJECT_OVERLAY=1 SPEARKA_PROJECT_PRIVATE="$project") || fail "source launch with project overlay"
 test "$base" = "$merged" || fail "second launch did not reuse the snapshot"
 # --snapshot must not merge: no scratch directory for this invocation.
-before=$(find "$tmp" -maxdepth 1 -name 'spear-project-common.*' | wc -l)
+before=$(find "$tmp" -maxdepth 1 -name 'spearka-project-common.*' | wc -l)
 snap=$(env -i PATH="$src/bin:/usr/bin:/bin" TMPDIR="$tmp" \
-    SPEAR_SOURCE="$src" SPEAR_SOURCE_BIN="$src/bin" \
-    SPEAR_IMAGE_APP="$image" SPEAR_SNAPSHOTS="$snapshots" \
-    bash "$repo/docker/spear-chat-source" --snapshot) || fail "--snapshot launch"
+    SPEARKA_SOURCE="$src" SPEARKA_SOURCE_BIN="$src/bin" \
+    SPEARKA_IMAGE_APP="$image" SPEARKA_SNAPSHOTS="$snapshots" \
+    bash "$repo/docker/spearka-chat-source" --snapshot) || fail "--snapshot launch"
 test "$snap" = "$merged" || fail "--snapshot produced a different snapshot"
-after=$(find "$tmp" -maxdepth 1 -name 'spear-project-common.*' | wc -l)
+after=$(find "$tmp" -maxdepth 1 -name 'spearka-project-common.*' | wc -l)
 test "$after" = "$before" || fail "--snapshot merged the project's knowledge"
 # The merge's scratch directories honour TMPDIR.
-ls -d "$tmp"/spear-project-common.* >/dev/null 2>&1 \
+ls -d "$tmp"/spearka-project-common.* >/dev/null 2>&1 \
     || fail "merge scratch directory not under TMPDIR"
 # The snapshot carries the helper the launcher sourced.
 test -f "$snap/project-content.sh" || fail "snapshot has no project-content.sh"
@@ -109,7 +109,7 @@ echo 'PASS: knowledge merged under the snapshot links, snapshot reused, TMPDIR h
 
 # Changed helper bytes: a new snapshot, and the previous one keeps its bytes.
 printf '# changed\n' >> "$src/docker/project-content.sh"
-changed=$(launch base EXPECT_PROJECT_OVERLAY=1 SPEAR_PROJECT_PRIVATE="$project") || fail "launch with changed helper"
+changed=$(launch base EXPECT_PROJECT_OVERLAY=1 SPEARKA_PROJECT_PRIVATE="$project") || fail "launch with changed helper"
 test "$changed" != "$merged" || fail "changed helper did not change the snapshot"
 grep -q 'changed' "$changed/project-content.sh" \
     || fail "new snapshot did not carry the changed helper"
@@ -125,7 +125,7 @@ echo 'PASS: changed helper bytes produce a new snapshot, old snapshot unchanged'
 knowledge="$project/client/knowledge/rag/knowledge.sqlite3"
 mv "$knowledge" "$tmp/elsewhere.sqlite3"
 ln -s "$tmp/elsewhere.sqlite3" "$knowledge"
-launch base EXPECT_PROJECT_OVERLAY=0 SPEAR_PROJECT_PRIVATE="$project" >/dev/null \
+launch base EXPECT_PROJECT_OVERLAY=0 SPEARKA_PROJECT_PRIVATE="$project" >/dev/null \
     || fail "launch with a symlinked knowledge file"
 grep -F 'symlinked project knowledge ignored' "$tmp/err" >/dev/null \
     || fail "symlinked knowledge file not reported"
@@ -133,9 +133,9 @@ rm "$knowledge"
 mv "$tmp/elsewhere.sqlite3" "$knowledge"
 echo 'PASS: symlinked project knowledge ignored'
 
-# A SPEAR_PROJECT_PRIVATE that is itself a symlink is supported: only the
+# A SPEARKA_PROJECT_PRIVATE that is itself a symlink is supported: only the
 # knowledge file must not be one.
 ln -s "$project" "$tmp/project-link"
-launch base EXPECT_PROJECT_OVERLAY=1 SPEAR_PROJECT_PRIVATE="$tmp/project-link" >/dev/null \
-    || fail "launch through a symlinked spear-private"
-echo 'PASS: symlinked spear-private accepted'
+launch base EXPECT_PROJECT_OVERLAY=1 SPEARKA_PROJECT_PRIVATE="$tmp/project-link" >/dev/null \
+    || fail "launch through a symlinked spearka-private"
+echo 'PASS: symlinked spearka-private accepted'

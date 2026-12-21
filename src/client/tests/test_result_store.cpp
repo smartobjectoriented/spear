@@ -15,7 +15,7 @@
 
 static void test_put_get(void)
 {
-	char *dir = sp_fs_mkdtemp("spear-test-results-", NULL, NULL);
+	char *dir = sp_fs_mkdtemp("spearka-test-results-", NULL, NULL);
 	ResultStore *store = ResultStore::create(dir);
 	sp_val *metadata = spv_dict_of("a", spv_list_of(2, spv_int(1), spv_int(2)), NULL);
 	ResultReference *ref = store->put((struct sp_bytes){ (const uint8_t *)"hello", 5 }, "t1",

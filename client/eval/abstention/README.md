@@ -11,8 +11,8 @@ Nothing here contains normative prose from any real document. `synthetic.cpp`
 builds evidence in the shapes the real tools return for a standard that does
 not exist, so a training example looks like a serving context without carrying
 licensed text. Sampled answers and assembled pairs are generated artifacts:
-they are written to `ft0/` under the state directory (`$SPEAR_STATE_DIR`,
-else `~/.local/state/spear`), alongside the private traces.
+they are written to `ft0/` under the state directory (`$SPEARKA_STATE_DIR`,
+else `~/.local/state/spearka`), alongside the private traces.
 
     build.cpp        sample the model on each scenario, letting it exhaust the
                    evidence through serve.cpp before it decides
@@ -20,8 +20,8 @@ else `~/.local/state/spear`), alongside the private traces.
     validate.cpp     audit a pair file before anyone trains on it
 
 The code is in `src/client/eval/abstention/`. Each step that runs on its own
-is a command of `spear-chat eval` (`abstention-build`, `abstention-assemble`,
-`abstention-validate`, ...); `spear-chat eval --help` lists them.
+is a command of `spearka-chat eval` (`abstention-build`, `abstention-assemble`,
+`abstention-validate`, ...); `spearka-chat eval --help` lists them.
 
 ## Status
 
@@ -87,7 +87,7 @@ the byte. `entailment.cpp` audits every negative first -- a container fully
 accounted for with one arrangement left makes the "unsupported" complement a
 deduction, and AMBIGUOUS is a refusal rather than a pass.
 
-Nothing sampled is committed. The pairs live under `$SPEAR_STATE_DIR/ft0.2/`.
+Nothing sampled is committed. The pairs live under `$SPEARKA_STATE_DIR/ft0.2/`.
 `heldout.cpp` reserves scenarios for evaluation that training never sees.
 
 ## FT0.2E: the held-out evaluation

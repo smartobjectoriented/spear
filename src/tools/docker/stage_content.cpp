@@ -477,15 +477,18 @@ static int stage_readmes(const char *src, const char *dst)
 }
 
 /**
- * @brief Tells whether a knowledge layer belongs to a spear-private tree.
+ * @brief Tells whether a knowledge layer belongs to a spearka-private tree.
  *
  * @param root  The layer, a client/knowledge directory.
- * @return Whether the directory holding its client/ is spear-private.
+ * @return Whether the directory holding its client/ is spearka-private, or
+ *         spear-private as named before 0.7.
  */
 
 static bool is_private_layer(const char *root)
 {
-	return sp_streq(sp_path_name(sp_path_parent(sp_path_parent(root))), "spear-private");
+	const char *name = sp_path_name(sp_path_parent(sp_path_parent(root)));
+
+	return sp_streq(name, "spearka-private") || sp_streq(name, "spear-private");
 }
 
 /**
@@ -525,7 +528,7 @@ int stage_content_stage_layers(const Strv *layers, const char *out, const Set *c
 
 		/*
 		 * The READMEs explain the image's knowledge directory, and the
-		 * harness's are the ones written for that: a spear-private tree's
+		 * harness's are the ones written for that: a spearka-private tree's
 		 * describe the tree.
 		 */
 

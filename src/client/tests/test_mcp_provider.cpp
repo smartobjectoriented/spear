@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
  * Checks of the MCP provider against the fixture server, found next to this
- * program or in SPEAR_BIN_DIR as spear-mcp-fixture-server.
+ * program or in SPEARKA_BIN_DIR as spearka-mcp-fixture-server.
  */
 
 #include <common/sp_test.h>
@@ -23,7 +23,7 @@ static ProviderConfig *config(const char *first, const char *second)
 {
 	ProviderConfig *self = ProviderConfig::create("fx", "stdio");
 
-	self->command = Strv::of(sp_app_program("spear-mcp-fixture-server"), NULL);
+	self->command = Strv::of(sp_app_program("spearka-mcp-fixture-server"), NULL);
 
 	if (first)
 		self->command->push(first);
@@ -60,7 +60,7 @@ static void test_provider(void)
 	provider = McpProvider::create(config("--version", "1999-01-01"), NULL);
 	SP_EXPECT(!provider->list());
 	SP_EXPECT(sp_err_is(&CapabilityProtocolError));
-	SP_EXPECT_STR(sp_err_msg(), "fx: the server speaks MCP '1999-01-01'; SPEAR speaks 2025-06-18");
+	SP_EXPECT_STR(sp_err_msg(), "fx: the server speaks MCP '1999-01-01'; SPEARKA speaks 2025-06-18");
 	sp_err_clear();
 
 	provider = McpProvider::create(config("--list-error", NULL), NULL);

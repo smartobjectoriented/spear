@@ -1,7 +1,7 @@
-SPEAR documentation
+SPEARKA documentation
 ======================
 
-Sphinx documentation for SPEAR. How to build it, check it for warnings and
+Sphinx documentation for SPEARKA. How to build it, check it for warnings and
 export its figures is in source/contributing/documentation.rst
 ("Documentation", in the Contributing part of the built manual).
 
@@ -17,7 +17,7 @@ never edit it, never index it).
 Only these differ from the shared configuration:
 
   * conf.py: project, copyright, LaTeX/man titles, and the version string,
-    taken from scripts/spearversion.sh;
+    taken from scripts/spearkaversion.sh;
   * requirements.txt: sphinxcontrib-plantuml added (conf.py loads it;
     the sibling projects get it from their CI image), sphinxcontrib-pdfembed
     dropped (not on PyPI, so the GitHub runner cannot install it);
@@ -36,6 +36,6 @@ the differences above. Do not add project-specific styling or options.
 Architecture diagrams
 ---------------------
 
-Edit doc/design/diagrams.json and run spear-tools generate-diagrams
+Edit doc/design/diagrams.json and run spearka-tools generate-diagrams
 from the checkout. The generated draw.io source and SVG exports must agree;
-use --check and spear-tools check-docs before the strict Sphinx build.
+use --check and spearka-tools check-docs before the strict Sphinx build.

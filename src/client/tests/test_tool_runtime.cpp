@@ -113,7 +113,7 @@ static void test_scratch_prune(void)
 	const char *own;
 	int fd;
 
-	setenv("SPEAR_SCRATCH_ROOT", root, 1);
+	setenv("SPEARKA_SCRATCH_ROOT", root, 1);
 	SP_EXPECT(sp_fs_mkdir(live, 0700, true, true) == 0);
 	SP_EXPECT(sp_fs_mkdir(dead, 0700, true, true) == 0);
 	fd = open(live, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
@@ -194,7 +194,7 @@ static void test_git_env(void)
 {
 	static const char *const cleared[] = {
 		"GIT_EDITOR", "GIT_TERMINAL_PROMPT", "GIT_PAGER", "PAGER", "GIT_CONFIG_COUNT",
-		"SPEAR_GITLAB_TOKEN", "SPEAR_GITLAB_TOKEN_FILE", "SPEAR_GITLAB_BASE_URL", NULL };
+		"SPEARKA_GITLAB_TOKEN", "SPEARKA_GITLAB_TOKEN_FILE", "SPEARKA_GITLAB_BASE_URL", NULL };
 	static const char *const fill =
 		"export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null; "
 		"printf 'protocol=https\nhost=git.example.org\n\n' | git credential fill";
@@ -221,8 +221,8 @@ static void test_git_env(void)
 	SP_EXPECT(env->contains("GIT_EDITOR=vi") && !env->contains("GIT_EDITOR=true"));
 	sp_env_unset("GIT_EDITOR");
 
-	sp_env_set("SPEAR_GITLAB_TOKEN", "glpat-secret");
-	sp_env_set("SPEAR_GITLAB_BASE_URL", "https://git.example.org/api/v4");
+	sp_env_set("SPEARKA_GITLAB_TOKEN", "glpat-secret");
+	sp_env_set("SPEARKA_GITLAB_BASE_URL", "https://git.example.org/api/v4");
 	sp_env_set("GIT_CONFIG_COUNT", "1");
 	sp_env_set("GIT_CONFIG_KEY_0", "a.b");
 	sp_env_set("GIT_CONFIG_VALUE_0", "c");
@@ -232,15 +232,15 @@ static void test_git_env(void)
 
 	for (i = 0; i < env->len; i++)
 		SP_EXPECT(!sp_contains(env->items[i], "glpat-secret") ||
-			  sp_startswith(env->items[i], "SPEAR_GITLAB_TOKEN="));
+			  sp_startswith(env->items[i], "SPEARKA_GITLAB_TOKEN="));
 
 	result = sh(runner, ws, fill);
 	SP_EXPECT_STR(result->status, "ok");
 	SP_EXPECT(sp_contains(result->stdout, "username=oauth2\npassword=glpat-secret\n"));
 
-	sp_env_unset("SPEAR_GITLAB_TOKEN");
+	sp_env_unset("SPEARKA_GITLAB_TOKEN");
 	sp_fs_write_text(token_file, "glpat-file\n");
-	sp_env_set("SPEAR_GITLAB_TOKEN_FILE", token_file);
+	sp_env_set("SPEARKA_GITLAB_TOKEN_FILE", token_file);
 	result = sh(runner, ws, fill);
 	SP_EXPECT(sp_contains(result->stdout, "password=glpat-file\n"));
 

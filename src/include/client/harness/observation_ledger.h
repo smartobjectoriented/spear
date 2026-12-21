@@ -45,7 +45,7 @@ typedef const char *(*observation_ledger_resolve_fn)(void *ctx, const char *path
 /**
  * @brief How many times one turn may be sent back to the evidence it already holds.
  *
- * Read once from SPEAR_EVIDENCE_REDIRECTS, 2 by default; 0 disables the
+ * Read once from SPEARKA_EVIDENCE_REDIRECTS, 2 by default; 0 disables the
  * redirect. Any integer is a valid result: test sp_err() after the first
  * call.
  *

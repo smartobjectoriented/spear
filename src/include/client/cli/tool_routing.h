@@ -15,7 +15,7 @@
 
 class AgentContext;
 class CancellationToken;
-class SpearHost;
+class SpearkaHost;
 class ToolRecord;
 class ToolRegistry;
 class ToolResultEnvelope;
@@ -48,7 +48,7 @@ typedef void (*tool_routing_record_fn)(void *ctx, ToolRecord *item);
  * @return The host; NULL with a pending error.
  */
 
-SpearHost *tool_routing_coding_host(AgentContext *agent_context, sp_val *cache,
+SpearkaHost *tool_routing_coding_host(AgentContext *agent_context, sp_val *cache,
 					    tool_routing_record_fn record, void *record_ctx);
 
 /**

@@ -3,10 +3,10 @@
 /*
  * Merges users' workspace knowledge into the team's common store.
  *
- *     spear-chat setup consolidate [--into COMMON] FROM.sqlite3... [--workspaces a,b] [--apply]
+ *     spearka-chat setup consolidate [--into COMMON] FROM.sqlite3... [--workspaces a,b] [--apply]
  *
- * COMMON defaults to $SPEAR_COMMON_STATE_DIR/knowledge.sqlite3 and is created
- * on the first --apply. Each FROM is a user's own store: ~/.local/state/spear
+ * COMMON defaults to $SPEARKA_COMMON_STATE_DIR/knowledge.sqlite3 and is created
+ * on the first --apply. Each FROM is a user's own store: ~/.local/state/spearka
  * on a workstation, the state directory mounted on /state in a container.
  * Without --apply nothing is written and the report says what would be.
  *
@@ -21,13 +21,13 @@
 class Consolidate;
 
 /**
- * @brief The spear-chat setup consolidate command: merges users' workspace knowledge into the team's common store.
+ * @brief The spearka-chat setup consolidate command: merges users' workspace knowledge into the team's common store.
  */
 
 class Consolidate {
 public:
 	/**
-	 * @brief Entry point of spear-chat setup consolidate.
+	 * @brief Entry point of spearka-chat setup consolidate.
 	 *
 	 * @param argc  Argument count.
 	 * @param argv  Argument vector.

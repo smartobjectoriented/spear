@@ -4,19 +4,19 @@
 Directory layout
 ================
 
-The code lives in the checkout — ``~/spear`` in the examples; the tree can sit
+The code lives in the checkout — ``~/spearka`` in the examples; the tree can sit
 anywhere.  Three directories outside it matter as well: the configuration
 directory (`Configuration`_) and the state directory (`Persistent state`_),
 both per user, and, on an inference host, the runtime root that
-``scripts/bootstrap-runtime.sh`` populates (``~/spear-runtime`` in the
+``scripts/bootstrap-runtime.sh`` populates (``~/spearka-runtime`` in the
 examples, :doc:`/model/runtime_bootstrap`).  The checkout itself holds
 application code, its content and, when a model is served locally,
 multi-gigabyte model weights, so it is worth knowing which is which before
 running a ``find`` over it.
 
-.. figure:: /img/SPEAR-Layout.svg
+.. figure:: /img/SPEARKA-Layout.svg
    :width: 100%
-   :alt: SPEAR checkout directory layout
+   :alt: SPEARKA checkout directory layout
 
    The checkout at a glance: application, models, state.
 
@@ -31,19 +31,19 @@ Top level
      - Content
    * - ``src/``
      - All the source code: ``src/client/`` (one directory per functional
-       block of the application), ``src/server/`` (the SPEAR Server's
+       block of the application), ``src/server/`` (the SPEARKA Server's
        programs), ``src/common/`` (the library both link), ``src/tools/``
        (build and documentation tools) and ``src/include/``, which holds
        every header under the same tree (``src/include/client/cli/…``).
        Each program is one directory named after it, beside the blocks of
        its component: ``main()`` ends the program's principal file, such
-       as ``src/client/spear-chat/chat.cpp``.
+       as ``src/client/spearka-chat/chat.cpp``.
    * - ``bin/``
-     - The programs as the build leaves them: ``spear-chat`` and
-       ``spear-network-watch`` (client),
-       ``spear-embed-server`` (server) and ``spear-tools``.  Not tracked.
+     - The programs as the build leaves them: ``spearka-chat`` and
+       ``spearka-network-watch`` (client),
+       ``spearka-embed-server`` (server) and ``spearka-tools``.  Not tracked.
    * - ``client/``
-     - Tracked content only: the launcher ``spear-chat.sh``, the data files
+     - Tracked content only: the launcher ``spearka-chat.sh``, the data files
        the programs read at run time (``agent/tool_schemas.json``,
        ``eval/``, ``tool-guide.md``), the harness's knowledge layer
        ``knowledge/`` (:ref:`knowledge_layers`), ``deploy/`` and the
@@ -52,21 +52,21 @@ Top level
        nothing is written there: the machine's configuration and its state
        live in the per-user directories below.
    * - ``server/``
-     - The SPEAR Server's configuration, scripts and runtime manifest (see
+     - The SPEARKA Server's configuration, scripts and runtime manifest (see
        `The server component`_).
    * - ``scripts/``
-     - Release, configuration and image scripts (``spear-configure``,
-       ``spear-image``, ``spear-consolidate``, ``spearversion.sh``,
+     - Release, configuration and image scripts (``spearka-configure``,
+       ``spearka-image``, ``spearka-consolidate``, ``spearkaversion.sh``,
        ``refresh-musl-headers.sh``) and the
        inference host's ``bootstrap-runtime.sh``.  ``scripts/docker/`` builds
        the image (``build.sh``, ``push.sh`` and the staging helpers) and runs
-       it (``spear-docker.sh``).
+       it (``spearka-docker.sh``).
    * - ``docker/``
      - The container image: ``Dockerfile``, the entrypoint and the
        relative-path corpus registry.  It sits at the root rather than under
        ``client/`` because it draws on both (:doc:`/start/container`).
-   * - ``spear-chrome/``
-     - SPEAR Chrome: the extension through which SPEAR drives the user's
+   * - ``spearka-chrome/``
+     - SPEARKA Chrome: the extension through which SPEARKA drives the user's
        Chrome, its pairing host and the Playwright build adaptations; the
        image ships what it builds from them.  ``src/client/browser/playwright/``
        is the pinned upstream source.
@@ -82,7 +82,7 @@ Top level
        built locally.  Not tracked.
    * - ``env.sh``
      - ``. ./env.sh`` from the tree's root puts ``scripts/`` on ``PATH``
-       (``spear-configure``, ``spear-image``).
+       (``spearka-configure``, ``spearka-image``).
    * - ``doc/``
      - This documentation (:doc:`/contributing/documentation`).
    * - ``.github/workflows/docs.yml``
@@ -97,18 +97,18 @@ directory under ``src/client/``, and its headers sit in the same place under
 (``#include <client/retrieval/embedding.h>``). The following table is the
 implemented layout, not a proposed package structure.
 
-The client is one program, ``spear-chat``, in ``src/client/spear-chat/``.
+The client is one program, ``spearka-chat``, in ``src/client/spearka-chat/``.
 Run without a command word, it starts the chat; a first word names a command
-group (``spear-chat corpus add``, ``spear-chat setup consolidate``) whose
+group (``spearka-chat corpus add``, ``spearka-chat setup consolidate``) whose
 entries live in the blocks: ``cli/`` for ``corpus``, ``setup`` and
 ``claude``, ``standard/``, ``supervisor/``, ``bridge/``, ``training/``, and
 ``eval/`` and ``benchmarks/`` for ``eval`` and ``acceptance-child``.  One
 helper is a program of its own because it is copied alone onto machines
-without SPEAR: ``spear-network-watch`` (``src/client/spear-network-watch/``).
+without SPEARKA: ``spearka-network-watch`` (``src/client/spearka-network-watch/``).
 There is no ``main.cpp``: ``main()``
 ends the program's principal file, after the tables of its commands in
-``src/client/spear-chat/chat.cpp``.  ``spear_program(<component>)`` in
-``cmake/SpearBlock.cmake`` builds the executable from the directory's files
+``src/client/spearka-chat/chat.cpp``.  ``spearka_program(<component>)`` in
+``cmake/SpearkaBlock.cmake`` builds the executable from the directory's files
 and also puts them in the component's library, like those of a block, where
 the tests reach them; ``main()`` is declared ``SP_PROGRAM`` (weak) so that a
 test's own ``main()`` takes precedence.
@@ -142,7 +142,7 @@ classes are written.
    * - ``agent/``
      - Coding core: loop, dispatch, prompt and host interface. The
        independent core is unchanged; ``agent/integration/`` contains its
-       SPEAR-specific runtime adapter, model turns and legacy orchestration,
+       SPEARKA-specific runtime adapter, model turns and legacy orchestration,
        and ``agent/hermes/`` the code copied from Hermes Agent under its MIT
        licence (loop constants, guardrails, helpers). Both are part of the
        Coding Core block, not separate services.
@@ -166,7 +166,7 @@ classes are written.
    * - ``standard/``
      - Standards ingestion, structure, storage, retrieval and tools.
    * - ``harness/``
-     - SpearHost, capability gateway, tool registry, exposure and router.
+     - SpearkaHost, capability gateway, tool registry, exposure and router.
    * - ``harness/execution/``
      - Workspace, command runner, audit log and session scratch space.
    * - ``harness/web/``
@@ -188,9 +188,9 @@ classes are written.
      - Offline dataset capture, curation, governance and training control.
    * - ``tests/``, ``eval/``, ``benchmarks/``
      - Validation and evaluation, outside the live architecture.
-   * - ``spear-*/``
-     - One directory per program (``spear-chat/``,
-       ``spear-network-watch/``): its principal file, ``main()`` at its
+   * - ``spearka-*/``
+     - One directory per program (``spearka-chat/``,
+       ``spearka-network-watch/``): its principal file, ``main()`` at its
        end.
    * - ``doc/``
      - Standalone notes beside the code.
@@ -205,7 +205,7 @@ are shown beside each package; other implementation files remain in the
 same package. The internal ``agent/integration/`` adapter and the copied
 ``agent/hermes/`` code are part of the Coding Core block, not separate
 services. Every block in the architecture figures maps one-to-one to one of
-these directories; the operator terminal, the spear-chat launch and the
+these directories; the operator terminal, the spearka-chat launch and the
 General Implementation Path are routes and external actors, not directory
 blocks.
 
@@ -213,7 +213,7 @@ Block-to-directory mapping
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Every block and nested block of the source architecture figure, and of the
-opening illustration, with its single source directory. ``spear-tools check-docs``
+opening illustration, with its single source directory. ``spearka-tools check-docs``
 checks the canonical diagram specification behind this table: every block
 names one existing directory holding source files.
 
@@ -227,7 +227,7 @@ names one existing directory holding source files.
    * - Interactive CLI
      - ``src/client/cli/``
      - what the chat runs, and the ``corpus``, ``setup`` and ``claude``
-       commands; ``main()`` is in ``src/client/spear-chat/``
+       commands; ``main()`` is in ``src/client/spearka-chat/``
    * - Session Bridge
      - ``src/client/bridge/``
      - ChatGPT bridge client
@@ -267,10 +267,10 @@ names one existing directory holding source files.
      - adapters, not weights
    * - Inference Service
      - ``server/inference/``
-     - SPEAR Server side; not ``SpearHost``
+     - SPEARKA Server side; not ``SpearkaHost``
    * - Embedding Worker
      - ``server/embed/``
-     - SPEAR Server side; not ``SpearHost``
+     - SPEARKA Server side; not ``SpearkaHost``
    * - Retrieval / RAG
      - ``src/client/retrieval/``
      -
@@ -279,7 +279,7 @@ names one existing directory holding source files.
      -
    * - Tool Execution Host
      - ``src/client/harness/``
-     - implements ``SpearHost``; the client-side control-policy boundary,
+     - implements ``SpearkaHost``; the client-side control-policy boundary,
        not the client/server boundary
    * - Workspace & Execution
      - ``src/client/harness/execution/``
@@ -309,15 +309,15 @@ names one existing directory holding source files.
      - *no directory*
      - a route: ``task/classification/`` -> ``task/task_controller.cpp`` ->
        the coding core; explicitly not a block
-   * - Operator terminal, spear-chat launch, ChatGPT
+   * - Operator terminal, spearka-chat launch, ChatGPT
      - *no directory*
-     - external actors and launch path; ``client/spear-chat.sh`` and
-       ``scripts/docker/spear``; explicitly not blocks
+     - external actors and launch path; ``client/spearka-chat.sh`` and
+       ``scripts/docker/spearka``; explicitly not blocks
 
 .. code-block:: text
 
-   spear/
-     src/client/                     SPEAR Client (headers: src/include/client/)
+   spearka/
+     src/client/                     SPEARKA Client (headers: src/include/client/)
        cli/                          corpus_search.cpp, turn_context.cpp
        bridge/                       chatgpt_bridge.cpp, bridge_watch.cpp
        supervisor/                   local_supervisor.cpp
@@ -348,13 +348,13 @@ names one existing directory holding source files.
        completion/                   verdict.cpp, agent_finalization.cpp
        state/                        session_store.cpp, tracing.cpp, workspace_knowledge.cpp
        training/                     training_controller.cpp, training_data.cpp
-       spear-chat/                   chat.cpp: the chat and its command groups
-       spear-network-watch/          network_watch.cpp
-     src/server/                     SPEAR Server (headers: src/include/server/)
+       spearka-chat/                   chat.cpp: the chat and its command groups
+       spearka-network-watch/          network_watch.cpp
+     src/server/                     SPEARKA Server (headers: src/include/server/)
        embed/                        worker.cpp
-       spear-embed-server/           embed_server.cpp
+       spearka-embed-server/           embed_server.cpp
      src/common/                     sp_*.c: the common library (headers: src/include/common/)
-     src/tools/                      image and documentation tools (spear-tools/tools.cpp)
+     src/tools/                      image and documentation tools (spearka-tools/tools.cpp)
      server/inference/               serve.sh, install-llamacpp.sh
 
 The directory ``src/client/state/`` contains C++ source files; it
@@ -369,7 +369,7 @@ a new image or the updated source launcher is required to run the migrated
 layout. The migration changes module locations, not exploration policies
 or authorization semantics.
 
-Beside the packages, ``client/`` holds the launcher ``spear-chat.sh``
+Beside the packages, ``client/`` holds the launcher ``spearka-chat.sh``
 (`Entry points`_), ``tool-guide.md``
 (the tool usage guide handed to the model), ``LOCAL_SUPERVISOR.md`` (the local
 supervisor's full account, :doc:`/using/supervision`), ``GITLAB.md``,
@@ -387,7 +387,7 @@ The server component
      - Content
    * - ``server/inference/``
      - ``serve.sh`` (runs ``llama-server`` from configuration),
-       ``install-llamacpp.sh``, and the ``spear-inference`` systemd unit with
+       ``install-llamacpp.sh``, and the ``spearka-inference`` systemd unit with
        ``render-unit.sh``.
    * - ``server/config/``
      - ``server.conf.example`` and ``gpu.conf.example``: what a deployment
@@ -395,7 +395,7 @@ The server component
    * - ``server/embed/``
      - Notes on the embedding worker, whose code is
        ``src/server/embed/worker.cpp``, built with
-       ``src/server/spear-embed-server/embed_server.cpp`` as ``spear-embed-server``:
+       ``src/server/spearka-embed-server/embed_server.cpp`` as ``spearka-embed-server``:
        it answers the client's remote embedding requests from this host's
        ``/v1/embeddings`` endpoint.
    * - ``server/runtime/``
@@ -415,11 +415,11 @@ Configuration
 =============
 
 What the operator or a setup command chooses for this machine lives in the
-*configuration directory*: ``SPEAR_CONFIG_DIR`` when it is set and not empty,
-else ``$XDG_CONFIG_HOME/spear``, else ``~/.config/spear``.  None of it is in
+*configuration directory*: ``SPEARKA_CONFIG_DIR`` when it is set and not empty,
+else ``$XDG_CONFIG_HOME/spearka``, else ``~/.config/spearka``.  None of it is in
 git; ``client/`` holds the template each one is usually written from
 (``local.conf.template``, ``*.example``).
-An image sets ``SPEAR_CONFIG_DIR=/opt/spear/client``, so its registry and its
+An image sets ``SPEARKA_CONFIG_DIR=/opt/spearka/client``, so its registry and its
 ``active-*.conf`` sit beside its content (:doc:`/start/container`).
 
 .. list-table::
@@ -429,50 +429,50 @@ An image sets ``SPEAR_CONFIG_DIR=/opt/spear/client``, so its registry and its
    * - File
      - Meaning
    * - ``local.conf``
-     - THE machine configuration: the ``SPEAR_*`` settings a deployment
-       needs and nothing a clone should inherit.  ``spear-chat.sh``, ``env.sh``
+     - THE machine configuration: the ``SPEARKA_*`` settings a deployment
+       needs and nothing a clone should inherit.  ``spearka-chat.sh``, ``env.sh``
        and the image and docker scripts source it if it is there, and run on
-       the defaults if it is not.  ``spear-configure`` (``spear-chat setup
+       the defaults if it is not.  ``spearka-configure`` (``spearka-chat setup
        machine-config``) regenerates its generated top block and keeps
        everything below the local-additions marker; a file without the
-       generated header (one written by ``spear --install`` or
-       ``spear-client-setup.sh``) is kept whole below the marker.  It also
-       names the remote pod of ``spear-chat --remote`` (``POD_HOST``,
+       generated header (one written by ``spearka --install`` or
+       ``spearka-client-setup.sh``) is kept whole below the marker.  It also
+       names the remote pod of ``spearka-chat --remote`` (``POD_HOST``,
        ``POD_PORT``, ``POD_KEY``, ``POD_MODEL``; the launcher saves a new
        host and port there) and the inference host of ``--reds``
-       (``REDS_HOST``, ``REDS_PORT``, ``REDS_MODEL``, ``SPEAR_REDS_KEY``).
+       (``REDS_HOST``, ``REDS_PORT``, ``REDS_MODEL``, ``SPEARKA_REDS_KEY``).
    * - ``projects.json``
      - The corpus registry of this machine: named workspaces the chat can
        open, mapping a short name to an absolute path and a project kind.
        The knowledge layers' ``rag/projects.json`` add the corpora it does
-       not name.  ``spear`` binds every tree it declares at its own path, and
+       not name.  ``spearka`` binds every tree it declares at its own path, and
        the file itself, read-write, as the registry a session in the
        container writes (:ref:`machine_corpora`).  Rewritten in place, never
        replaced: a running container may bind it.
    * - ``capabilities.json``
      - External capability providers registered per workspace (MCP servers
-       over stdio).  ``SPEAR_CAPABILITIES_FILE`` overrides the path.
+       over stdio).  ``SPEARKA_CAPABILITIES_FILE`` overrides the path.
    * - ``active-model.conf``
-     - Absolute path of the GGUF that ``spear-chat --local`` serves when it
-       starts the local server; ``SPEAR_MODEL`` in the environment overrides
+     - Absolute path of the GGUF that ``spearka-chat --local`` serves when it
+       starts the local server; ``SPEARKA_MODEL`` in the environment overrides
        it.  An inference host chooses its model in its own ``server.conf``
        instead (:doc:`/model/model_serving`).
    * - ``active-lora.conf``
      - LoRA adapter path, or the literal ``none``; absent, no adapter.
-       ``SPEAR_LORA`` overrides.
+       ``SPEARKA_LORA`` overrides.
    * - ``active-gpu.conf``
      - UUID of the GPU the local server and the embedding work are pinned
        on.
    * - ``active-embedder.conf``
      - The embedding model that indexing and retrieval use; absent, empty
-       or naming an unknown model, ``BAAI/bge-m3``.  ``SPEAR_EMBED_MODEL``
+       or naming an unknown model, ``BAAI/bge-m3``.  ``SPEARKA_EMBED_MODEL``
        overrides.
    * - ``active-embed-url.conf`` · ``active-embed-remote.conf`` ·
        ``active-embed-remote-cmd.conf``
      - Where embedding runs: an endpoint URL, or the host and the command
        that run the embedding worker remotely (:doc:`/using/retrieval`).
-       ``SPEAR_EMBED_URL``, ``SPEAR_EMBED_REMOTE`` and
-       ``SPEAR_EMBED_REMOTE_CMD`` override.
+       ``SPEARKA_EMBED_URL``, ``SPEARKA_EMBED_REMOTE`` and
+       ``SPEARKA_EMBED_REMOTE_CMD`` override.
 
 The tracked content the programs read sits in ``client/``:
 
@@ -504,13 +504,13 @@ Rules, skills and benches are *content*, not code — and a deployment's own
 rules, its skills and the bench that rates it are exactly the material that
 does not belong in a public tree.  They live in knowledge layers of the same
 layout: the harness's ``client/knowledge/``, a base's and a project's
-``spear-private/client/knowledge/`` (:ref:`knowledge_layers`).  No variable
+``spearka-private/client/knowledge/`` (:ref:`knowledge_layers`).  No variable
 relocates them, and none is read from the configuration directory: a
 session reads its install's layer and the project layer above its
 directory, and an image carries the layers it was built from.
 
-``SPEAR_RULES_DIR``, ``SPEAR_SKILLS_DIR``, ``SPEAR_BENCH_DIR``,
-``SPEAR_CONTENT_TREES`` and ``SPEAR_PROJECT_TREES`` are no longer read.
+``SPEARKA_RULES_DIR``, ``SPEARKA_SKILLS_DIR``, ``SPEARKA_BENCH_DIR``,
+``SPEARKA_CONTENT_TREES`` and ``SPEARKA_PROJECT_TREES`` are no longer read.
 
 .. _persistent-state:
 
@@ -518,10 +518,10 @@ Persistent state
 ================
 
 What a session accumulates goes to the *state directory*:
-``SPEAR_STATE_DIR`` (``--state-dir``) when it is set and not empty, else
-``$XDG_STATE_HOME/spear``, else ``~/.local/state/spear``.  An image sets it
-to ``/opt/spear/state``, and the container to its mounted state volume
-(:doc:`/start/container`).  Pointing ``SPEAR_STATE_DIR`` at another directory
+``SPEARKA_STATE_DIR`` (``--state-dir``) when it is set and not empty, else
+``$XDG_STATE_HOME/spearka``, else ``~/.local/state/spearka``.  An image sets it
+to ``/opt/spearka/state``, and the container to its mounted state volume
+(:doc:`/start/container`).  Pointing ``SPEARKA_STATE_DIR`` at another directory
 moves everything below at once; the variables named in a row move that row
 alone.
 
@@ -533,8 +533,8 @@ alone.
      - Content
    * - ``vector-store/``
      - The vector store (``retrieval/vector_store.cpp``, its own on-disk
-       format).  ``SPEAR_DB_PATH`` (``--db-path``) moves it; in an image,
-       ``SPEAR_SHIPPED_DB_PATH`` and ``SPEAR_PROJECT_DB_PATH`` name the
+       format).  ``SPEARKA_DB_PATH`` (``--db-path``) moves it; in an image,
+       ``SPEARKA_SHIPPED_DB_PATH`` and ``SPEARKA_PROJECT_DB_PATH`` name the
        shipped indexes, ``knowledge/index/base`` and ``index/project`` of the
        image's application directory, read after the session's own.  Rebuildable from the
        sources it indexes.  A tree indexed before the rename keeps
@@ -542,26 +542,26 @@ alone.
        index written by the former ChromaDB implementation is not read and
        must be rebuilt (:doc:`/using/retrieval`).
    * - ``llama-server.log``
-     - Log of the local ``llama-server`` that ``spear-chat --local`` starts.
+     - Log of the local ``llama-server`` that ``spearka-chat --local`` starts.
    * - ``knowledge.sqlite3``
      - Workspace knowledge (``/remember``, ``/knowledge``).
-       ``SPEAR_KNOWLEDGE_DB`` names the file.  A read-only team copy may
-       sit under ``SPEAR_COMMON_STATE_DIR`` (:ref:`knowledge`).
+       ``SPEARKA_KNOWLEDGE_DB`` names the file.  A read-only team copy may
+       sit under ``SPEARKA_COMMON_STATE_DIR`` (:ref:`knowledge`).
    * - ``standards/``
-     - The normative-standard store.  ``SPEAR_STANDARDS_ROOT`` moves it.
+     - The normative-standard store.  ``SPEARKA_STANDARDS_ROOT`` moves it.
    * - ``audit/tool-actions.jsonl``
      - Append-only audit trail of mutating tool attempts.  Metadata only:
        assignments that look like secrets are redacted before the record is
        written.
    * - ``audit/runtime-trace.jsonl``
      - The runtime trace, written only with ``--trace``; ``--trace-file``
-       (``SPEAR_TRACE_FILE``) moves it.
+       (``SPEARKA_TRACE_FILE``) moves it.
    * - ``audit/sessions/`` · ``audit/tool-results/`` · ``audit/checkpoints/``
      - Resumable task snapshots, referenced large results, and pre-mutation
        rollback bytes.  Active sessions may reference the latter two.
    * - ``audit/training-data/``
      - Canonical training episodes, the source a bundle freezes from
-       (:doc:`/model/training`).  ``SPEAR_TRAINING_CAPTURE=0`` turns capture
+       (:doc:`/model/training`).  ``SPEARKA_TRAINING_CAPTURE=0`` turns capture
        off.
    * - ``audit/benchmarks/<time>/``
      - The runs of the benchmark runner (``client/knowledge/benches/README.md``).
@@ -573,15 +573,15 @@ alone.
    * - ``memories-adhoc-<tag>.md`` · ``….md.metadata.json``
      - Legacy remembered notes and their metadata.  Not shown to a turn;
        their content reaches one only once migrated into workspace knowledge.
-       ``SPEAR_MEMORIES_FILE`` names the file.
+       ``SPEARKA_MEMORIES_FILE`` names the file.
    * - ``trajectories.jsonl`` · ``experience.jsonl``
      - Rated agent trajectories and the samples ``/good`` records, kept for
-       fine-tuning.  ``SPEAR_TRAJECTORY_FILE`` and ``SPEAR_EXPERIENCE_FILE``
+       fine-tuning.  ``SPEARKA_TRAJECTORY_FILE`` and ``SPEARKA_EXPERIENCE_FILE``
        move them.
    * - ``projects/<name>/``
      - The cached result of probing a project's build and test commands.
    * - ``migrated-from-client/projects.json.<time>``
-     - The registry a container session once kept here.  ``spear`` moves
+     - The registry a container session once kept here.  ``spearka`` moves
        the entries whose tree this machine has into the configuration
        directory's ``projects.json`` (saved first beside it as
        ``projects.json.bak-<time>``) and keeps the file here.
@@ -599,19 +599,19 @@ alone.
 ``<tag>`` is derived from the corpus root, so history follows the tree rather
 than the directory a session was launched from.
 
-On a checkout, ``scripts/common/spear-bin.sh``, which the launchers source,
+On a checkout, ``scripts/common/spearka-bin.sh``, which the launchers source,
 moves once the untracked machine files an older checkout left in ``client/``:
 ``local.conf`` becomes ``<config>/local.conf``, or is appended to it; a
 ``machine.env``, its former name, takes its place when there is none, and
 otherwise only adds the settings ``local.conf`` lacks;
 the other configuration files go to the configuration directory,
 ``client/vector-store`` to ``<state>/vector-store``, and the session state
-to the state directory — or, when ``SPEAR_STATE_DIR`` was already set, to a
+to the state directory — or, when ``SPEARKA_STATE_DIR`` was already set, to a
 backup.  What was dropped in the former ``client/rules.d``,
 ``client/skills`` and ``client/benches`` moves to the same place under
 ``client/knowledge/``.  Nothing is deleted: a file that cannot take its new place goes to
 ``<state>/migrated-from-client/<timestamp>/``.  A second run finds nothing to
-move.  The same script provides ``spear_config_dir`` and ``spear_state_dir``,
+move.  The same script provides ``spearka_config_dir`` and ``spearka_state_dir``,
 the shell side of the two resolutions above.
 
 .. _entry-points:
@@ -621,11 +621,11 @@ Entry points
 
 ``. ./env.sh``, from the tree's root, puts ``scripts/`` at the front of
 ``PATH`` and the programs of ``bin/`` at its end.  The launchers below are
-linked onto ``PATH`` under their names (``spear --install`` copies itself to
+linked onto ``PATH`` under their names (``spearka --install`` copies itself to
 ``~/.local/bin``), and the rest of this documentation uses the names.
-The launcher ``spear-chat`` and the program ``bin/spear-chat`` it starts
+The launcher ``spearka-chat`` and the program ``bin/spearka-chat`` it starts
 share a name: ``bin/`` comes last so that the launcher wins, and in the
-image ``/opt/spear/bin`` likewise follows ``/usr/local/bin``.
+image ``/opt/spearka/bin`` likewise follows ``/usr/local/bin``.
 
 .. list-table::
    :header-rows: 1
@@ -634,42 +634,42 @@ image ``/opt/spear/bin`` likewise follows ``/usr/local/bin``.
    * - Name
      - Script
      - What it does
-   * - ``spear-chat``
-     - ``client/spear-chat.sh``
+   * - ``spearka-chat``
+     - ``client/spearka-chat.sh``
      - the assistant
-   * - ``spear-chat <group>``
-     - ``bin/spear-chat``
-     - a command group (``spear-chat --help``); ``spear-chat corpus`` is the
+   * - ``spearka-chat <group>``
+     - ``bin/spearka-chat``
+     - a command group (``spearka-chat --help``); ``spearka-chat corpus`` is the
        corpus registry (``/corpus`` in the chat)
-   * - ``spear-chat corpus index-dir``
-     - ``bin/spear-chat``
+   * - ``spearka-chat corpus index-dir``
+     - ``bin/spearka-chat``
      - index any tree
-   * - ``spear-chat corpus index``
-     - ``bin/spear-chat``
+   * - ``spearka-chat corpus index``
+     - ``bin/spearka-chat``
      - rebuild a build-system corpus with the curated walk
    * - ``serve.sh``
      - ``server/inference/serve.sh``
      - ``llama-server`` alone
-   * - ``spear-docker``
-     - ``scripts/docker/spear-docker.sh``
+   * - ``spearka-docker``
+     - ``scripts/docker/spearka-docker.sh``
      - the assistant in a container, this machine's trees mounted
        (:doc:`/start/container`)
-   * - ``spear``
-     - ``scripts/docker/spear``, also ``/opt/spear/spear`` in the image
+   * - ``spearka``
+     - ``scripts/docker/spearka``, also ``/opt/spearka/spearka`` in the image
      - a published image on a machine that has docker and nothing else
        (:ref:`container_run_reds`)
 
-``spear-chat --help`` lists every flag — permissions, model, corpus — then
+``spearka-chat --help`` lists every flag — permissions, model, corpus — then
 the command groups, and is answered before any server is started or any
 corpus resolved, so it costs nothing.  The launchers start the programs by
-absolute path (``scripts/common/spear-bin.sh``): ``SPEAR_BIN_DIR`` when it is
+absolute path (``scripts/common/spearka-bin.sh``): ``SPEARKA_BIN_DIR`` when it is
 set, else this checkout's ``bin/``, else the programs ``make install`` put on
 ``PATH``.  The programs read their data files (prompts, tool schemas, rules)
-from the tree they were built from; ``SPEAR_ROOT`` names another one.
+from the tree they were built from; ``SPEARKA_ROOT`` names another one.
 
-``spear-chat corpus list``, ``add``, ``rm`` and ``scan`` run
+``spearka-chat corpus list``, ``add``, ``rm`` and ``scan`` run
 ``corpus_registry_handle_corpus_command()`` (``cli/corpus_registry.cpp``),
 which is also what ``/corpus`` calls inside the chat: one registry and one
-implementation.  ``env.sh`` reads ``<config>/local.conf`` as ``spear-chat.sh``
+implementation.  ``env.sh`` reads ``<config>/local.conf`` as ``spearka-chat.sh``
 does, so the programs of ``bin/`` it puts on ``PATH`` find the same state
 directory and the same registry.

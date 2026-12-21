@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Workspace knowledge: what SPEAR has been told, or has verified, about a
+ * Workspace knowledge: what SPEARKA has been told, or has verified, about a
  * workspace, kept across sessions.
  *
  * It is descriptive and nothing more: never a rule, configuration,
  * normative evidence or conversation, and it never grants a permission.
- * Storage is SQLite under SPEAR's state root.
+ * Storage is SQLite under SPEARKA's state root.
  */
 
 #include <client/state/workspace_knowledge.h>
@@ -2477,7 +2477,7 @@ Selection *workspace_knowledge_select(const Vec *records, const char *request)
 	}
 
 	if (result->indexed->len) {
-		body->push("\nOther records, by id (`spear-knowledge show <id>` in the "
+		body->push("\nOther records, by id (`spearka-knowledge show <id>` in the "
 			     "terminal prints one in full):");
 		body->push(workspace_knowledge_index(result->indexed,
 							     WORKSPACE_KNOWLEDGE_SUMMARY_CHARS));
@@ -2622,7 +2622,7 @@ static Record *door_propose(WorkspaceKnowledgeDoor *self, const char *json)
 }
 
 /**
- * @brief Runs one `spear-knowledge` command line.
+ * @brief Runs one `spearka-knowledge` command line.
  *
  * @param command  The command line as the model wrote it.
  * @param output   Receives the text the model reads.
@@ -2726,24 +2726,24 @@ int64_t WorkspaceKnowledgeDoor::run(const char *command, const char **output)
 /**
  * @brief Where the knowledge database is.
  *
- * SPEAR_KNOWLEDGE_DB, else knowledge.sqlite3 under the state root.
+ * SPEARKA_KNOWLEDGE_DB, else knowledge.sqlite3 under the state root.
  *
  * @return The file name; NULL with a pending error.
  * @exception RealStateInTest for a test run that names neither
- *            SPEAR_KNOWLEDGE_DB nor SPEAR_STATE_DIR: the default is a
+ *            SPEARKA_KNOWLEDGE_DB nor SPEARKA_STATE_DIR: the default is a
  *            person's own knowledge, and no test may open it.
  */
 
 char *workspace_knowledge_default_path(void)
 {
-	const char *configured = sp_env_get("SPEAR_KNOWLEDGE_DB", NULL);
+	const char *configured = sp_env_get("SPEARKA_KNOWLEDGE_DB", NULL);
 
 	if (!sp_empty(configured))
 		return sp_strdup(configured);
 
-	if (state_paths_under_test() && sp_empty(sp_env_get("SPEAR_STATE_DIR", NULL)))
+	if (state_paths_under_test() && sp_empty(sp_env_get("SPEARKA_STATE_DIR", NULL)))
 		return static_cast<char*>(sp_raise(&RealStateInTest, "a test must give the knowledge store its own "
-				"path (SPEAR_KNOWLEDGE_DB or SPEAR_STATE_DIR)"));
+				"path (SPEARKA_KNOWLEDGE_DB or SPEARKA_STATE_DIR)"));
 
 	return sp_path_div(state_paths_state_dir(), "knowledge.sqlite3", NULL);
 }

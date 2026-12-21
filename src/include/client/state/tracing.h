@@ -506,7 +506,7 @@ public:
 };
 
 /**
- * @brief Tells whether SPEAR_TRACE asks for tracing.
+ * @brief Tells whether SPEARKA_TRACE asks for tracing.
  *
  * @param environment  Variables to read (values are `const char *`); NULL for
  *                     the process environment.
@@ -518,7 +518,7 @@ bool tracing_tracing_enabled(const Map *environment);
 /**
  * @brief Creates the emitter the environment asks for.
  *
- * @param default_path  Trace file used when SPEAR_TRACE_FILE names none.
+ * @param default_path  Trace file used when SPEARKA_TRACE_FILE names none.
  * @param environment   Variables to read (values are `const char *`); NULL
  *                      for the process environment.
  * @return An emitter writing JSONL when tracing is enabled, else a disabled one.

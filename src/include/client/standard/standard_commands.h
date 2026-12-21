@@ -268,7 +268,7 @@ char *standard_commands_standard_help(const char *name);
  * @return "<mode>, completion <n> (<origin>)", or "UNAVAILABLE (<reason>)"
  *         when the store cannot read the settings; NULL with a pending error
  *         on failure.
- * @exception StandardConfigurationError when SPEAR_STANDARD_RETRIEVAL_MODE
+ * @exception StandardConfigurationError when SPEARKA_STANDARD_RETRIEVAL_MODE
  *            names no retrieval mode.
  */
 

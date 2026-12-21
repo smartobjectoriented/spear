@@ -60,7 +60,7 @@ static bool network_ready;
 static bool network_enabled;
 
 /* The browser relay is controller-owned and never a shell capability. */
-#define BROWSER_RELAY_DIR "/run/spear-browser"
+#define BROWSER_RELAY_DIR "/run/spearka-browser"
 #define BROWSER_CONTROLLER_SCRIPT BROWSER_RELAY_DIR "/controller.py"
 #define BROWSER_NODE BROWSER_RELAY_DIR "/node"
 #define BROWSER_MCP_CLI BROWSER_RELAY_DIR "/playwright-core/cli.js"
@@ -70,7 +70,7 @@ static bool network_enabled;
 /**
  * @brief Tells whether a browser file is the image's own.
  *
- * @param path  Path of the file under /run/spear-browser.
+ * @param path  Path of the file under /run/spearka-browser.
  * @return true for a regular file owned by root and writable by no one else.
  */
 
@@ -179,7 +179,7 @@ static McpProvider *browser_provider_for(void)
 	 */
 
 	if (terminal_ui_interactive_chat())
-		spv_append(config->env, spv_list_of(2, spv_str("SPEAR_CHROME_OPERATOR_TTY"),
+		spv_append(config->env, spv_list_of(2, spv_str("SPEARKA_CHROME_OPERATOR_TTY"),
 						    spv_str("1")));
 
 	config->read = Set::of("browser_snapshot", "browser_scroll_to", "browser_history",

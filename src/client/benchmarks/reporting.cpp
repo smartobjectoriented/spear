@@ -265,7 +265,7 @@ int reporting_write_report(sp_val *rows, const char *output, const char **json_p
 	    0)
 		return -1;
 
-	md->addf("# SPEAR benchmark summary\n\nRuns: %lld\n",
+	md->addf("# SPEARKA benchmark summary\n\nRuns: %lld\n",
 		    (long long)spv_get_int(summary, "n", 0));
 	md->addf("Task successes: %lld (%s)\n",
 		    (long long)spv_get_int(summary, "successes", 0),

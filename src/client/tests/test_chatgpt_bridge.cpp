@@ -157,7 +157,7 @@ static void test_respond(void)
 		      "\"client\":null,\"lenient\":\"_meta,Mcp-Method\"}");
 	SP_EXPECT_STR(body, "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"resultType\":"
 			    "\"complete\",\"_meta\":{\"io.modelcontextprotocol/serverInfo\":"
-			    "{\"name\":\"spear-bridge\",\"version\":\"2\"}}}}");
+			    "{\"name\":\"spearka-bridge\",\"version\":\"2\"}}}}");
 
 	SP_EXPECT_STR(exchange(bridge,
 			       "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ping\",\"params\":"

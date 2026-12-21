@@ -22,9 +22,9 @@ class SupervisorArchive;
 class SupervisorArchive {
 public:
 	/**
-	 * @brief Entry point of spear-chat supervisor archive.
+	 * @brief Entry point of spearka-chat supervisor archive.
 	 *
-	 *     spear-chat supervisor archive CONF PLAN
+	 *     spearka-chat supervisor archive CONF PLAN
 	 *
 	 * CONF is the supervisor's state directory, PLAN the plan about to start.
 	 * Nothing is moved when the state is unreadable or already holds that plan.

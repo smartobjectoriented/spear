@@ -6,7 +6,7 @@
 #     install-llamacpp.sh [--no-model]
 #
 # Where things go is not this script's decision. The build location is derived
-# from SPEAR_SERVER_LLAMA_BIN -- the same value serve.sh runs -- so the two
+# from SPEARKA_SERVER_LLAMA_BIN -- the same value serve.sh runs -- so the two
 # cannot disagree about where the binary is, and there is no second variable
 # to keep in step. The weights go wherever fetch-model.sh is told to put them.
 #
@@ -16,11 +16,11 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BIN="${SPEAR_SERVER_LLAMA_BIN:-}"
+BIN="${SPEARKA_SERVER_LLAMA_BIN:-}"
 
 [ -n "$BIN" ] || {
     {
-        echo "install-llamacpp.sh: SPEAR_SERVER_LLAMA_BIN is not set."
+        echo "install-llamacpp.sh: SPEARKA_SERVER_LLAMA_BIN is not set."
         echo "  It names the llama-server binary to produce, and the build"
         echo "  location is derived from it:"
         echo "      <src>/build/bin/llama-server  ->  <src>"
@@ -62,7 +62,7 @@ else
     mkdir -p "$(dirname "$SRC")"
     [ -d "$SRC/.git" ] || git clone -q https://github.com/ggml-org/llama.cpp "$SRC"
     cmake -S "$SRC" -B "$SRC/build" \
-        -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES="${SPEAR_SERVER_CUDA_ARCH:-120}" \
+        -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES="${SPEARKA_SERVER_CUDA_ARCH:-120}" \
         -DBUILD_SHARED_LIBS=ON -DCMAKE_BUILD_TYPE=Release >/dev/null
     cmake --build "$SRC/build" -j"$(nproc)" --target llama-server >/dev/null
     echo "  built -> $BIN"

@@ -5,8 +5,8 @@
  * at request time, in one layout, client/knowledge/, found in three places.
  *
  *   harness  <install>/client/knowledge (an image's holds base and project)
- *   base     <dir>/spear-private/client/knowledge, assembled into an image
- *   project  <project root>/spear-private/client/knowledge
+ *   base     <dir>/spearka-private/client/knowledge, assembled into an image
+ *   project  <project root>/spearka-private/client/knowledge
  *
  * Each holds rules.d/ (and rules.d/corpora/), skills/, benches/, rag/ and
  * index/. Layers add up; a file of the same relative name in a higher layer
@@ -20,9 +20,13 @@
 
 /** @brief The directory a project or a base keeps its own material in. */
 
-#define KNOWLEDGE_LAYERS_PRIVATE "spear-private"
+#define KNOWLEDGE_LAYERS_PRIVATE "spearka-private"
 
-/** @brief The knowledge directory, relative to a checkout or to spear-private. */
+/** @brief Its name before 0.7, still read while the present one is absent. */
+
+#define KNOWLEDGE_LAYERS_FORMER_PRIVATE "spear-private"
+
+/** @brief The knowledge directory, relative to a checkout or to spearka-private. */
 
 #define KNOWLEDGE_LAYERS_DIR "client/knowledge"
 
@@ -47,7 +51,7 @@ const char *knowledge_layers_harness(void);
  * @brief Finds the nearest project layer above a directory.
  *
  * @param start  The directory the search starts from, itself included.
- * @return "<dir>/spear-private/client/knowledge" for the nearest such
+ * @return "<dir>/spearka-private/client/knowledge" for the nearest such
  *         directory at or above start; NULL when there is none.
  */
 
@@ -114,7 +118,7 @@ char *knowledge_layers_find(const Strv *roots, const char *relpath);
  *
  * @param root  The layer.
  * @return The directory holding the tree the layer belongs to: the one
- *         holding spear-private for a base or a project, the one holding
+ *         holding spearka-private for a base or a project, the one holding
  *         the checkout for the harness.
  */
 

@@ -26,7 +26,7 @@ Normative Runtime
 -----------------
 
 The Normative Runtime turns what a bound standard says into things the rest
-of SPEAR can check: provisions with a stable identity, the force of their
+of SPEARKA can check: provisions with a stable identity, the force of their
 wording, what an answer claims about them, and the constraint packet a coding
 turn is measured against. Its verdicts are string constants rather than
 enums (``NORMATIVE_CONSTRAINTS_SATISFIED`` and its siblings in

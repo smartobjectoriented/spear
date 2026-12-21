@@ -13,7 +13,7 @@ class AblationConfig;
  * @brief One ablation: which parts of the harness a benchmark run keeps on.
  *
  * Immutable once built. Every switch but the name reaches the child run as
- * an environment variable SPEAR_BENCH_<FIELD IN CAPITALS>, "1" or "0".
+ * an environment variable SPEARKA_BENCH_<FIELD IN CAPITALS>, "1" or "0".
  */
 
 class AblationConfig {

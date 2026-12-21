@@ -2,7 +2,7 @@
 !include style.iuml
 autonumber
 actor Operator
-participant "spear-chat/chat.cpp\n(chat_loop, model_turn)" as Chat
+participant "spearka-chat/chat.cpp\n(chat_loop, model_turn)" as Chat
 participant "answer_scope /\nstandard_session" as Scope
 participant "corpus_search" as Search
 participant "turn_context" as TC

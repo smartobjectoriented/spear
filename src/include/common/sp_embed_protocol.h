@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * The SPEAR embedding wire protocol: the whole contract, in one file.
+ * The SPEARKA embedding wire protocol: the whole contract, in one file.
  *
  * The client decides what an embedding means; the server decides how a
  * machine computes it. The client sends the model, the prefix, the maximum
@@ -16,7 +16,7 @@
  * REQUEST. A single JSON object, then end of input:
  *
  *     {
- *       "spear_embed_protocol": 1,
+ *       "spearka_embed_protocol": 1,
  *       "model":             "BAAI/bge-m3",   the identifier to load
  *       "texts":             ["...", "..."],  at least one
  *       "prefix":            "passage: ",     prepended to every text, verbatim
@@ -31,21 +31,21 @@
  *
  * RESPONSE. One JSON header line, then the body:
  *
- *     {"spear_embed_protocol":1,"status":"ok","count":2,"dim":1024,
+ *     {"spearka_embed_protocol":1,"status":"ok","count":2,"dim":1024,
  *      "dtype":"float32","byte_count":8192}\n
  *     <count * dim little-endian float32>
  *
  * On failure the header line is the whole response and the process exits
  * non-zero:
  *
- *     {"spear_embed_protocol":1,"status":"error","kind":"protocol",
+ *     {"spearka_embed_protocol":1,"status":"error","kind":"protocol",
  *      "error":"..."}\n
  *
  * `kind` separates a contract failure from an operational one: "protocol"
  * means the pair disagree and no retry will help, "encoding" means this
  * machine could not do it this time.
  *
- * VERSIONING. `spear_embed_protocol` is present and checked in both
+ * VERSIONING. `spearka_embed_protocol` is present and checked in both
  * directions. A mismatch is refused, naming both numbers; it is never
  * negotiated down.
  *
@@ -74,7 +74,14 @@ class EmbedProtocol;
 
 /** @brief Key carrying the version in a request and in a response header. */
 
-#define EMBED_PROTOCOL_VERSION_KEY "spear_embed_protocol"
+#define EMBED_PROTOCOL_VERSION_KEY "spearka_embed_protocol"
+
+/**
+ * @brief The key before 0.7. Both are written and either is read, so that a
+ * worker and a client of 0.6 still talk to those of 0.7.
+ */
+
+#define EMBED_PROTOCOL_FORMER_KEY "spear_embed_protocol"
 
 /** @brief Element type of the body, little-endian; stated in the header. */
 
@@ -202,6 +209,16 @@ public:
 	 */
 
 	static float *unpack_floats(const uint8_t *data, size_t n);
+
+	/**
+	 * @brief The version a request or a header states.
+	 *
+	 * @param message  The decoded request or header.
+	 * @return The value under EMBED_PROTOCOL_VERSION_KEY, else under
+	 *         EMBED_PROTOCOL_FORMER_KEY; NULL when there is neither.
+	 */
+
+	static sp_val *version_of(sp_val *message);
 };
 
 #endif

@@ -1,4 +1,4 @@
-# server/ — the generic server side of SPEAR
+# server/ — the generic server side of SPEARKA
 
 What runs on the machine that holds the GPU. Public, and deliberately
 ignorant of any particular deployment: every path, port and size comes from
@@ -52,8 +52,8 @@ Weights, CUDA build trees, caches, logs and the real configuration are not in
 Git and are not under it:
 
 ```
-~/spear/                     this checkout          (tens of MB)
-~/spear-runtime/
+~/spearka/                     this checkout          (tens of MB)
+~/spearka-runtime/
     models/gguf/             weights
     llama.cpp/               build tree
     embed/                   the embedding worker, built, and its launcher
@@ -69,6 +69,6 @@ repository nobody can clone.
 ## Nothing here names a machine
 
 No hostname, no address, no username, no key path, no GPU UUID, no model
-path. Those belong to `~/spear-runtime/config/`, which no `git add` can
+path. Those belong to `~/spearka-runtime/config/`, which no `git add` can
 reach. A test checks this tree for them, so the check survives the people who
 remember why it matters.

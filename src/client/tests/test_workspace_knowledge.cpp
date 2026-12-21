@@ -128,16 +128,16 @@ static void test_store(void)
 	SP_EXPECT_INT(store->history("ws1", record->record_id)->len, 2);
 
 	door = WorkspaceKnowledgeDoor::create(store, "ws1");
-	SP_EXPECT_INT(door->run("spear-knowledge list", &output), 0);
+	SP_EXPECT_INT(door->run("spearka-knowledge list", &output), 0);
 	SP_EXPECT_STR(output, sp_fmt("- %s [DECISION] we chose GPLv2 for the kernel module: we "
 				     "chose GPLv2 for the kernel module", proposal->record_id));
-	SP_EXPECT_INT(door->run("spear-knowledge propose '[1]'", &output),
+	SP_EXPECT_INT(door->run("spearka-knowledge propose '[1]'", &output),
 		      2);
-	SP_EXPECT_STR(output, "spear-knowledge propose: 'list' object has no attribute 'get'");
-	SP_EXPECT_INT(door->run("spear-knowledge propose '{\"kind\":\"NOPE\",\"statement\":\"x\"}'",
+	SP_EXPECT_STR(output, "spearka-knowledge propose: 'list' object has no attribute 'get'");
+	SP_EXPECT_INT(door->run("spearka-knowledge propose '{\"kind\":\"NOPE\",\"statement\":\"x\"}'",
 			      &output), 2);
-	SP_EXPECT_STR(output, "spear-knowledge propose: 'NOPE' is not a valid Kind");
-	SP_EXPECT_INT(door->run("spear-knowledge show nope", &output), 1);
+	SP_EXPECT_STR(output, "spearka-knowledge propose: 'NOPE' is not a valid Kind");
+	SP_EXPECT_INT(door->run("spearka-knowledge show nope", &output), 1);
 	SP_EXPECT_STR(output, "nope: no such record in this workspace.");
 	SP_EXPECT_INT(store->purge("ws1"), 2);
 	store->close();
@@ -153,7 +153,7 @@ int main(int argc, char **argv)
 {
 	sp_init();
 	sp_app_init(argc, argv);
-	dir = sp_fs_mkdtemp("spear-test-knowledge-", NULL, NULL);
+	dir = sp_fs_mkdtemp("spearka-test-knowledge-", NULL, NULL);
 	SP_RUN(test_texts);
 	SP_RUN(test_store);
 	sp_fs_rmtree(dir, true);

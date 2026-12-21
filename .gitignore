@@ -27,18 +27,18 @@
 # Sorties générées.
 # ─────────────────────────────────────────────────────────────────────────
 /doc/build/
-# The scores spear-chat eval embedders accumulates.
+# The scores spearka-chat eval embedders accumulates.
 /client/eval/bench_results.json
 
 # A real server deployment config placed in the checkout instead of
-# ~/spear-runtime/config/. It names one machine -- host, card, model paths --
+# ~/spearka-runtime/config/. It names one machine -- host, card, model paths --
 # and server/config/ ships only *.example on purpose. Ignored so that putting
 # it here by mistake cannot become a commit.
 /server/config/server.conf
 /server/config/gpu.conf
 /server/config/*.local.conf
 
-# Build output, not source: spear-tools gen-registry regenerates it from this
+# Build output, not source: spearka-tools gen-registry regenerates it from this
 # machine's projects.json on every scripts/docker/build.sh run. A committed copy is
 # one machine's corpus graph — names, federations and collection hashes —
 # published for no benefit, and stale the moment a corpus is added.

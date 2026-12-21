@@ -1,1 +1,1 @@
-spear_block(completion client)
+spearka_block(completion client)

@@ -1,14 +1,14 @@
-# local.conf -- this machine's single SPEAR configuration.
+# local.conf -- this machine's single SPEARKA configuration.
 #
 # One file for every operator choice: where a deployment's state lives, what
 # the image tiers bake, and which entity and registry an image belongs to. It
-# is the source of truth read by spear-chat, spear-image (build and push), the
+# is the source of truth read by spearka-chat, spearka-image (build and push), the
 # docker launchers and the docker build scripts.
 #
-# It lives in the configuration directory: $SPEAR_CONFIG_DIR, else
-# $XDG_CONFIG_HOME/spear, else ~/.config/spear. Copy this file there as
+# It lives in the configuration directory: $SPEARKA_CONFIG_DIR, else
+# $XDG_CONFIG_HOME/spearka, else ~/.config/spearka. Copy this file there as
 # local.conf and uncomment what applies: a line left commented is a
-# choice not made, and the harness falls back to its default. `spear-configure`
+# choice not made, and the harness falls back to its default. `spearka-configure`
 # writes the top block for you from what the machine has, and keeps everything
 # below the local marker untouched -- so the two ways of filling this file do
 # not fight.
@@ -16,45 +16,45 @@
 # ====================  Deployment: where content lives  ====================
 
 # Where sessions accumulate: history, memories, audit, the standard store.
-export SPEAR_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/spear"
+export SPEARKA_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/spearka"
 
 # The deployment's private tree, and its settings (its local.conf, which
-# spear-init --base creates). Written so, the line succeeds when the file is
-# missing: a failing last line would stop the scripts that source this one. Its knowledge (spear-private/client/knowledge)
+# spearka-init --base creates). Written so, the line succeeds when the file is
+# missing: a failing last line would stop the scripts that source this one. Its knowledge (spearka-private/client/knowledge)
 # is not named here: it reaches a base image with
-# spear-image build base --private /path/to/spear-private, and a session reads
-# a project's own spear-private found above its directory.
-[ ! -r /path/to/spear-private/local.conf ] || . /path/to/spear-private/local.conf
+# spearka-image build base --private /path/to/spearka-private, and a session reads
+# a project's own spearka-private found above its directory.
+[ ! -r /path/to/spearka-private/local.conf ] || . /path/to/spearka-private/local.conf
 
 # The harness's programs, when they are not this checkout's bin/.
-#export SPEAR_BIN_DIR=/path/to/spear/bin
+#export SPEARKA_BIN_DIR=/path/to/spearka/bin
 
 # The embeddings endpoint (an OpenAI-compatible /v1/embeddings server). Unset,
-# spear-chat.sh starts llama-server on loopback with the GGUF models of
-# SPEAR_EMBED_MODELS_DIR (client/deploy/install.sh fetches them).
-#export SPEAR_EMBED_URL=http://127.0.0.1:8011
-#export SPEAR_EMBED_LLAMA_BIN=/path/to/llama.cpp/build/bin/llama-server
-#export SPEAR_EMBED_MODELS_DIR=$HOME/.cache/spear/models
+# spearka-chat.sh starts llama-server on loopback with the GGUF models of
+# SPEARKA_EMBED_MODELS_DIR (client/deploy/install.sh fetches them).
+#export SPEARKA_EMBED_URL=http://127.0.0.1:8011
+#export SPEARKA_EMBED_LLAMA_BIN=/path/to/llama.cpp/build/bin/llama-server
+#export SPEARKA_EMBED_MODELS_DIR=$HOME/.cache/spearka/models
 
 # Document embedding for normative standards, on the GPU host. The revision is
 # what both ends' Hub caches resolve `main` to; a licensed standard never
 # leaves this machine unless an ingest/rebuild passes --allow-offload.
-#export SPEAR_STANDARD_EMBED_MODEL=BAAI/bge-m3
-#export SPEAR_STANDARD_EMBED_REVISION=<40-hex revision>
-#export SPEAR_STANDARD_EMBED_REMOTE=user@gpu-host
+#export SPEARKA_STANDARD_EMBED_MODEL=BAAI/bge-m3
+#export SPEARKA_STANDARD_EMBED_REVISION=<40-hex revision>
+#export SPEARKA_STANDARD_EMBED_REMOTE=user@gpu-host
 
 # Retrieval mode and structural completion are set per document
 # (/standard retrieval), not here: exported, they would override every
 # document for every session.
 
-# --- local additions: kept as they are by spear-configure ---
+# --- local additions: kept as they are by spearka-configure ---
 
 # ===================  Inference over SSH: --reds and --remote  ==============
 # The launchers only open a tunnel to the inference host: they never install,
 # upload or start anything there.
 #
 # --reds -- a ~/.ssh/config alias or user@host; the port its server listens
-# on there (SPEAR_SERVER_PORT, 8010 by default); the model id it advertises.
+# on there (SPEARKA_SERVER_PORT, 8010 by default); the model id it advertises.
 #REDS_HOST=
 #REDS_PORT=8010
 #REDS_MODEL=
@@ -62,7 +62,7 @@ export SPEAR_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/spear"
 # The key to offer alone (IdentitiesOnly): hosts with a low MaxAuthTries
 # disconnect ssh before it reaches the right key among all of ~/.ssh. An
 # ~/.ssh/config entry needs neither; REDS_SSH_OPTS adds other ssh options.
-#export SPEAR_REDS_KEY=$HOME/.ssh/your_key
+#export SPEARKA_REDS_KEY=$HOME/.ssh/your_key
 #REDS_SSH_OPTS=
 #
 # --remote -- a rented GPU pod. Its address is per rental and most providers
@@ -78,84 +78,84 @@ export SPEAR_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/spear"
 #POD_SERVE_SCRIPT=$HOME/.local/bin/serve-pod.sh
 
 # =================  Container: what a docker session may do  ================
-# SPEAR confines nothing itself: Docker confines the session and every
+# SPEARKA confines nothing itself: Docker confines the session and every
 # command the model runs in it. The launchers drop every capability, forbid
 # privilege gain (no-new-privileges) and run as your uid; these bound or widen
 # the rest. A session run outside a container has no isolation at all.
 #
 # Network mode; host by default, which the tunnel to the inference host needs.
-#export SPEAR_DOCKER_NETWORK=host
+#export SPEARKA_DOCKER_NETWORK=host
 # Memory of the whole container, swap included (docker --memory); default
 # three quarters of the machine.
-#export SPEAR_DOCKER_MEMORY=16g
+#export SPEARKA_DOCKER_MEMORY=16g
 # Processes and threads (--pids-limit, default 4096) and CPUs (--cpus, none).
-#export SPEAR_DOCKER_PIDS=4096
-#export SPEAR_DOCKER_CPUS=8
+#export SPEARKA_DOCKER_PIDS=4096
+#export SPEARKA_DOCKER_CPUS=8
 # The image's own files are mounted read-only, /tmp being a tmpfs; 0 lifts it.
-#export SPEAR_DOCKER_READ_ONLY=1
+#export SPEARKA_DOCKER_READ_ONLY=1
 # The trees of projects.json are bound at their own paths, and the file itself
 # read-write for /corpus add in the container; 0 binds neither.
-#export SPEAR_DOCKER_REGISTRY_MOUNTS=1
+#export SPEARKA_DOCKER_REGISTRY_MOUNTS=1
 # Further docker run options, split on blanks, e.g. a per-process limit:
-#export SPEAR_DOCKER_ARGS="--ulimit nofile=4096 --ulimit core=0"
+#export SPEARKA_DOCKER_ARGS="--ulimit nofile=4096 --ulimit core=0"
 # git in the container uses your ssh-agent through its socket (no key is
 # mounted), your ~/.ssh/known_hosts read-only and your git user.name and
 # user.email; 0 keeps the agent out.
-#export SPEAR_DOCKER_SSH_AGENT=1
+#export SPEARKA_DOCKER_SSH_AGENT=1
 
 # ========================  GitLab: the gitlab_* tools  ======================
 # The token's scope is the limit: read_api reads, api writes too; with
 # write_repository, git push over HTTPS to this GitLab uses it as well. Keep
 # it in a chmod-600 file; under the state directory the launcher finds it alone and
 # the container reads it at /state. See client/GITLAB.md.
-#export SPEAR_GITLAB_TOKEN_FILE="$SPEAR_STATE_DIR/connect/gitlab.token"
+#export SPEARKA_GITLAB_TOKEN_FILE="$SPEARKA_STATE_DIR/connect/gitlab.token"
 # The default project (:id) and group (:group); a project's own
-# spear-private/local.conf may set these, never the token.
-#export SPEAR_GITLAB_PROJECT=group/subgroup/project
-#export SPEAR_GITLAB_GROUP=group
+# spearka-private/local.conf may set these, never the token.
+#export SPEARKA_GITLAB_PROJECT=group/subgroup/project
+#export SPEARKA_GITLAB_GROUP=group
 # A self-managed GitLab; gitlab.com by default.
-#export SPEAR_GITLAB_BASE_URL=https://gitlab.example.com/api/v4
+#export SPEARKA_GITLAB_BASE_URL=https://gitlab.example.com/api/v4
 
-# =====================  Image tiers: spear-image build  =====================
+# =====================  Image tiers: spearka-image build  =====================
 # These replace the build-tiered.sh flags. A flag given on the command line
 # still overrides the value set here, so an occasional one-off needs no edit.
 
 # The entity an image belongs to; it decides the registry a private image may
 # be pushed to (see Registries below). "local" (the default) means none.
-#export SPEAR_ENTITY=acme
+#export SPEARKA_ENTITY=acme
 
 # base -- the common corpora baked into a company's commons image, the shared
 # build system included (was --base-corpora).
-#export SPEAR_BASE_CORPORA=buildsystem,commons-docs
+#export SPEARKA_BASE_CORPORA=buildsystem,commons-docs
 
 # base -- the knowledge-seed workspaces to bake, or "all" (was --knowledge).
-#export SPEAR_KNOWLEDGE=all
+#export SPEARKA_KNOWLEDGE=all
 
 # project -- defaults for builds without a project-specific configuration.
-# Prefer <project>/spear-private/local.conf for these choices; see
+# Prefer <project>/spearka-private/local.conf for these choices; see
 # client/project.local.conf.example. The image scripts find the nearest such
 # file from the current directory, and the project image carries the knowledge
-# of that spear-private (spear-private/client/knowledge).
-# project -- the base it builds on (was --from; empty => spear:<ver>-base).
-#export SPEAR_FROM_BASE=
+# of that spearka-private (spearka-private/client/knowledge).
+# project -- the base it builds on (was --from; empty => spearka:<ver>-base).
+#export SPEARKA_FROM_BASE=
 # Optional unique project image suffix (prefer setting this per project).
-#export SPEAR_PROJECT_NAME=my-project
+#export SPEARKA_PROJECT_NAME=my-project
 
 # The project's corpora, baked writable into the project image rather than
 # mounted at run time (--project-corpora). Empty => the trees stay mounted
 # and live.
-#export SPEAR_PROJECT_CORPORA=
+#export SPEARKA_PROJECT_CORPORA=
 
 # A store holding a standard this image is entitled to bake (was --standards),
 # and whether it carries that licensed document (was --licensed). A licensed
 # standard -- or the build system in a base -- makes the image
 # non-redistributable.
-#export SPEAR_STANDARDS_STORE=
-#export SPEAR_LICENSED=0
+#export SPEARKA_STANDARDS_STORE=
+#export SPEARKA_LICENSED=0
 
 # The standard bodies whose identifiers the harness recognises beyond the
 # built-in ones, comma or space separated (e.g. a body only this image serves).
-#export SPEAR_STANDARD_BODIES=
+#export SPEARKA_STANDARD_BODIES=
 
 # ==========================  Registries: push  =============================
 # Where a private image of each entity may be pushed. An image goes only to its
@@ -163,55 +163,55 @@ export SPEAR_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/spear"
 # have a built-in default (see scripts/docker/push.sh); any other is named
 # here, one variable per entity:
 #
-#     export SPEAR_<ENTITY>_REGISTRY=<registry-host>
-#export SPEAR_ACME_REGISTRY=registry.example.com
+#     export SPEARKA_<ENTITY>_REGISTRY=<registry-host>
+#export SPEARKA_ACME_REGISTRY=registry.example.com
 
 # =====================  get / update / publish / pull  =====================
-# `spear-image get <base|project>` fetches an image without your having to know
-# where it lives; `spear-image update <base|project>` rebuilds it from the
+# `spearka-image get <base|project>` fetches an image without your having to know
+# where it lives; `spearka-image update <base|project>` rebuilds it from the
 # settings above, refreshes the shared tarball and tries to push. Two paths let
 # them find an image, tried in this order:
 #
-# spear-image publish [base|project|all] -- refresh the harness code layer
+# spearka-image publish [base|project|all] -- refresh the harness code layer
 # and push (both tiers by default); no content rebuild or tarball export.
-# spear-image pull <base|project|all> -- always pull and refresh local tags.
+# spearka-image pull <base|project|all> -- always pull and refresh local tags.
 #
-# SPEAR_REGISTRY_IMAGE -- the full registry repository, no tag: what get pulls
+# SPEARKA_REGISTRY_IMAGE -- the full registry repository, no tag: what get pulls
 # from and update pushes to. Required for publish and pull. If unset, get and
 # update use the tarball. Private images still require their entity's registry
 # to be configured above.
-#export SPEAR_REGISTRY_IMAGE=reds-gitlab.heig-vd.ch:5050/<group>/spear/spear
+#export SPEARKA_REGISTRY_IMAGE=reds-gitlab.heig-vd.ch:5050/<group>/spearka/spearka
 #
 # REDS internal registry (uncomment on REDS workstations):
-#export SPEAR_REGISTRY_IMAGE=reds-ml-2.reds-heig-vd.in:5000/spear
-#export SPEAR_REDS_REGISTRY=reds-ml-2.reds-heig-vd.in:5000
+#export SPEARKA_REGISTRY_IMAGE=reds-ml-2.reds-heig-vd.in:5000/spearka
+#export SPEARKA_REDS_REGISTRY=reds-ml-2.reds-heig-vd.in:5000
 #
-# SPEAR_SHARE_DIR -- a directory of tarballs a colleague can reach, each named
-# spear-<tier>-<version>.tar.zst: get loads from it when the registry misses,
-# update writes it. Defaults to the SPEAR tree's parent.
-#export SPEAR_SHARE_DIR=/path/to/shared/dir
+# SPEARKA_SHARE_DIR -- a directory of tarballs a colleague can reach, each named
+# spearka-<tier>-<version>.tar.zst: get loads from it when the registry misses,
+# update writes it. Defaults to the SPEARKA tree's parent.
+#export SPEARKA_SHARE_DIR=/path/to/shared/dir
 
 # ===================  Example: a REDS workstation  ===================
 # The whole local.conf of a machine that builds REDS images, indexes its
 # corpora on /opt and talks to the REDS inference host through a tunnel.
 #
-#export SPEAR_STATE_DIR=/opt/llm/spear-state
+#export SPEARKA_STATE_DIR=/opt/llm/spear-state
 #
 #[ ! -r /opt/llm/spear-private/local.conf ] || . /opt/llm/spear-private/local.conf
 #
-#export SPEAR_STANDARD_EMBED_MODEL=BAAI/bge-m3
-#export SPEAR_STANDARD_EMBED_REVISION=5617a9f61b028005a4858fdac845db406aefb181
-#export SPEAR_STANDARD_EMBED_REMOTE=redsroot@reds-ml-2.reds-heig-vd.in
+#export SPEARKA_STANDARD_EMBED_MODEL=BAAI/bge-m3
+#export SPEARKA_STANDARD_EMBED_REVISION=5617a9f61b028005a4858fdac845db406aefb181
+#export SPEARKA_STANDARD_EMBED_REMOTE=redsroot@reds-ml-2.reds-heig-vd.in
 #
-#export SPEAR_EVAL_COLLECTION=edgem1_verdin
-#export SPEAR_EVAL_QUESTIONS=/opt/llm/spear-private/edgem1/retrieval.json
+#export SPEARKA_EVAL_COLLECTION=edgem1_verdin
+#export SPEARKA_EVAL_QUESTIONS=/opt/llm/spear-private/edgem1/retrieval.json
 #
-#export SPEAR_ENTITY=reds
-#export SPEAR_BASE_CORPORA=infrabase,ib_so3,ib_u-boot,ib_avz,so3,so3-doc,u-boot,qemu,avz,atf,musl-headers,posix-api,lvgl,lvgl-so3,micropython-so3,soo-ng-linux
-#export SPEAR_REGISTRY_IMAGE=reds-gitlab.heig-vd.ch:5050/reds-general/spear/spear
-#export SPEAR_REDS_REGISTRY=reds-gitlab.heig-vd.ch:5050
+#export SPEARKA_ENTITY=reds
+#export SPEARKA_BASE_CORPORA=infrabase,ib_so3,ib_u-boot,ib_avz,so3,so3-doc,u-boot,qemu,avz,atf,musl-headers,posix-api,lvgl,lvgl-so3,micropython-so3,soo-ng-linux
+#export SPEARKA_REGISTRY_IMAGE=reds-gitlab.heig-vd.ch:5050/reds-general/spear/spear
+#export SPEARKA_REDS_REGISTRY=reds-gitlab.heig-vd.ch:5050
 #
 # The image the docker launchers run, and the inference host they tunnel to.
-#export SPEAR_IMAGE=spear:0.6.4-project
+#export SPEARKA_IMAGE=spearka:0.7.0-project
 #export REDS_HOST=redsroot@reds-ml-2.reds-heig-vd.in
-#export SPEAR_REDS_KEY=$HOME/.ssh/id_pod_gpu
+#export SPEARKA_REDS_KEY=$HOME/.ssh/id_pod_gpu

@@ -28,12 +28,12 @@ struct seen_entry {
 /**
  * @brief Tells whether the causal review is enabled.
  *
- * @return false only when SPEAR_CAUSAL_REVIEW is "0".
+ * @return false only when SPEARKA_CAUSAL_REVIEW is "0".
  */
 
 bool CausalReview::enabled()
 {
-	return !sp_streq(sp_env_get("SPEAR_CAUSAL_REVIEW", "1"), "0");
+	return !sp_streq(sp_env_get("SPEARKA_CAUSAL_REVIEW", "1"), "0");
 }
 
 /**

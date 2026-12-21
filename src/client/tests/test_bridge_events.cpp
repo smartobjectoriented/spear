@@ -43,7 +43,7 @@ static void test_stamp(void)
 	tzset();
 	SP_EXPECT_STR(bridge_events_stamp(spv_int(1700000000)), "2023-11-14T23:13:20+01:00");
 	SP_EXPECT_STR(bridge_events_stamp(spv_float(1690000000.5)), "2023-07-22T06:26:40+02:00");
-	SP_EXPECT_STR(bridge_events_make_event_id("s1", 3), "spear.turn.finished:s1:3");
+	SP_EXPECT_STR(bridge_events_make_event_id("s1", 3), "spearka.turn.finished:s1:3");
 }
 
 /**
@@ -65,7 +65,7 @@ static void test_tracker(void)
 	event = tracker->finish(BRIDGE_EVENTS_OUTCOME_IDLE, NULL, NULL, "task-1");
 	spv_del(event, "duration_ms");
 	SP_EXPECT_STR(sp_json_dumps_ex(event, SP_JSON_COMPACT, -1),
-		      "{\"id\":\"spear.turn.finished:s1:1\",\"type\":\"spear.turn.finished\","
+		      "{\"id\":\"spearka.turn.finished:s1:1\",\"type\":\"spearka.turn.finished\","
 		      "\"session\":\"s1\",\"group\":\"g\",\"turn\":1,\"state\":\"interrupted\","
 		      "\"outcome\":\"interrupted\",\"started_at\":\"T\",\"finished_at\":\"T\","
 		      "\"task_id\":\"task-1\"}");
@@ -81,7 +81,7 @@ static void test_tracker(void)
 	description = tracker->describe();
 	SP_EXPECT_STR(sp_json_dumps_ex(description, SP_JSON_COMPACT, -1),
 		      "{\"turns_seen\":4,\"last_outcome\":{\"turn\":3,\"outcome\":\"idle\","
-		      "\"state\":\"idle\",\"id\":\"spear.turn.finished:s1:3\"},\"open_turn\":4}");
+		      "\"state\":\"idle\",\"id\":\"spearka.turn.finished:s1:3\"},\"open_turn\":4}");
 }
 
 /**

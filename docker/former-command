@@ -1,0 +1,12 @@
+#!/bin/sh
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
+# The spear-* commands of before 0.7, kept for one version. A launcher of that
+# time names the state and the model in variables this image no longer reads.
+
+if [ -n "${SPEAR_LAUNCH_ROOT:-}" ] && [ -z "${SPEARKA_LAUNCH_ROOT:-}" ]; then
+    echo "spearka: this image needs the launcher of SPEARKA 0.7 or later; update the project's (spearka-init --refresh) or the checkout" >&2
+    exit 1
+fi
+
+exec "spearka-${0##*/spear-}" "$@"

@@ -15,7 +15,7 @@ plane in front of the coding core (``control_plane.cpp``, ``safeguards/target_po
 ``tool_selection.cpp``); ``checkpoint.cpp`` and ``safeguards/approval_binding.cpp``;
 the external-capability gateway (``capabilities.cpp``, ``capability_gateway.cpp``,
 ``mcp/mcp_provider.cpp``); and ``web/web_fetch.cpp``.  None includes
-``spear-chat/chat.h``, and the
+``spearka-chat/chat.h``, and the
 substrate is testable on its own.
 
 Two tool surfaces
@@ -26,7 +26,7 @@ The registry serves two vocabularies, and a turn sees exactly one of them:
 **The coding core's filesystem, terminal and native Web tools** (:doc:`/reasoning/implementation`) — on every
 request with no standard engaged, and in the implementation pass of a
 :term:`MIXED` request (it needs an OpenAI-compatible endpoint). The core reaches
-the :term:`harness` through :term:`SpearHost` (``control_plane.cpp``), which
+the :term:`harness` through :term:`SpearkaHost` (``control_plane.cpp``), which
 calls the same router authorization, workspace resolution, :term:`target
 policy`, command policy and command runner described below. External capabilities and
 :term:`workspace knowledge` add no tool (:ref:`control_plane`).
@@ -105,7 +105,7 @@ overrides ``execute_tool_hook()`` (``has_execute_tool()`` in
 ``agent/host.h`` says so) owns the whole call -- authorization, execution and the
 ``ToolRecord`` it returns -- and the dispatcher delegates to it instead of
 the authorize-then-handler path, then applies the error cap and
-``after_tool`` exactly once as before. ``SpearHost`` carries the port as an
+``after_tool`` exactly once as before. ``SpearkaHost`` carries the port as an
 optional constructor callback; a host constructed without one does not
 expose it, so ``dispatch_execute()`` finds nothing and the legacy path runs
 unchanged.
@@ -127,7 +127,7 @@ range that continues it — told only that the answer was truncated, a model
 re-fetches the same url.
 
 On the coding path their exposure follows network availability and the admitted role, not a vocabulary guess: a tool the model cannot see is one it narrates instead of using.
-The provider selection (Brave with ``SPEAR_BRAVE_API_KEY``, the keyless DDGS
+The provider selection (Brave with ``SPEARKA_BRAVE_API_KEY``, the keyless DDGS
 backends otherwise), the ``fetch_url`` boundary (http/https only, public
 addresses re-checked at every redirect) and the evidence limitations are in
 :doc:`/using/web_research`.
@@ -136,7 +136,7 @@ The browser pair
 ================
 
 ``browser_list`` and ``browser_call`` drive the user's own Chrome through
-SPEAR Chrome (:ref:`browser`).  They are offered to the main role on the
+SPEARKA Chrome (:ref:`browser`).  They are offered to the main role on the
 coding path when the session holds the ``browser`` capability and the image's
 embedded browser is intact — the session's configuration decides, never the
 wording of the request.  ``browser_call`` runs one tool that ``browser_list``
@@ -149,11 +149,11 @@ The editor
 ``editor`` acts in the operator's VS Code (:ref:`vscode_acts`).  It is offered
 to the main role when the program that shows the session said that it is an
 editor (:ref:`events`).  Its actions on the machine leave the container, so the
-extension applies the permission mode, not ``spear-chat``; a turn that must
+extension applies the permission mode, not ``spearka-chat``; a turn that must
 change nothing is held to the actions that read or show.
 
 
-.. figure:: /img/SPEAR-Harness.svg
+.. figure:: /img/SPEARKA-Harness.svg
    :width: 100%
    :alt: Tool execution harness architecture
 
@@ -163,7 +163,7 @@ change nothing is held to the actions that read or show.
 The control plane and three layers
 ==================================
 
-A coding-core call first crosses the control plane, SpearHost
+A coding-core call first crosses the control plane, SpearkaHost
 (:ref:`control_plane`): workspace resolution, the router's hard gates and the
 target policy, and the host commands it answers itself.  Below it, the
 substrate is organised as three layers with a one-way dependency: the decision
@@ -189,7 +189,7 @@ Decision layer — *what may run at all*
        ``READ_ONLY``, ``WORKSPACE_MUTATING``, ``SHELL_COMPLEX`` or
        ``DANGEROUS``.  The read-only programs are an allowlist, which a
        deployment extends with its own observers through
-       ``SPEAR_OBSERVE_COMMANDS``: programs that read the workspace and write
+       ``SPEARKA_OBSERVE_COMMANDS``: programs that read the workspace and write
        only under ``$TMPDIR``, such as a build-system query or an emulator
        that runs a test program.  They then run in ``SAFE`` like ``grep``, so
        the model can observe a result instead of deducing it.  Every git
@@ -274,8 +274,8 @@ asks for the same refused operation five times -- the same tool, target and
 refusal once spacing, quoting, a leading ``./`` and trailing slashes are set
 aside -- it is stopped with an answer that names the refusal, and the stop is
 emitted as a ``repeated_refusal_stopped`` trace event, kept when tracing is on
-(``SPEAR_TRACE``).  ``SPEAR_REFUSAL_REPEATS`` sets the limit, and
-``SPEAR_RESPONSE_MAX_TOKENS`` bounds a single model response
+(``SPEARKA_TRACE``).  ``SPEARKA_REFUSAL_REPEATS`` sets the limit, and
+``SPEARKA_RESPONSE_MAX_TOKENS`` bounds a single model response
 (:doc:`/using/configuration`).
 
 The core's ``terminal`` has bounds of its own: a call runs for 180 s unless

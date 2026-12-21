@@ -3,7 +3,7 @@
 Model backends
 ##############
 
-SPEAR talks to a model through a provider-neutral interface. Everything below
+SPEARKA talks to a model through a provider-neutral interface. Everything below
 the application layer — the runtime, the tool lifecycle, the guards — imports
 no provider and behaves identically whichever backend is selected. This page
 is the client side: which endpoint the client talks to, on which port, and
@@ -44,10 +44,10 @@ no ``curl`` — so a server that is down is still selectable.
 
 .. code-block:: console
 
-   $ spear-chat --local                      # the locally served model
-   $ spear-chat --remote                     # a rented pod over an SSH tunnel
-   $ spear-chat --reds                       # a configured shared GPU server
-   $ spear-chat --provider anthropic --model claude-sonnet-5
+   $ spearka-chat --local                      # the locally served model
+   $ spearka-chat --remote                     # a rented pod over an SSH tunnel
+   $ spearka-chat --reds                       # a configured shared GPU server
+   $ spearka-chat --provider anthropic --model claude-sonnet-5
 
 .. list-table::
    :header-rows: 1
@@ -82,8 +82,8 @@ REDS server is a stable host, so none of that applies, and the launcher
 that something answers, and otherwise says so and stops. Start the inference
 server on that machine yourself. ``local.conf`` carries the host (``REDS_HOST``, an
 ``~/.ssh/config`` alias is preferred — it already holds the user, key and auth
-quirks, else ``SPEAR_REDS_KEY`` names the key), the remote port
-(``REDS_PORT``: ``SPEAR_SERVER_PORT`` on that host; the profile uses 8010) and
+quirks, else ``SPEARKA_REDS_KEY`` names the key), the remote port
+(``REDS_PORT``: ``SPEARKA_SERVER_PORT`` on that host; the profile uses 8010) and
 the model id to advertise (``REDS_MODEL``).
 
 .. _backend_ports:
@@ -102,29 +102,29 @@ can be up at once.
      - What answers there
      - Where it is set
    * - 8080
-     - on the client machine, the ``llama-server`` that ``spear-chat
+     - on the client machine, the ``llama-server`` that ``spearka-chat
        --local`` starts or reuses
-     - ``client/spear-chat.sh`` (``SPEAR_API_BASE`` and the
-       ``SPEAR_SERVER_PORT`` it passes to ``serve.sh``); also the default
-       ``SPEAR_API_BASE`` of ``src/client/cli/chat_settings.cpp`` and the port
+     - ``client/spearka-chat.sh`` (``SPEARKA_API_BASE`` and the
+       ``SPEARKA_SERVER_PORT`` it passes to ``serve.sh``); also the default
+       ``SPEARKA_API_BASE`` of ``src/client/cli/chat_settings.cpp`` and the port
        fallback of ``server/inference/serve.sh``
    * - 8081
      - on the client machine, the local end of the tunnel to a rented pod,
        whose vLLM listens on 8080
-     - ``client/spear-chat.sh``, ``--remote`` branch
+     - ``client/spearka-chat.sh``, ``--remote`` branch
    * - 8082
      - on the client machine, the local end of the SSH tunnel to the
        inference host
-     - ``client/spear-chat.sh``, ``--reds`` branch;
-       ``scripts/docker/spear-docker.sh`` (default ``SPEAR_API_BASE``, and
+     - ``client/spearka-chat.sh``, ``--reds`` branch;
+       ``scripts/docker/spearka-docker.sh`` (default ``SPEARKA_API_BASE``, and
        its own ``--reds`` tunnel)
    * - 8010
      - on the inference host, ``llama-server`` bound to ``127.0.0.1``,
        reached only through the tunnel
-     - host side: ``SPEAR_SERVER_PORT`` in ``<runtime>/config/server.conf``,
+     - host side: ``SPEARKA_SERVER_PORT`` in ``<runtime>/config/server.conf``,
        written by ``scripts/bootstrap-runtime.sh`` from the
        ``server_defaults`` of ``server/runtime/manifest.json``; client side:
-       ``REDS_PORT`` in ``~/.config/spear/local.conf`` (8010 when unset)
+       ``REDS_PORT`` in ``~/.config/spearka/local.conf`` (8010 when unset)
 
 How the inference host is built and its tunnel opened by hand is
 :ref:`inference_host`.
@@ -136,7 +136,7 @@ Any endpoint can be addressed without touching a configuration file:
 
 .. code-block:: console
 
-   $ spear-chat --api-base https://inference.example.org/v1 \
+   $ spearka-chat --api-base https://inference.example.org/v1 \
                 --model qwen4 \
                 --ctx 32768
 
@@ -145,14 +145,14 @@ configuration directory is for:
 
 .. code-block:: bash
 
-   # ~/.config/spear/local.conf — this machine only, outside the checkout
-   export SPEAR_API_BASE="http://localhost:8080/v1"
-   export SPEAR_MODEL_NAME="qwen4"
-   export SPEAR_CTX=32768
+   # ~/.config/spearka/local.conf — this machine only, outside the checkout
+   export SPEARKA_API_BASE="http://localhost:8080/v1"
+   export SPEARKA_MODEL_NAME="qwen4"
+   export SPEARKA_CTX=32768
 
 .. note::
 
-   ``SPEAR_MODEL_NAME`` matters for some servers and not others. A
+   ``SPEARKA_MODEL_NAME`` matters for some servers and not others. A
    llama.cpp server ignores the model name in the request; a vLLM server
    matches it against its own ``--served-model-name`` and rejects a
    mismatch.
@@ -160,12 +160,12 @@ configuration directory is for:
 The context window
 ******************
 
-``--ctx`` (``SPEAR_CTX``) tells the client how much room it has. It is not a
+``--ctx`` (``SPEARKA_CTX``) tells the client how much room it has. It is not a
 request to the server — it is what the client budgets against, and setting it
 above what the server actually serves produces requests the server refuses
 whole.
 
-When ``SPEAR_CTX`` is not set, the client asks the endpoint at startup —
+When ``SPEARKA_CTX`` is not set, the client asks the endpoint at startup —
 llama.cpp's ``/props`` (``n_ctx``, per slot) or vLLM's ``/v1/models``
 (``max_model_len``) — and uses what it reports. If neither answers, it falls
 back to 32768 and says so. The startup line names the source::
@@ -174,8 +174,8 @@ back to 32768 and says so. The startup line names the source::
    context window: 32768 (default: server did not report a window — /props: URLError; ...)
 
 Two settings interact with it. The reply cap (``--max-tokens``,
-``SPEAR_MAX_TOKENS``) is reserved out of the window, so a long edit completes
-instead of being truncated mid-call. ``SPEAR_CONTEXT_FRACTION`` is the
+``SPEARKA_MAX_TOKENS``) is reserved out of the window, so a long edit completes
+instead of being truncated mid-call. ``SPEARKA_CONTEXT_FRACTION`` is the
 fraction of the window the prompt may occupy before compaction (default
 0.95).
 
@@ -183,14 +183,14 @@ These two, and the sampling settings below, govern the normative and general
 runtime. The :term:`coding core` (:doc:`/reasoning/implementation`) reserves its own
 output budget, sends no sampling parameters of its own, and does not compact:
 it stops at half the window and asks for a summary. One coding-core response
-is capped at ``SPEAR_RESPONSE_MAX_TOKENS`` (:ref:`configuration`), so a reply
+is capped at ``SPEARKA_RESPONSE_MAX_TOKENS`` (:ref:`configuration`), so a reply
 that degenerates into a repeating tool call ends as truncated instead of
 running to the full reservation.
 
 Sampling
 ********
 
-Sampling is a client-side decision. ``--temp`` (``SPEAR_TEMP``) defaults to
+Sampling is a client-side decision. ``--temp`` (``SPEARKA_TEMP``) defaults to
 ``0.25``. A low temperature gives more conservative, more consistent edits; a
 model that falls into repetition at a low temperature wants it raised rather
 than lowered, and a stream circuit-breaker truncates a loop when it happens
@@ -198,7 +198,7 @@ anyway.
 
 Alongside the temperature, the normative and general runtime sends
 ``top_p`` 0.8, ``top_k`` 20, a repetition penalty of 1.05 and disables the
-model's thinking mode. ``SPEAR_SAMPLING=server`` sends none of them, so the
+model's thinking mode. ``SPEARKA_SAMPLING=server`` sends none of them, so the
 server's own configuration applies — which is what the coding core always
 does.
 
@@ -206,7 +206,7 @@ Thinking
 ********
 
 How much the model may reason before it answers is the operator's choice,
-made per session with ``--thinking`` (``SPEAR_THINKING``). It applies to every
+made per session with ``--thinking`` (``SPEARKA_THINKING``). It applies to every
 call of the :term:`coding core`:
 
 ``unrestricted`` (default)
@@ -220,11 +220,11 @@ call of the :term:`coding core`:
 ``bounded``
    ``thinking_budget_tokens`` is sent with every call, and llama.cpp closes the
    reasoning once that many tokens are spent; the answer or the tool call
-   follows it. The budget is ``--thinking-budget`` (``SPEAR_THINKING_BUDGET``)
+   follows it. The budget is ``--thinking-budget`` (``SPEARKA_THINKING_BUDGET``)
    and has no default: ``bounded`` without a budget does not start.
 
 The budget bounds the reasoning of one call. It is neither the reply cap
-(``SPEAR_RESPONSE_MAX_TOKENS``, reasoning and answer together, whose cut is
+(``SPEARKA_RESPONSE_MAX_TOKENS``, reasoning and answer together, whose cut is
 reported as truncated) nor the context window. A call whose reasoning
 reached the budget is reported on the console as it happens, and so is a
 server that let the reasoning run past it. A profile that cannot be
@@ -234,18 +234,18 @@ at startup instead of being replaced by another. The startup banner names the
 profile in force.
 
 The normative and general runtime is not concerned: it disables thinking
-unless ``SPEAR_SAMPLING=server`` (`Sampling`_).
+unless ``SPEARKA_SAMPLING=server`` (`Sampling`_).
 
 Sessions started from ChatGPT cannot pass ``--thinking``: their profile is the
 one the operator gives the bridge, which states it in every session's
 environment::
 
-   spear-connect restart --auto --thinking bounded --thinking-budget 4096
-   spear-connect restart --thinking unrestricted
+   spearka-connect restart --auto --thinking bounded --thinking-budget 4096
+   spearka-connect restart --thinking unrestricted
 
-``spear-connect`` keeps the profile in ``$SPEAR_STATE_DIR/connect/thinking``,
+``spearka-connect`` keeps the profile in ``$SPEARKA_STATE_DIR/connect/thinking``,
 so a restart of the bridge or of the container keeps it until another is
-named, and ``spear-connect status`` shows it.
+named, and ``spearka-connect status`` shows it.
 
 What each call measured
 ***********************
@@ -259,7 +259,7 @@ the thinking profile, whether the budget was reached, whether the call was
 cancelled or timed out, and the running totals of the task. A value the
 server did not report is ``null`` and named in ``unavailable``; none is
 estimated. The split asks the server for ``timings_per_token``, which changes
-no token; ``SPEAR_TOKEN_TIMINGS=0`` leaves it out for a server that refuses
+no token; ``SPEARKA_TOKEN_TIMINGS=0`` leaves it out for a server that refuses
 it. No reasoning or answer text is written to the trace. ``--record`` keeps
 the same measurements beside each recorded turn.
 
@@ -273,8 +273,8 @@ Two flags make a backend optional:
 
 .. code-block:: console
 
-   $ spear-chat --record turns.jsonl        # write down every model turn
-   $ spear-chat --replay turns.jsonl        # answer from the recording
+   $ spearka-chat --record turns.jsonl        # write down every model turn
+   $ spearka-chat --replay turns.jsonl        # answer from the recording
 
 On replay, the tools, the files and the gates all run for real; only the model
 is a recording. A change to the platform can therefore be judged in minutes and
@@ -286,7 +286,7 @@ Every flag and variable above, with its default, is listed in the
 
 .. warning::
 
-   Credentials belong in the environment or in ``~/.config/spear/local.conf``,
+   Credentials belong in the environment or in ``~/.config/spearka/local.conf``,
    never in a tracked file.
 
 The provider interface
@@ -387,7 +387,7 @@ a browser session:
 
 .. code-block:: console
 
-   $ spear-chat --provider anthropic
+   $ spearka-chat --provider anthropic
    No Anthropic credential found (no ANTHROPIC_API_KEY, no `ant` session).
    Open a browser to sign in now?
      ❯ 1. Yes, run `ant auth login` (Enter)
@@ -406,7 +406,7 @@ Every failure is closed: declining, a missing ``ant`` binary (the message
 carries the install URL), and a login that ends without a credential all raise
 ``ModelBackendConfigurationError`` rather than continuing unauthenticated.
 
-The ``ant`` CLI is not part of SPEAR; install it from
+The ``ant`` CLI is not part of SPEARKA; install it from
 https://github.com/anthropics/anthropic-cli/releases and put the binary on
 ``PATH``.  ``ant auth status`` shows which source is active — worth checking
 first when a profile appears to be ignored, since a stale exported
@@ -436,7 +436,7 @@ ambiguous stop reason is a tool call nobody authorized.
    * - calls present but ``refusal``
      - ``ERROR``, and no tool call is exposed
    * - ``pause_turn``
-     - ``ERROR`` — SPEAR uses client tools only
+     - ``ERROR`` — SPEARKA uses client tools only
    * - ``model_context_window_exceeded``
      - ``ERROR``
 
@@ -463,9 +463,9 @@ backend sends it, with no tool offered:
        -H 'Content-Type: application/json' \
        -d '{"model": "qwen4", "messages": [
              {"role": "system", "content": "Reply with exactly the token requested, nothing else."},
-             {"role": "user", "content": "Reply with exactly: SPEAR-BACKEND-OK"}]}' \
+             {"role": "user", "content": "Reply with exactly: SPEARKA-BACKEND-OK"}]}' \
      | jq -r '.choices[0] | "\(.finish_reason) | \(.message.content | gsub("^\\s+|\\s+$"; "")) | \(.message.tool_calls // [])"'
-   stop | SPEAR-BACKEND-OK | []
+   stop | SPEARKA-BACKEND-OK | []
 
 That three-part answer — ``stop`` (which the backend reads as ``end_turn``),
 the exact token, no tool call — is the quickest confirmation that serving and

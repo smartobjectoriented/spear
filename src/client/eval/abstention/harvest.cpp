@@ -38,7 +38,7 @@ static const char *system_prompt;
 /**
  * @brief The system prompt the runs are measured against, read once.
  *
- * The file SPEAR_EVAL_SYSTEM_PROMPT names when it is set, otherwise the
+ * The file SPEARKA_EVAL_SYSTEM_PROMPT names when it is set, otherwise the
  * platform's own generic prompt.
  *
  * @return The prompt; NULL with a pending error when the named file cannot be read.
@@ -53,7 +53,7 @@ const char *harvest_system(void)
 	pthread_mutex_lock(&system_lock);
 
 	if (!system_prompt) {
-		configured = getenv("SPEAR_EVAL_SYSTEM_PROMPT");
+		configured = getenv("SPEARKA_EVAL_SYSTEM_PROMPT");
 
 		/*
 		 * A domain prompt describing one customer's build system is both

@@ -18,13 +18,13 @@
 class CorpusCheck;
 
 /**
- * @brief The spear-chat corpus check command: which corpora resolved when a container starts.
+ * @brief The spearka-chat corpus check command: which corpora resolved when a container starts.
  */
 
 class CorpusCheck {
 public:
 	/**
-	 * @brief Entry point of spear-chat corpus check.
+	 * @brief Entry point of spearka-chat corpus check.
 	 *
 	 * @param argc  Argument count.
 	 * @param argv  Argument vector; no argument is read.

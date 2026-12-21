@@ -155,13 +155,13 @@ char *project_checks_bench_command(void)
  * @brief Gives the time limit of a project verification, in seconds.
  *
  * @return The limit; 0 with a pending error when the variable is not an integer.
- * @exception ValueError when SPEAR_PROJECT_VERIFY_TIMEOUT is not an integer.
+ * @exception ValueError when SPEARKA_PROJECT_VERIFY_TIMEOUT is not an integer.
  */
 
 int64_t project_checks_project_verify_timeout(void)
 {
 	if (!verify_timeout_ready) {
-		int64_t value = sp_to_int(sp_env_get("SPEAR_PROJECT_VERIFY_TIMEOUT", "900"));
+		int64_t value = sp_to_int(sp_env_get("SPEARKA_PROJECT_VERIFY_TIMEOUT", "900"));
 
 		SP_PROPAGATE(0);
 
@@ -183,7 +183,7 @@ bool project_checks_infer_test_command(void)
 	static bool ready, value;
 
 	if (!ready) {
-		value = env_switch("SPEAR_INFER_TEST_COMMAND");
+		value = env_switch("SPEARKA_INFER_TEST_COMMAND");
 		ready = true;
 	}
 
@@ -494,7 +494,7 @@ sp_val *project_checks_run_project_bench(AgentContext *agent_context)
 /**
  * @brief Appends a turn's final answer to the benchmark's answer sink.
  *
- * Off unless SPEAR_BENCH_ANSWER_FILE names a file, which only the benchmark
+ * Off unless SPEARKA_BENCH_ANSWER_FILE names a file, which only the benchmark
  * runner does. It exists so that an informative task can be scored on what
  * the run actually answered.
  *
@@ -503,7 +503,7 @@ sp_val *project_checks_run_project_bench(AgentContext *agent_context)
 
 void project_checks_record_bench_answer(const char *text)
 {
-	const char *path = sp_env_get("SPEAR_BENCH_ANSWER_FILE", NULL);
+	const char *path = sp_env_get("SPEARKA_BENCH_ANSWER_FILE", NULL);
 
 	if (sp_empty(path) || sp_empty(text))
 		return;

@@ -4,21 +4,21 @@
 Supervision
 ===========
 
-A SPEAR session can be driven from outside itself, by an assistant that is not
-SPEAR or by an operator process.  Two separate pieces do this, and neither is
+A SPEARKA session can be driven from outside itself, by an assistant that is not
+SPEARKA or by an operator process.  Two separate pieces do this, and neither is
 the corpus MCP server of :ref:`mcp_server`:
 
-* the **session bridge** (:ref:`bridge`) serves SPEAR sessions over MCP, so
+* the **session bridge** (:ref:`bridge`) serves SPEARKA sessions over MCP, so
   ChatGPT (or any MCP client) can start it, message it and read everything its
   turns did;
 * the **local supervisor** (:ref:`local_supervisor`) is an operator-controlled
   process that drives a finite, operator-authored plan over one session the
   bridge serves.
 
-By default neither needs a separate model call: both drive the real ``spear-chat``
+By default neither needs a separate model call: both drive the real ``spearka-chat``
 process, with its command policy and permission mode intact.
 
-.. figure:: /img/SPEAR-Supervision.svg
+.. figure:: /img/SPEARKA-Supervision.svg
    :width: 100%
    :alt: External bridge and supervisor lifecycle
 
@@ -29,12 +29,12 @@ process, with its command policy and permission mode intact.
 The session bridge
 ==================
 
-``spear-chat bridge serve`` (``src/client/bridge/chatgpt_bridge.cpp``) is an
-MCP server, named ``spear-bridge``, on the loopback.  It launches the operator-configured session command (source-backed in the current container deployment) — the launcher an operator
+``spearka-chat bridge serve`` (``src/client/bridge/chatgpt_bridge.cpp``) is an
+MCP server, named ``spearka-bridge``, on the loopback.  It launches the operator-configured session command (source-backed in the current container deployment) — the launcher an operator
 types, with its stdin and stdout on pipes — so the backend selection, the
 command policy and the command runner all run exactly as they do at a
-terminal.  The bridge adds no path around them.  What it reads back is what SPEAR already records under
-``SPEAR_STATE_DIR``: the audit session snapshots and the result store.
+terminal.  The bridge adds no path around them.  What it reads back is what SPEARKA already records under
+``SPEARKA_STATE_DIR``: the audit session snapshots and the result store.
 
 It speaks MCP over HTTP (the JSON response form of the streamable transport,
 what a ChatGPT connector speaks), both protocol eras on the one endpoint, and
@@ -54,7 +54,7 @@ Tools
    * - Tool
      - What it does
    * - ``start_session``
-     - start a real ``spear-chat`` session in a working directory; returns a
+     - start a real ``spearka-chat`` session in a working directory; returns a
        session id and the console
    * - ``send``
      - a message to the session: a request, an answer to a question it asked,
@@ -68,10 +68,10 @@ Tools
    * - ``stop_session``
      - end a session
    * - ``list_sessions``
-     - the bridge's sessions and SPEAR's recorded (audit) sessions, newest
+     - the bridge's sessions and SPEARKA's recorded (audit) sessions, newest
        first
    * - ``tool_results``
-     - every tool call SPEAR made, with its arguments, status and recorded
+     - every tool call SPEARKA made, with its arguments, status and recorded
        result excerpt; use the result reference when present to retrieve stored bytes. Excerpts can be truncated.
    * - ``transcript``
      - the recorded conversation, subject to audit representation and paging; not necessarily the exact wire prompt
@@ -94,10 +94,10 @@ Each tool carries the MCP annotations that tell a client whether it mutates
 read-only, ``send`` is the destructive one.
 
 What a client may do is bounded by the operator, not by the client.  The
-bridge is started with ``--spear-arg`` flags that are always given, and a
+bridge is started with ``--spearka-arg`` flags that are always given, and a
 client may add only the flags ``--allow-arg`` names (by default the corpus and
 session flags, never a permission mode).  The permission mode of the sessions
-a bridge starts is the operator's — ``spear-connect start --safe|--ask|--auto``
+a bridge starts is the operator's — ``spearka-connect start --safe|--ask|--auto``
 — and a client cannot change it.  The thinking profile is the operator's too:
 ``--thinking`` / ``--thinking-budget`` are checked when the bridge starts, and
 a client cannot pass them.
@@ -105,16 +105,16 @@ a client cannot pass them.
 Reaching it from ChatGPT
 ------------------------
 
-The bridge never opens a tunnel.  ``docker/spear-connect`` (in the image's
+The bridge never opens a tunnel.  ``docker/spearka-connect`` (in the image's
 ``PATH``) runs the loopback bridge and OpenAI's ``tunnel-client`` beside it:
 
 .. code-block:: console
 
-   $ spear-connect start [--safe | --ask | --auto] [--thinking PROFILE]
-   $ spear-connect status | stop | restart | logs | watch | setup
+   $ spearka-connect start [--safe | --ask | --auto] [--thinking PROFILE]
+   $ spearka-connect status | stop | restart | logs | watch | setup
 
-``spear-connect`` keeps its tunnel id and runtime API key under
-``$SPEAR_STATE_DIR/connect`` (the key in a file only you can read, never in a
+``spearka-connect`` keeps its tunnel id and runtime API key under
+``$SPEARKA_STATE_DIR/connect`` (the key in a file only you can read, never in a
 log or a command line), records the permission mode and thinking profile it
 started with, and runs a watcher that checks the tunnel's *effectiveness* —
 its health endpoint and the bridge's handshake, never process liveness — and
@@ -132,7 +132,7 @@ principal, group and optional session, has a finite lifetime, and uses a
 verified HTTPS callback. Signed webhook delivery is bounded and does not
 follow redirects.
 
-``spear.turn.finished`` identifies the submitted turn by session and turn
+``spearka.turn.finished`` identifies the submitted turn by session and turn
 number. Its payload is metadata (group, state, outcome, timestamps, duration
 and task id when available), never the prompt, console, code or reasoning.
 The observed outcome (idle, interrupted or exited) is not an engineering
@@ -147,31 +147,31 @@ version.
 Source snapshots versus the installed image
 -------------------------------------------
 
-``spear-chat-source`` (``docker/spear-chat-source``) is what makes a session
+``spearka-chat-source`` (``docker/spearka-chat-source``) is what makes a session
 run the code of a checkout as it is now, on the image's libraries and
 content.  It is the code side of the image/content split:
 
 * the **code** — the programs of the checkout's build (``bin/``, or
-  ``SPEAR_SOURCE_BIN``) and the data files beside the sources of the
+  ``SPEARKA_SOURCE_BIN``) and the data files beside the sources of the
   ``agent``, ``cli``, ``context``, ``harness``, ``runtime``… directories — is
-  *copied* from the checkout (``SPEAR_SOURCE``, ``/opt/llm/spear`` by
+  *copied* from the checkout (``SPEARKA_SOURCE``, ``/opt/llm/spear`` by
   default) into one snapshot directory per state of the code, named by the hash of what it holds and renamed into place whole, so
   sessions started together share it and none sees one half written.  A change
-  SPEAR makes to its own harness is in the next session once the checkout is
+  SPEARKA makes to its own harness is in the next session once the checkout is
   rebuilt (``cmake --build build``), and never under the one that made it.  The code is copied, not linked: a link would lead the
   harness back into the checkout, whose registry names this machine's trees
   rather than the image's.
 * the **content** — the registry, the index, the rules, the skills — is the
-  installed image's (``/opt/spear/client``), symlinked into each snapshot.
+  installed image's (``/opt/spearka/client``), symlinked into each snapshot.
 
-When ``spear`` binds a checkout, ``SPEAR_SOURCE_REGISTRY`` names the host's
+When ``spearka`` binds a checkout, ``SPEARKA_SOURCE_REGISTRY`` names the host's
 corpus registry (``projects.json`` of the configuration directory), bound at
-``/opt/spear/machine-registry.json`` (:ref:`machine_corpora`): the image's
+``/opt/spearka/machine-registry.json`` (:ref:`machine_corpora`): the image's
 registry takes the standards and corpus relationships that file declares on
-top of its own.  With ``SPEAR_DOCKER_REGISTRY_MOUNTS=0`` the file is bound
-read-only at ``/opt/spear/source-registry.json`` for that alone.
+top of its own.  With ``SPEARKA_DOCKER_REGISTRY_MOUNTS=0`` the file is bound
+read-only at ``/opt/spearka/source-registry.json`` for that alone.
 
-``spear-chat-source --snapshot`` only prints the snapshot's path.
+``spearka-chat-source --snapshot`` only prints the snapshot's path.
 
 .. _local_supervisor:
 
@@ -181,7 +181,7 @@ The local supervisor
 ``src/client/supervisor/local_supervisor.cpp`` is an operator-controlled process that
 drives a finite, operator-authored plan of work items over one session the
 bridge serves.  It is independent of the ChatGPT tunnel: it talks only to the
-authenticated local bridge (``spear-connect``'s endpoint on the loopback),
+authenticated local bridge (``spearka-connect``'s endpoint on the loopback),
 needs no external API key for predicate-only operation. An explicitly selected remote reviewer has a separate data and credential boundary.  It
 is not a second coding harness and not an autonomous reviewer — the worker
 session does the work; the supervisor dispatches, waits, collects evidence and
@@ -201,16 +201,16 @@ Running it
 
 .. code-block:: console
 
-   $ spear-connect start --auto
-   $ spear-supervisorctl worker              # prints the session id for the plan
-   $ spear-supervisorctl start --plan /state/supervisor/plans/PLAN.json [--reviewer local]
-   $ spear-supervisorctl status | logs -f | stop
+   $ spearka-connect start --auto
+   $ spearka-supervisorctl worker              # prints the session id for the plan
+   $ spearka-supervisorctl start --plan /state/supervisor/plans/PLAN.json [--reviewer local]
+   $ spearka-supervisorctl status | logs -f | stop
 
-``spear-supervisorctl`` (``docker/spear-supervisorctl``) runs the supervisor
+``spearka-supervisorctl`` (``docker/spearka-supervisorctl``) runs the supervisor
 detached, under the canonical per-worker lease and the controller lock the
 supervisor takes.  ``worker`` starts a session through the bridge and waits
 until it is idle; ``start`` archives a finished run before starting a new one.
-The state directory defaults to ``$SPEAR_STATE_DIR/supervisor``; durable state
+The state directory defaults to ``$SPEARKA_STATE_DIR/supervisor``; durable state
 is ``state.json`` (atomic) plus ``journal.jsonl`` (append-only, ids, states and
 counts only — never plan text, console output or a token).
 
@@ -227,7 +227,7 @@ By explicit operator choice the supervisor can use a model reviewer instead of p
 * ``--reviewer predicate`` (the default) — the plan's acceptance predicates
   only, no model call;
 * ``--reviewer local`` — one OpenAI-compatible completion to the
-  operator-configured local endpoint (``SPEAR_API_BASE`` / ``SPEAR_MODEL_NAME``
+  operator-configured local endpoint (``SPEARKA_API_BASE`` / ``SPEARKA_MODEL_NAME``
   or ``--model``).  No external API, no credential, no automatic remote
   fallback: an endpoint that is down, times out or answers unusably yields NO
   verdict, and the item parks for the operator's ``--review``;

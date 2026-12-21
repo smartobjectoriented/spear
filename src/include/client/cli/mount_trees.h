@@ -24,9 +24,9 @@ class MountTrees;
 class MountTrees {
 public:
 	/**
-	 * @brief Entry point of spear-chat corpus mount.
+	 * @brief Entry point of spearka-chat corpus mount.
 	 *
-	 *     spear-chat corpus mount CWD
+	 *     spearka-chat corpus mount CWD
 	 *
 	 * Prints one directory per line, in code-point order: the real paths of the
 	 * corpora, of the repository and of CWD that exist, a tree lying inside

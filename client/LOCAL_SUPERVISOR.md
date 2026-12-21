@@ -1,10 +1,10 @@
 # The local supervisor (SUP-01 MVP, hardened by SUP-01R, with the
 # SUP-02 local model reviewer)
 
-`src/client/supervisor/local_supervisor.cpp` (run as `spear-chat supervisor local`) is an operator-controlled process that
-drives a finite, operator-authored plan of work items over one SPEAR
+`src/client/supervisor/local_supervisor.cpp` (run as `spearka-chat supervisor local`) is an operator-controlled process that
+drives a finite, operator-authored plan of work items over one SPEARKA
 session the bridge drives. It is independent of the ChatGPT tunnel: it
-talks only to the authenticated local bridge (`spear-connect`'s endpoint
+talks only to the authenticated local bridge (`spearka-connect`'s endpoint
 on the loopback), needs no external API key, and transmits no project
 data off the machine.
 
@@ -19,15 +19,15 @@ predicates and the operator's own.
 ## Running it
 
 ```
-spear-chat supervisor local plan.json \
+spearka-chat supervisor local plan.json \
     [--state-dir DIR] [--url URL] [--interval S] \
     --step | --run | --status | --journal | --review accept|refuse | --stop
 ```
 
-The state directory defaults to `$SPEAR_STATE_DIR/supervisor`
+The state directory defaults to `$SPEARKA_STATE_DIR/supervisor`
 (`--state-dir` overrides it, which is also how tests keep it private).
-The bridge URL and token are resolved exactly as `spear-connect watch`
-resolves them (`SPEAR_BRIDGE_URL`, `$SPEAR_STATE_DIR/bridge/token`).
+The bridge URL and token are resolved exactly as `spearka-connect watch`
+resolves them (`SPEARKA_BRIDGE_URL`, `$SPEARKA_STATE_DIR/bridge/token`).
 
 A plan is a JSON document:
 
@@ -61,7 +61,7 @@ An item may also set `"max_tool_calls": N`: the message is sent as
 `/budget N <message>`, so the worker refuses every tool call past the Nth
 before it runs and ends the turn on `tool_budget_exhausted` with a
 handoff, never on success. It only lowers the worker's own
-`SPEAR_MAX_COMMANDS`.
+`SPEARKA_MAX_COMMANDS`.
 
 These are deterministic smoke-test predicates. A string the model wrote
 is not proof of a successful test, and a tool status of `ok` does not
@@ -70,16 +70,16 @@ evidence -- the local model reviewer below, or the operator's review.
 
 ## In the container
 
-`spear-supervisorctl` (docker/spear-supervisorctl, in the image's PATH) runs it
+`spearka-supervisorctl` (docker/spearka-supervisorctl, in the image's PATH) runs it
 detached. `worker` starts a session through the bridge and waits until it
 is idle; `start` archives a finished run of another plan under
-`$SPEAR_STATE_DIR/supervisor/runs/` before starting the new one.
+`$SPEARKA_STATE_DIR/supervisor/runs/` before starting the new one.
 
 ```
-spear-connect start --auto
-spear-supervisorctl worker                # prints the session id for the plan
-spear-supervisorctl start --plan /state/supervisor/plans/PLAN.json --reviewer local
-spear-supervisorctl status | logs -f | stop
+spearka-connect start --auto
+spearka-supervisorctl worker                # prints the session id for the plan
+spearka-supervisorctl start --plan /state/supervisor/plans/PLAN.json --reviewer local
+spearka-supervisorctl status | logs -f | stop
 ```
 
 ## Through the bridge (SUP-MCP-01)
@@ -91,18 +91,18 @@ controller state, stop reason, item ids and states — never the plan's
 text). `supervisor_start` takes `plan_path` and an explicit `reviewer`
 (`predicate`, `local` or `openai`), validates the plan with the
 supervisor's own `validate_plan`, and launches it through the same
-`spear-supervisorctl start` an operator's terminal uses.
+`spearka-supervisorctl start` an operator's terminal uses.
 
 The credential stays controller-side: a key is never a tool argument
 (the schema forbids extra arguments), the reviewer is never defaulted
 and never silently switched, and an `openai` reviewer or repair
 architect is refused unless the bridge's own environment holds
-`SPEAR_SUPERVISOR_OPENAI_MODEL` (and, for the key,
-`SPEAR_SUPERVISOR_OPENAI_API_KEY`, which then travels only through the
+`SPEARKA_SUPERVISOR_OPENAI_MODEL` (and, for the key,
+`SPEARKA_SUPERVISOR_OPENAI_API_KEY`, which then travels only through the
 launcher's process environment). A start is refused while a supervisor
 runs (the recorded pid, checked against `/proc/<pid>/cmdline`), on top
 of the launcher's own check and the supervisor's locks. The bridge's
-own `SPEAR_BRIDGE_TOKEN` is not put into the supervisor's environment;
+own `SPEARKA_BRIDGE_TOKEN` is not put into the supervisor's environment;
 the supervisor reads the token from the state file, as at a terminal.
 
 ## The local model reviewer (SUP-02)
@@ -110,10 +110,10 @@ the supervisor reads the token from the state file, as at a terminal.
 `--reviewer local` (default: the plan's own predicate, no model call)
 wires a model reviewer into the `Reviewer` interface. It sends ONE
 OpenAI-compatible completion to the operator-configured LOCAL endpoint
--- `SPEAR_API_BASE` (the same variable the rest of SPEAR reads), or
-`--api-base`; the served model comes from `SPEAR_MODEL_NAME` or
+-- `SPEARKA_API_BASE` (the same variable the rest of SPEARKA reads), or
+`--api-base`; the served model comes from `SPEARKA_MODEL_NAME` or
 `--model`. There is no external API, no credential, no automatic remote
-fallback: an endpoint that is down, times out (`SPEAR_REVIEW_TIMEOUT`,
+fallback: an endpoint that is down, times out (`SPEARKA_REVIEW_TIMEOUT`,
 default 120 s) or answers unusably yields NO verdict, and the item
 parks in `waiting` for the operator's `--review`.
 
@@ -151,17 +151,17 @@ machine unless the operator selects this reviewer.
 Setup (the operator's own, credential-free in the checkout):
 
 ```
-export SPEAR_SUPERVISOR_OPENAI_API_KEY=...   # only the controller's environment
-spear-supervisorctl start --plan PLAN.json --reviewer openai --model gpt-...
+export SPEARKA_SUPERVISOR_OPENAI_API_KEY=...   # only the controller's environment
+spearka-supervisorctl start --plan PLAN.json --reviewer openai --model gpt-...
 ```
 
-The model comes from `--model` or `SPEAR_SUPERVISOR_OPENAI_MODEL` --
+The model comes from `--model` or `SPEARKA_SUPERVISOR_OPENAI_MODEL` --
 there is no default. The key is read from
-`SPEAR_SUPERVISOR_OPENAI_API_KEY` by the controller process only: it is
+`SPEARKA_SUPERVISOR_OPENAI_API_KEY` by the controller process only: it is
 never read from disk, printed, logged, written to the plan or journal,
 never passed to the bridge or the worker, and never follows a redirect.
 The request is bounded (`store: false`, `max_output_tokens`,
-`SPEAR_REVIEW_TIMEOUT`), uses strict JSON output, and has no hidden
+`SPEARKA_REVIEW_TIMEOUT`), uses strict JSON output, and has no hidden
 retry and no fallback. Incomplete, refused, malformed, timed-out or
 errored answers are the same as for the local reviewer: NO verdict, the
 item parks for the operator's `--review`. A missing key or model is
@@ -185,7 +185,7 @@ short:
    must strictly advance; a stall or a cursor the bridge clamps (the
    console shrank under a redraw) blocks;
 4. the audit is found by change against the baseline's audit ids, never
-   by "newest". SPEAR writes one audit session per chat process, so a
+   by "newest". SPEARKA writes one audit session per chat process, so a
    later turn of the same session updates the one record: attribution
    takes exactly one new id, or -- when no id is new -- the single known
    id whose transcript now records this dispatch as the turn's request.
@@ -237,7 +237,7 @@ Two locks guard a run:
   directory.
 - the **worker lease**: a canonical lock named by a hash of the
   (bridge URL, session) pair, under
-  `$SPEAR_STATE_DIR/supervisor-leases` -- the same location for every
+  `$SPEARKA_STATE_DIR/supervisor-leases` -- the same location for every
   controller on this machine, not under the controller's own
   `--state-dir`. No second controller dispatches to the same worker.
 

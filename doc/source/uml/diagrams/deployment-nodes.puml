@@ -6,33 +6,33 @@ actor "Operator" as op
 
 node "Developer workstation" as ws {
   component "host terminal" as term
-  artifact "spear\n(scripts/docker/spear)" as launcher
+  artifact "spearka\n(scripts/docker/spearka)" as launcher
   component "ssh tunnel (ControlMaster)\n-L 8082:localhost:8010" as tunnel
-  component "spear-network-watch" as netw
-  folder "~/.local/state/spear" as hstate
+  component "spearka-network-watch" as netw
+  folder "~/.local/state/spearka" as hstate
   folder "working tree" as htree
-  component "Chrome\n+ SPEAR Chrome extension" as chrome
-  component "native-host.py\n(snapshot of native_messaging.py,\nch.spear.chrome)" as nhost
+  component "Chrome\n+ SPEARKA Chrome extension" as chrome
+  component "native-host.py\n(snapshot of native_messaging.py,\nch.spearka.chrome)" as nhost
   node "Docker engine" as docker {
-    node "SPEAR container\n(--network host)" as ctr {
-      artifact "spear-chat\nentrypoint.sh" as chat
-      component "spear-chat\n(/opt/spear/bin)" as rag
-      component "spear-connect\nspear-chat bridge" as bridge
-      component "spear-chat corpus" as corpus
+    node "SPEARKA container\n(--network host)" as ctr {
+      artifact "spearka-chat\nentrypoint.sh" as chat
+      component "spearka-chat\n(/opt/spearka/bin)" as rag
+      component "spearka-connect\nspearka-chat bridge" as bridge
+      component "spearka-chat corpus" as corpus
       component "llama-server\n(serve-embed.sh, CPU)" as cemb
-      component "controller.py\n(/run/spear-browser)" as bctl
+      component "controller.py\n(/run/spearka-browser)" as bctl
       component "Playwright MCP\n(node playwright-core/cli.js mcp)" as pw
       folder "/state" as cstate
       folder "/corpora" as corpora
-      database "vector-store\n(volume spear-index-*)" as idx
+      database "vector-store\n(volume spearka-index-*)" as idx
     }
   }
 }
 
 node "Inference host (GPU)" as gpu {
-  component "llama-server, chat model\n(serve.sh, spear-inference.service)\n:8010" as llama
+  component "llama-server, chat model\n(serve.sh, spearka-inference.service)\n:8010" as llama
   component "llama-server, embeddings\n(serve-embed.sh) :8011" as gemb
-  component "spear-embed-server\n(embed/run-worker.sh)" as worker
+  component "spearka-embed-server\n(embed/run-worker.sh)" as worker
 }
 
 node "Image registries" as reg {
@@ -43,7 +43,7 @@ node "GitHub\nspearka/spearka" as github
 cloud "ChatGPT" as chatgpt
 
 op --> term
-term --> launcher : cd <tree> && spear
+term --> launcher : cd <tree> && spearka
 launcher --> docker : docker run
 launcher --> tunnel : opens
 netw --> tunnel : checks, re-opens
@@ -52,9 +52,9 @@ htree --> corpora : bind mount
 chat --> rag
 rag --> idx
 rag --> cemb : /v1/embeddings
-rag --> tunnel : SPEAR_API_BASE
+rag --> tunnel : SPEARKA_API_BASE
 tunnel --> llama : ssh
-bridge --> rag : SpearProcess
+bridge --> rag : SpearkaProcess
 rag --> bctl : MCP over stdio
 bctl --> pw : stdio
 launcher --> nhost : register, watch

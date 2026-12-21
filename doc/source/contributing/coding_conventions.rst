@@ -1,7 +1,7 @@
 .. _coding_conventions:
 
-SPEAR coding conventions
-########################
+SPEARKA coding conventions
+##########################
 
 These are descriptions, not aspirations: each one was measured on the tree as
 it stands, and the figure is given so that a later reader can check whether
@@ -14,7 +14,7 @@ Language and layout
 *******************
 
 C++11 (``-std=c++11``), built by CMake with ``-Wall -Wextra``
-(``SPEAR_WERROR=ON`` makes the warnings errors).  One functional block is one
+(``SPEARKA_WERROR=ON`` makes the warnings errors).  One functional block is one
 directory, and one module is a source file in it with its header at the same
 place under ``src/include`` (``src/client/harness/tool_router.cpp``,
 ``src/include/client/harness/tool_router.h``).  Includes are rooted at
@@ -25,7 +25,7 @@ library, ``src/common/`` (``<common/sp.h>`` and the ``sp_*.h`` it is split
 into).
 
 Each program is one directory of its component named after its executable,
-``src/client/spear-chat/`` for ``bin/spear-chat``; ``main()`` ends its
+``src/client/spearka-chat/`` for ``bin/spearka-chat``; ``main()`` ends its
 principal file, declared ``SP_PROGRAM``.  A command a program runs is an
 entry function of a block, named in the program's table of commands.
 
@@ -112,7 +112,7 @@ propagates it, or inspects and clears it:
 
 The Doxygen comment names what a function raises (``@exception``).  Memory is
 managed by the Boehm garbage collector: allocations are not freed by hand
-(``SPEAR_GC=OFF`` builds a variant that never frees, for runs under a
+(``SPEARKA_GC=OFF`` builds a variant that never frees, for runs under a
 sanitizer).
 
 File headers
@@ -166,7 +166,7 @@ where it fits.
   a pointer tested for ``NULL``.  ``dynamic_cast`` replaces a kind field.
 - Polymorphic classes derive from ``Object`` (``<common/sp_core.h>``): a
   virtual destructor and an ``operator new`` that allocates on the collected
-  heap, so that ``new SpearHost()`` is zeroed and never freed by hand.
+  heap, so that ``new SpearkaHost()`` is zeroed and never freed by hand.
 - A constructor is a static ``create()``.  An operation that accepts a
   ``NULL`` object, or is taken by address, stays a static member taking the
   object as its first parameter.

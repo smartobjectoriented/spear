@@ -1,7 +1,7 @@
 [
   [
     "Overview",
-    "SPEAR at a glance",
+    "SPEARKA at a glance",
     "Engineering reasoning, controlled action and evidence remain separate.",
     [
       [
@@ -56,7 +56,7 @@
         "g",
         2,
         1,
-        "SpearHost",
+        "SpearkaHost",
         "Policy, tools and monitoring",
         "control"
       ],
@@ -73,7 +73,7 @@
         1,
         2,
         "Public Web + user's Chrome",
-        "Native search and fetch; SPEAR Chrome tabs",
+        "Native search and fetch; SPEARKA Chrome tabs",
         "data"
       ],
       [
@@ -143,7 +143,7 @@
   ],
   [
     "Infrastructure",
-    "SPEAR infrastructure",
+    "SPEARKA infrastructure",
     "Control clients, execution paths and independent evidence sources.",
     [
       [
@@ -316,15 +316,15 @@
         "c",
         2,
         0,
-        "SPEAR Client",
-        "spear-chat / source snapshot",
+        "SPEARKA Client",
+        "spearka-chat / source snapshot",
         "control"
       ],
       [
         "d",
         3,
         0,
-        "SPEAR Server",
+        "SPEARKA Server",
         "llama-server :8010; GPU",
         "model"
       ],
@@ -389,7 +389,7 @@
         1,
         2,
         "User's Chrome",
-        "SPEAR Chrome; pairing approved in Chrome",
+        "SPEARKA Chrome; pairing approved in Chrome",
         "data"
       ]
     ],
@@ -439,7 +439,7 @@
         "l"
       ]
     ],
-    "Remote inference commonly uses the local :8082 tunnel to :8010. Source-backed sessions do not hot-reload code. The container shares the host network: SPEAR Chrome reaches its loopback relay after a one-use pairing."
+    "Remote inference commonly uses the local :8082 tunnel to :8010. Source-backed sessions do not hot-reload code. The container shares the host network: SPEARKA Chrome reaches its loopback relay after a one-use pairing."
   ],
   [
     "Requests",
@@ -482,7 +482,7 @@
         "e",
         0,
         2,
-        "Coding core + SpearHost",
+        "Coding core + SpearkaHost",
         "Admitted tools; current observations",
         "control"
       ],
@@ -577,7 +577,7 @@
         0,
         0,
         "Application",
-        "spear-chat/chat.cpp; cli/; bridge",
+        "spearka-chat/chat.cpp; cli/; bridge",
         "control"
       ],
       [
@@ -743,7 +743,7 @@
         1,
         0,
         "Control plane",
-        "SpearHost; ToolRouter; ToolRecord bridge (transition); dispatch active; command handlers prepared",
+        "SpearkaHost; ToolRouter; ToolRecord bridge (transition); dispatch active; command handlers prepared",
         "control"
       ],
       [
@@ -892,7 +892,7 @@
         "c",
         2,
         0,
-        "SpearHost",
+        "SpearkaHost",
         "Resolve paths; target and command policy",
         "control"
       ],
@@ -909,7 +909,7 @@
         0,
         1,
         "Host commands",
-        "spear-status; knowledge; capability",
+        "spearka-status; knowledge; capability",
         "data"
       ],
       [
@@ -1272,7 +1272,7 @@
         "o",
         3,
         3,
-        "SPEAR Chrome",
+        "SPEARKA Chrome",
         "Approved tabs of the user's Chrome",
         "data"
       ]
@@ -1323,7 +1323,7 @@
         "i"
       ]
     ],
-    "A successful native fetch does not establish what a command reaches. Commands share the container's network, the relay's loopback included; SPEAR_DOCKER_NETWORK narrows it."
+    "A successful native fetch does not establish what a command reaches. Commands share the container's network, the relay's loopback included; SPEARKA_DOCKER_NETWORK narrows it."
   ],
   [
     "Layout",
@@ -1366,7 +1366,7 @@
         "e",
         0,
         1,
-        "spear-chat/ + cli/ + bridge/ + supervisor/",
+        "spearka-chat/ + cli/ + bridge/ + supervisor/",
         "One program: chat and command groups",
         "control"
       ],
@@ -1398,7 +1398,7 @@
         "i",
         0,
         2,
-        "/opt/spear (image)",
+        "/opt/spearka (image)",
         "bin/ programs; client/ content; assembled knowledge/",
         "data"
       ],
@@ -1406,7 +1406,7 @@
         "j",
         1,
         2,
-        "/tmp/spear-app/<hash>",
+        "/tmp/spearka-app/<hash>",
         "Source-backed immutable session snapshot",
         "data"
       ],
@@ -1415,15 +1415,15 @@
         2,
         2,
         "State directory",
-        "SPEAR_STATE_DIR or ~/.local/state/spear: history, audit, index",
+        "SPEARKA_STATE_DIR or ~/.local/state/spearka: history, audit, index",
         "evidence"
       ],
       [
         "m",
         1,
         3,
-        "spear-chrome/ + src/client/browser/",
-        "SPEAR Chrome; pairing helper; pinned Playwright",
+        "spearka-chrome/ + src/client/browser/",
+        "SPEARKA Chrome; pairing helper; pinned Playwright",
         "data"
       ],
       [
@@ -1431,14 +1431,14 @@
         2,
         3,
         "Configuration directory",
-        "SPEAR_CONFIG_DIR or ~/.config/spear: local.conf, projects.json",
+        "SPEARKA_CONFIG_DIR or ~/.config/spearka: local.conf, projects.json",
         "control"
       ],
       [
         "o",
         0,
         3,
-        "client/knowledge/ + spear-private/",
+        "client/knowledge/ + spearka-private/",
         "Knowledge layers: harness < base < project",
         "data"
       ]
@@ -1851,7 +1851,7 @@
         3,
         0,
         "Coding pass",
-        "SpearHost; admitted coding tools",
+        "SpearkaHost; admitted coding tools",
         "control"
       ],
       [
@@ -1940,7 +1940,7 @@
         "d",
         3,
         0,
-        "SpearHost / dispatch",
+        "SpearkaHost / dispatch",
         "Authorization and execution",
         "control"
       ],
@@ -2086,7 +2086,7 @@
         "c",
         2,
         0,
-        "SPEAR worker session",
+        "SPEARKA worker session",
         "Image or source-backed snapshot",
         "model"
       ],
@@ -2193,7 +2193,7 @@
   ],
   [
     "Source_architecture",
-    "SPEAR source architecture",
+    "SPEARKA source architecture",
     "Implemented package boundaries: one directory per functional block.",
     [
       [
@@ -2433,7 +2433,7 @@
         4,
         5,
         "Embedding Server",
-        "server/spear-embed-server/",
+        "server/spearka-embed-server/",
         "model"
       ],
       [
@@ -2441,7 +2441,7 @@
         0,
         6,
         "Client Program",
-        "spear-chat/",
+        "spearka-chat/",
         "control"
       ],
       [
@@ -2449,11 +2449,11 @@
         1,
         6,
         "Tunnel Watcher",
-        "spear-network-watch/",
+        "spearka-network-watch/",
         "control"
       ]
     ],
     [],
-    "Package map, not a call graph. Paths are relative to src/client/ except server/, which is src/server/ or, for scripts, server/. Every block is one source directory; the agent/ Coding Core block owns the nested agent/integration/ adapter and the copied agent/hermes/ code. spear-chat/, spear-network-watch/ and server/spear-embed-server/ hold the programs. The operator terminal, SPEAR Chrome and the General Implementation Path are routes and external actors, not blocks. Experimental 03C is not enabled."
+    "Package map, not a call graph. Paths are relative to src/client/ except server/, which is src/server/ or, for scripts, server/. Every block is one source directory; the agent/ Coding Core block owns the nested agent/integration/ adapter and the copied agent/hermes/ code. spearka-chat/, spearka-network-watch/ and server/spearka-embed-server/ hold the programs. The operator terminal, SPEARKA Chrome and the General Implementation Path are routes and external actors, not blocks. Experimental 03C is not enabled."
   ]
 ]

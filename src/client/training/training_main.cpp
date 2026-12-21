@@ -63,7 +63,7 @@ static Args *parser(void)
 	static const char *const names[] = { "readiness", "freeze" };
 	struct sp_args_parser_opt parser_opts = {
 		.prog = sp_app_prog(),
-		.description = "Inspect readiness and freeze governed SPEAR training bundles.",
+		.description = "Inspect readiness and freeze governed SPEARKA training bundles.",
 	};
 	struct sp_args_sub_opt sub_opts = { .dest = "command", .required = true };
 	struct sp_args_opt required = { .required = true };

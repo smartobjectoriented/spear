@@ -1,0 +1,102 @@
+#!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
+# SPEARKA running the code of a checkout of SPEARKA as it is now -- the programs
+# of its build and the data files beside its sources -- on the image's
+# libraries and content (registry, index, knowledge). It is what a session
+# started from ChatGPT runs: a change SPEARKA makes to its own harness is in the
+# next session once the checkout is rebuilt (cmake --build build), and never
+# under the one that made it.
+#
+#     spearka-chat-source [spearka-chat options]     a session
+#     spearka-chat-source --snapshot               only print the snapshot's path
+#
+# SPEARKA_SOURCE names the checkout, /opt/llm/spear by default; its programs
+# are in bin/ unless SPEARKA_SOURCE_BIN names another directory.
+#
+# The code is copied, not linked: the harness finds its registry and content
+# beside its own files through their real path, so a link would lead it back
+# into the checkout, whose registry names this machine's trees, not the image's.
+
+set -e
+
+SRC="${SPEARKA_SOURCE:-/opt/llm/spear}"
+IMAGE_APP="${SPEARKA_IMAGE_APP:-/opt/spearka/client}"
+SNAPSHOTS="${SPEARKA_SNAPSHOTS:-/tmp/spearka-app}"
+SRC_BIN="${SPEARKA_SOURCE_BIN:-$SRC/bin}"
+
+# The code directories, as Dockerfile.harness copies them into the image.
+# Their sources stay out of the snapshot; their data files go in.
+
+CODE=(agent cli context evidence harness models normative retrieval runtime
+      standard training eval deploy
+      bridge supervisor task exploration learning completion state)
+
+die() { echo "spearka-chat-source: $*" >&2; exit 1; }
+
+[ -d "$SRC/src/client/cli" ] || die "no SPEARKA checkout at $SRC (set SPEARKA_SOURCE)"
+[ -x "$SRC_BIN/spearka-chat" ] || die "no build of $SRC in $SRC_BIN: build it there (cmake --build build), or set SPEARKA_SOURCE_BIN"
+[ -f "$SRC/docker/project-content.sh" ] || die "no $SRC/docker/project-content.sh: it travels with the snapshot"
+
+shopt -s nullglob
+cd "$SRC/client"
+members=()
+
+for entry in "${CODE[@]}" *.md; do
+    [ -e "$entry" ] && members+=("$entry")
+done
+
+# One snapshot per state of the code, named by the hash of what it holds and
+# renamed into place whole: sessions started together share it, and none
+# sees one half written. The programs travel in bin/, where the entrypoint
+# looks for them. The project-content helper travels with the snapshot so
+# the launcher itself can source the checkout's exact copy; the snapshot's
+# hash covers its bytes, so a changed helper changes the snapshot.
+
+mkdir -p "$SNAPSHOTS"
+work="$(mktemp -d "$SNAPSHOTS/.new.XXXXXX")"
+mkdir "$work/bin"
+cp -p "$SRC_BIN"/spearka-* "$work/bin/"
+cp "$SRC/docker/project-content.sh" "$work/project-content.sh"
+
+tar -cf "$work/code.tar" --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+    --exclude='*.[ch]' --exclude=CMakeLists.txt "${members[@]}" -C "$work" bin project-content.sh
+app="$SNAPSHOTS/$(sha256sum "$work/code.tar" | cut -c1-16)"
+
+if [ ! -d "$app" ]; then
+    mkdir "$work/app"
+    tar -xf "$work/code.tar" -C "$work/app"
+
+    for entry in "$IMAGE_APP"/*; do
+        case " ${CODE[*]} " in
+            *" ${entry##*/} "*) continue ;;
+        esac
+        [ -e "$work/app/${entry##*/}" ] || ln -s "$entry" "$work/app/${entry##*/}"
+    done
+
+    mv -T "$work/app" "$app" 2>/dev/null || [ -d "$app" ]
+fi
+
+rm -rf "$work"
+
+if [ "${1:-}" = --snapshot ]; then
+    echo "$app"
+    exit 0
+fi
+
+# Merge the project's published knowledge here, from the snapshot's own copy
+# of the helper, in the same APP/BIN environment the entrypoint would have
+# built; then consume SPEARKA_PROJECT_PRIVATE so the image's entrypoint does
+# not merge a second time.
+
+cd - >/dev/null
+export SPEARKA_APP="$app"
+if [ -n "${SPEARKA_PROJECT_PRIVATE:-}" ]; then
+    APP="$app"
+    BIN="$app/bin"
+    export SPEARKA_APP_DIR="$APP" SPEARKA_BIN_DIR="$BIN"
+    source "$app/project-content.sh"
+    unset SPEARKA_PROJECT_PRIVATE
+fi
+
+exec spearka-chat "$@"

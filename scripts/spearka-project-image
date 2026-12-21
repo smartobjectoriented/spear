@@ -1,0 +1,86 @@
+#!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
+# Rebuild and publish a project's image, from the project's own spearka-private.
+#
+#     spearka-project-image [--reindex] [--no-publish]
+#
+# spearka-init installs it in spearka-private/scripts/, so whoever maintains the
+# project updates its image from the project tree. The build itself is
+# SPEARKA's (spearka-image build project): it needs a SPEARKA checkout with its
+# programs built, the base content image and an index of the project's
+# corpora, so it runs on the maintainer's build host. A workstation that only
+# runs the image updates it with `spearka --pull`.
+#
+# The SPEARKA checkout is SPEARKA_SOURCE (environment, or the launcher's
+# ~/.config/spearka/local.conf), else the one whose spearka-image is on PATH.
+#
+#   --reindex     rebuild the index of the project's corpora (SPEARKA_PROJECT_CORPORA) first
+#   --no-publish  build only; do not push to the registry
+set -euo pipefail
+
+die() { echo "spearka-project-image: $*" >&2; exit 1; }
+
+REINDEX=0
+PUBLISH=1
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --reindex) REINDEX=1; shift ;;
+        --no-publish) PUBLISH=0; shift ;;
+        -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) die "unknown option: $1" ;;
+    esac
+done
+
+# The project root is the directory holding spearka-private/local.conf, or
+# spear-private/local.conf as named before 0.7.
+
+private_of() {
+    if [ ! -e "$1/spearka-private" ] && [ -d "$1/spear-private" ]; then echo "$1/spear-private"; else echo "$1/spearka-private"; fi
+}
+
+ROOT="$(pwd -P)"
+while [ "$ROOT" != / ] && [ ! -f "$(private_of "$ROOT")/local.conf" ]; do
+    ROOT="$(dirname "$ROOT")"
+done
+[ "$ROOT" != / ] || die "run it inside a project (a tree with spearka-private/local.conf)"
+
+# Settings written before 0.7 say SPEAR_*, in directories named spear.
+
+former_names() {
+    local v
+    for v in ${!SPEAR_@}; do printf -v "SPEARKA_${v#SPEAR_}" '%s' "${!v}"; done
+}
+
+user_dir() {
+    if [ ! -e "$1/spearka" ] && [ -d "$1/spear" ]; then echo "$1/spear"; else echo "$1/spearka"; fi
+}
+
+former_names
+SOURCE="${SPEARKA_SOURCE:-}"
+CONF="${SPEARKA_CONFIG_DIR:-$(user_dir "${XDG_CONFIG_HOME:-$HOME/.config}")}/local.conf"
+if [ -z "$SOURCE" ] && [ -r "$CONF" ]; then
+    SOURCE="$(. "$CONF" >/dev/null 2>&1; former_names; printf '%s' "${SPEARKA_SOURCE:-}")"
+fi
+if [ -z "$SOURCE" ] && command -v spearka-image >/dev/null; then
+    SOURCE="$(cd "$(dirname "$(readlink -f "$(command -v spearka-image)")")/.." && pwd)"
+fi
+[ -n "$SOURCE" ] && [ -x "$SOURCE/scripts/spearka-image" ] || die \
+    "no SPEARKA checkout: set SPEARKA_SOURCE to one (git clone github.com/spearka/spearka, then build it). To only refresh the image here, run: spearka --pull"
+
+cd "$ROOT"
+CORPORA="$(. "$(private_of "$ROOT")/local.conf" >/dev/null 2>&1; former_names; printf '%s' "${SPEARKA_PROJECT_CORPORA:-}")"
+[ -n "$CORPORA" ] || die "spearka-private/local.conf names no corpus: spearka-image config project-corpora a,b,c"
+
+if [ "$REINDEX" = 1 ]; then
+    echo "== reindexing ${CORPORA//,/ }"
+    "$SOURCE/bin/spearka-chat" corpus reindex ${CORPORA//,/ }
+fi
+
+echo "== building the project image of $ROOT"
+"$SOURCE/scripts/spearka-image" build project
+
+if [ "$PUBLISH" = 1 ]; then
+    echo "== publishing it"
+    "$SOURCE/scripts/spearka-image" publish project
+fi

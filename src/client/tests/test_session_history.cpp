@@ -155,9 +155,9 @@ int main(void)
 	sp_init();
 	dir = sp_fs_mkdtemp("history-", NULL, NULL);
 	history_path = sp_path_join(dir, "h.json", NULL);
-	sp_env_set("SPEAR_EXPERIENCE_FILE", sp_path_join(dir, "exp", "e.jsonl", NULL));
-	sp_env_unset("SPEAR_FRESH");
-	sp_env_unset("SPEAR_FT_SYSTEM");
+	sp_env_set("SPEARKA_EXPERIENCE_FILE", sp_path_join(dir, "exp", "e.jsonl", NULL));
+	sp_env_unset("SPEARKA_FRESH");
+	sp_env_unset("SPEARKA_FT_SYSTEM");
 	SP_RUN(test_round_trip);
 	SP_RUN(test_rotation);
 	SP_RUN(test_not_a_list);

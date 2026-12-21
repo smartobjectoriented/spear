@@ -360,7 +360,7 @@ char *CorpusIndex::search(const char *query, const char *corpus, int64_t top_k)
 }
 
 /**
- * @brief Retrieves what a SPEAR turn retrieves for a request, unasked.
+ * @brief Retrieves what a SPEARKA turn retrieves for a request, unasked.
  *
  * The corpus and the ones attached to it, at the breadth a turn uses.
  *
@@ -646,9 +646,9 @@ int corpus_mcp_serve(CorpusIndex *index, FILE *lines, FILE *out)
 }
 
 /**
- * @brief Entry point of the spear-mcp program.
+ * @brief Entry point of the spearka-mcp program.
  *
- * `--corpus NAME` (or SPEAR_MCP_CORPUS) sets the default corpus; without one
+ * `--corpus NAME` (or SPEARKA_MCP_CORPUS) sets the default corpus; without one
  * it is the corpus the server was started in, if indexed. `--context` also
  * answers the prompt hook on the user's socket. The standard output carries
  * the protocol alone: everything else printed by the process goes to the
@@ -663,7 +663,7 @@ int corpus_mcp_serve(CorpusIndex *index, FILE *lines, FILE *out)
 int corpus_mcp_main(int argc, char **argv)
 {
 	const Strv *args = Strv::slice(sp_app_argv(), 1, INT64_MAX);
-	const char *dflt = sp_env_get("SPEAR_MCP_CORPUS", NULL);
+	const char *dflt = sp_env_get("SPEARKA_MCP_CORPUS", NULL);
 	CorpusIndex *index;
 	Strv *names;
 	ssize_t at;
@@ -681,7 +681,7 @@ int corpus_mcp_main(int argc, char **argv)
 
 	if (at >= 0) {
 		if ((size_t)at + 1 >= args->len) {
-			sp_eprint("spear-mcp: --corpus needs a name");
+			sp_eprint("spearka-mcp: --corpus needs a name");
 
 			return 2;
 		}
@@ -718,7 +718,7 @@ int corpus_mcp_main(int argc, char **argv)
 	names = index->names();
 
 	if (dflt && !names->contains(dflt)) {
-		sp_eprint("spear-mcp: no indexed corpus named '%s' (indexed: %s)", dflt,
+		sp_eprint("spearka-mcp: no indexed corpus named '%s' (indexed: %s)", dflt,
 			  names->len ? sp_join(", ", names) : "none");
 
 		return 2;

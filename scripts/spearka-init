@@ -1,0 +1,423 @@
+#!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
+# Initialise or refresh the host-side SPEARKA entry point of a trusted project,
+# or a base spearka-private anywhere.
+#
+#     spearka-init [--image IMAGE] [--project-corpora a,b] [--name NAME] [--refresh]
+#     spearka-init --base DIR [--refresh]
+#
+# Either makes spearka-private/client/knowledge/, the knowledge layer of the
+# project (at the project root) or of a base (DIR/spearka-private, or DIR when
+# it is a spearka-private itself). --refresh moves an old spearka-private's
+# rules.d, skills, benches, projects.json and knowledge.sqlite3 into it, and
+# merges its engagement.env into its local.conf.
+set -euo pipefail
+HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+REPO="$(dirname "$HERE")"
+die() { echo "spearka-init: $*" >&2; exit 1; }
+ROOT="$(pwd -P)"
+# Do not create a nested spearka-private from inside an existing project.
+CORPORA=""
+NAME=""
+REFRESH=0
+IMAGE=""
+BASE=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --project-corpora) [ $# -ge 2 ] || die "$1 needs a corpus list"; CORPORA="$2"; shift 2 ;;
+        --name) [ $# -ge 2 ] || die "--name needs a project name"; NAME="$2"; shift 2 ;;
+        --refresh) REFRESH=1; shift ;;
+        --image) [ $# -ge 2 ] || die "--image needs an image reference"; IMAGE="$2"; shift 2 ;;
+        --base) [ $# -ge 2 ] || die "--base needs a directory"; BASE="$2"; shift 2 ;;
+        -h|--help)
+            sed -n '4,14p' "$0" | sed 's/^# \{0,1\}//'
+            echo "Run at the project root. Existing local.conf and content are preserved."
+            exit 0 ;;
+        *) die "unknown option: $1" ;;
+    esac
+done
+# The layout of a knowledge layer, each directory with a short README; the
+# harness's client/knowledge/README.md says the rest.
+
+knowledge_readme() {
+    local file="$1"
+    [ ! -L "$file" ] || die "unexpected symlink: $file"
+    [ -e "$file" ] && return 0
+    cat > "$file"
+    echo "created   $file"
+}
+
+knowledge_skeleton() {
+    local knowledge="$1" what="$2" dir
+    for dir in "" rules.d rules.d/corpora skills benches rag index; do
+        [ ! -L "$knowledge/$dir" ] || die "unexpected symlink: $knowledge/$dir"
+        mkdir -p "$knowledge/$dir"
+    done
+    knowledge_readme "$knowledge/README.md" <<EOF
+# Knowledge of $what
+
+A SPEARKA knowledge layer, over the harness's: a file of the same relative
+name here replaces the harness's (and, for a project, the base's); the
+others add up. Commit it with the tree it describes.
+
+- rules.d/     rules on every request; rules.d/corpora/<name>.md maps a corpus
+- skills/      procedures, offered where their scope admits
+- benches/     acceptance benches a corpus names with "bench"
+- rag/         projects.json (corpus declarations, paths relative to the
+               directory holding spearka-private) and knowledge.sqlite3
+               (spearka-knowledge-publish)
+- index/       generated indexes, never committed
+
+SPEARKA's own client/knowledge/README.md tells how the layers combine.
+EOF
+    knowledge_readme "$knowledge/rules.d/README.md" <<'EOF'
+# rules.d/
+
+Every *.md is injected on every request, in file-name order (10-, 20-).
+A `scope:` header (global, corpus a b, family x) says where it applies;
+corpora/<name>.md is read when <name> is the session's corpus.
+EOF
+    knowledge_readme "$knowledge/skills/README.md" <<'EOF'
+# skills/
+
+One Markdown file per procedure, with `scope:` front matter naming the
+corpora it serves ([any] for all). A skill saved in a session lands here.
+EOF
+    knowledge_readme "$knowledge/benches/README.md" <<'EOF'
+# benches/
+
+A corpus names its bench in its registry entry, "bench": "<file>"; the file
+of that name here judges a turn that changed the tree.
+EOF
+    knowledge_readme "$knowledge/rag/README.md" <<'EOF'
+# rag/
+
+projects.json declares corpora, as the corpus registry does; a relative
+path is resolved against the directory holding spearka-private. The machine's
+registry wins on a name. knowledge.sqlite3 is what spearka-knowledge-publish
+wrote: committed, it is merged over an image's knowledge.
+EOF
+    knowledge_readme "$knowledge/index/README.md" <<'EOF'
+# index/
+
+Generated vector indexes, filled on a build host or in an image. Never
+committed.
+EOF
+    knowledge_readme "$knowledge/index/.gitignore" <<'EOF'
+*
+!README.md
+!.gitignore
+EOF
+}
+
+# The former layout kept the knowledge at the top of spear-private. It moves
+# on --refresh only, and only when nothing it would replace differs; an empty
+# directory spearka-init made there is just removed.
+
+OLD_LAYOUT=(rules.d:rules.d skills:skills benches:benches
+            projects.json:rag/projects.json knowledge.sqlite3:rag/knowledge.sqlite3)
+
+same_entry() {
+    if [ -f "$1" ] && [ -f "$2" ]; then
+        cmp -s "$1" "$2"
+    elif [ -d "$1" ] && [ -d "$2" ]; then
+        diff -rq "$1" "$2" >/dev/null 2>&1
+    else
+        return 1
+    fi
+}
+
+migrate_knowledge() {
+    local private="$1" knowledge="$1/client/knowledge" spec old new entry globbing
+    local moves=() conflicts=()
+    globbing="$(shopt -p nullglob dotglob || true)"
+    shopt -s nullglob dotglob
+    for spec in "${OLD_LAYOUT[@]}"; do
+        old="$private/${spec%%:*}"
+        new="$knowledge/${spec#*:}"
+        [ -e "$old" ] || [ -L "$old" ] || continue
+        [ ! -L "$old" ] || die "unexpected symlink: $old"
+        if [ -d "$old" ]; then
+            for entry in "$old"/*; do
+                moves+=("$entry:$new/${entry##*/}")
+            done
+            [ -n "$(ls -A "$old")" ] || rmdir "$old"
+        else
+            moves+=("$old:$new")
+        fi
+    done
+    eval "$globbing"
+    [ ${#moves[@]} -gt 0 ] || return 0
+    [ "$REFRESH" = 1 ] \
+        || die "$private keeps its knowledge in the former layout; run spearka-init --refresh${BASE:+ --base $BASE} to move it to client/knowledge/"
+    for spec in "${moves[@]}"; do
+        old="${spec%%:*}"
+        new="${spec#*:}"
+        if [ -e "$new" ] || [ -L "$new" ]; then
+            same_entry "$old" "$new" || conflicts+=("$old -> $new")
+        fi
+    done
+    [ ${#conflicts[@]} -eq 0 ] \
+        || die "conflicting former and new knowledge, resolve by hand: ${conflicts[*]}"
+    for spec in "${moves[@]}"; do
+        old="${spec%%:*}"
+        new="${spec#*:}"
+        mkdir -p "$(dirname "$new")"
+        if [ -e "$new" ]; then
+            rm -rf -- "$old"
+        else
+            mv -- "$old" "$new"
+        fi
+        echo "migrated  $old -> $new"
+    done
+    for spec in "${OLD_LAYOUT[@]}"; do
+        old="$private/${spec%%:*}"
+        [ ! -d "$old" ] || rmdir "$old" 2>/dev/null || true
+    done
+}
+
+# engagement.env was a spearka-private's settings before its local.conf took
+# them. --refresh appends its lines to local.conf, less those already there,
+# and removes it; an assignment local.conf makes differently is refused.
+
+assignment() {
+    [[ "$1" =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || return 1
+    printf '%s%s=%s\n' "${BASH_REMATCH[1]:+export }" "${BASH_REMATCH[2]}" \
+        "${BASH_REMATCH[3]%"${BASH_REMATCH[3]##*[![:space:]]}"}"
+}
+
+assignments_of() {
+    local line norm
+    while IFS= read -r line || [ -n "$line" ]; do
+        norm="$(assignment "$line")" || continue
+        [ "$(assigned_name "$norm")" != "$2" ] || printf '%s\n' "$norm"
+    done < "$1" | sort -u
+}
+
+assigned_name() {
+    local name="${1#export }"
+    printf '%s' "${name%%=*}"
+}
+
+merge_engagement() {
+    local env="$1/engagement.env" conf="$1/local.conf" line norm have config
+    local add=() conflicts=()
+    [ -e "$env" ] || [ -L "$env" ] || return 0
+    [ ! -L "$env" ] && [ -f "$env" ] || die "not a regular file: $env"
+    [ "$REFRESH" = 1 ] \
+        || die "$env is now $conf: run spearka-init --refresh${BASE:+ --base $BASE} to merge it"
+    while IFS= read -r line || [ -n "$line" ]; do
+        if norm="$(assignment "$line")"; then
+            have="$(assignments_of "$conf" "$(assigned_name "$norm")")"
+            if [ -n "$have" ]; then
+                [ "$have" = "$norm" ] || conflicts+=("$(assigned_name "$norm")")
+                continue
+            fi
+        elif [[ "$line" =~ ^[[:space:]]*[^[:space:]#] ]] && grep -Fxq -- "$line" "$conf"; then
+            continue
+        fi
+        add+=("$line")
+    done < "$env"
+    [ ${#conflicts[@]} -eq 0 ] \
+        || die "$env and $conf set ${conflicts[*]} differently: resolve by hand, then rerun"
+
+    # Without its leading and trailing blank lines.
+
+    while [ ${#add[@]} -gt 0 ] && [ -z "${add[0]//[[:space:]]/}" ]; do add=("${add[@]:1}"); done
+    while [ ${#add[@]} -gt 0 ] && [ -z "${add[-1]//[[:space:]]/}" ]; do unset 'add[-1]'; done
+    if [ ${#add[@]} -gt 0 ]; then
+        { echo; echo "# From engagement.env, merged by spearka-init --refresh."; printf '%s\n' "${add[@]}"; } >> "$conf"
+        echo "merged    $env -> $conf (${#add[@]} lines)"
+    else
+        echo "merged    $env: $conf already had all of it"
+    fi
+    rm -- "$env"
+    config="$(spearka_config_dir)/local.conf"
+    if [ -r "$config" ] && grep -Fq -- "$env" "$config"; then
+        echo "spearka-init: $config still reads $env: make it read $conf instead ([ ! -r $conf ] || . $conf)" >&2
+    fi
+}
+
+# The personal configuration directory, resolved as the harness resolves it.
+
+. "$HERE/common/spearka-bin.sh"
+
+# Before 0.7 the private tree was spear-private: it takes its present name,
+# with git when the project tracks it, so the change is committed with the
+# rest of what this command writes.
+
+adopt_private() {
+    local dir="$1"
+
+    [ -d "$dir/spear-private" ] && [ ! -L "$dir/spear-private" ] && [ ! -e "$dir/spearka-private" ] || return 0
+    if git -C "$dir" ls-files --error-unmatch spear-private >/dev/null 2>&1; then
+        git -C "$dir" mv spear-private spearka-private
+    else
+        mv "$dir/spear-private" "$dir/spearka-private"
+    fi
+    echo "renamed   $dir/spear-private -> spearka-private"
+}
+
+# A base spearka-private: the knowledge layer and its local.conf, no launcher,
+# no image.
+
+if [ -n "$BASE" ]; then
+    [ -z "$CORPORA$NAME$IMAGE" ] || die "--base takes only --refresh"
+    [ ! -L "$BASE" ] || die "--base must not be a symlink"
+    mkdir -p "$BASE"
+    BASE_DIR="$(cd "$BASE" && pwd -P)"
+    adopt_private "$BASE_DIR"
+    PRIVATE="$BASE_DIR/spearka-private"
+    [ "${BASE_DIR##*/}" != spearka-private ] || PRIVATE="$BASE_DIR"
+    [ ! -L "$PRIVATE" ] || die "spearka-private must not be a symlink"
+    mkdir -p "$PRIVATE"
+    migrate_knowledge "$PRIVATE"
+    knowledge_skeleton "$PRIVATE/client/knowledge" "this base"
+    [ ! -L "$PRIVATE/local.conf" ] || die "unexpected local.conf symlink"
+    if [ ! -e "$PRIVATE/local.conf" ]; then
+        {
+            echo '# Settings of this base spearka-private: shell, one assignment per line,'
+            echo '# no credentials. A personal local.conf reads them with'
+            echo "#     [ ! -r $PRIVATE/local.conf ] || . $PRIVATE/local.conf"
+        } > "$PRIVATE/local.conf"
+        echo "created   $PRIVATE/local.conf"
+    fi
+    merge_engagement "$PRIVATE"
+    echo "Build a base with it: spearka-image build base --private $PRIVATE"
+    exit 0
+fi
+
+[ "$ROOT" != "$REPO" ] || die "run from the project, not the SPEARKA source checkout"
+# An extracted kit has no build host configuration. It must be told which
+# image supplied it, so a fresh project cannot accidentally select a
+# nonexistent project image instead of the REDS base.
+if [ -f "$REPO/.bootstrap-kit" ] && [ -z "$IMAGE" ]; then
+    die "standalone kit requires --image IMAGE (the base or project image)"
+fi
+case "$IMAGE" in *://*|*[[:space:]]*|-*) die "invalid image reference" ;; esac
+parent="$(dirname "$ROOT")"
+while [ "$parent" != / ]; do
+    [ ! -f "$(spearka_private "$parent")/image.env" ] || die "run at $parent (project root)"
+    parent="$(dirname "$parent")"
+done
+adopt_private "$ROOT"
+PRIVATE="$ROOT/spearka-private"
+[ ! -L "$PRIVATE" ] || die "spearka-private must not be a symlink"
+mkdir -p "$PRIVATE"
+[ ! -L "$PRIVATE/scripts" ] || die "unexpected symlink: $PRIVATE/scripts"
+mkdir -p "$PRIVATE/scripts"
+migrate_knowledge "$PRIVATE"
+knowledge_skeleton "$PRIVATE/client/knowledge" "this project"
+[ ! -L "$PRIVATE/local.conf" ] || die "unexpected local.conf symlink"
+if [ ! -e "$PRIVATE/local.conf" ]; then
+    {
+        echo '# Trusted project settings. No credentials or personal paths.'
+        # %q would escape the commas of the list: it is quoted only when it
+        # holds something else than corpus names.
+
+        case "$CORPORA" in
+            *[!A-Za-z0-9._,-]*) printf "export SPEARKA_PROJECT_CORPORA='%s'\n" "${CORPORA//\'/}" ;;
+            *) printf 'export SPEARKA_PROJECT_CORPORA=%s\n' "$CORPORA" ;;
+        esac
+        [ -z "$NAME" ] || printf 'export SPEARKA_PROJECT_NAME=%q\n' "$NAME"
+        echo '# Optional: export SPEARKA_IMAGE=<explicit image reference>'
+        echo '# The inference host the project uses; a personal local.conf may'
+        echo '# name another key.'
+        echo '#REDS_HOST=<account>@<host>'
+        echo '#: "${SPEARKA_REDS_KEY:=$HOME/.ssh/id_ed25519}"'
+    } > "$PRIVATE/local.conf"
+else
+    [ -z "$CORPORA$NAME" ] || die "local.conf already exists; edit its settings explicitly"
+    echo "kept      $PRIVATE/local.conf"
+fi
+merge_engagement "$PRIVATE"
+# Read the machine's registry, then project settings in the same order as
+# build-tiered. Never copy the machine configuration itself.
+_machine_conf="$(spearka_config_dir)/local.conf"
+# A failing last line of the file must not stop this script.
+# shellcheck disable=SC1090
+[ ! -r "$_machine_conf" ] || spearka_source "$_machine_conf" || true
+unset _machine_conf
+REGISTRY="${SPEARKA_REGISTRY_IMAGE:-}"
+. "$HERE/common/image-project-config.sh"
+spearka_image_project_config "$ROOT"
+VERSION="$("$HERE/spearkaversion.sh")"
+TAG="$VERSION-$(spearka_image_tier_suffix project)"
+# Only non-secret image names are generated.
+case "$REGISTRY" in *://*|*@*|*[[:space:]]*) die "invalid registry repository" ;; esac
+
+install_managed() {
+    local src="$1" dst="$2" mode="$3"
+    [ ! -L "$dst" ] || die "unexpected symlink: $dst"
+    if [ -e "$dst" ] && ! cmp -s "$src" "$dst" && [ "$REFRESH" = 0 ]; then
+        die "$dst differs; use --refresh to update the generated scripts"
+    fi
+    install -m "$mode" "$src" "$dst"
+    echo "installed $dst"
+}
+# Migrate the former flat layout only on an explicit refresh. Never
+# silently discard a conflicting file in the new scripts directory.
+for name in spear; do
+    old="$PRIVATE/$name"
+    new="$PRIVATE/scripts/$name"
+    [ ! -L "$old" ] || die "unexpected script symlink: $name"
+    if [ -e "$old" ]; then
+        [ -f "$old" ] || die "not a regular file: $old"
+        [ "$REFRESH" = 1 ] || die "legacy script layout; run spearka-init --refresh"
+        if [ -e "$new" ] && ! cmp -s "$old" "$new"; then
+            die "conflicting legacy and new scripts: $old and $new"
+        fi
+    fi
+done
+install_managed "$HERE/docker/spearka" "$PRIVATE/scripts/spearka" 755
+# What a colleague needs without a SPEARKA checkout (preparing a workstation,
+# publishing knowledge), and what the maintainer runs to rebuild and publish
+# the project's image.
+
+install_managed "$HERE/spearka-client-setup.sh" "$PRIVATE/scripts/spearka-client-setup.sh" 755
+install_managed "$HERE/spearka-project-image" "$PRIVATE/scripts/spearka-project-image" 755
+install_managed "$HERE/spearka-knowledge-publish" "$PRIVATE/scripts/spearka-knowledge-publish" 755
+# The launcher's tunnel watcher, a program of the harness's build: the
+# launcher looks for it beside itself.
+WATCH="$(spearka_program spearka-network-watch)" || exit 1
+install_managed "$WATCH" "$PRIVATE/scripts/spearka-network-watch" 755
+install_managed "$HERE/docker/project-env.sh" "$PRIVATE/env.sh" 644
+# Refresh image selection only; local.conf remains user-owned.
+[ ! -L "$PRIVATE/image.env" ] || die "unexpected image.env symlink"
+{
+    if [ -n "$IMAGE" ]; then
+        printf 'SPEARKA_PROJECT_LOCAL_IMAGE=%q\n' "$IMAGE"
+        printf 'SPEARKA_PROJECT_REGISTRY_IMAGE=%q\n' "$IMAGE"
+    else
+        printf 'SPEARKA_PROJECT_LOCAL_IMAGE=%q\n' "spearka:$TAG"
+        printf 'SPEARKA_PROJECT_REGISTRY_IMAGE=%q\n' "${REGISTRY:+$REGISTRY:$TAG}"
+    fi
+} > "$PRIVATE/image.env"
+echo "wrote     $PRIVATE/image.env"
+# Only the two known generated legacy files are retired, after installation.
+for name in spear; do
+    if [ -f "$PRIVATE/$name" ]; then
+        rm -- "$PRIVATE/$name"
+        echo "migrated  $PRIVATE/$name -> scripts/$name"
+    fi
+done
+# The watcher's former script, wherever an earlier spearka-init put it; the
+# program installed above replaces it.
+for old in "$PRIVATE/network_watch.py" "$PRIVATE/scripts/network_watch.py"; do
+    if [ -f "$old" ] && [ ! -L "$old" ]; then
+        rm -- "$old"
+        echo "retired   $old"
+    fi
+done
+# The scripts' names of before 0.7 lead to the present ones, for one version.
+
+for old in "$PRIVATE"/scripts/spear "$PRIVATE"/scripts/spear-*; do
+    name="$(basename "$old")"
+    if [ -f "$old" ] && [ ! -L "$old" ] && [ -f "$PRIVATE/scripts/spearka${name#spear}" ]; then
+        ln -sfn "spearka${name#spear}" "$old"
+        echo "linked    $old -> spearka${name#spear}"
+    fi
+done
+
+echo "Use: . spearka-private/env.sh; spearka [--pull]"

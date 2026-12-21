@@ -1,9 +1,9 @@
-.. SPEAR documentation master file.
+.. SPEARKA documentation master file.
 
-.. image:: img/spear-logo.svg
+.. image:: img/spearka-logo.svg
    :align: center
    :width: 336px
-   :alt: SPEAR
+   :alt: SPEARKA
 
 .. toctree::
    :maxdepth: 3
@@ -25,8 +25,8 @@
 
 .. rst-class:: center
 
-Specification-driven Platform for Embedded Agentic Reasoning
-############################################################
+Specification-driven Platform for Embedded Agentic Reasoning with Knowledge and Adaptation
+##########################################################################################
 
 .. image:: img/REDS-HEIG-VD.png
    :align: center
@@ -35,7 +35,7 @@ Specification-driven Platform for Embedded Agentic Reasoning
 
 |
 
-SPEAR is an engineering agent for specified systems. It keeps apart the agent
+SPEARKA is an engineering agent for specified systems. It keeps apart the agent
 that changes code, the :term:`control plane` that confines it, the evidence of what it
 did, the normative reasoning about a bound standard, and the compliance
 evidence that judges a change — and computes its verdicts from that evidence on
@@ -66,10 +66,10 @@ UML model
 
 .. rst-class:: left
 
-Using SPEAR
-***********
+Using SPEARKA
+*************
 
-- :ref:`Using SPEAR <part_using>`: :ref:`spear-chat <usage>`, :ref:`Projects and corpora <projects>`, :ref:`Retrieval <retrieval>`, :ref:`Context selection <context_selection>`, :ref:`Context <context>`, :ref:`Workspace knowledge <knowledge>`, :ref:`External capabilities <capabilities>`, :ref:`The index as an MCP server <mcp_server>`, :ref:`Supervision <supervision>`, :ref:`Web research <web_research>`, :ref:`Configuration reference <configuration>`
+- :ref:`Using SPEARKA <part_using>`: :ref:`spearka-chat <usage>`, :ref:`Projects and corpora <projects>`, :ref:`Retrieval <retrieval>`, :ref:`Context selection <context_selection>`, :ref:`Context <context>`, :ref:`Workspace knowledge <knowledge>`, :ref:`External capabilities <capabilities>`, :ref:`The index as an MCP server <mcp_server>`, :ref:`Supervision <supervision>`, :ref:`Web research <web_research>`, :ref:`Configuration reference <configuration>`
 
 .. rst-class:: left
 

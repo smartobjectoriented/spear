@@ -10,7 +10,7 @@
 #include <client/cli/corpus_registry.h>
 
 /**
- * @brief Entry point of spear-chat corpus where.
+ * @brief Entry point of spearka-chat corpus where.
  *
  * Prints the corpus name, or an empty line when the directory is in none.
  *

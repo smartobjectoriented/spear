@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * What SPEAR adds to every request, handed to Claude Code the same way: the
- * prompt hook, the session server that answers it, and spear-knowledge.
+ * What SPEARKA adds to every request, handed to Claude Code the same way: the
+ * prompt hook, the session server that answers it, and spearka-knowledge.
  */
 
 #include <client/cli/claude_context.h>
@@ -28,11 +28,11 @@
 char *claude_context_socket_path(void)
 {
 	return sp_path_join(sp_fs_gettempdir(),
-			    sp_fmt("spear-context-%lld.sock", (long long)getuid()), NULL);
+			    sp_fmt("spearka-context-%lld.sock", (long long)getuid()), NULL);
 }
 
 /**
- * @brief Names a workspace as SPEAR does.
+ * @brief Names a workspace as SPEARKA does.
  *
  * A registered corpus is named by its name and rooted at its tree; any other
  * tree is "adhoc:<root>", rooted where it is.
@@ -160,7 +160,7 @@ char *claude_context_knowledge(const char *prompt, const char *workspace_id, con
 
 static void report_failure(void)
 {
-	sp_eprint("spear-chat claude context: %s: %s", sp_err_type()->name, sp_err_msg());
+	sp_eprint("spearka-chat claude context: %s: %s", sp_err_type()->name, sp_err_msg());
 	sp_err_clear();
 }
 
@@ -533,7 +533,7 @@ int claude_context_hook(const Strv *argv, FILE *in, FILE *out)
 }
 
 /**
- * @brief Runs `spear-knowledge` as SPEAR's own turns have it.
+ * @brief Runs `spearka-knowledge` as SPEARKA's own turns have it.
  *
  * Works on the workspace of the tree the current directory is in.
  *
@@ -585,7 +585,7 @@ int claude_context_knowledge_command(const Strv *argv, FILE *out)
 }
 
 /**
- * @brief Entry point of spear-chat claude context.
+ * @brief Entry point of spearka-chat claude context.
  *
  * A first argument "knowledge" runs the knowledge command with the rest;
  * anything else runs the hook on the standard streams.
@@ -617,8 +617,8 @@ int claude_context_main(int argc, char **argv)
 			"[--socket PATH] | knowledge ARG...\n"
 			"\n"
 			"Without knowledge, answers the UserPromptSubmit hook: the event on the\n"
-			"standard input, what SPEAR adds to the request on the standard output.\n"
-			"knowledge runs spear-knowledge on the workspace of the current\n"
+			"standard input, what SPEARKA adds to the request on the standard output.\n"
+			"knowledge runs spearka-knowledge on the workspace of the current\n"
 			"directory."))
 		return 0;
 

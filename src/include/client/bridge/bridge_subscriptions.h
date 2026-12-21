@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * MCP Events for the ChatGPT bridge: spear.turn.finished, over webhooks.
+ * MCP Events for the ChatGPT bridge: spearka.turn.finished, over webhooks.
  *
- * The bridge offers one event type, the end of a turn of a supervised SPEAR
+ * The bridge offers one event type, the end of a turn of a supervised SPEARKA
  * session, through the Events extension (io.modelcontextprotocol/events) in
  * the form ChatGPT subscribes to it: events/list, events/subscribe (create
  * and refresh), events/unsubscribe, webhook delivery only.
@@ -62,6 +62,10 @@ typedef const char *(*bridge_subscriptions_session_group_fn)(void *ctx, const ch
 
 #define BRIDGE_SUBSCRIPTIONS_EXTENSION "io.modelcontextprotocol/events"
 #define BRIDGE_SUBSCRIPTIONS_EVENT_NAME BRIDGE_EVENTS_EVENT_TURN_FINISHED
+
+/** @brief The event's name before 0.7, which a subscription may still give. */
+
+#define BRIDGE_SUBSCRIPTIONS_FORMER_EVENT_NAME "spear.turn.finished"
 
 /**
  * @brief The extension's JSON-RPC error codes.

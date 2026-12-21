@@ -64,14 +64,14 @@ static const struct parse_case parse_cases[] = {
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-supervisor [-h] [--state-dir STATE_DIR] [--url URL]\n"
-	  "                        [--interval INTERVAL] [--step] [--run] [--status]\n"
-	  "                        [--journal] [--review {accept,refuse}]\n"
-	  "                        [--reviewer {predicate,local,openai}]\n"
-	  "                        [--api-base API_BASE] [--repair {local,openai}]\n"
-	  "                        [--model MODEL] [--stop]\n"
-	  "                        plan\n"
-	  "spear-supervisor: error: ambiguous option: --rev could match --review, --reviewer\n" },
+	  "usage: spearka-supervisor [-h] [--state-dir STATE_DIR] [--url URL]\n"
+	  "                          [--interval INTERVAL] [--step] [--run] [--status]\n"
+	  "                          [--journal] [--review {accept,refuse}]\n"
+	  "                          [--reviewer {predicate,local,openai}]\n"
+	  "                          [--api-base API_BASE] [--repair {local,openai}]\n"
+	  "                          [--model MODEL] [--stop]\n"
+	  "                          plan\n"
+	  "spearka-supervisor: error: ambiguous option: --rev could match --review, --reviewer\n" },
 	{ "supervisor", "[\"plan.json\", \"--review\", \"accept\", \"--reviewer=local\", \"--api-base\", \"http://h/v1\"]", false, -1,
 	  "{\"api_base\": \"http://h/v1\", \"interval\": 5.0, \"journal\": false, \"model\": null, \"plan\": \"plan.json\", \"repair\": null, \"review\": \"accept\", \"reviewer\": \"local\", \"run\": false, \"state_dir\": \"/state\", \"status\": false, \"step\": false, \"stop\": false, \"url\": \"http://127.0.0.1:8765/mcp\"}",
 	  NULL,
@@ -81,26 +81,26 @@ static const struct parse_case parse_cases[] = {
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-supervisor [-h] [--state-dir STATE_DIR] [--url URL]\n"
-	  "                        [--interval INTERVAL] [--step] [--run] [--status]\n"
-	  "                        [--journal] [--review {accept,refuse}]\n"
-	  "                        [--reviewer {predicate,local,openai}]\n"
-	  "                        [--api-base API_BASE] [--repair {local,openai}]\n"
-	  "                        [--model MODEL] [--stop]\n"
-	  "                        plan\n"
-	  "spear-supervisor: error: ambiguous option: --re could match --review, --reviewer, --repair\n" },
+	  "usage: spearka-supervisor [-h] [--state-dir STATE_DIR] [--url URL]\n"
+	  "                          [--interval INTERVAL] [--step] [--run] [--status]\n"
+	  "                          [--journal] [--review {accept,refuse}]\n"
+	  "                          [--reviewer {predicate,local,openai}]\n"
+	  "                          [--api-base API_BASE] [--repair {local,openai}]\n"
+	  "                          [--model MODEL] [--stop]\n"
+	  "                          plan\n"
+	  "spearka-supervisor: error: ambiguous option: --re could match --review, --reviewer, --repair\n" },
 	{ "supervisor", "[\"plan.json\", \"--st\"]", false, 2,
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-supervisor [-h] [--state-dir STATE_DIR] [--url URL]\n"
-	  "                        [--interval INTERVAL] [--step] [--run] [--status]\n"
-	  "                        [--journal] [--review {accept,refuse}]\n"
-	  "                        [--reviewer {predicate,local,openai}]\n"
-	  "                        [--api-base API_BASE] [--repair {local,openai}]\n"
-	  "                        [--model MODEL] [--stop]\n"
-	  "                        plan\n"
-	  "spear-supervisor: error: ambiguous option: --st could match --state-dir, --step, --status, --stop\n" },
+	  "usage: spearka-supervisor [-h] [--state-dir STATE_DIR] [--url URL]\n"
+	  "                          [--interval INTERVAL] [--step] [--run] [--status]\n"
+	  "                          [--journal] [--review {accept,refuse}]\n"
+	  "                          [--reviewer {predicate,local,openai}]\n"
+	  "                          [--api-base API_BASE] [--repair {local,openai}]\n"
+	  "                          [--model MODEL] [--stop]\n"
+	  "                          plan\n"
+	  "spearka-supervisor: error: ambiguous option: --st could match --state-dir, --step, --status, --stop\n" },
 	{ "supervisor", "[\"plan.json\", \"--sto\"]", false, -1,
 	  "{\"api_base\": null, \"interval\": 5.0, \"journal\": false, \"model\": null, \"plan\": \"plan.json\", \"repair\": null, \"review\": null, \"reviewer\": \"predicate\", \"run\": false, \"state_dir\": \"/state\", \"status\": false, \"step\": false, \"stop\": true, \"url\": \"http://127.0.0.1:8765/mcp\"}",
 	  NULL,
@@ -110,86 +110,86 @@ static const struct parse_case parse_cases[] = {
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-supervisor [-h] [--state-dir STATE_DIR] [--url URL]\n"
-	  "                        [--interval INTERVAL] [--step] [--run] [--status]\n"
-	  "                        [--journal] [--review {accept,refuse}]\n"
-	  "                        [--reviewer {predicate,local,openai}]\n"
-	  "                        [--api-base API_BASE] [--repair {local,openai}]\n"
-	  "                        [--model MODEL] [--stop]\n"
-	  "                        plan\n"
-	  "spear-supervisor: error: argument --review: invalid choice: 'maybe' (choose from 'accept', 'refuse')\n" },
+	  "usage: spearka-supervisor [-h] [--state-dir STATE_DIR] [--url URL]\n"
+	  "                          [--interval INTERVAL] [--step] [--run] [--status]\n"
+	  "                          [--journal] [--review {accept,refuse}]\n"
+	  "                          [--reviewer {predicate,local,openai}]\n"
+	  "                          [--api-base API_BASE] [--repair {local,openai}]\n"
+	  "                          [--model MODEL] [--stop]\n"
+	  "                          plan\n"
+	  "spearka-supervisor: error: argument --review: invalid choice: 'maybe' (choose from 'accept', 'refuse')\n" },
 	{ "supervisor", "[\"plan.json\", \"--interval\", \"fast\"]", false, 2,
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-supervisor [-h] [--state-dir STATE_DIR] [--url URL]\n"
-	  "                        [--interval INTERVAL] [--step] [--run] [--status]\n"
-	  "                        [--journal] [--review {accept,refuse}]\n"
-	  "                        [--reviewer {predicate,local,openai}]\n"
-	  "                        [--api-base API_BASE] [--repair {local,openai}]\n"
-	  "                        [--model MODEL] [--stop]\n"
-	  "                        plan\n"
-	  "spear-supervisor: error: argument --interval: invalid float value: 'fast'\n" },
+	  "usage: spearka-supervisor [-h] [--state-dir STATE_DIR] [--url URL]\n"
+	  "                          [--interval INTERVAL] [--step] [--run] [--status]\n"
+	  "                          [--journal] [--review {accept,refuse}]\n"
+	  "                          [--reviewer {predicate,local,openai}]\n"
+	  "                          [--api-base API_BASE] [--repair {local,openai}]\n"
+	  "                          [--model MODEL] [--stop]\n"
+	  "                          plan\n"
+	  "spearka-supervisor: error: argument --interval: invalid float value: 'fast'\n" },
 	{ "supervisor", "[]", false, 2,
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-supervisor [-h] [--state-dir STATE_DIR] [--url URL]\n"
-	  "                        [--interval INTERVAL] [--step] [--run] [--status]\n"
-	  "                        [--journal] [--review {accept,refuse}]\n"
-	  "                        [--reviewer {predicate,local,openai}]\n"
-	  "                        [--api-base API_BASE] [--repair {local,openai}]\n"
-	  "                        [--model MODEL] [--stop]\n"
-	  "                        plan\n"
-	  "spear-supervisor: error: the following arguments are required: plan\n" },
+	  "usage: spearka-supervisor [-h] [--state-dir STATE_DIR] [--url URL]\n"
+	  "                          [--interval INTERVAL] [--step] [--run] [--status]\n"
+	  "                          [--journal] [--review {accept,refuse}]\n"
+	  "                          [--reviewer {predicate,local,openai}]\n"
+	  "                          [--api-base API_BASE] [--repair {local,openai}]\n"
+	  "                          [--model MODEL] [--stop]\n"
+	  "                          plan\n"
+	  "spearka-supervisor: error: the following arguments are required: plan\n" },
 	{ "supervisor", "[\"plan.json\", \"extra\"]", false, 2,
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-supervisor [-h] [--state-dir STATE_DIR] [--url URL]\n"
-	  "                        [--interval INTERVAL] [--step] [--run] [--status]\n"
-	  "                        [--journal] [--review {accept,refuse}]\n"
-	  "                        [--reviewer {predicate,local,openai}]\n"
-	  "                        [--api-base API_BASE] [--repair {local,openai}]\n"
-	  "                        [--model MODEL] [--stop]\n"
-	  "                        plan\n"
-	  "spear-supervisor: error: unrecognized arguments: extra\n" },
+	  "usage: spearka-supervisor [-h] [--state-dir STATE_DIR] [--url URL]\n"
+	  "                          [--interval INTERVAL] [--step] [--run] [--status]\n"
+	  "                          [--journal] [--review {accept,refuse}]\n"
+	  "                          [--reviewer {predicate,local,openai}]\n"
+	  "                          [--api-base API_BASE] [--repair {local,openai}]\n"
+	  "                          [--model MODEL] [--stop]\n"
+	  "                          plan\n"
+	  "spearka-supervisor: error: unrecognized arguments: extra\n" },
 	{ "supervisor", "[\"plan.json\", \"--interval\"]", false, 2,
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-supervisor [-h] [--state-dir STATE_DIR] [--url URL]\n"
-	  "                        [--interval INTERVAL] [--step] [--run] [--status]\n"
-	  "                        [--journal] [--review {accept,refuse}]\n"
-	  "                        [--reviewer {predicate,local,openai}]\n"
-	  "                        [--api-base API_BASE] [--repair {local,openai}]\n"
-	  "                        [--model MODEL] [--stop]\n"
-	  "                        plan\n"
-	  "spear-supervisor: error: argument --interval: expected one argument\n" },
+	  "usage: spearka-supervisor [-h] [--state-dir STATE_DIR] [--url URL]\n"
+	  "                          [--interval INTERVAL] [--step] [--run] [--status]\n"
+	  "                          [--journal] [--review {accept,refuse}]\n"
+	  "                          [--reviewer {predicate,local,openai}]\n"
+	  "                          [--api-base API_BASE] [--repair {local,openai}]\n"
+	  "                          [--model MODEL] [--stop]\n"
+	  "                          plan\n"
+	  "spearka-supervisor: error: argument --interval: expected one argument\n" },
 	{ "supervisor", "[\"plan.json\", \"--run=yes\"]", false, 2,
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-supervisor [-h] [--state-dir STATE_DIR] [--url URL]\n"
-	  "                        [--interval INTERVAL] [--step] [--run] [--status]\n"
-	  "                        [--journal] [--review {accept,refuse}]\n"
-	  "                        [--reviewer {predicate,local,openai}]\n"
-	  "                        [--api-base API_BASE] [--repair {local,openai}]\n"
-	  "                        [--model MODEL] [--stop]\n"
-	  "                        plan\n"
-	  "spear-supervisor: error: argument --run: ignored explicit argument 'yes'\n" },
+	  "usage: spearka-supervisor [-h] [--state-dir STATE_DIR] [--url URL]\n"
+	  "                          [--interval INTERVAL] [--step] [--run] [--status]\n"
+	  "                          [--journal] [--review {accept,refuse}]\n"
+	  "                          [--reviewer {predicate,local,openai}]\n"
+	  "                          [--api-base API_BASE] [--repair {local,openai}]\n"
+	  "                          [--model MODEL] [--stop]\n"
+	  "                          plan\n"
+	  "spearka-supervisor: error: argument --run: ignored explicit argument 'yes'\n" },
 	{ "supervisor", "[\"plan.json\", \"--nope\", \"-z\"]", false, 2,
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-supervisor [-h] [--state-dir STATE_DIR] [--url URL]\n"
-	  "                        [--interval INTERVAL] [--step] [--run] [--status]\n"
-	  "                        [--journal] [--review {accept,refuse}]\n"
-	  "                        [--reviewer {predicate,local,openai}]\n"
-	  "                        [--api-base API_BASE] [--repair {local,openai}]\n"
-	  "                        [--model MODEL] [--stop]\n"
-	  "                        plan\n"
-	  "spear-supervisor: error: unrecognized arguments: --nope -z\n" },
+	  "usage: spearka-supervisor [-h] [--state-dir STATE_DIR] [--url URL]\n"
+	  "                          [--interval INTERVAL] [--step] [--run] [--status]\n"
+	  "                          [--journal] [--review {accept,refuse}]\n"
+	  "                          [--reviewer {predicate,local,openai}]\n"
+	  "                          [--api-base API_BASE] [--repair {local,openai}]\n"
+	  "                          [--model MODEL] [--stop]\n"
+	  "                          plan\n"
+	  "spearka-supervisor: error: unrecognized arguments: --nope -z\n" },
 	{ "supervisor", "[\"--\", \"--run\"]", false, -1,
 	  "{\"api_base\": null, \"interval\": 5.0, \"journal\": false, \"model\": null, \"plan\": \"--run\", \"repair\": null, \"review\": null, \"reviewer\": \"predicate\", \"run\": false, \"state_dir\": \"/state\", \"status\": false, \"step\": false, \"stop\": false, \"url\": \"http://127.0.0.1:8765/mcp\"}",
 	  NULL,
@@ -198,15 +198,15 @@ static const struct parse_case parse_cases[] = {
 	{ "supervisor", "[\"-h\"]", false, 0,
 	  NULL,
 	  NULL,
-	  "usage: spear-supervisor [-h] [--state-dir STATE_DIR] [--url URL]\n"
-	  "                        [--interval INTERVAL] [--step] [--run] [--status]\n"
-	  "                        [--journal] [--review {accept,refuse}]\n"
-	  "                        [--reviewer {predicate,local,openai}]\n"
-	  "                        [--api-base API_BASE] [--repair {local,openai}]\n"
-	  "                        [--model MODEL] [--stop]\n"
-	  "                        plan\n"
+	  "usage: spearka-supervisor [-h] [--state-dir STATE_DIR] [--url URL]\n"
+	  "                          [--interval INTERVAL] [--step] [--run] [--status]\n"
+	  "                          [--journal] [--review {accept,refuse}]\n"
+	  "                          [--reviewer {predicate,local,openai}]\n"
+	  "                          [--api-base API_BASE] [--repair {local,openai}]\n"
+	  "                          [--model MODEL] [--stop]\n"
+	  "                          plan\n"
 	  "\n"
-	  "Drive an operator-authored plan over a bridge-driven SPEAR session, one\n"
+	  "Drive an operator-authored plan over a bridge-driven SPEARKA session, one\n"
 	  "authorized item at a time.\n"
 	  "\n"
 	  "positional arguments:\n"
@@ -226,35 +226,35 @@ static const struct parse_case parse_cases[] = {
 	  "  --reviewer {predicate,local,openai}\n"
 	  "                        who judges a finished turn: the plan's own predicate\n"
 	  "                        (default), the local model at --api-base\n"
-	  "                        (SPEAR_API_BASE), or the OpenAI API with an operator-\n"
-	  "                        configured key (SPEAR_SUPERVISOR_OPENAI_API_KEY --\n"
-	  "                        transmits the selected evidence to OpenAI, separate\n"
-	  "                        API usage); an unavailable review parks the item for\n"
-	  "                        the operator\n"
+	  "                        (SPEARKA_API_BASE), or the OpenAI API with an\n"
+	  "                        operator-configured key\n"
+	  "                        (SPEARKA_SUPERVISOR_OPENAI_API_KEY -- transmits the\n"
+	  "                        selected evidence to OpenAI, separate API usage); an\n"
+	  "                        unavailable review parks the item for the operator\n"
 	  "  --api-base API_BASE   the local OpenAI-compatible endpoint for --reviewer\n"
-	  "                        local (default SPEAR_API_BASE)\n"
+	  "                        local (default SPEARKA_API_BASE)\n"
 	  "  --repair {local,openai}\n"
 	  "                        the bounded-recovery repair architect for opt-in items\n"
 	  "                        (max_attempts > 1): 'local' asks the operator's own\n"
-	  "                        loopback endpoint (--api-base / SPEAR_API_BASE,\n"
+	  "                        loopback endpoint (--api-base / SPEARKA_API_BASE,\n"
 	  "                        --model) for one scoped corrective instruction per\n"
 	  "                        eligible failure -- no credential, no cloud, same\n"
 	  "                        explicit-model rules as --reviewer local. 'openai'\n"
 	  "                        asks the explicitly selected API provider\n"
-	  "                        (SPEAR_SUPERVISOR_OPENAI_API_KEY in the controller's\n"
+	  "                        (SPEARKA_SUPERVISOR_OPENAI_API_KEY in the controller's\n"
 	  "                        environment, model via --model or\n"
-	  "                        SPEAR_SUPERVISOR_OPENAI_MODEL; a minimal redacted\n"
+	  "                        SPEARKA_SUPERVISOR_OPENAI_MODEL; a minimal redacted\n"
 	  "                        projection of the failed turn's evidence is\n"
 	  "                        transmitted off the machine, with separate API usage).\n"
 	  "                        Without it, or for any item that did not opt in, no\n"
 	  "                        retry is ever requested.\n"
 	  "  --model MODEL         the model the endpoint serves (--reviewer local) or\n"
 	  "                        the model called against the API (--reviewer openai:\n"
-	  "                        SPEAR_SUPERVISOR_OPENAI_MODEL when not given)\n"
+	  "                        SPEARKA_SUPERVISOR_OPENAI_MODEL when not given)\n"
 	  "  --stop                record an explicit operator stop\n",
 	  "" },
 	{ "bridge", "[]", false, -1,
-	  "{\"allow_arg\": null, \"allow_origin\": [], \"event_allow_private\": false, \"event_ca_file\": null, \"event_callback_host\": [], \"event_group\": [], \"host\": \"127.0.0.1\", \"launcher\": \"/app/spear-chat.sh\", \"new_token\": false, \"port\": 8765, \"root\": [], \"spear_arg\": [], \"state_dir\": \"/app\", \"thinking\": null, \"thinking_budget\": null}",
+	  "{\"allow_arg\": null, \"allow_origin\": [], \"event_allow_private\": false, \"event_ca_file\": null, \"event_callback_host\": [], \"event_group\": [], \"host\": \"127.0.0.1\", \"launcher\": \"/app/spearka-chat.sh\", \"new_token\": false, \"port\": 8765, \"root\": [], \"spearka_arg\": [], \"state_dir\": \"/app\", \"thinking\": null, \"thinking_budget\": null}",
 	  NULL,
 	  "",
 	  "" },
@@ -262,23 +262,23 @@ static const struct parse_case parse_cases[] = {
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-bridge [-h] [--host HOST] [--port PORT] [--root ROOT]\n"
-	  "                    [--spear-arg SPEAR_ARG] [--allow-arg ALLOW_ARG]\n"
-	  "                    [--state-dir STATE_DIR] [--allow-origin ALLOW_ORIGIN]\n"
-	  "                    [--launcher LAUNCHER]\n"
-	  "                    [--thinking {unrestricted,off,bounded}]\n"
-	  "                    [--thinking-budget THINKING_BUDGET] [--new-token]\n"
-	  "                    [--event-group EVENT_GROUP]\n"
-	  "                    [--event-callback-host EVENT_CALLBACK_HOST]\n"
-	  "                    [--event-allow-private] [--event-ca-file EVENT_CA_FILE]\n"
-	  "spear-bridge: error: argument --allow-arg: expected one argument\n" },
+	  "usage: spearka-bridge [-h] [--host HOST] [--port PORT] [--root ROOT]\n"
+	  "                      [--spearka-arg SPEARKA_ARG] [--allow-arg ALLOW_ARG]\n"
+	  "                      [--state-dir STATE_DIR] [--allow-origin ALLOW_ORIGIN]\n"
+	  "                      [--launcher LAUNCHER]\n"
+	  "                      [--thinking {unrestricted,off,bounded}]\n"
+	  "                      [--thinking-budget THINKING_BUDGET] [--new-token]\n"
+	  "                      [--event-group EVENT_GROUP]\n"
+	  "                      [--event-callback-host EVENT_CALLBACK_HOST]\n"
+	  "                      [--event-allow-private] [--event-ca-file EVENT_CA_FILE]\n"
+	  "spearka-bridge: error: argument --allow-arg: expected one argument\n" },
 	{ "bridge", "[\"--thinking\", \"bounded\", \"--thinking-budget\", \"2048\", \"--new-token\"]", false, -1,
-	  "{\"allow_arg\": null, \"allow_origin\": [], \"event_allow_private\": false, \"event_ca_file\": null, \"event_callback_host\": [], \"event_group\": [], \"host\": \"127.0.0.1\", \"launcher\": \"/app/spear-chat.sh\", \"new_token\": true, \"port\": 8765, \"root\": [], \"spear_arg\": [], \"state_dir\": \"/app\", \"thinking\": \"bounded\", \"thinking_budget\": 2048}",
+	  "{\"allow_arg\": null, \"allow_origin\": [], \"event_allow_private\": false, \"event_ca_file\": null, \"event_callback_host\": [], \"event_group\": [], \"host\": \"127.0.0.1\", \"launcher\": \"/app/spearka-chat.sh\", \"new_token\": true, \"port\": 8765, \"root\": [], \"spearka_arg\": [], \"state_dir\": \"/app\", \"thinking\": \"bounded\", \"thinking_budget\": 2048}",
 	  NULL,
 	  "",
 	  "" },
 	{ "bridge", "[\"--thinking-b\", \"12\", \"--event-g\", \"ops\", \"--event-callback-host\", \".example.com\"]", false, -1,
-	  "{\"allow_arg\": null, \"allow_origin\": [], \"event_allow_private\": false, \"event_ca_file\": null, \"event_callback_host\": [\".example.com\"], \"event_group\": [\"ops\"], \"host\": \"127.0.0.1\", \"launcher\": \"/app/spear-chat.sh\", \"new_token\": false, \"port\": 8765, \"root\": [], \"spear_arg\": [], \"state_dir\": \"/app\", \"thinking\": null, \"thinking_budget\": 12}",
+	  "{\"allow_arg\": null, \"allow_origin\": [], \"event_allow_private\": false, \"event_ca_file\": null, \"event_callback_host\": [\".example.com\"], \"event_group\": [\"ops\"], \"host\": \"127.0.0.1\", \"launcher\": \"/app/spearka-chat.sh\", \"new_token\": false, \"port\": 8765, \"root\": [], \"spearka_arg\": [], \"state_dir\": \"/app\", \"thinking\": null, \"thinking_budget\": 12}",
 	  NULL,
 	  "",
 	  "" },
@@ -286,72 +286,72 @@ static const struct parse_case parse_cases[] = {
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-bridge [-h] [--host HOST] [--port PORT] [--root ROOT]\n"
-	  "                    [--spear-arg SPEAR_ARG] [--allow-arg ALLOW_ARG]\n"
-	  "                    [--state-dir STATE_DIR] [--allow-origin ALLOW_ORIGIN]\n"
-	  "                    [--launcher LAUNCHER]\n"
-	  "                    [--thinking {unrestricted,off,bounded}]\n"
-	  "                    [--thinking-budget THINKING_BUDGET] [--new-token]\n"
-	  "                    [--event-group EVENT_GROUP]\n"
-	  "                    [--event-callback-host EVENT_CALLBACK_HOST]\n"
-	  "                    [--event-allow-private] [--event-ca-file EVENT_CA_FILE]\n"
-	  "spear-bridge: error: ambiguous option: --event could match --event-group, --event-callback-host, --event-allow-private, --event-ca-file\n" },
+	  "usage: spearka-bridge [-h] [--host HOST] [--port PORT] [--root ROOT]\n"
+	  "                      [--spearka-arg SPEARKA_ARG] [--allow-arg ALLOW_ARG]\n"
+	  "                      [--state-dir STATE_DIR] [--allow-origin ALLOW_ORIGIN]\n"
+	  "                      [--launcher LAUNCHER]\n"
+	  "                      [--thinking {unrestricted,off,bounded}]\n"
+	  "                      [--thinking-budget THINKING_BUDGET] [--new-token]\n"
+	  "                      [--event-group EVENT_GROUP]\n"
+	  "                      [--event-callback-host EVENT_CALLBACK_HOST]\n"
+	  "                      [--event-allow-private] [--event-ca-file EVENT_CA_FILE]\n"
+	  "spearka-bridge: error: ambiguous option: --event could match --event-group, --event-callback-host, --event-allow-private, --event-ca-file\n" },
 	{ "bridge", "[\"--port\", \"80a\"]", false, 2,
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-bridge [-h] [--host HOST] [--port PORT] [--root ROOT]\n"
-	  "                    [--spear-arg SPEAR_ARG] [--allow-arg ALLOW_ARG]\n"
-	  "                    [--state-dir STATE_DIR] [--allow-origin ALLOW_ORIGIN]\n"
-	  "                    [--launcher LAUNCHER]\n"
-	  "                    [--thinking {unrestricted,off,bounded}]\n"
-	  "                    [--thinking-budget THINKING_BUDGET] [--new-token]\n"
-	  "                    [--event-group EVENT_GROUP]\n"
-	  "                    [--event-callback-host EVENT_CALLBACK_HOST]\n"
-	  "                    [--event-allow-private] [--event-ca-file EVENT_CA_FILE]\n"
-	  "spear-bridge: error: argument --port: invalid int value: '80a'\n" },
+	  "usage: spearka-bridge [-h] [--host HOST] [--port PORT] [--root ROOT]\n"
+	  "                      [--spearka-arg SPEARKA_ARG] [--allow-arg ALLOW_ARG]\n"
+	  "                      [--state-dir STATE_DIR] [--allow-origin ALLOW_ORIGIN]\n"
+	  "                      [--launcher LAUNCHER]\n"
+	  "                      [--thinking {unrestricted,off,bounded}]\n"
+	  "                      [--thinking-budget THINKING_BUDGET] [--new-token]\n"
+	  "                      [--event-group EVENT_GROUP]\n"
+	  "                      [--event-callback-host EVENT_CALLBACK_HOST]\n"
+	  "                      [--event-allow-private] [--event-ca-file EVENT_CA_FILE]\n"
+	  "spearka-bridge: error: argument --port: invalid int value: '80a'\n" },
 	{ "bridge", "[\"--allow\", \"x\"]", false, 2,
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-bridge [-h] [--host HOST] [--port PORT] [--root ROOT]\n"
-	  "                    [--spear-arg SPEAR_ARG] [--allow-arg ALLOW_ARG]\n"
-	  "                    [--state-dir STATE_DIR] [--allow-origin ALLOW_ORIGIN]\n"
-	  "                    [--launcher LAUNCHER]\n"
-	  "                    [--thinking {unrestricted,off,bounded}]\n"
-	  "                    [--thinking-budget THINKING_BUDGET] [--new-token]\n"
-	  "                    [--event-group EVENT_GROUP]\n"
-	  "                    [--event-callback-host EVENT_CALLBACK_HOST]\n"
-	  "                    [--event-allow-private] [--event-ca-file EVENT_CA_FILE]\n"
-	  "spear-bridge: error: ambiguous option: --allow could match --allow-arg, --allow-origin\n" },
-	{ "bridge", "[\"--spear-arg=--model=x\", \"--spear-arg\", \"-v\"]", false, 2,
+	  "usage: spearka-bridge [-h] [--host HOST] [--port PORT] [--root ROOT]\n"
+	  "                      [--spearka-arg SPEARKA_ARG] [--allow-arg ALLOW_ARG]\n"
+	  "                      [--state-dir STATE_DIR] [--allow-origin ALLOW_ORIGIN]\n"
+	  "                      [--launcher LAUNCHER]\n"
+	  "                      [--thinking {unrestricted,off,bounded}]\n"
+	  "                      [--thinking-budget THINKING_BUDGET] [--new-token]\n"
+	  "                      [--event-group EVENT_GROUP]\n"
+	  "                      [--event-callback-host EVENT_CALLBACK_HOST]\n"
+	  "                      [--event-allow-private] [--event-ca-file EVENT_CA_FILE]\n"
+	  "spearka-bridge: error: ambiguous option: --allow could match --allow-arg, --allow-origin\n" },
+	{ "bridge", "[\"--spearka-arg=--model=x\", \"--spearka-arg\", \"-v\"]", false, 2,
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-bridge [-h] [--host HOST] [--port PORT] [--root ROOT]\n"
-	  "                    [--spear-arg SPEAR_ARG] [--allow-arg ALLOW_ARG]\n"
-	  "                    [--state-dir STATE_DIR] [--allow-origin ALLOW_ORIGIN]\n"
-	  "                    [--launcher LAUNCHER]\n"
-	  "                    [--thinking {unrestricted,off,bounded}]\n"
-	  "                    [--thinking-budget THINKING_BUDGET] [--new-token]\n"
-	  "                    [--event-group EVENT_GROUP]\n"
-	  "                    [--event-callback-host EVENT_CALLBACK_HOST]\n"
-	  "                    [--event-allow-private] [--event-ca-file EVENT_CA_FILE]\n"
-	  "spear-bridge: error: argument --spear-arg: expected one argument\n" },
+	  "usage: spearka-bridge [-h] [--host HOST] [--port PORT] [--root ROOT]\n"
+	  "                      [--spearka-arg SPEARKA_ARG] [--allow-arg ALLOW_ARG]\n"
+	  "                      [--state-dir STATE_DIR] [--allow-origin ALLOW_ORIGIN]\n"
+	  "                      [--launcher LAUNCHER]\n"
+	  "                      [--thinking {unrestricted,off,bounded}]\n"
+	  "                      [--thinking-budget THINKING_BUDGET] [--new-token]\n"
+	  "                      [--event-group EVENT_GROUP]\n"
+	  "                      [--event-callback-host EVENT_CALLBACK_HOST]\n"
+	  "                      [--event-allow-private] [--event-ca-file EVENT_CA_FILE]\n"
+	  "spearka-bridge: error: argument --spearka-arg: expected one argument\n" },
 	{ "bridge", "[\"--help\"]", false, 0,
 	  NULL,
 	  NULL,
-	  "usage: spear-bridge [-h] [--host HOST] [--port PORT] [--root ROOT]\n"
-	  "                    [--spear-arg SPEAR_ARG] [--allow-arg ALLOW_ARG]\n"
-	  "                    [--state-dir STATE_DIR] [--allow-origin ALLOW_ORIGIN]\n"
-	  "                    [--launcher LAUNCHER]\n"
-	  "                    [--thinking {unrestricted,off,bounded}]\n"
-	  "                    [--thinking-budget THINKING_BUDGET] [--new-token]\n"
-	  "                    [--event-group EVENT_GROUP]\n"
-	  "                    [--event-callback-host EVENT_CALLBACK_HOST]\n"
-	  "                    [--event-allow-private] [--event-ca-file EVENT_CA_FILE]\n"
+	  "usage: spearka-bridge [-h] [--host HOST] [--port PORT] [--root ROOT]\n"
+	  "                      [--spearka-arg SPEARKA_ARG] [--allow-arg ALLOW_ARG]\n"
+	  "                      [--state-dir STATE_DIR] [--allow-origin ALLOW_ORIGIN]\n"
+	  "                      [--launcher LAUNCHER]\n"
+	  "                      [--thinking {unrestricted,off,bounded}]\n"
+	  "                      [--thinking-budget THINKING_BUDGET] [--new-token]\n"
+	  "                      [--event-group EVENT_GROUP]\n"
+	  "                      [--event-callback-host EVENT_CALLBACK_HOST]\n"
+	  "                      [--event-allow-private] [--event-ca-file EVENT_CA_FILE]\n"
 	  "\n"
-	  "A SPEAR session driven over MCP, for an assistant that is not SPEAR.\n"
+	  "A SPEARKA session driven over MCP, for an assistant that is not SPEARKA.\n"
 	  "\n"
 	  "options:\n"
 	  "  -h, --help            show this help message and exit\n"
@@ -359,10 +359,10 @@ static const struct parse_case parse_cases[] = {
 	  "  --port PORT\n"
 	  "  --root ROOT           a directory sessions may run in (repeatable; default:\n"
 	  "                        the current directory)\n"
-	  "  --spear-arg SPEAR_ARG\n"
-	  "                        a spear-chat argument given to every session\n"
+	  "  --spearka-arg SPEARKA_ARG\n"
+	  "                        a spearka-chat argument given to every session\n"
 	  "  --allow-arg ALLOW_ARG\n"
-	  "                        a spear-chat flag a client may add (repeatable)\n"
+	  "                        a spearka-chat flag a client may add (repeatable)\n"
 	  "  --state-dir STATE_DIR\n"
 	  "  --allow-origin ALLOW_ORIGIN\n"
 	  "                        an Origin a request may carry besides ChatGPT's\n"
@@ -370,7 +370,7 @@ static const struct parse_case parse_cases[] = {
 	  "  --launcher LAUNCHER\n"
 	  "  --thinking {unrestricted,off,bounded}\n"
 	  "                        the thinking profile of every session (default:\n"
-	  "                        SPEAR_THINKING, else unrestricted)\n"
+	  "                        SPEARKA_THINKING, else unrestricted)\n"
 	  "  --thinking-budget THINKING_BUDGET\n"
 	  "                        reasoning tokens per model call, with --thinking\n"
 	  "                        bounded\n"
@@ -404,38 +404,38 @@ static const struct parse_case parse_cases[] = {
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-training freeze [-h] --source SOURCE\n"
-	  "                             [--include-project INCLUDE_PROJECT]\n"
-	  "                             [--exclude-project EXCLUDE_PROJECT]\n"
-	  "                             [--holdout-group HOLDOUT_GROUP]\n"
-	  "                             [--train-percent TRAIN_PERCENT]\n"
-	  "                             [--validation-percent VALIDATION_PERCENT]\n"
-	  "                             [--test-percent TEST_PERCENT] --output OUTPUT\n"
-	  "                             [--profile {qwen4_35b_a3b_sft}]\n"
-	  "                             [--base-model BASE_MODEL]\n"
-	  "                             [--tokenizer-path TOKENIZER_PATH]\n"
-	  "                             [--hardware-report]\n"
-	  "                             [--target-hardware-json TARGET_HARDWARE_JSON]\n"
-	  "                             [--dry-run] [--report-only]\n"
-	  "spear-training freeze: error: the following arguments are required: --output\n" },
+	  "usage: spearka-training freeze [-h] --source SOURCE\n"
+	  "                               [--include-project INCLUDE_PROJECT]\n"
+	  "                               [--exclude-project EXCLUDE_PROJECT]\n"
+	  "                               [--holdout-group HOLDOUT_GROUP]\n"
+	  "                               [--train-percent TRAIN_PERCENT]\n"
+	  "                               [--validation-percent VALIDATION_PERCENT]\n"
+	  "                               [--test-percent TEST_PERCENT] --output OUTPUT\n"
+	  "                               [--profile {qwen4_35b_a3b_sft}]\n"
+	  "                               [--base-model BASE_MODEL]\n"
+	  "                               [--tokenizer-path TOKENIZER_PATH]\n"
+	  "                               [--hardware-report]\n"
+	  "                               [--target-hardware-json TARGET_HARDWARE_JSON]\n"
+	  "                               [--dry-run] [--report-only]\n"
+	  "spearka-training freeze: error: the following arguments are required: --output\n" },
 	{ "training", "[\"freeze\", \"--source\", \"/s\", \"--output\", \"/o\", \"--profile\", \"other\"]", false, 2,
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-training freeze [-h] --source SOURCE\n"
-	  "                             [--include-project INCLUDE_PROJECT]\n"
-	  "                             [--exclude-project EXCLUDE_PROJECT]\n"
-	  "                             [--holdout-group HOLDOUT_GROUP]\n"
-	  "                             [--train-percent TRAIN_PERCENT]\n"
-	  "                             [--validation-percent VALIDATION_PERCENT]\n"
-	  "                             [--test-percent TEST_PERCENT] --output OUTPUT\n"
-	  "                             [--profile {qwen4_35b_a3b_sft}]\n"
-	  "                             [--base-model BASE_MODEL]\n"
-	  "                             [--tokenizer-path TOKENIZER_PATH]\n"
-	  "                             [--hardware-report]\n"
-	  "                             [--target-hardware-json TARGET_HARDWARE_JSON]\n"
-	  "                             [--dry-run] [--report-only]\n"
-	  "spear-training freeze: error: argument --profile: invalid choice: 'other' (choose from 'qwen4_35b_a3b_sft')\n" },
+	  "usage: spearka-training freeze [-h] --source SOURCE\n"
+	  "                               [--include-project INCLUDE_PROJECT]\n"
+	  "                               [--exclude-project EXCLUDE_PROJECT]\n"
+	  "                               [--holdout-group HOLDOUT_GROUP]\n"
+	  "                               [--train-percent TRAIN_PERCENT]\n"
+	  "                               [--validation-percent VALIDATION_PERCENT]\n"
+	  "                               [--test-percent TEST_PERCENT] --output OUTPUT\n"
+	  "                               [--profile {qwen4_35b_a3b_sft}]\n"
+	  "                               [--base-model BASE_MODEL]\n"
+	  "                               [--tokenizer-path TOKENIZER_PATH]\n"
+	  "                               [--hardware-report]\n"
+	  "                               [--target-hardware-json TARGET_HARDWARE_JSON]\n"
+	  "                               [--dry-run] [--report-only]\n"
+	  "spearka-training freeze: error: argument --profile: invalid choice: 'other' (choose from 'qwen4_35b_a3b_sft')\n" },
 	{ "training", "[\"inspect-bundle\", \"/b\"]", false, -1,
 	  "{\"bundle\": \"/b\", \"command\": \"inspect-bundle\"}",
 	  NULL,
@@ -450,45 +450,45 @@ static const struct parse_case parse_cases[] = {
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-training validate-bundle [-h] [--source SOURCE] bundle\n"
-	  "spear-training validate-bundle: error: the following arguments are required: bundle\n" },
+	  "usage: spearka-training validate-bundle [-h] [--source SOURCE] bundle\n"
+	  "spearka-training validate-bundle: error: the following arguments are required: bundle\n" },
 	{ "training", "[]", false, 2,
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-training [-h]\n"
-	  "                      {readiness,freeze,inspect-bundle,validate-bundle} ...\n"
-	  "spear-training: error: the following arguments are required: command\n" },
+	  "usage: spearka-training [-h]\n"
+	  "                        {readiness,freeze,inspect-bundle,validate-bundle} ...\n"
+	  "spearka-training: error: the following arguments are required: command\n" },
 	{ "training", "[\"thaw\"]", false, 2,
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-training [-h]\n"
-	  "                      {readiness,freeze,inspect-bundle,validate-bundle} ...\n"
-	  "spear-training: error: argument command: invalid choice: 'thaw' (choose from 'readiness', 'freeze', 'inspect-bundle', 'validate-bundle')\n" },
+	  "usage: spearka-training [-h]\n"
+	  "                        {readiness,freeze,inspect-bundle,validate-bundle} ...\n"
+	  "spearka-training: error: argument command: invalid choice: 'thaw' (choose from 'readiness', 'freeze', 'inspect-bundle', 'validate-bundle')\n" },
 	{ "training", "[\"readiness\", \"--source\", \"/s\", \"--bogus\"]", false, 2,
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-training [-h]\n"
-	  "                      {readiness,freeze,inspect-bundle,validate-bundle} ...\n"
-	  "spear-training: error: unrecognized arguments: --bogus\n" },
+	  "usage: spearka-training [-h]\n"
+	  "                        {readiness,freeze,inspect-bundle,validate-bundle} ...\n"
+	  "spearka-training: error: unrecognized arguments: --bogus\n" },
 	{ "training", "[\"freeze\", \"-h\"]", false, 0,
 	  NULL,
 	  NULL,
-	  "usage: spear-training freeze [-h] --source SOURCE\n"
-	  "                             [--include-project INCLUDE_PROJECT]\n"
-	  "                             [--exclude-project EXCLUDE_PROJECT]\n"
-	  "                             [--holdout-group HOLDOUT_GROUP]\n"
-	  "                             [--train-percent TRAIN_PERCENT]\n"
-	  "                             [--validation-percent VALIDATION_PERCENT]\n"
-	  "                             [--test-percent TEST_PERCENT] --output OUTPUT\n"
-	  "                             [--profile {qwen4_35b_a3b_sft}]\n"
-	  "                             [--base-model BASE_MODEL]\n"
-	  "                             [--tokenizer-path TOKENIZER_PATH]\n"
-	  "                             [--hardware-report]\n"
-	  "                             [--target-hardware-json TARGET_HARDWARE_JSON]\n"
-	  "                             [--dry-run] [--report-only]\n"
+	  "usage: spearka-training freeze [-h] --source SOURCE\n"
+	  "                               [--include-project INCLUDE_PROJECT]\n"
+	  "                               [--exclude-project EXCLUDE_PROJECT]\n"
+	  "                               [--holdout-group HOLDOUT_GROUP]\n"
+	  "                               [--train-percent TRAIN_PERCENT]\n"
+	  "                               [--validation-percent VALIDATION_PERCENT]\n"
+	  "                               [--test-percent TEST_PERCENT] --output OUTPUT\n"
+	  "                               [--profile {qwen4_35b_a3b_sft}]\n"
+	  "                               [--base-model BASE_MODEL]\n"
+	  "                               [--tokenizer-path TOKENIZER_PATH]\n"
+	  "                               [--hardware-report]\n"
+	  "                               [--target-hardware-json TARGET_HARDWARE_JSON]\n"
+	  "                               [--dry-run] [--report-only]\n"
 	  "\n"
 	  "options:\n"
 	  "  -h, --help            show this help message and exit\n"
@@ -511,10 +511,10 @@ static const struct parse_case parse_cases[] = {
 	{ "training", "[\"-h\"]", false, 0,
 	  NULL,
 	  NULL,
-	  "usage: spear-training [-h]\n"
-	  "                      {readiness,freeze,inspect-bundle,validate-bundle} ...\n"
+	  "usage: spearka-training [-h]\n"
+	  "                        {readiness,freeze,inspect-bundle,validate-bundle} ...\n"
 	  "\n"
-	  "Inspect readiness and freeze governed SPEAR training bundles.\n"
+	  "Inspect readiness and freeze governed SPEARKA training bundles.\n"
 	  "\n"
 	  "positional arguments:\n"
 	  "  {readiness,freeze,inspect-bundle,validate-bundle}\n"
@@ -600,10 +600,10 @@ static const struct parse_case parse_cases[] = {
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-connect watch [-h] [--state-dir STATE_DIR] [--url URL]\n"
-	  "                           [--interval INTERVAL] [--tail TAIL] [--once]\n"
-	  "                           [session]\n"
-	  "spear-connect watch: error: unrecognized arguments: b\n" },
+	  "usage: spearka-connect watch [-h] [--state-dir STATE_DIR] [--url URL]\n"
+	  "                             [--interval INTERVAL] [--tail TAIL] [--once]\n"
+	  "                             [session]\n"
+	  "spearka-connect watch: error: unrecognized arguments: b\n" },
 	{ "watch", "[\"-5\"]", false, -1,
 	  "{\"interval\": 1.0, \"once\": false, \"session\": \"-5\", \"state_dir\": \"/state\", \"tail\": 4000, \"url\": \"http://127.0.0.1:8765/mcp\"}",
 	  NULL,
@@ -623,14 +623,14 @@ static const struct parse_case parse_cases[] = {
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-configure [-h] [--check] [--yes] [--private DIR] [--no-private]\n"
-	  "                       [--state DIR] [--no-embed] [--output FILE]\n"
-	  "spear-configure: error: argument --state: expected one argument\n" },
+	  "usage: spearka-configure [-h] [--check] [--yes] [--private DIR] [--no-private]\n"
+	  "                         [--state DIR] [--no-embed] [--output FILE]\n"
+	  "spearka-configure: error: argument --state: expected one argument\n" },
 	{ "configure", "[\"-h\"]", false, 0,
 	  NULL,
 	  NULL,
-	  "usage: spear-configure [-h] [--check] [--yes] [--private DIR] [--no-private]\n"
-	  "                       [--state DIR] [--no-embed] [--output FILE]\n"
+	  "usage: spearka-configure [-h] [--check] [--yes] [--private DIR] [--no-private]\n"
+	  "                         [--state DIR] [--no-embed] [--output FILE]\n"
 	  "\n"
 	  "Write client/local.conf from what this machine has.\n"
 	  "\n"
@@ -638,9 +638,9 @@ static const struct parse_case parse_cases[] = {
 	  "  -h, --help     show this help message and exit\n"
 	  "  --check        say whether local.conf still matches; write nothing\n"
 	  "  --yes          replace a differing local.conf without asking\n"
-	  "  --private DIR  the private tree (default: a sibling spear-private/)\n"
+	  "  --private DIR  the private tree (default: a sibling spearka-private/)\n"
 	  "  --no-private   configure without a private tree\n"
-	  "  --state DIR    session state directory (default: $HOME/.local/state/spear)\n"
+	  "  --state DIR    session state directory (default: $HOME/.local/state/spearka)\n"
 	  "  --no-embed     leave the embedding host out\n"
 	  "  --output FILE\n",
 	  "" },
@@ -671,66 +671,66 @@ static const struct parse_case parse_cases[] = {
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-training preference-export [-h] --source SOURCE --output OUTPUT\n"
-	  "                                        [--profile {paired_dpo,unpaired_outcome}]\n"
-	  "                                        [--train-percent TRAIN_PERCENT]\n"
-	  "                                        [--validation-percent VALIDATION_PERCENT]\n"
-	  "                                        [--test-percent TEST_PERCENT]\n"
-	  "                                        [--max-approximate-tokens MAX_APPROXIMATE_TOKENS]\n"
-	  "                                        [--project PROJECT]\n"
-	  "                                        [--split {train,validation,test}]\n"
-	  "                                        [--superseded-memory-id SUPERSEDED_MEMORY_ID]\n"
-	  "                                        [--allow-external-web] [--dry-run]\n"
-	  "                                        [--report-only] [--rebuild-index]\n"
-	  "spear-training preference-export: error: argument --split: invalid choice: 'dev' (choose from 'train', 'validation', 'test')\n" },
+	  "usage: spearka-training preference-export [-h] --source SOURCE --output OUTPUT\n"
+	  "                                          [--profile {paired_dpo,unpaired_outcome}]\n"
+	  "                                          [--train-percent TRAIN_PERCENT]\n"
+	  "                                          [--validation-percent VALIDATION_PERCENT]\n"
+	  "                                          [--test-percent TEST_PERCENT]\n"
+	  "                                          [--max-approximate-tokens MAX_APPROXIMATE_TOKENS]\n"
+	  "                                          [--project PROJECT]\n"
+	  "                                          [--split {train,validation,test}]\n"
+	  "                                          [--superseded-memory-id SUPERSEDED_MEMORY_ID]\n"
+	  "                                          [--allow-external-web] [--dry-run]\n"
+	  "                                          [--report-only] [--rebuild-index]\n"
+	  "spearka-training preference-export: error: argument --split: invalid choice: 'dev' (choose from 'train', 'validation', 'test')\n" },
 	{ "preference", "[\"--output\", \"o\"]", false, 2,
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-training preference-export [-h] --source SOURCE --output OUTPUT\n"
-	  "                                        [--profile {paired_dpo,unpaired_outcome}]\n"
-	  "                                        [--train-percent TRAIN_PERCENT]\n"
-	  "                                        [--validation-percent VALIDATION_PERCENT]\n"
-	  "                                        [--test-percent TEST_PERCENT]\n"
-	  "                                        [--max-approximate-tokens MAX_APPROXIMATE_TOKENS]\n"
-	  "                                        [--project PROJECT]\n"
-	  "                                        [--split {train,validation,test}]\n"
-	  "                                        [--superseded-memory-id SUPERSEDED_MEMORY_ID]\n"
-	  "                                        [--allow-external-web] [--dry-run]\n"
-	  "                                        [--report-only] [--rebuild-index]\n"
-	  "spear-training preference-export: error: the following arguments are required: --source\n" },
+	  "usage: spearka-training preference-export [-h] --source SOURCE --output OUTPUT\n"
+	  "                                          [--profile {paired_dpo,unpaired_outcome}]\n"
+	  "                                          [--train-percent TRAIN_PERCENT]\n"
+	  "                                          [--validation-percent VALIDATION_PERCENT]\n"
+	  "                                          [--test-percent TEST_PERCENT]\n"
+	  "                                          [--max-approximate-tokens MAX_APPROXIMATE_TOKENS]\n"
+	  "                                          [--project PROJECT]\n"
+	  "                                          [--split {train,validation,test}]\n"
+	  "                                          [--superseded-memory-id SUPERSEDED_MEMORY_ID]\n"
+	  "                                          [--allow-external-web] [--dry-run]\n"
+	  "                                          [--report-only] [--rebuild-index]\n"
+	  "spearka-training preference-export: error: the following arguments are required: --source\n" },
 	{ "preference", "[]", false, 2,
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-training preference-export [-h] --source SOURCE --output OUTPUT\n"
-	  "                                        [--profile {paired_dpo,unpaired_outcome}]\n"
-	  "                                        [--train-percent TRAIN_PERCENT]\n"
-	  "                                        [--validation-percent VALIDATION_PERCENT]\n"
-	  "                                        [--test-percent TEST_PERCENT]\n"
-	  "                                        [--max-approximate-tokens MAX_APPROXIMATE_TOKENS]\n"
-	  "                                        [--project PROJECT]\n"
-	  "                                        [--split {train,validation,test}]\n"
-	  "                                        [--superseded-memory-id SUPERSEDED_MEMORY_ID]\n"
-	  "                                        [--allow-external-web] [--dry-run]\n"
-	  "                                        [--report-only] [--rebuild-index]\n"
-	  "spear-training preference-export: error: the following arguments are required: --source, --output\n" },
+	  "usage: spearka-training preference-export [-h] --source SOURCE --output OUTPUT\n"
+	  "                                          [--profile {paired_dpo,unpaired_outcome}]\n"
+	  "                                          [--train-percent TRAIN_PERCENT]\n"
+	  "                                          [--validation-percent VALIDATION_PERCENT]\n"
+	  "                                          [--test-percent TEST_PERCENT]\n"
+	  "                                          [--max-approximate-tokens MAX_APPROXIMATE_TOKENS]\n"
+	  "                                          [--project PROJECT]\n"
+	  "                                          [--split {train,validation,test}]\n"
+	  "                                          [--superseded-memory-id SUPERSEDED_MEMORY_ID]\n"
+	  "                                          [--allow-external-web] [--dry-run]\n"
+	  "                                          [--report-only] [--rebuild-index]\n"
+	  "spearka-training preference-export: error: the following arguments are required: --source, --output\n" },
 	{ "preference", "[\"--source\", \"s\", \"--output\", \"o\", \"--max-approximate-tokens\", \"1e3\"]", false, 2,
 	  NULL,
 	  NULL,
 	  "",
-	  "usage: spear-training preference-export [-h] --source SOURCE --output OUTPUT\n"
-	  "                                        [--profile {paired_dpo,unpaired_outcome}]\n"
-	  "                                        [--train-percent TRAIN_PERCENT]\n"
-	  "                                        [--validation-percent VALIDATION_PERCENT]\n"
-	  "                                        [--test-percent TEST_PERCENT]\n"
-	  "                                        [--max-approximate-tokens MAX_APPROXIMATE_TOKENS]\n"
-	  "                                        [--project PROJECT]\n"
-	  "                                        [--split {train,validation,test}]\n"
-	  "                                        [--superseded-memory-id SUPERSEDED_MEMORY_ID]\n"
-	  "                                        [--allow-external-web] [--dry-run]\n"
-	  "                                        [--report-only] [--rebuild-index]\n"
-	  "spear-training preference-export: error: argument --max-approximate-tokens: invalid int value: '1e3'\n" },
+	  "usage: spearka-training preference-export [-h] --source SOURCE --output OUTPUT\n"
+	  "                                          [--profile {paired_dpo,unpaired_outcome}]\n"
+	  "                                          [--train-percent TRAIN_PERCENT]\n"
+	  "                                          [--validation-percent VALIDATION_PERCENT]\n"
+	  "                                          [--test-percent TEST_PERCENT]\n"
+	  "                                          [--max-approximate-tokens MAX_APPROXIMATE_TOKENS]\n"
+	  "                                          [--project PROJECT]\n"
+	  "                                          [--split {train,validation,test}]\n"
+	  "                                          [--superseded-memory-id SUPERSEDED_MEMORY_ID]\n"
+	  "                                          [--allow-external-web] [--dry-run]\n"
+	  "                                          [--report-only] [--rebuild-index]\n"
+	  "spearka-training preference-export: error: argument --max-approximate-tokens: invalid int value: '1e3'\n" },
 	{ "standards", "[\"--profile\", \"reds\", \"out\"]", false, -1,
 	  "{\"out\": \"out\", \"profile\": \"reds\", \"store\": null}",
 	  NULL,
@@ -1227,23 +1227,23 @@ static const struct parse_case parse_cases[] = {
 
 static const struct text_case text_cases[] = {
 	{ "supervisor", false, NULL,
-	  "usage: spear-supervisor [-h] [--state-dir STATE_DIR] [--url URL]\n"
-	  "                        [--interval INTERVAL] [--step] [--run] [--status]\n"
-	  "                        [--journal] [--review {accept,refuse}]\n"
-	  "                        [--reviewer {predicate,local,openai}]\n"
-	  "                        [--api-base API_BASE] [--repair {local,openai}]\n"
-	  "                        [--model MODEL] [--stop]\n"
-	  "                        plan\n" },
+	  "usage: spearka-supervisor [-h] [--state-dir STATE_DIR] [--url URL]\n"
+	  "                          [--interval INTERVAL] [--step] [--run] [--status]\n"
+	  "                          [--journal] [--review {accept,refuse}]\n"
+	  "                          [--reviewer {predicate,local,openai}]\n"
+	  "                          [--api-base API_BASE] [--repair {local,openai}]\n"
+	  "                          [--model MODEL] [--stop]\n"
+	  "                          plan\n" },
 	{ "supervisor", true, NULL,
-	  "usage: spear-supervisor [-h] [--state-dir STATE_DIR] [--url URL]\n"
-	  "                        [--interval INTERVAL] [--step] [--run] [--status]\n"
-	  "                        [--journal] [--review {accept,refuse}]\n"
-	  "                        [--reviewer {predicate,local,openai}]\n"
-	  "                        [--api-base API_BASE] [--repair {local,openai}]\n"
-	  "                        [--model MODEL] [--stop]\n"
-	  "                        plan\n"
+	  "usage: spearka-supervisor [-h] [--state-dir STATE_DIR] [--url URL]\n"
+	  "                          [--interval INTERVAL] [--step] [--run] [--status]\n"
+	  "                          [--journal] [--review {accept,refuse}]\n"
+	  "                          [--reviewer {predicate,local,openai}]\n"
+	  "                          [--api-base API_BASE] [--repair {local,openai}]\n"
+	  "                          [--model MODEL] [--stop]\n"
+	  "                          plan\n"
 	  "\n"
-	  "Drive an operator-authored plan over a bridge-driven SPEAR session, one\n"
+	  "Drive an operator-authored plan over a bridge-driven SPEARKA session, one\n"
 	  "authorized item at a time.\n"
 	  "\n"
 	  "positional arguments:\n"
@@ -1263,54 +1263,54 @@ static const struct text_case text_cases[] = {
 	  "  --reviewer {predicate,local,openai}\n"
 	  "                        who judges a finished turn: the plan's own predicate\n"
 	  "                        (default), the local model at --api-base\n"
-	  "                        (SPEAR_API_BASE), or the OpenAI API with an operator-\n"
-	  "                        configured key (SPEAR_SUPERVISOR_OPENAI_API_KEY --\n"
-	  "                        transmits the selected evidence to OpenAI, separate\n"
-	  "                        API usage); an unavailable review parks the item for\n"
-	  "                        the operator\n"
+	  "                        (SPEARKA_API_BASE), or the OpenAI API with an\n"
+	  "                        operator-configured key\n"
+	  "                        (SPEARKA_SUPERVISOR_OPENAI_API_KEY -- transmits the\n"
+	  "                        selected evidence to OpenAI, separate API usage); an\n"
+	  "                        unavailable review parks the item for the operator\n"
 	  "  --api-base API_BASE   the local OpenAI-compatible endpoint for --reviewer\n"
-	  "                        local (default SPEAR_API_BASE)\n"
+	  "                        local (default SPEARKA_API_BASE)\n"
 	  "  --repair {local,openai}\n"
 	  "                        the bounded-recovery repair architect for opt-in items\n"
 	  "                        (max_attempts > 1): 'local' asks the operator's own\n"
-	  "                        loopback endpoint (--api-base / SPEAR_API_BASE,\n"
+	  "                        loopback endpoint (--api-base / SPEARKA_API_BASE,\n"
 	  "                        --model) for one scoped corrective instruction per\n"
 	  "                        eligible failure -- no credential, no cloud, same\n"
 	  "                        explicit-model rules as --reviewer local. 'openai'\n"
 	  "                        asks the explicitly selected API provider\n"
-	  "                        (SPEAR_SUPERVISOR_OPENAI_API_KEY in the controller's\n"
+	  "                        (SPEARKA_SUPERVISOR_OPENAI_API_KEY in the controller's\n"
 	  "                        environment, model via --model or\n"
-	  "                        SPEAR_SUPERVISOR_OPENAI_MODEL; a minimal redacted\n"
+	  "                        SPEARKA_SUPERVISOR_OPENAI_MODEL; a minimal redacted\n"
 	  "                        projection of the failed turn's evidence is\n"
 	  "                        transmitted off the machine, with separate API usage).\n"
 	  "                        Without it, or for any item that did not opt in, no\n"
 	  "                        retry is ever requested.\n"
 	  "  --model MODEL         the model the endpoint serves (--reviewer local) or\n"
 	  "                        the model called against the API (--reviewer openai:\n"
-	  "                        SPEAR_SUPERVISOR_OPENAI_MODEL when not given)\n"
+	  "                        SPEARKA_SUPERVISOR_OPENAI_MODEL when not given)\n"
 	  "  --stop                record an explicit operator stop\n" },
 	{ "bridge", false, NULL,
-	  "usage: spear-bridge [-h] [--host HOST] [--port PORT] [--root ROOT]\n"
-	  "                    [--spear-arg SPEAR_ARG] [--allow-arg ALLOW_ARG]\n"
-	  "                    [--state-dir STATE_DIR] [--allow-origin ALLOW_ORIGIN]\n"
-	  "                    [--launcher LAUNCHER]\n"
-	  "                    [--thinking {unrestricted,off,bounded}]\n"
-	  "                    [--thinking-budget THINKING_BUDGET] [--new-token]\n"
-	  "                    [--event-group EVENT_GROUP]\n"
-	  "                    [--event-callback-host EVENT_CALLBACK_HOST]\n"
-	  "                    [--event-allow-private] [--event-ca-file EVENT_CA_FILE]\n" },
+	  "usage: spearka-bridge [-h] [--host HOST] [--port PORT] [--root ROOT]\n"
+	  "                      [--spearka-arg SPEARKA_ARG] [--allow-arg ALLOW_ARG]\n"
+	  "                      [--state-dir STATE_DIR] [--allow-origin ALLOW_ORIGIN]\n"
+	  "                      [--launcher LAUNCHER]\n"
+	  "                      [--thinking {unrestricted,off,bounded}]\n"
+	  "                      [--thinking-budget THINKING_BUDGET] [--new-token]\n"
+	  "                      [--event-group EVENT_GROUP]\n"
+	  "                      [--event-callback-host EVENT_CALLBACK_HOST]\n"
+	  "                      [--event-allow-private] [--event-ca-file EVENT_CA_FILE]\n" },
 	{ "bridge", true, NULL,
-	  "usage: spear-bridge [-h] [--host HOST] [--port PORT] [--root ROOT]\n"
-	  "                    [--spear-arg SPEAR_ARG] [--allow-arg ALLOW_ARG]\n"
-	  "                    [--state-dir STATE_DIR] [--allow-origin ALLOW_ORIGIN]\n"
-	  "                    [--launcher LAUNCHER]\n"
-	  "                    [--thinking {unrestricted,off,bounded}]\n"
-	  "                    [--thinking-budget THINKING_BUDGET] [--new-token]\n"
-	  "                    [--event-group EVENT_GROUP]\n"
-	  "                    [--event-callback-host EVENT_CALLBACK_HOST]\n"
-	  "                    [--event-allow-private] [--event-ca-file EVENT_CA_FILE]\n"
+	  "usage: spearka-bridge [-h] [--host HOST] [--port PORT] [--root ROOT]\n"
+	  "                      [--spearka-arg SPEARKA_ARG] [--allow-arg ALLOW_ARG]\n"
+	  "                      [--state-dir STATE_DIR] [--allow-origin ALLOW_ORIGIN]\n"
+	  "                      [--launcher LAUNCHER]\n"
+	  "                      [--thinking {unrestricted,off,bounded}]\n"
+	  "                      [--thinking-budget THINKING_BUDGET] [--new-token]\n"
+	  "                      [--event-group EVENT_GROUP]\n"
+	  "                      [--event-callback-host EVENT_CALLBACK_HOST]\n"
+	  "                      [--event-allow-private] [--event-ca-file EVENT_CA_FILE]\n"
 	  "\n"
-	  "A SPEAR session driven over MCP, for an assistant that is not SPEAR.\n"
+	  "A SPEARKA session driven over MCP, for an assistant that is not SPEARKA.\n"
 	  "\n"
 	  "options:\n"
 	  "  -h, --help            show this help message and exit\n"
@@ -1318,10 +1318,10 @@ static const struct text_case text_cases[] = {
 	  "  --port PORT\n"
 	  "  --root ROOT           a directory sessions may run in (repeatable; default:\n"
 	  "                        the current directory)\n"
-	  "  --spear-arg SPEAR_ARG\n"
-	  "                        a spear-chat argument given to every session\n"
+	  "  --spearka-arg SPEARKA_ARG\n"
+	  "                        a spearka-chat argument given to every session\n"
 	  "  --allow-arg ALLOW_ARG\n"
-	  "                        a spear-chat flag a client may add (repeatable)\n"
+	  "                        a spearka-chat flag a client may add (repeatable)\n"
 	  "  --state-dir STATE_DIR\n"
 	  "  --allow-origin ALLOW_ORIGIN\n"
 	  "                        an Origin a request may carry besides ChatGPT's\n"
@@ -1329,7 +1329,7 @@ static const struct text_case text_cases[] = {
 	  "  --launcher LAUNCHER\n"
 	  "  --thinking {unrestricted,off,bounded}\n"
 	  "                        the thinking profile of every session (default:\n"
-	  "                        SPEAR_THINKING, else unrestricted)\n"
+	  "                        SPEARKA_THINKING, else unrestricted)\n"
 	  "  --thinking-budget THINKING_BUDGET\n"
 	  "                        reasoning tokens per model call, with --thinking\n"
 	  "                        bounded\n"
@@ -1349,22 +1349,23 @@ static const struct text_case text_cases[] = {
 	  "                        test receivers only: the CA their certificate is\n"
 	  "                        checked against\n" },
 	{ "bridge", true, "60",
-	  "usage: spear-bridge [-h] [--host HOST] [--port PORT]\n"
-	  "                    [--root ROOT] [--spear-arg SPEAR_ARG]\n"
-	  "                    [--allow-arg ALLOW_ARG]\n"
-	  "                    [--state-dir STATE_DIR]\n"
-	  "                    [--allow-origin ALLOW_ORIGIN]\n"
-	  "                    [--launcher LAUNCHER]\n"
-	  "                    [--thinking {unrestricted,off,bounded}]\n"
-	  "                    [--thinking-budget THINKING_BUDGET]\n"
-	  "                    [--new-token]\n"
-	  "                    [--event-group EVENT_GROUP]\n"
-	  "                    [--event-callback-host EVENT_CALLBACK_HOST]\n"
-	  "                    [--event-allow-private]\n"
-	  "                    [--event-ca-file EVENT_CA_FILE]\n"
+	  "usage: spearka-bridge [-h] [--host HOST] [--port PORT]\n"
+	  "                      [--root ROOT]\n"
+	  "                      [--spearka-arg SPEARKA_ARG]\n"
+	  "                      [--allow-arg ALLOW_ARG]\n"
+	  "                      [--state-dir STATE_DIR]\n"
+	  "                      [--allow-origin ALLOW_ORIGIN]\n"
+	  "                      [--launcher LAUNCHER]\n"
+	  "                      [--thinking {unrestricted,off,bounded}]\n"
+	  "                      [--thinking-budget THINKING_BUDGET]\n"
+	  "                      [--new-token]\n"
+	  "                      [--event-group EVENT_GROUP]\n"
+	  "                      [--event-callback-host EVENT_CALLBACK_HOST]\n"
+	  "                      [--event-allow-private]\n"
+	  "                      [--event-ca-file EVENT_CA_FILE]\n"
 	  "\n"
-	  "A SPEAR session driven over MCP, for an assistant that is\n"
-	  "not SPEAR.\n"
+	  "A SPEARKA session driven over MCP, for an assistant that\n"
+	  "is not SPEARKA.\n"
 	  "\n"
 	  "options:\n"
 	  "  -h, --help            show this help message and exit\n"
@@ -1373,12 +1374,12 @@ static const struct text_case text_cases[] = {
 	  "  --root ROOT           a directory sessions may run in\n"
 	  "                        (repeatable; default: the current\n"
 	  "                        directory)\n"
-	  "  --spear-arg SPEAR_ARG\n"
-	  "                        a spear-chat argument given to\n"
+	  "  --spearka-arg SPEARKA_ARG\n"
+	  "                        a spearka-chat argument given to\n"
 	  "                        every session\n"
 	  "  --allow-arg ALLOW_ARG\n"
-	  "                        a spear-chat flag a client may add\n"
-	  "                        (repeatable)\n"
+	  "                        a spearka-chat flag a client may\n"
+	  "                        add (repeatable)\n"
 	  "  --state-dir STATE_DIR\n"
 	  "  --allow-origin ALLOW_ORIGIN\n"
 	  "                        an Origin a request may carry\n"
@@ -1386,8 +1387,9 @@ static const struct text_case text_cases[] = {
 	  "  --launcher LAUNCHER\n"
 	  "  --thinking {unrestricted,off,bounded}\n"
 	  "                        the thinking profile of every\n"
-	  "                        session (default: SPEAR_THINKING,\n"
-	  "                        else unrestricted)\n"
+	  "                        session (default:\n"
+	  "                        SPEARKA_THINKING, else\n"
+	  "                        unrestricted)\n"
 	  "  --thinking-budget THINKING_BUDGET\n"
 	  "                        reasoning tokens per model call,\n"
 	  "                        with --thinking bounded\n"
@@ -1411,10 +1413,10 @@ static const struct text_case text_cases[] = {
 	  "                        test receivers only: the CA their\n"
 	  "                        certificate is checked against\n" },
 	{ "training", true, NULL,
-	  "usage: spear-training [-h]\n"
-	  "                      {readiness,freeze,inspect-bundle,validate-bundle} ...\n"
+	  "usage: spearka-training [-h]\n"
+	  "                        {readiness,freeze,inspect-bundle,validate-bundle} ...\n"
 	  "\n"
-	  "Inspect readiness and freeze governed SPEAR training bundles.\n"
+	  "Inspect readiness and freeze governed SPEARKA training bundles.\n"
 	  "\n"
 	  "positional arguments:\n"
 	  "  {readiness,freeze,inspect-bundle,validate-bundle}\n"
@@ -1437,9 +1439,9 @@ static const struct text_case text_cases[] = {
 	  "                 [--report]\n"
 	  "\n"
 	  "CLI runner for real local-model trials and deterministic manifest output. The\n"
-	  "``--real`` path launches the normal ``spear-chat`` CLI in an isolated fixture.\n"
-	  "It therefore exercises the configured ModelBackend and security boundary; it\n"
-	  "never imports a fake provider. ``--smoke`` only validates\n"
+	  "``--real`` path launches the normal ``spearka-chat`` CLI in an isolated\n"
+	  "fixture. It therefore exercises the configured ModelBackend and security\n"
+	  "boundary; it never imports a fake provider. ``--smoke`` only validates\n"
 	  "fixture/manifest/report plumbing and is not a quality measurement.\n"
 	  "\n"
 	  "options:\n"
@@ -1461,7 +1463,7 @@ static const struct text_case text_cases[] = {
 	  "                 [--task TASKS] [--repetitions REPETITIONS] [--output OUTPUT] [--real] [--smoke] [--timeout TIMEOUT]\n"
 	  "                 [--acceptance-timeout ACCEPTANCE_TIMEOUT] [--resume] [--report]\n"
 	  "\n"
-	  "CLI runner for real local-model trials and deterministic manifest output. The ``--real`` path launches the normal ``spear-chat``\n"
+	  "CLI runner for real local-model trials and deterministic manifest output. The ``--real`` path launches the normal ``spearka-chat``\n"
 	  "CLI in an isolated fixture. It therefore exercises the configured ModelBackend and security boundary; it never imports a fake\n"
 	  "provider. ``--smoke`` only validates fixture/manifest/report plumbing and is not a quality measurement.\n"
 	  "\n"
@@ -1479,11 +1481,11 @@ static const struct text_case text_cases[] = {
 	  "  --resume\n"
 	  "  --report              aggregate an existing manifest in --output\n" },
 	{ "watch", true, NULL,
-	  "usage: spear-connect watch [-h] [--state-dir STATE_DIR] [--url URL]\n"
-	  "                           [--interval INTERVAL] [--tail TAIL] [--once]\n"
-	  "                           [session]\n"
+	  "usage: spearka-connect watch [-h] [--state-dir STATE_DIR] [--url URL]\n"
+	  "                             [--interval INTERVAL] [--tail TAIL] [--once]\n"
+	  "                             [session]\n"
 	  "\n"
-	  "Follow a SPEAR session started from ChatGPT (read-only).\n"
+	  "Follow a SPEARKA session started from ChatGPT (read-only).\n"
 	  "\n"
 	  "positional arguments:\n"
 	  "  session               a bridge session id; default: the newest running one,\n"
@@ -1498,8 +1500,8 @@ static const struct text_case text_cases[] = {
 	  "                        all)\n"
 	  "  --once                print what is there, then stop\n" },
 	{ "configure", true, NULL,
-	  "usage: spear-configure [-h] [--check] [--yes] [--private DIR] [--no-private]\n"
-	  "                       [--state DIR] [--no-embed] [--output FILE]\n"
+	  "usage: spearka-configure [-h] [--check] [--yes] [--private DIR] [--no-private]\n"
+	  "                         [--state DIR] [--no-embed] [--output FILE]\n"
 	  "\n"
 	  "Write client/local.conf from what this machine has.\n"
 	  "\n"
@@ -1507,9 +1509,9 @@ static const struct text_case text_cases[] = {
 	  "  -h, --help     show this help message and exit\n"
 	  "  --check        say whether local.conf still matches; write nothing\n"
 	  "  --yes          replace a differing local.conf without asking\n"
-	  "  --private DIR  the private tree (default: a sibling spear-private/)\n"
+	  "  --private DIR  the private tree (default: a sibling spearka-private/)\n"
 	  "  --no-private   configure without a private tree\n"
-	  "  --state DIR    session state directory (default: $HOME/.local/state/spear)\n"
+	  "  --state DIR    session state directory (default: $HOME/.local/state/spearka)\n"
 	  "  --no-embed     leave the embedding host out\n"
 	  "  --output FILE\n" },
 	{ "corpora", true, NULL,
@@ -1528,19 +1530,19 @@ static const struct text_case text_cases[] = {
 	  "  --inherit-registry INHERIT_REGISTRY\n"
 	  "                        registry carried by the base image\n" },
 	{ "preference", false, NULL,
-	  "usage: spear-training preference-export [-h] --source SOURCE --output OUTPUT\n"
-	  "                                        [--profile {paired_dpo,unpaired_outcome}]\n"
-	  "                                        [--train-percent TRAIN_PERCENT]\n"
-	  "                                        [--validation-percent VALIDATION_PERCENT]\n"
-	  "                                        [--test-percent TEST_PERCENT]\n"
-	  "                                        [--max-approximate-tokens MAX_APPROXIMATE_TOKENS]\n"
-	  "                                        [--project PROJECT]\n"
-	  "                                        [--split {train,validation,test}]\n"
-	  "                                        [--superseded-memory-id SUPERSEDED_MEMORY_ID]\n"
-	  "                                        [--allow-external-web] [--dry-run]\n"
-	  "                                        [--report-only] [--rebuild-index]\n" },
+	  "usage: spearka-training preference-export [-h] --source SOURCE --output OUTPUT\n"
+	  "                                          [--profile {paired_dpo,unpaired_outcome}]\n"
+	  "                                          [--train-percent TRAIN_PERCENT]\n"
+	  "                                          [--validation-percent VALIDATION_PERCENT]\n"
+	  "                                          [--test-percent TEST_PERCENT]\n"
+	  "                                          [--max-approximate-tokens MAX_APPROXIMATE_TOKENS]\n"
+	  "                                          [--project PROJECT]\n"
+	  "                                          [--split {train,validation,test}]\n"
+	  "                                          [--superseded-memory-id SUPERSEDED_MEMORY_ID]\n"
+	  "                                          [--allow-external-web] [--dry-run]\n"
+	  "                                          [--report-only] [--rebuild-index]\n" },
 	{ "preference", false, "40",
-	  "usage: spear-training preference-export\n"
+	  "usage: spearka-training preference-export\n"
 	  "       [-h] --source SOURCE --output\n"
 	  "       OUTPUT\n"
 	  "       [--profile {paired_dpo,unpaired_outcome}]\n"
@@ -1564,7 +1566,7 @@ static const struct text_case text_cases[] = {
 	  "  -h, --help            show this help message and exit\n"
 	  "  --profile {public,reds,private}\n"
 	  "  --store STORE         the normative store (default:\n"
-	  "                        $SPEAR_STATE_DIR/standards)\n" },
+	  "                        $SPEARKA_STATE_DIR/standards)\n" },
 	{ "tool", false, NULL,
 	  "usage: tool [-h] [-v] [-q] [-x] [-o FILE] [--version] [--color | --no-color]\n"
 	  "            [--level LEVEL] [--pair LOW HIGH] [--maybe [MAYBE]]\n"
@@ -1813,9 +1815,9 @@ static const struct text_case text_cases[] = {
 static Args *supervisor_parser(void)
 {
 	Args *p = PARSER(
-		.prog = "spear-supervisor",
+		.prog = "spearka-supervisor",
 		.description = "Drive an operator-authored plan over a bridge-driven "
-			       "SPEAR session, one authorized item at a time.");
+			       "SPEARKA session, one authorized item at a time.");
 
 	ARG(p, "plan", .help = "the operator's plan JSON document");
 	ARG(p, "--state-dir", .dflt = spv_str("/state"));
@@ -1832,28 +1834,28 @@ static Args *supervisor_parser(void)
 	    .choices = Args::choices("predicate", "local", "openai", NULL),
 	    .help = "who judges a finished turn: the plan's own "
 		    "predicate (default), the local model at "
-		    "--api-base (SPEAR_API_BASE), or the OpenAI "
+		    "--api-base (SPEARKA_API_BASE), or the OpenAI "
 		    "API with an operator-configured key "
-		    "(SPEAR_SUPERVISOR_OPENAI_API_KEY -- transmits "
+		    "(SPEARKA_SUPERVISOR_OPENAI_API_KEY -- transmits "
 		    "the selected evidence to OpenAI, separate "
 		    "API usage); an unavailable review parks the "
 		    "item for the operator");
 	ARG(p, "--api-base",
 	    .help = "the local OpenAI-compatible endpoint for "
-		    "--reviewer local (default SPEAR_API_BASE)");
+		    "--reviewer local (default SPEARKA_API_BASE)");
 	ARG(p, "--repair", .choices = Args::choices("local", "openai", NULL),
 	    .help = "the bounded-recovery repair architect for "
 		    "opt-in items (max_attempts > 1): 'local' "
 		    "asks the operator's own loopback endpoint "
-		    "(--api-base / SPEAR_API_BASE, --model) for "
+		    "(--api-base / SPEARKA_API_BASE, --model) for "
 		    "one scoped corrective instruction per "
 		    "eligible failure -- no credential, no cloud, "
 		    "same explicit-model rules as --reviewer "
 		    "local. 'openai' asks the explicitly "
 		    "selected API provider "
-		    "(SPEAR_SUPERVISOR_OPENAI_API_KEY in the "
+		    "(SPEARKA_SUPERVISOR_OPENAI_API_KEY in the "
 		    "controller's environment, model via --model "
-		    "or SPEAR_SUPERVISOR_OPENAI_MODEL; a minimal "
+		    "or SPEARKA_SUPERVISOR_OPENAI_MODEL; a minimal "
 		    "redacted projection of the failed turn's "
 		    "evidence is transmitted off the machine, "
 		    "with separate API usage). Without it, or "
@@ -1862,7 +1864,7 @@ static Args *supervisor_parser(void)
 	ARG(p, "--model",
 	    .help = "the model the endpoint serves (--reviewer "
 		    "local) or the model called against the API "
-		    "(--reviewer openai: SPEAR_SUPERVISOR_OPENAI_"
+		    "(--reviewer openai: SPEARKA_SUPERVISOR_OPENAI_"
 		    "MODEL when not given)");
 	FLAG(p, "--stop", .help = "record an explicit operator stop");
 
@@ -1878,23 +1880,23 @@ static Args *supervisor_parser(void)
 static Args *bridge_parser(void)
 {
 	Args *p = PARSER(
-		.prog = "spear-bridge",
-		.description = "A SPEAR session driven over MCP, for an assistant that is not SPEAR.");
+		.prog = "spearka-bridge",
+		.description = "A SPEARKA session driven over MCP, for an assistant that is not SPEARKA.");
 
 	ARG(p, "--host", .dflt = spv_str("127.0.0.1"));
 	ARG(p, "--port", .dflt = spv_int(8765), .type = &sp_args_type_int);
 	LIST(p, "--root", .help = "a directory sessions may run in (repeatable; "
 				  "default: the current directory)");
-	LIST(p, "--spear-arg", .help = "a spear-chat argument given to every session");
+	LIST(p, "--spearka-arg", .help = "a spearka-chat argument given to every session");
 	ARG(p, "--allow-arg", .action = SP_ARGS_APPEND,
-	    .help = "a spear-chat flag a client may add (repeatable)");
+	    .help = "a spearka-chat flag a client may add (repeatable)");
 	ARG(p, "--state-dir", .dflt = spv_str("/app"));
 	LIST(p, "--allow-origin", .help = "an Origin a request may carry besides ChatGPT's "
 					  "(repeatable)");
-	ARG(p, "--launcher", .dflt = spv_str("/app/spear-chat.sh"));
+	ARG(p, "--launcher", .dflt = spv_str("/app/spearka-chat.sh"));
 	ARG(p, "--thinking", .choices = Args::choices("unrestricted", "off", "bounded", NULL),
 	    .help = "the thinking profile of every session (default: "
-		    "SPEAR_THINKING, else unrestricted)");
+		    "SPEARKA_THINKING, else unrestricted)");
 	ARG(p, "--thinking-budget", .type = &sp_args_type_int,
 	    .help = "reasoning tokens per model call, with --thinking bounded");
 	FLAG(p, "--new-token", .help = "replace the stored token (invalidates the old URL)");
@@ -1922,8 +1924,8 @@ static Args *training_parser(void)
 {
 	static const char *const names[] = { "readiness", "freeze" };
 	Args *p = PARSER(
-		.prog = "spear-training",
-		.description = "Inspect readiness and freeze governed SPEAR training bundles.");
+		.prog = "spearka-training",
+		.description = "Inspect readiness and freeze governed SPEARKA training bundles.");
 	struct sp_args_arg *sub = Args::add_subparsers(
 		p, SP_TEMP(struct sp_args_sub_opt, { .dest = "command", .required = true }));
 	Args *item;
@@ -1974,7 +1976,7 @@ static Args *runner_parser(void)
 		.description =
 			"CLI runner for real local-model trials and deterministic manifest output.\n"
 			"\n"
-			"The ``--real`` path launches the normal ``spear-chat`` CLI in an isolated\n"
+			"The ``--real`` path launches the normal ``spearka-chat`` CLI in an isolated\n"
 			"fixture.  It therefore exercises the configured ModelBackend and security\n"
 			"boundary; it never imports a fake provider.  ``--smoke`` only validates\n"
 			"fixture/manifest/report plumbing and is not a quality measurement.\n");
@@ -2006,8 +2008,8 @@ static Args *runner_parser(void)
 static Args *watch_parser(void)
 {
 	Args *p = PARSER(
-		.prog = "spear-connect watch",
-		.description = "Follow a SPEAR session started from ChatGPT (read-only).");
+		.prog = "spearka-connect watch",
+		.description = "Follow a SPEARKA session started from ChatGPT (read-only).");
 
 	ARG(p, "session", .nargs = SP_ARGS_NARGS_OPTIONAL,
 	    .help = "a bridge session id; default: "
@@ -2032,15 +2034,15 @@ static Args *watch_parser(void)
 static Args *configure_parser(void)
 {
 	Args *p = PARSER(
-		.prog = "spear-configure",
+		.prog = "spearka-configure",
 		.description = "Write client/local.conf from what this machine has.");
 
 	FLAG(p, "--check", .help = "say whether local.conf still matches; write nothing");
 	FLAG(p, "--yes", .help = "replace a differing local.conf without asking");
-	ARG(p, "--private", .help = "the private tree (default: a sibling spear-private/)",
+	ARG(p, "--private", .help = "the private tree (default: a sibling spearka-private/)",
 	    .metavar = "DIR");
 	FLAG(p, "--no-private", .help = "configure without a private tree");
-	ARG(p, "--state", .help = "session state directory (default: $HOME/.local/state/spear)",
+	ARG(p, "--state", .help = "session state directory (default: $HOME/.local/state/spearka)",
 	    .metavar = "DIR");
 	FLAG(p, "--no-embed", .help = "leave the embedding host out");
 	ARG(p, "--output", .dflt = spv_str("/app/local.conf"), .metavar = "FILE");
@@ -2078,8 +2080,8 @@ static Args *corpora_parser(void)
 static Args *preference_parser(void)
 {
 	Args *p = PARSER(
-		.prog = "spear-training preference-export",
-		.description = "Mine grounded preference data from canonical SPEAR episodes.");
+		.prog = "spearka-training preference-export",
+		.description = "Mine grounded preference data from canonical SPEARKA episodes.");
 
 	ARG(p, "--source", .required = true);
 	ARG(p, "--output", .required = true);
@@ -2113,7 +2115,7 @@ static Args *standards_parser(void)
 	ARG(p, "--profile", .choices = Args::choices("public", "reds", "private", NULL),
 	    .required = true);
 	ARG(p, "--store", .dflt_set = true,
-	    .help = "the normative store (default: $SPEAR_STATE_DIR/standards)");
+	    .help = "the normative store (default: $SPEARKA_STATE_DIR/standards)");
 	ARG(p, "out", .help = "directory to stage into (emptied first)");
 
 	return p;
@@ -2566,10 +2568,10 @@ static void test_errors(void)
 	SP_EXPECT_INT(Args::exit_code(), 2);
 	SP_EXPECT(!sp_err());
 	SP_EXPECT_STR(err,
-		      "usage: spear-connect watch [-h] [--state-dir STATE_DIR] [--url URL]\n"
-		      "                           [--interval INTERVAL] [--tail TAIL] [--once]\n"
-		      "                           [session]\n"
-		      "spear-connect watch: error: a session id is letters and digits\n");
+		      "usage: spearka-connect watch [-h] [--state-dir STATE_DIR] [--url URL]\n"
+		      "                             [--interval INTERVAL] [--tail TAIL] [--once]\n"
+		      "                             [session]\n"
+		      "spearka-connect watch: error: a session id is letters and digits\n");
 	unsetenv("COLUMNS");
 
 	SP_EXPECT(p->add("--once", NULL) == NULL);

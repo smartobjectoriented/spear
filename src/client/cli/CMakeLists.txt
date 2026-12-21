@@ -1,1 +1,1 @@
-spear_block(cli client)
+spearka_block(cli client)

@@ -1,0 +1,10 @@
+#!/bin/bash
+# Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
+#
+# The rules and skills of this image that apply to a corpus, as a tar of
+# Claude Code project files on stdout:
+#
+#     docker run --rm --entrypoint spearka-claude-export IMAGE --corpus NAME \
+#         | tar -x -C <project tree>
+
+exec /opt/spearka/bin/spearka-chat claude export "$@"

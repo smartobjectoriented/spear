@@ -2,7 +2,7 @@
 !include style.iuml
 left to right direction
 
-package "spear-chat" <<Frame>> {
+package "spearka-chat" <<Frame>> {
   class "chat.h" as chat_h << (H,#E0E0E0) header >> {
     + chat_main(int, char**) : int
     + chat_use_conversation(const char*, ConversationLock*) : int
@@ -54,7 +54,7 @@ package "cli" <<Frame>> {
   }
 }
 
-package "spear-chat setup" <<Frame>> {
+package "spearka-chat setup" <<Frame>> {
   class backend_select_choose_opts <<struct>> {
     + reader : backend_select_reader_fn
     + out : FILE*

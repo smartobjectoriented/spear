@@ -125,7 +125,7 @@ public:
 	/**
 	 * @brief Lists the credential files and directories present on this machine.
 	 *
-	 * SPEAR's own under its state directory, the usual stores of a home
+	 * SPEARKA's own under its state directory, the usual stores of a home
 	 * directory, and the operator-configured GitLab token file under both its
 	 * normalized and its resolved path.
 	 *

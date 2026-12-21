@@ -815,7 +815,7 @@ Vec *StandardOperator::bound_names()
 	"\n" \
 	"Embedding (the vector index; without one, search is lexical):\n" \
 	"  --offload [<host>]   embed on the GPU host: the one the corpora use\n" \
-	"                       (active-embed-remote.conf, ~/.config/spear) unless\n" \
+	"                       (active-embed-remote.conf, ~/.config/spearka) unless\n" \
 	"                       <host> names another. For a LICENSED_STANDARD this\n" \
 	"                       is also your consent to send its text there; it is\n" \
 	"                       recorded.\n" \
@@ -912,7 +912,7 @@ static const struct standard_commands_action standard_actions[] = {
 			      "[<packet-identity>]",
 	  "approve one candidate structure",
 	  "Records a person's verdict on a candidate register map, with the role of\n"
-	  "each field. spear-chat standard structure-review prints this command ready to\n"
+	  "each field. spearka-chat standard structure-review prints this command ready to\n"
 	  "run." },
 	{ "approval-history", "<id> <revision> [<candidate-id>]", "the recorded approvals",
 	  "Shows the recorded approval decisions, and whether they agree with the\n"
@@ -1013,7 +1013,7 @@ char *standard_commands_standard_help(const char *name)
  * @return "<mode>, completion <n> (<origin>)", or "UNAVAILABLE (<reason>)"
  *         when the store cannot read the settings; NULL with a pending error
  *         on failure.
- * @exception StandardConfigurationError when SPEAR_STANDARD_RETRIEVAL_MODE
+ * @exception StandardConfigurationError when SPEARKA_STANDARD_RETRIEVAL_MODE
  *            names no retrieval mode.
  */
 
@@ -1044,8 +1044,8 @@ char *standard_commands_retrieval_summary(StandardStore *store,
 	if (!mode)
 		return NULL;
 
-	env_completion = sp_strip(sp_env_get("SPEAR_STANDARD_EVIDENCE_COMPLETION", ""));
-	env_mode = sp_strip(sp_env_get("SPEAR_STANDARD_RETRIEVAL_MODE", ""));
+	env_completion = sp_strip(sp_env_get("SPEARKA_STANDARD_EVIDENCE_COMPLETION", ""));
+	env_mode = sp_strip(sp_env_get("SPEARKA_STANDARD_RETRIEVAL_MODE", ""));
 
 	if (*env_completion) {
 		if (sp_parse_int(env_completion, &completion))
@@ -1064,10 +1064,10 @@ char *standard_commands_retrieval_summary(StandardStore *store,
 	}
 
 	if (*env_mode)
-		overrides->push("SPEAR_STANDARD_RETRIEVAL_MODE");
+		overrides->push("SPEARKA_STANDARD_RETRIEVAL_MODE");
 
 	if (*env_completion)
-		overrides->push("SPEAR_STANDARD_EVIDENCE_COMPLETION");
+		overrides->push("SPEARKA_STANDARD_EVIDENCE_COMPLETION");
 
 	if (overrides->len)
 		origin = sp_fmt("overridden by %s", sp_join(", ", overrides));
@@ -1182,7 +1182,7 @@ static StandardVectorIndexManifest *build_vector_index(StandardOperator *op,
 	/* --offload with no host names the one the corpora embed on. */
 
 	if (choice->offload && sp_empty(opts.target)) {
-		opts.target = sp_strip(sp_env_get("SPEAR_STANDARD_EMBED_REMOTE", ""));
+		opts.target = sp_strip(sp_env_get("SPEARKA_STANDARD_EMBED_REMOTE", ""));
 
 		if (sp_empty(opts.target))
 			opts.target = embedding_remote_target();
@@ -1214,7 +1214,7 @@ static StandardVectorIndexManifest *build_vector_index(StandardOperator *op,
 	 */
 
 	if (sp_empty(embedder->target) && !choice->local &&
-	    sp_streq(sp_env_get("SPEAR_STANDARD_EMBED_DEVICE", "cpu"), "cpu")) {
+	    sp_streq(sp_env_get("SPEARKA_STANDARD_EMBED_DEVICE", "cpu"), "cpu")) {
 		*error = "not built: this would embed the corpus on this machine; pass "
 			 "--offload to embed it on the GPU host, or --local to embed it here";
 

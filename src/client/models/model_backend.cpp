@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * Provider boundary for SPEAR model turns.
+ * Provider boundary for SPEARKA model turns.
  *
  * This module knows nothing about tool execution, workspace policy, RAG,
  * persistence or UI. It translates a small canonical conversation to and
@@ -501,7 +501,7 @@ static ThinkingPolicy *thinking_from_env(void)
  * @return The backend; NULL with a pending error.
  * @exception ModelBackendConfigurationError when the thinking profile of the
  *            environment cannot be applied.
- * @exception ValueError when SPEAR_TEMP or SPEAR_MAX_TOKENS is not a number.
+ * @exception ValueError when SPEARKA_TEMP or SPEARKA_MAX_TOKENS is not a number.
  */
 
 OpenaiCompatibleBackend *OpenaiCompatibleBackend::create(OpenaiClient *client,
@@ -515,16 +515,16 @@ OpenaiCompatibleBackend *OpenaiCompatibleBackend::create(OpenaiClient *client,
 
 	self->client = client;
 	self->model = !sp_empty(opts->model) ? opts->model
-					      : sp_env_get("SPEAR_MODEL_NAME", "qwen4");
+					      : sp_env_get("SPEARKA_MODEL_NAME", "qwen4");
 
 	if (opts->temperature)
 		self->temperature = spv_as_float(opts->temperature, 0.0);
-	else if (env_float("SPEAR_TEMP", "0.25", &self->temperature) < 0)
+	else if (env_float("SPEARKA_TEMP", "0.25", &self->temperature) < 0)
 		return NULL;
 
 	if (opts->max_tokens)
 		self->max_tokens = spv_as_int(opts->max_tokens, 0);
-	else if (env_int("SPEAR_MAX_TOKENS", "8192", &self->max_tokens) < 0)
+	else if (env_int("SPEARKA_MAX_TOKENS", "8192", &self->max_tokens) < 0)
 		return NULL;
 
 	self->sleep = opts->sleep_fn ? opts->sleep_fn : real_sleep;
@@ -544,7 +544,7 @@ OpenaiCompatibleBackend *OpenaiCompatibleBackend::create(OpenaiClient *client,
  * @brief The sampling fields sent with each request.
  *
  * Empty when the server's own configuration should apply, what a client that
- * states no sampling gets (SPEAR_SAMPLING=server). The agent core never comes
+ * states no sampling gets (SPEARKA_SAMPLING=server). The agent core never comes
  * here: its requests carry no sampling at all.
  *
  * @param self  The backend.
@@ -553,7 +553,7 @@ OpenaiCompatibleBackend *OpenaiCompatibleBackend::create(OpenaiClient *client,
 
 static sp_val *sampling(const OpenaiCompatibleBackend *self)
 {
-	if (sp_streq(sp_lower(sp_strip(sp_env_get("SPEAR_SAMPLING", ""))), "server"))
+	if (sp_streq(sp_lower(sp_strip(sp_env_get("SPEARKA_SAMPLING", ""))), "server"))
 		return spv_dict();
 
 	return spv_dict_of(
@@ -885,7 +885,7 @@ static int complete_chunk(void *ctx, sp_val *chunk)
  *
  * A server still loading its model (503 "loading") or not reachable yet is
  * waited for, 5 s at a time, up to 120 attempts; a 500 about an unparseable
- * tool call is retried three times, 1 s apart. Unless SPEAR_SAMPLING=server,
+ * tool call is retried three times, 1 s apart. Unless SPEARKA_SAMPLING=server,
  * the request carries the backend's temperature and the fixed sampling
  * fields, with thinking disabled.
  *
@@ -1368,12 +1368,12 @@ static sp_val *call_meter_result(struct call_meter *self, const char *finish, in
 /**
  * @brief Whether llama.cpp's per-token timings are asked for.
  *
- * @return false when SPEAR_TOKEN_TIMINGS is 0, off or no.
+ * @return false when SPEARKA_TOKEN_TIMINGS is 0, off or no.
  */
 
 static bool token_timings_requested(void)
 {
-	const char *value = sp_lower(sp_strip(sp_env_get("SPEAR_TOKEN_TIMINGS", "1")));
+	const char *value = sp_lower(sp_strip(sp_env_get("SPEARKA_TOKEN_TIMINGS", "1")));
 
 	return !sp_streq(value, "0") && !sp_streq(value, "off") && !sp_streq(value, "no");
 }
@@ -1495,7 +1495,7 @@ static int raw_chunk(void *ctx, sp_val *chunk)
  * server still loading its model is waited for without counting.
  *
  * Two additions change no token: the thinking profile's fields, and
- * llama.cpp's timings_per_token for the measurements (SPEAR_TOKEN_TIMINGS=0
+ * llama.cpp's timings_per_token for the measurements (SPEARKA_TOKEN_TIMINGS=0
  * leaves it out, for a server that refuses it). stop, polled at each chunk,
  * closes the stream, which frees the server's slot at once.
  *
@@ -2169,7 +2169,7 @@ static int relay_text(void *ctx, const char *text)
  *            environment is invalid or is "bounded", which this backend
  *            cannot apply, or when no client is given and no credential
  *            resolves.
- * @exception ValueError when SPEAR_MAX_TOKENS is not a number.
+ * @exception ValueError when SPEARKA_MAX_TOKENS is not a number.
  */
 
 AnthropicBackend *AnthropicBackend::create(AnthropicClient *client,
@@ -2188,7 +2188,7 @@ AnthropicBackend *AnthropicBackend::create(AnthropicClient *client,
 
 	if (opts->max_tokens)
 		self->max_tokens = spv_as_int(opts->max_tokens, 0);
-	else if (env_int("SPEAR_MAX_TOKENS", "8192", &self->max_tokens) < 0)
+	else if (env_int("SPEARKA_MAX_TOKENS", "8192", &self->max_tokens) < 0)
 		return NULL;
 
 	/*
@@ -2203,7 +2203,7 @@ AnthropicBackend *AnthropicBackend::create(AnthropicClient *client,
 
 	if (sp_streq(thinking->profile, "bounded"))
 		return static_cast<AnthropicBackend*>(sp_raise(&ModelBackendConfigurationError,
-				"SPEAR_THINKING=bounded is not supported by the Anthropic backend, "
+				"SPEARKA_THINKING=bounded is not supported by the Anthropic backend, "
 				"whose requests disable thinking: use off or unrestricted"));
 
 	self->thinking_label = "off (this backend disables thinking)";

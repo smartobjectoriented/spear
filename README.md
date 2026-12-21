@@ -1,22 +1,22 @@
-# SPEAR — Specification-driven Platform for Embedded Agentic Reasoning
+# SPEARKA — Specification-driven Platform for Embedded Agentic Reasoning with Knowledge and Adaptation
 
-[![Documentation](https://img.shields.io/badge/documentation-spear-blue)](https://spearka.org/doc/)
+[![Documentation](https://img.shields.io/badge/documentation-spearka-blue)](https://spearka.org/doc/)
 
 **📖 Full documentation: <https://spearka.org/doc/>**
 
-HEIG-VD/REDS. SPEAR is an engineering agent for **specified systems** — code
+HEIG-VD/REDS. SPEARKA is an engineering agent for **specified systems** — code
 that has to do what a standard, a specification or a datasheet requires.
 
 A specified system has two sources of truth: the specification says what is
 *required*, the code says what it *does*. A general coding agent merges them,
-and reports its own reading of a document as the document. SPEAR keeps them
+and reports its own reading of a document as the document. SPEARKA keeps them
 apart, and keeps the agent that changes the code apart from the evidence that
 judges the change:
 
-| Concern | In SPEAR |
+| Concern | In SPEARKA |
 |---|---|
 | agentic implementation | a standalone **coding core** — six tools, nothing else |
-| control and policy | **SpearHost**: every call classified, authorized and audited; Docker confines what runs |
+| control and policy | **SpearkaHost**: every call classified, authorized and audited; Docker confines what runs |
 | execution evidence | what each call actually did, recorded structurally |
 | normative reasoning | provisions of a bound standard, retrieved, identified and cited |
 | compliance evidence | deterministic source predicates and project-bound conformance checks — never a model's opinion |
@@ -36,7 +36,7 @@ explicitly granted network access.
              │                 │                 │
         coding core     normative runtime   normative pre-pass
              │                 │            constraint packet
-         SpearHost        provisions,       coding core + SpearHost
+         SpearkaHost        provisions,       coding core + SpearkaHost
              │            answer guards     final normative adjudication
              ▼                 ▼                 ▼
   VERIFIED / UNVERIFIED   cited answer,     composite verdict, e.g.
@@ -59,9 +59,9 @@ explicitly granted network access.
 With Docker and an OpenAI-compatible model endpoint:
 
 ```sh
-git clone https://github.com/spearka/spearka ~/spear
-cd ~/spear
-scripts/docker/build.sh          # spear:<version>-public: the harness, llama.cpp, the embedding model
+git clone https://github.com/spearka/spearka ~/spearka
+cd ~/spearka
+scripts/docker/build.sh          # spearka:<version>-public: the harness, llama.cpp, the embedding model
 ```
 
 Then run the image against your endpoint and your checkouts as
@@ -70,19 +70,19 @@ shows: its `docker run` line drops every capability and bounds memory and
 processes — the assistant's commands run directly in that container, which is
 what confines them.
 
-To run SPEAR natively — to change the harness, index your projects or bind
+To run SPEARKA natively — to change the harness, index your projects or bind
 your own standards — build it from the checkout. It is written in C++11; `make`
 is a thin front end to CMake:
 
 ```sh
 client/deploy/install.sh         # system packages, the build, llama-server, the embedding model
-make                             # or just the build: bin/spear-chat, spear-network-watch, spear-tools, spear-embed-server
+make                             # or just the build: bin/spearka-chat, spearka-network-watch, spearka-tools, spearka-embed-server
 make test                        # every test program, through ctest
 ```
 
 `make install` copies the programs to `/usr/local/bin` (`PREFIX`), and
-`make CMAKE_ARGS="..."` passes CMake options: `SPEAR_GC` (Boehm garbage
-collector, on), `SPEAR_BUILD_TESTS` (on), `SPEAR_WERROR` (off).
+`make CMAKE_ARGS="..."` passes CMake options: `SPEARKA_GC` (Boehm garbage
+collector, on), `SPEARKA_BUILD_TESTS` (on), `SPEARKA_WERROR` (off).
 [Installation](https://spearka.org/doc/start/installation.html)
 lists the packages and the rest.
 
@@ -97,7 +97,7 @@ lists the packages and the rest.
 | make a change a standard governs | [Mixed mode](https://spearka.org/doc/reasoning/mixed.html) |
 | read a verdict | [Evidence and verdicts](https://spearka.org/doc/reasoning/evidence.html) |
 | configure a project and its conformance checks | [Projects](https://spearka.org/doc/using/projects.html) |
-| use it day to day | [spear-chat](https://spearka.org/doc/using/usage.html) |
+| use it day to day | [spearka-chat](https://spearka.org/doc/using/usage.html) |
 | understand the confinement | [Security model](https://spearka.org/doc/harness/security_model.html) |
 | serve or fine-tune a model | [The model](https://spearka.org/doc/model/model.html) |
 
@@ -112,15 +112,15 @@ make -C doc html          # doc/build/html/index.html (pip install -r doc/requir
 | Directory | What it holds |
 |---|---|
 | `src/` | the code: the client (chat, the coding core and its control plane, the normative runtime, retrieval, the execution harness), the server programs and the common library |
-| `client/` | the client's tracked content: the launcher, the harness's knowledge layer (`client/knowledge`: rules, skills, benches), tool schemas, evaluation data and the configuration templates; the machine's configuration lives in `~/.config/spear`, its state in `~/.local/state/spear` |
+| `client/` | the client's tracked content: the launcher, the harness's knowledge layer (`client/knowledge`: rules, skills, benches), tool schemas, evaluation data and the configuration templates; the machine's configuration lives in `~/.config/spearka`, its state in `~/.local/state/spearka` |
 | `server/` | the generic inference server component (llama.cpp launcher, model fetch, embedding worker) |
 | `doc/` | the Sphinx documentation published at the link above |
 | `docker/`, `scripts/` | the container image and the release, configuration and image scripts |
-| `spear-chrome/` | SPEAR Chrome, the extension through which SPEAR drives your Chrome (Browser Use) |
+| `spearka-chrome/` | SPEARKA Chrome, the extension through which SPEARKA drives your Chrome (Browser Use) |
 
 ## Status
 
-SPEAR is research software from the [REDS institute](https://reds.heig-vd.ch)
+SPEARKA is research software from the [REDS institute](https://reds.heig-vd.ch)
 of HEIG-VD, in active development.
 Development happens on `main`; every minor version gets a long-lived
 `release/vX.Y` branch on which patch releases are tagged — see
@@ -129,7 +129,8 @@ and the [Releases page](https://github.com/spearka/spearka/releases).
 
 | Line | Branch | Latest release | Status |
 |------|--------|----------------|--------|
-| 0.6  | [`release/v0.6`](https://github.com/spearka/spearka/tree/release/v0.6) | [v0.6.4](https://github.com/spearka/spearka/releases/tag/v0.6.4) | Current stable |
+| 0.7  | [`release/v0.7`](https://github.com/spearka/spearka/tree/release/v0.7) | [v0.7.0](https://github.com/spearka/spearka/releases/tag/v0.7.0) | Current stable |
+| 0.6  | [`release/v0.6`](https://github.com/spearka/spearka/tree/release/v0.6) | [v0.6.4](https://github.com/spearka/spearka/releases/tag/v0.6.4) | Superseded |
 | 0.5  | [`release/v0.5`](https://github.com/spearka/spearka/tree/release/v0.5) | [v0.5.1](https://github.com/spearka/spearka/releases/tag/v0.5.1) | Superseded |
 | 0.4  | not published here | v0.4.0 | Superseded |
 | 0.3  | [`release/v0.3`](https://github.com/spearka/spearka/tree/release/v0.3) | [v0.3.0](https://github.com/spearka/spearka/releases/tag/v0.3.0) | Superseded |
@@ -137,8 +138,8 @@ and the [Releases page](https://github.com/spearka/spearka/releases).
 
 ## License and provenance
 
-SPEAR is licensed under the Apache License, Version 2.0 — see
-[LICENSE](LICENSE). The coding core is SPEAR's own module, built by porting
+SPEARKA is licensed under the Apache License, Version 2.0 — see
+[LICENSE](LICENSE). The coding core is SPEARKA's own module, built by porting
 parts of Hermes Agent (MIT); every copied or adapted file, with its upstream
 revision and license, is listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

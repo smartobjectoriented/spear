@@ -36,6 +36,8 @@ file read-only, without exposing a host shell. See :doc:`/using/usage`
 and :doc:`/harness/security_model`.
 
 The **SPEAR Server** provides inference and remote embedding services.
+What happens inside the served model, from a token down to the weights, is
+shown in :ref:`model_layers`.
 The agentic control logic stays in the client. The Tool Execution Host is
 the ``harness/`` component, whose concrete ``SpearHost`` class implements
 the coding core's ``Host`` interface. It is not the client/server boundary.

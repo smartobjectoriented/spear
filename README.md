@@ -1,8 +1,8 @@
 # SPEAR — Specification-driven Platform for Embedded Agentic Reasoning
 
-[![Documentation](https://img.shields.io/badge/documentation-spear-blue)](https://spearka.org/)
+[![Documentation](https://img.shields.io/badge/documentation-spear-blue)](https://spearka.org/doc/)
 
-**📖 Full documentation: <https://spearka.org/>**
+**📖 Full documentation: <https://spearka.org/doc/>**
 
 HEIG-VD/REDS. SPEAR is an engineering agent for **specified systems** — code
 that has to do what a standard, a specification or a datasheet requires.
@@ -65,7 +65,7 @@ scripts/docker/build.sh          # spear:<version>-public: the harness, llama.cp
 ```
 
 Then run the image against your endpoint and your checkouts as
-[Running the images](https://spearka.org/start/container_run.html)
+[Running the images](https://spearka.org/doc/start/container_run.html)
 shows: its `docker run` line drops every capability and bounds memory and
 processes — the assistant's commands run directly in that container, which is
 what confines them.
@@ -83,23 +83,23 @@ make test                        # every test program, through ctest
 `make install` copies the programs to `/usr/local/bin` (`PREFIX`), and
 `make CMAKE_ARGS="..."` passes CMake options: `SPEAR_GC` (Boehm garbage
 collector, on), `SPEAR_BUILD_TESTS` (on), `SPEAR_WERROR` (off).
-[Installation](https://spearka.org/start/installation.html)
+[Installation](https://spearka.org/doc/start/installation.html)
 lists the packages and the rest.
 
 ## Where to read what
 
 | If you want to | Read |
 |---|---|
-| run it | [Getting started](https://spearka.org/start/getting_started.html) |
-| understand the design | [Architecture](https://spearka.org/overview/architecture.html) |
-| change code with it | [Implementation mode](https://spearka.org/reasoning/implementation.html) |
-| bind a standard and ask about it | [Normative mode](https://spearka.org/reasoning/standards.html) |
-| make a change a standard governs | [Mixed mode](https://spearka.org/reasoning/mixed.html) |
-| read a verdict | [Evidence and verdicts](https://spearka.org/reasoning/evidence.html) |
-| configure a project and its conformance checks | [Projects](https://spearka.org/using/projects.html) |
-| use it day to day | [spear-chat](https://spearka.org/using/usage.html) |
-| understand the confinement | [Security model](https://spearka.org/harness/security_model.html) |
-| serve or fine-tune a model | [The model](https://spearka.org/model/model.html) |
+| run it | [Getting started](https://spearka.org/doc/start/getting_started.html) |
+| understand the design | [Architecture](https://spearka.org/doc/overview/architecture.html) |
+| change code with it | [Implementation mode](https://spearka.org/doc/reasoning/implementation.html) |
+| bind a standard and ask about it | [Normative mode](https://spearka.org/doc/reasoning/standards.html) |
+| make a change a standard governs | [Mixed mode](https://spearka.org/doc/reasoning/mixed.html) |
+| read a verdict | [Evidence and verdicts](https://spearka.org/doc/reasoning/evidence.html) |
+| configure a project and its conformance checks | [Projects](https://spearka.org/doc/using/projects.html) |
+| use it day to day | [spear-chat](https://spearka.org/doc/using/usage.html) |
+| understand the confinement | [Security model](https://spearka.org/doc/harness/security_model.html) |
+| serve or fine-tune a model | [The model](https://spearka.org/doc/model/model.html) |
 
 The documentation builds locally too:
 
@@ -124,7 +124,7 @@ SPEAR is research software from the [REDS institute](https://reds.heig-vd.ch)
 of HEIG-VD, in active development.
 Development happens on `main`; every minor version gets a long-lived
 `release/vX.Y` branch on which patch releases are tagged — see
-[Release process](https://spearka.org/contributing/release_process.html)
+[Release process](https://spearka.org/doc/contributing/release_process.html)
 and the [Releases page](https://github.com/spearka/spearka/releases).
 
 | Line | Branch | Latest release | Status |

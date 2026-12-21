@@ -1,3 +1,8 @@
+v0.7.1 (not released)
+
+	•	A tool call's line shows its whole command or argument, however long:
+		the terminal wraps it instead of cutting it at 90 columns.
+
 v0.7.0 (21 dec 2026)
 
 SPEAR becomes SPEARKA.

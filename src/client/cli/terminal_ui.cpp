@@ -1650,7 +1650,8 @@ void terminal_ui_close_tool_block(void)
  * @brief Prints a tool-use header.
  *
  * @param name   Tool label.
- * @param arg    What it was called with; cut to 90 visible characters.
+ * @param arg    What it was called with, shown whole: the terminal wraps a long
+ *               line, and the lines after the first are indented under it.
  * @param color  Colour of the bullet; NULL for TERMINAL_UI_C_OK.
  */
 
@@ -1671,8 +1672,7 @@ void terminal_ui_tool_use(const char *name, const char *arg, const char *color)
 	if (!color)
 		color = C_OK;
 
-	if (terminal_ui_vlen(arg) > 90)
-		arg = sp_cat(sp_cpslice(arg, 0, 87), "…", NULL);
+	arg = sp_replace(arg, "\n", "\n     ");
 
 	terminal_ui_terminal_output_enter();
 

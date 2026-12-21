@@ -127,6 +127,49 @@ static void test_qualify(void)
 }
 
 /**
+ * @brief Checks that a denied command and an unexpanded word change no file.
+ */
+
+static void test_denied_and_unexpanded(void)
+{
+	ToolRecord *r;
+	Vec *log;
+	Verdict *v;
+
+	r = ToolRecord::create("1", "terminal", spv_dict(), "{\"output\": \"\"}", false);
+	r->command = "cp a.so $SIMBIN/ && cp b.c c.c";
+	r->exit_code = spv_int(-1);
+	r->metadata = spv_dict_of("execution_status", spv_str("denied"), NULL);
+	log = Vec::create();
+	log->push(Verdict::evidence(r, NULL, NULL));
+	v = Verdict::decide(log, NULL);
+	SP_EXPECT_STR(v->state, "NO_CHANGE");
+
+	r->metadata = spv_dict_of("execution_status", spv_str("ok"), NULL);
+	r->exit_code = spv_int(0);
+	log = Vec::create();
+	log->push(Verdict::evidence(r, NULL, NULL));
+	v = Verdict::decide(log, NULL);
+	SP_EXPECT_STR(sp_join(",", v->changed), "c.c");
+}
+
+/**
+ * @brief Checks that the harness's verdict is taken off a replayed answer.
+ */
+
+static void test_strip_header(void)
+{
+	SP_EXPECT_STR(Verdict::strip_header("**UNVERIFIED** \xE2\x80\x94 a.c changed.\n\nDone."),
+		      "Done.");
+	SP_EXPECT_STR(Verdict::strip_header("**UNVERIFIED** \xE2\x80\x94 a.c changed."), "");
+	SP_EXPECT_STR(Verdict::strip_header("\xE2\x9A\xA0 UNVERIFIED \xE2\x80\x94 x.\n\n"
+					    "**UNVERIFIED** \xE2\x80\x94 y.\n\nok"),
+		      "ok");
+	SP_EXPECT_STR(Verdict::strip_header("Plain answer."), "Plain answer.");
+	SP_EXPECT_STR(Verdict::strip_header(NULL), "");
+}
+
+/**
  * @brief Runs every test of this file.
  *
  * @return 0 when every check passed, 1 otherwise.
@@ -140,6 +183,8 @@ int main(void)
 	SP_RUN(test_evidence);
 	SP_RUN(test_decide);
 	SP_RUN(test_qualify);
+	SP_RUN(test_denied_and_unexpanded);
+	SP_RUN(test_strip_header);
 
 	return sp_test_report();
 }

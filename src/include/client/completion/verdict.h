@@ -123,6 +123,15 @@ public:
 	static bool generated_path(const char *path);
 
 	/**
+	 * @brief Gives an answer without the verdict the harness put in front of it.
+	 *
+	 * @param answer  An answer as handed over; NULL is taken as "".
+	 * @return The answer after the verdict's paragraph, or answer itself.
+	 */
+
+	static const char *strip_header(const char *answer);
+
+	/**
 	 * @brief Names the files a command's stages write, each at the last stage that names it.
 	 *
 	 * Each path is absolute, resolved from where its stage runs. The last stage

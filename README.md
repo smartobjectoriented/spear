@@ -129,8 +129,8 @@ and the [Releases page](https://github.com/spearka/spearka/releases).
 
 | Line | Branch | Latest release | Status |
 |------|--------|----------------|--------|
-| 0.7  | `main` | in preparation, under the name SPEARKA | Next |
-| 0.6  | [`release/v0.6`](https://github.com/spearka/spearka/tree/release/v0.6) | [v0.6.4](https://github.com/spearka/spearka/releases/tag/v0.6.4) | Current stable |
+| 0.7  | [`release/v0.7`](https://github.com/spearka/spearka/tree/release/v0.7) | [v0.7.0](https://github.com/spearka/spearka/releases/tag/v0.7.0) | Current stable |
+| 0.6  | [`release/v0.6`](https://github.com/spearka/spearka/tree/release/v0.6) | [v0.6.4](https://github.com/spearka/spearka/releases/tag/v0.6.4) | Superseded |
 | 0.5  | [`release/v0.5`](https://github.com/spearka/spearka/tree/release/v0.5) | [v0.5.1](https://github.com/spearka/spearka/releases/tag/v0.5.1) | Superseded |
 | 0.4  | not published here | v0.4.0 | Superseded |
 | 0.3  | [`release/v0.3`](https://github.com/spearka/spearka/tree/release/v0.3) | [v0.3.0](https://github.com/spearka/spearka/releases/tag/v0.3.0) | Superseded |

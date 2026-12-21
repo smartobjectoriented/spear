@@ -10,8 +10,8 @@ participant "common KnowledgeStore\n(/rag/knowledge.sqlite3)" as Common
 participant "local KnowledgeStore\n(/state/knowledge.sqlite3)" as Local
 
 Operator -> Pub : spearka-knowledge-publish [--apply]
-Pub -> Pub : find spear-private/{local.conf,image.env} upwards;\nSTATE from ~/.config/spearka/local.conf;\nIMAGE = SPEARKA_PROJECT_LOCAL_IMAGE;\nWORKSPACES = SPEARKA_PROJECT_CORPORA
-Pub -> Docker : docker run -v STATE:/state:ro -v spear-private/client/knowledge/rag:/rag\n--entrypoint spearka-chat IMAGE setup consolidate\n--into /rag/knowledge.sqlite3 --workspaces W
+Pub -> Pub : find spearka-private/{local.conf,image.env} upwards;\nSTATE from ~/.config/spearka/local.conf;\nIMAGE = SPEARKA_PROJECT_LOCAL_IMAGE;\nWORKSPACES = SPEARKA_PROJECT_CORPORA
+Pub -> Docker : docker run -v STATE:/state:ro -v spearka-private/client/knowledge/rag:/rag\n--entrypoint spearka-chat IMAGE setup consolidate\n--into /rag/knowledge.sqlite3 --workspaces W
 Docker -> Cons : main(argc, argv)
 alt called with apply
   Cons -> Common : KnowledgeStore::create(into)
@@ -31,5 +31,5 @@ Cons -> WK : workspace_knowledge_apply_consolidation(common, local, outcomes)
 WK -> Common : write added / updated / revoked records and versions
 Cons -> Cons : print_totals()
 Cons --> Pub : exit 1 when a conflict, else 0
-Pub --> Operator : "Now commit it: git add spear-private/client/knowledge/rag/knowledge.sqlite3"
+Pub --> Operator : "Now commit it: git add spearka-private/client/knowledge/rag/knowledge.sqlite3"
 @enduml

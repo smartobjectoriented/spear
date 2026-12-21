@@ -5,9 +5,9 @@
 # registry: trusts the registry, logs in, pulls the image and installs the
 # spearka launcher.
 #
-#   spearka-client-setup.sh [spear-private] [image]
+#   spearka-client-setup.sh [spearka-private] [image]
 #
-# The project's spear-private (by default the one this script is installed
+# The project's spearka-private (by default the one this script is installed
 # in) says everything: image.env names the image, local.conf may override it
 # (SPEARKA_IMAGE), and a registry-ca.crt beside them is trusted for the
 # registry. The login is each person's own: SPEARKA_REGISTRY_USER and
@@ -21,7 +21,7 @@
 set -e
 
 usage() {
-    echo "usage: $0 [spear-private] [image]" >&2
+    echo "usage: $0 [spearka-private] [image]" >&2
     exit 1
 }
 
@@ -81,12 +81,12 @@ docker pull "$IMAGE"
 # local.conf only when there is none.
 
 tmp=$(mktemp)
-docker run --rm --entrypoint cat "$IMAGE" /opt/spear/spearka > "$tmp"
+docker run --rm --entrypoint cat "$IMAGE" /opt/spearka/spearka > "$tmp"
 bash "$tmp" --install --image "$IMAGE"
 rm -f "$tmp"
 
 echo
-echo "Done. Then, at the project root: . spear-private/env.sh; spearka"
+echo "Done. Then, at the project root: . spearka-private/env.sh; spearka"
 if [ -n "${REDS_HOST:-}" ]; then
     key=${SPEARKA_REDS_KEY:-$HOME/.ssh/id_ed25519}
     [ -r "$key.pub" ] || echo "note: no $key.pub: run ssh-keygen, or set SPEARKA_REDS_KEY in ${SPEARKA_CONFIG_DIR:-$(user_dir "${XDG_CONFIG_HOME:-$HOME/.config}")}/local.conf"

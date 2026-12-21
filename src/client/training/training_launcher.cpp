@@ -55,13 +55,13 @@ static const char PREPARE_REMOTE_SCRIPT[] =
 	"case \"$remote\" in \"$root\"/jobs/\"$job\") ;; *) exit 41;; esac\n"
 	"umask 077\n"
 	"mkdir -p \"$remote/bundle\" \"$remote/output\" \"$remote/logs\" \"$remote/state\"\n"
-	"printf '%s\\n' \"$job\" > \"$remote/.spear-training-job\"\n";
+	"printf '%s\\n' \"$job\" > \"$remote/.spearka-training-job\"\n";
 
 static const char PREFLIGHT_SCRIPT[] =
 	"set -eu\n"
 	"root=$1; job=$2; remote=$3; ax=$4; config=$5; examples=$6; bundle_sum=$7; visible=$8\n"
 	"case \"$remote\" in \"$root\"/jobs/\"$job\") ;; *) exit 41;; esac\n"
-	"test \"$(cat \"$remote/.spear-training-job\")\" = \"$job\"\n"
+	"test \"$(cat \"$remote/.spearka-training-job\")\" = \"$job\"\n"
 	"cd \"$remote/bundle\"\n"
 	"if test -n \"$visible\"; then export CUDA_VISIBLE_DEVICES=\"$visible\"; fi\n"
 	"actual=$(sha256sum checksums.sha256 | awk '{print $1}')\n"
@@ -73,7 +73,7 @@ static const char START_SCRIPT[] =
 	"set -eu\n"
 	"        root=$1; job=$2; remote=$3; ax=$4; config=$5; visible=$6\n"
 	"case \"$remote\" in \"$root\"/jobs/\"$job\") ;; *) exit 41;; esac\n"
-	"test \"$(cat \"$remote/.spear-training-job\")\" = \"$job\"\n"
+	"test \"$(cat \"$remote/.spearka-training-job\")\" = \"$job\"\n"
 	"cat > \"$remote/run.sh\" <<'SPEARKA_RUN'\n"
 	"#!/bin/sh\n"
 	"set -u\n"
@@ -102,7 +102,7 @@ static const char STATUS_SCRIPT[] =
 	"set -eu\n"
 	"root=$1; job=$2; remote=$3; expected=$4\n"
 	"case \"$remote\" in \"$root\"/jobs/\"$job\") ;; *) exit 41;; esac\n"
-	"test \"$(cat \"$remote/.spear-training-job\" 2>/dev/null || true)\" = \"$job\" || { "
+	"test \"$(cat \"$remote/.spearka-training-job\" 2>/dev/null || true)\" = \"$job\" || { "
 		"printf 'identity=invalid\\n'; exit 0; }\n"
 	"test -f \"$remote/state/started_at\" && printf 'started_at=%s\\n' \"$(cat "
 		"\"$remote/state/started_at\")\"\n"
@@ -120,7 +120,7 @@ static const char STOP_SCRIPT[] =
 	"set -eu\n"
 	"root=$1; job=$2; remote=$3; expected=$4; timeout=$5\n"
 	"case \"$remote\" in \"$root\"/jobs/\"$job\") ;; *) exit 41;; esac\n"
-	"test \"$(cat \"$remote/.spear-training-job\")\" = \"$job\"\n"
+	"test \"$(cat \"$remote/.spearka-training-job\")\" = \"$job\"\n"
 	"actual=$(cat \"$remote/state/pgid\")\n"
 	"test \"$actual\" = \"$expected\"\n"
 	"case \"$actual\" in ''|*[!0-9]*) exit 42;; esac\n"
@@ -135,7 +135,7 @@ static const char LOGS_SCRIPT[] =
 	"set -eu\n"
 	"root=$1; job=$2; remote=$3; lines=$4\n"
 	"case \"$remote\" in \"$root\"/jobs/\"$job\") ;; *) exit 41;; esac\n"
-	"test \"$(cat \"$remote/.spear-training-job\")\" = \"$job\"\n"
+	"test \"$(cat \"$remote/.spearka-training-job\")\" = \"$job\"\n"
 	"tail -n \"$lines\" \"$remote/logs/train.log\" 2>/dev/null || true\n";
 
 /**

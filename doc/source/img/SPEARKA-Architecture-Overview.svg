@@ -71,7 +71,7 @@
 <text x="95" y="652" font-family="Liberation Mono, monospace" text-anchor="start" font-size="12.8" font-weight="700" fill="white">src/client/spearka-network-watch/</text>
 <path d="M44 347H34V617H41.5" fill="none" stroke="#092e59" stroke-width="2.5" marker-end="url(#a)" />
 <text x="45" y="708" font-family="Arial, Liberation Sans, sans-serif" text-anchor="start" font-size="27" font-weight="700" fill="#092e59">SPEARKA Chrome</text>
-<text x="45" y="735" font-family="monospace" text-anchor="start" font-size="18" font-weight="700" fill="#415876">~/.local/share/spear-chrome/</text>
+<text x="45" y="735" font-family="monospace" text-anchor="start" font-size="18" font-weight="700" fill="#415876">~/.local/share/spearka-chrome/</text>
 <rect x="44" y="753" width="330" height="110" rx="12" fill="#def7f1" stroke="#007768" stroke-width="1.6"/>
 <text x="209.0" y="782" font-family="Arial, Liberation Sans, sans-serif" text-anchor="middle" font-size="23" font-weight="700" fill="#092e59">Native Messaging</text>
 <text x="209.0" y="806" font-family="Arial, Liberation Sans, sans-serif" text-anchor="middle" font-size="19" font-weight="400" fill="#415876">Automatic pairing</text>
@@ -302,7 +302,7 @@
 <text x="1761" y="619" font-family="Liberation Mono, monospace" text-anchor="start" font-size="19" font-weight="700" fill="white">src/server/embed/</text>
 <path d="M1913 513v12" fill="none" stroke="#092e59" stroke-width="2.5" marker-end="url(#a)" />
 <text x="1711" y="772" font-family="Arial, Liberation Sans, sans-serif" text-anchor="start" font-size="23" font-weight="700" fill="#092e59">Harness   ·   client/knowledge/</text>
-<text x="1711" y="803" font-family="monospace" text-anchor="start" font-size="20" font-weight="700" fill="#6144a3">/opt/spear/client/knowledge/</text>
+<text x="1711" y="803" font-family="monospace" text-anchor="start" font-size="20" font-weight="700" fill="#6144a3">/opt/spearka/client/knowledge/</text>
 <rect x="1710" y="822" width="197" height="74" rx="9" fill="#f0ecff" stroke="#6144a3" stroke-width="1.6"/>
 <text x="1722" y="848" font-family="Arial, Liberation Sans, sans-serif" text-anchor="start" font-size="19" font-weight="700" fill="#092e59">Skills</text>
 <rect x="1716" y="856" width="185" height="34" rx="6" fill="#6144a3" stroke="none" stroke-width="1.6"/>
@@ -331,8 +331,8 @@
 <text x="1913" y="1062" font-family="Arial, Liberation Sans, sans-serif" text-anchor="middle" font-size="21" font-weight="700" fill="#007768">Harness  &lt;  Base  &lt;  Project</text>
 <rect x="1710" y="1076" width="406" height="68" rx="12" fill="#def7f1" stroke="#007768" stroke-width="1.6"/>
 <text x="1913" y="1102" font-family="Arial, Liberation Sans, sans-serif" text-anchor="middle" font-size="19" font-weight="700" fill="#007768">Base or project layer</text>
-<text x="1913" y="1129" font-family="Liberation Mono, monospace" text-anchor="middle" font-size="19" font-weight="700" fill="#092e59">spear-private/client/knowledge/</text>
-<text x="1913" y="1176" font-family="Liberation Mono, monospace" text-anchor="middle" font-size="20" font-weight="700" fill="#415876">spear-private/local.conf</text>
+<text x="1913" y="1129" font-family="Liberation Mono, monospace" text-anchor="middle" font-size="19" font-weight="700" fill="#092e59">spearka-private/client/knowledge/</text>
+<text x="1913" y="1176" font-family="Liberation Mono, monospace" text-anchor="middle" font-size="20" font-weight="700" fill="#415876">spearka-private/local.conf</text>
 <rect x="24" y="1220" width="26" height="19" rx="4" fill="#1463ac" stroke="none" stroke-width="1.6"/>
 <text x="63" y="1237" font-family="Arial, Liberation Sans, sans-serif" text-anchor="start" font-size="20" font-weight="700" fill="#092e59">Execution</text>
 <rect x="230" y="1220" width="26" height="19" rx="4" fill="#975600" stroke="none" stroke-width="1.6"/>

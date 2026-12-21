@@ -10,7 +10,7 @@ import re
 import stat
 import sys
 
-REQUESTS = Path("/run/spear-browser/requests")
+REQUESTS = Path("/run/spearka-browser/requests")
 ENDPOINT = re.compile(r"ws://127\.0\.0\.1:([1-9][0-9]{0,4})/extension/[0-9a-f]{64}\n?")
 
 

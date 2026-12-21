@@ -31,7 +31,7 @@
 /client/eval/bench_results.json
 
 # A real server deployment config placed in the checkout instead of
-# ~/spear-runtime/config/. It names one machine -- host, card, model paths --
+# ~/spearka-runtime/config/. It names one machine -- host, card, model paths --
 # and server/config/ ships only *.example on purpose. Ignored so that putting
 # it here by mistake cannot become a commit.
 /server/config/server.conf

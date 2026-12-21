@@ -16,7 +16,7 @@ import tempfile
 import threading
 import time
 
-ROOT = Path("/run/spear-browser")
+ROOT = Path("/run/spearka-browser")
 NODE = ROOT / "node"
 CLI = ROOT / "playwright-core/cli.js"
 REQUESTS = ROOT / "requests"

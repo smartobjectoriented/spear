@@ -20,10 +20,10 @@ published workspace knowledge — is **knowledge**, and it lives in one layout,
        used
      - every install; an image as its assembled ``knowledge`` directory
    * - base
-     - ``<any dir>/spear-private/client/knowledge/``
+     - ``<any dir>/spearka-private/client/knowledge/``
      - a base image built with ``--private``
    * - project
-     - ``<project root>/spear-private/client/knowledge/``
+     - ``<project root>/spearka-private/client/knowledge/``
      - the project tree, and its project image
 
 Generated data is not knowledge: history, learned rules, experience, the
@@ -55,7 +55,7 @@ Every layer has the same sub-directories, each with a README:
    What retrieval is built from and can be committed. ``projects.json``
    declares the layer's corpora, in the registry's format; a relative
    ``path`` is resolved against the directory that *contains*
-   ``spear-private`` (``{"my-project": {"path": "."}}`` declares the project
+   ``spearka-private`` (``{"my-project": {"path": "."}}`` declares the project
    itself). ``knowledge.sqlite3`` is the consolidated workspace knowledge
    ``spearka-knowledge-publish`` writes (:ref:`knowledge`).
 
@@ -83,18 +83,18 @@ Where each layer is read
 
 **On a workstation**, ``spearka-chat`` always reads the harness layer of its
 install and the project layer: the nearest
-``spear-private/client/knowledge`` above the session's directory, else above
-its corpus root. No variable selects either. A base spear-private is not
+``spearka-private/client/knowledge`` above the session's directory, else above
+its corpus root. No variable selects either. A base spearka-private is not
 read by a workstation session unless it lies above the session's directory,
 where it is found as that session's project layer.
 
 **In an image**, the harness layer is the image's assembled
-``/opt/spear/client/knowledge``:
+``/opt/spearka/client/knowledge``:
 
 - a base image carries the harness's knowledge and, with ``--private``, the
-  base spear-private's;
+  base spearka-private's;
 - a project image lays its project's knowledge over its base's;
-- the launcher mounts a project tree, so its ``spear-private/client/knowledge``
+- the launcher mounts a project tree, so its ``spearka-private/client/knowledge``
   is found above the session's directory and read on top, as on a
   workstation. Its ``rag/knowledge.sqlite3`` is merged over the image's common
   knowledge when the container starts.
@@ -109,24 +109,24 @@ Creating a layer
 
 .. code-block:: sh
 
-   spearka-init                              # at a project root: spear-private/client/knowledge
-   spearka-init --base /srv/acme             # a base: /srv/acme/spear-private/client/knowledge
+   spearka-init                              # at a project root: spearka-private/client/knowledge
+   spearka-init --base /srv/acme             # a base: /srv/acme/spearka-private/client/knowledge
    spearka-image build base --private /srv/acme
    cd ~/work/my-project && spearka-image build project
 
-A spear-private's settings are its ``local.conf``; ``spearka-init --base``
+A spearka-private's settings are its ``local.conf``; ``spearka-init --base``
 writes a commented one.  A base's is read by the personal
 ``~/.config/spearka/local.conf``:
 
 .. code-block:: sh
 
-   [ ! -r /srv/acme/spear-private/local.conf ] || . /srv/acme/spear-private/local.conf
+   [ ! -r /srv/acme/spearka-private/local.conf ] || . /srv/acme/spearka-private/local.conf
 
 A project's is read by its launcher and the image scripts, which tell a
 project from a base by its ``image.env``.
 
-``--private`` takes the spear-private directory itself or the directory
-holding it. A base carrying a base spear-private's knowledge, or a file the
+``--private`` takes the spearka-private directory itself or the directory
+holding it. A base carrying a base spearka-private's knowledge, or a file the
 harness's ``client/knowledge`` holds that git does not track, is labelled
 not redistributable.
 
@@ -138,8 +138,8 @@ The variables ``SPEARKA_RULES_DIR``, ``SPEARKA_SKILLS_DIR``, ``SPEARKA_BENCH_DIR
 ``build-tiered.sh project --tree`` option are gone. The variables are no
 longer read, in ``local.conf`` or the environment; remove them.
 
-- What they named — a deployment's ``spear-private/{rules.d,skills,benches}``
-  beside the checkout — is a base spear-private: ``spearka-init --base DIR
+- What they named — a deployment's ``spearka-private/{rules.d,skills,benches}``
+  beside the checkout — is a base spearka-private: ``spearka-init --base DIR
   --refresh`` moves it under ``client/knowledge/``, and ``spearka-image build
   base --private DIR`` (or ``update base --private DIR``) carries it.
 - A project's former ``spear-private/{rules.d,skills,benches,projects.json,

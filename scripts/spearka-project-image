@@ -1,11 +1,11 @@
 #!/bin/bash
 # Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
 #
-# Rebuild and publish a project's image, from the project's own spear-private.
+# Rebuild and publish a project's image, from the project's own spearka-private.
 #
 #     spearka-project-image [--reindex] [--no-publish]
 #
-# spearka-init installs it in spear-private/scripts/, so whoever maintains the
+# spearka-init installs it in spearka-private/scripts/, so whoever maintains the
 # project updates its image from the project tree. The build itself is
 # SPEARKA's (spearka-image build project): it needs a SPEARKA checkout with its
 # programs built, the base content image and an index of the project's
@@ -32,13 +32,18 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-# The project root is the directory holding spear-private/local.conf.
+# The project root is the directory holding spearka-private/local.conf, or
+# spear-private/local.conf as named before 0.7.
+
+private_of() {
+    if [ ! -e "$1/spearka-private" ] && [ -d "$1/spear-private" ]; then echo "$1/spear-private"; else echo "$1/spearka-private"; fi
+}
 
 ROOT="$(pwd -P)"
-while [ "$ROOT" != / ] && [ ! -f "$ROOT/spear-private/local.conf" ]; do
+while [ "$ROOT" != / ] && [ ! -f "$(private_of "$ROOT")/local.conf" ]; do
     ROOT="$(dirname "$ROOT")"
 done
-[ "$ROOT" != / ] || die "run it inside a project (a tree with spear-private/local.conf)"
+[ "$ROOT" != / ] || die "run it inside a project (a tree with spearka-private/local.conf)"
 
 # Settings written before 0.7 say SPEAR_*, in directories named spear.
 
@@ -64,8 +69,8 @@ fi
     "no SPEARKA checkout: set SPEARKA_SOURCE to one (git clone github.com/spearka/spearka, then build it). To only refresh the image here, run: spearka --pull"
 
 cd "$ROOT"
-CORPORA="$(. spear-private/local.conf >/dev/null 2>&1; former_names; printf '%s' "${SPEARKA_PROJECT_CORPORA:-}")"
-[ -n "$CORPORA" ] || die "spear-private/local.conf names no corpus: spearka-image config project-corpora a,b,c"
+CORPORA="$(. "$(private_of "$ROOT")/local.conf" >/dev/null 2>&1; former_names; printf '%s' "${SPEARKA_PROJECT_CORPORA:-}")"
+[ -n "$CORPORA" ] || die "spearka-private/local.conf names no corpus: spearka-image config project-corpora a,b,c"
 
 if [ "$REINDEX" = 1 ]; then
     echo "== reindexing ${CORPORA//,/ }"

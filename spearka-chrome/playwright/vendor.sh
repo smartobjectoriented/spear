@@ -14,7 +14,7 @@ dest="$(cd "$here/../.." && pwd)/src/client/browser/playwright"
 # patch removes the otherwise unnecessary stable-test-runner install.
 prune_tree() {
     local tree="$1"
-    [ "$(cat "$tree/SPEAR-UPSTREAM-REVISION")" = "$revision" ] ||
+    [ "$(cat "$tree/SPEARKA-UPSTREAM-REVISION")" = "$revision" ] ||
         { echo "Unexpected Playwright revision; refusing to prune" >&2; exit 1; }
     for file in LICENSE NOTICE package.json package-lock.json utils/build/build.js; do
         [ -s "$tree/$file" ] || { echo "Missing $file; refusing to prune" >&2; exit 1; }
@@ -52,7 +52,7 @@ git -C "$work/source" archive --format=tar "$revision" | tar -xf - -C "$work/tre
 for file in LICENSE NOTICE package.json package-lock.json; do
     [ -s "$work/tree/$file" ] || { echo "Missing upstream $file" >&2; exit 1; }
 done
-printf '%s\n' "$revision" > "$work/tree/SPEAR-UPSTREAM-REVISION"
+printf '%s\n' "$revision" > "$work/tree/SPEARKA-UPSTREAM-REVISION"
 prune_tree "$work/tree"
 mkdir -p "$(dirname "$dest")"
 mv -T "$work/tree" "$dest"

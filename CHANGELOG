@@ -16,9 +16,14 @@ SPEAR becomes SPEARKA.
 	•	An image of 0.7 needs a launcher of 0.7, and says so: update the
 		checkout, or the project with `spearka-init --refresh`.
 
-	•	The spear-private directory of a project, the paths in the images and on
-		the inference host, the image labels and the Chrome pairing host keep
-		their names.
+	•	Everything else is named SPEARKA too: a project's spearka-private, the
+		paths in the images (/opt/spearka, /run/spearka), the inference host's
+		~/spearka-runtime and spearka-inference unit, the image labels, the
+		index volumes and the Chrome pairing host. `spearka-init` renames a
+		project's spear-private, with git when the project tracks it; until
+		then it is still read, as are a host's spear-runtime, an index volume
+		filled before, ~/.local/share/spear-chrome and the labels of an image
+		of 0.6.
 
 v0.6.4 (20 dec 2026)
 

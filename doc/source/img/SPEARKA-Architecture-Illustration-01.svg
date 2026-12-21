@@ -152,7 +152,8 @@
 <rect x="1320" y="150" width="250" height="96" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
 <rect x="1321" y="158" width="4" height="80" rx="2" fill="#8063AA"/>
 <text x="1334" y="174" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Inference Service</text>
-<text x="1334" y="195" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">llama-server; spear-inference</text>
+<text x="1334" y="195" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">llama-server;</text>
+<text x="1334" y="212" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="400" fill="#24364A" text-anchor="start">spearka-inference</text>
 <rect x="1320" y="294" width="250" height="96" rx="9" fill="#F0EAF8" stroke="#8063AA" stroke-width="1.5"/>
 <rect x="1321" y="302" width="4" height="80" rx="2" fill="#8063AA"/>
 <text x="1334" y="318" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#4D346D" text-anchor="start">Embedding Server</text>

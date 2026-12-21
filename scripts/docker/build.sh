@@ -19,7 +19,7 @@
 # a deployment's own. Each resolves to its directory when there is one and to
 # an EMPTY directory otherwise -- so a clean public clone builds a working
 # image that simply carries less. It says which, rather than failing on the
-# first missing one. A base spear-private's knowledge is the tiered build's
+# first missing one. A base spearka-private's knowledge is the tiered build's
 # (build-tiered.sh base --private DIR), not this one's.
 set -e
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -239,14 +239,14 @@ CONTEXTS+=(--build-context "baked=$STAGE/baked")
 # retyped; a label travels with the bytes, and `docker inspect` answers the
 # only question that matters about a copy of this image: may it be passed on?
 LABELS=(
-    --label "ch.heig-vd.reds.spear.profile=$PROFILE"
-    --label "ch.heig-vd.reds.spear.built=$(date -Iseconds)"
+    --label "ch.heig-vd.reds.spearka.profile=$PROFILE"
+    --label "ch.heig-vd.reds.spearka.built=$(date -Iseconds)"
 )
 
 if [ "$PROFILE" = public ]; then
-    LABELS+=(--label "ch.heig-vd.reds.spear.redistributable=true")
+    LABELS+=(--label "ch.heig-vd.reds.spearka.redistributable=true")
 else
-    LABELS+=(--label "ch.heig-vd.reds.spear.redistributable=false")
+    LABELS+=(--label "ch.heig-vd.reds.spearka.redistributable=false")
 fi
 
 echo "== building $TAG =="
@@ -278,6 +278,6 @@ if [ "$PROFILE" = private ]; then
   labelled redistributable=false and scripts/docker/push.sh will refuse to publish it
   without --allow-push. Hand it over as a file:
 
-      docker save $TAG | zstd -T0 -19 -o spear-private.tar.zst
+      docker save $TAG | zstd -T0 -19 -o spearka-private.tar.zst
 MSG
 fi

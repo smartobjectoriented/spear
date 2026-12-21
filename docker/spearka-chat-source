@@ -21,7 +21,7 @@
 set -e
 
 SRC="${SPEARKA_SOURCE:-/opt/llm/spear}"
-IMAGE_APP="${SPEARKA_IMAGE_APP:-/opt/spear/client}"
+IMAGE_APP="${SPEARKA_IMAGE_APP:-/opt/spearka/client}"
 SNAPSHOTS="${SPEARKA_SNAPSHOTS:-/tmp/spearka-app}"
 SRC_BIN="${SPEARKA_SOURCE_BIN:-$SRC/bin}"
 

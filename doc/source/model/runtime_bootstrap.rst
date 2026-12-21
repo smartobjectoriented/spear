@@ -22,7 +22,7 @@ on the machine:
 
 .. code-block:: sh
 
-   ./scripts/bootstrap-runtime.sh --root ~/spear-runtime
+   ./scripts/bootstrap-runtime.sh --root ~/spearka-runtime
 
 What makes that reconstruction meaningful is not the script.  It is
 ``server/runtime/manifest.json``.
@@ -53,7 +53,7 @@ or a filesystem path.  Those arrive as arguments:
 
 .. code-block:: sh
 
-   ./scripts/bootstrap-runtime.sh --root /srv/spear-runtime \
+   ./scripts/bootstrap-runtime.sh --root /srv/spearka-runtime \
        --gpu GPU-00000000-0000-0000-0000-000000000000
 
 ``--gpu`` (or ``SPEARKA_GPU_UUID``) is written into ``config/gpu.conf`` on the
@@ -135,7 +135,7 @@ carries the publisher's sha256 for every shard, and:
 
 .. code-block:: sh
 
-   ./scripts/bootstrap-runtime.sh --root ~/spear-runtime --verify --checksum
+   ./scripts/bootstrap-runtime.sh --root ~/spearka-runtime --verify --checksum
 
 reads all 49 GB and proves them.  It is off by default because hashing 49 GB
 is not something a routine check should do, and on demand because "probably
@@ -153,7 +153,7 @@ The state check proves the files.  It does not prove the worker.
 
 .. code-block:: sh
 
-   ./scripts/bootstrap-runtime.sh --root ~/spear-runtime --verify --probe
+   ./scripts/bootstrap-runtime.sh --root ~/spearka-runtime --verify --probe
 
 runs the real launcher, sends one short text through the real wire protocol,
 and checks that the answer has the dimension the profile says it must —

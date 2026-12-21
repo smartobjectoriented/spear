@@ -4,11 +4,11 @@
 Directory layout
 ================
 
-The code lives in the checkout — ``~/spear`` in the examples; the tree can sit
+The code lives in the checkout — ``~/spearka`` in the examples; the tree can sit
 anywhere.  Three directories outside it matter as well: the configuration
 directory (`Configuration`_) and the state directory (`Persistent state`_),
 both per user, and, on an inference host, the runtime root that
-``scripts/bootstrap-runtime.sh`` populates (``~/spear-runtime`` in the
+``scripts/bootstrap-runtime.sh`` populates (``~/spearka-runtime`` in the
 examples, :doc:`/model/runtime_bootstrap`).  The checkout itself holds
 application code, its content and, when a model is served locally,
 multi-gigabyte model weights, so it is worth knowing which is which before
@@ -387,7 +387,7 @@ The server component
      - Content
    * - ``server/inference/``
      - ``serve.sh`` (runs ``llama-server`` from configuration),
-       ``install-llamacpp.sh``, and the ``spear-inference`` systemd unit with
+       ``install-llamacpp.sh``, and the ``spearka-inference`` systemd unit with
        ``render-unit.sh``.
    * - ``server/config/``
      - ``server.conf.example`` and ``gpu.conf.example``: what a deployment
@@ -419,7 +419,7 @@ What the operator or a setup command chooses for this machine lives in the
 else ``$XDG_CONFIG_HOME/spearka``, else ``~/.config/spearka``.  None of it is in
 git; ``client/`` holds the template each one is usually written from
 (``local.conf.template``, ``*.example``).
-An image sets ``SPEARKA_CONFIG_DIR=/opt/spear/client``, so its registry and its
+An image sets ``SPEARKA_CONFIG_DIR=/opt/spearka/client``, so its registry and its
 ``active-*.conf`` sit beside its content (:doc:`/start/container`).
 
 .. list-table::
@@ -504,7 +504,7 @@ Rules, skills and benches are *content*, not code — and a deployment's own
 rules, its skills and the bench that rates it are exactly the material that
 does not belong in a public tree.  They live in knowledge layers of the same
 layout: the harness's ``client/knowledge/``, a base's and a project's
-``spear-private/client/knowledge/`` (:ref:`knowledge_layers`).  No variable
+``spearka-private/client/knowledge/`` (:ref:`knowledge_layers`).  No variable
 relocates them, and none is read from the configuration directory: a
 session reads its install's layer and the project layer above its
 directory, and an image carries the layers it was built from.
@@ -520,7 +520,7 @@ Persistent state
 What a session accumulates goes to the *state directory*:
 ``SPEARKA_STATE_DIR`` (``--state-dir``) when it is set and not empty, else
 ``$XDG_STATE_HOME/spearka``, else ``~/.local/state/spearka``.  An image sets it
-to ``/opt/spear/state``, and the container to its mounted state volume
+to ``/opt/spearka/state``, and the container to its mounted state volume
 (:doc:`/start/container`).  Pointing ``SPEARKA_STATE_DIR`` at another directory
 moves everything below at once; the variables named in a row move that row
 alone.
@@ -625,7 +625,7 @@ linked onto ``PATH`` under their names (``spearka --install`` copies itself to
 ``~/.local/bin``), and the rest of this documentation uses the names.
 The launcher ``spearka-chat`` and the program ``bin/spearka-chat`` it starts
 share a name: ``bin/`` comes last so that the launcher wins, and in the
-image ``/opt/spear/bin`` likewise follows ``/usr/local/bin``.
+image ``/opt/spearka/bin`` likewise follows ``/usr/local/bin``.
 
 .. list-table::
    :header-rows: 1
@@ -655,7 +655,7 @@ image ``/opt/spear/bin`` likewise follows ``/usr/local/bin``.
      - the assistant in a container, this machine's trees mounted
        (:doc:`/start/container`)
    * - ``spearka``
-     - ``scripts/docker/spearka``, also ``/opt/spear/spearka`` in the image
+     - ``scripts/docker/spearka``, also ``/opt/spearka/spearka`` in the image
      - a published image on a machine that has docker and nothing else
        (:ref:`container_run_reds`)
 

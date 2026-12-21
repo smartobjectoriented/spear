@@ -12,7 +12,7 @@
 #     spearka-image publish [base|project|all]                 (refresh code and push; default: both)
 #     spearka-image pull    <base|project|all>                 (refresh local tags from registry)
 #     spearka-image init-project [--project-corpora a,b] [--name NAME] [--refresh]
-#                         (spearka-init; spearka-init --base DIR makes a base spear-private)
+#                         (spearka-init; spearka-init --base DIR makes a base spearka-private)
 #     spearka-image config  [KEY [VALUE | --add a,b | --rm a,b | --unset]]
 #                         (the settings the builds read: base-corpora, project-corpora, registry...)
 #     spearka-image list
@@ -38,7 +38,10 @@ HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 [ -r "$HERE/common/banner.sh" ] && . "$HERE/common/banner.sh"
 DOCKER_SCRIPTS="$HERE/docker"
 VERSION="$("$HERE/spearkaversion.sh")"
-LABEL=ch.heig-vd.reds.spear
+# The namespaces of the labels: the tiered images, the legacy ones, each
+# under its present name and its name before 0.7.
+
+LABELS="spearka spear ch.heig-vd.reds.spearka ch.heig-vd.reds.spear"
 
 # This machine's configuration: the image-tier choices that used to be flags
 # and the entity registries push reads, in local.conf of the configuration
@@ -109,12 +112,13 @@ tarball_of() { printf '%s/spearka-%s-%s.tar.zst' "$SHARE_DIR" "$(spearka_image_t
 # show their profile.
 
 label() {
-    local v
-    v="$(docker image inspect "$1" \
-        --format "{{ index .Config.Labels \"spearka.$2\" }}" 2>/dev/null)"
-    [ -n "$v" ] && { printf '%s' "$v"; return; }
-    docker image inspect "$1" \
-        --format "{{ index .Config.Labels \"$LABEL.$2\" }}" 2>/dev/null
+    local v ns
+
+    for ns in $LABELS; do
+        v="$(docker image inspect "$1" \
+            --format "{{ index .Config.Labels \"$ns.$2\" }}" 2>/dev/null)"
+        [ -z "$v" ] || { printf '%s' "$v"; return; }
+    done
 }
 
 [ $# -gt 0 ] || usage 1
@@ -305,12 +309,11 @@ Set SPEARKA_REGISTRY_IMAGE or SPEARKA_SHARE_DIR in $MACHINE_CONF, or put the tar
     list)
         # The label, not the repository name: an image retagged for a registry
         # is still one of ours, and says which profile it is. Both namespaces:
-        # the tiered images carry spear.profile, the legacy ones the old one.
-        { docker images --filter "label=spear.profile" \
-              --format '{{.Repository}}:{{.Tag}}\t{{.ID}}\t{{.Size}}\t{{.CreatedSince}}'
-          docker images --filter "label=$LABEL.profile" \
-              --format '{{.Repository}}:{{.Tag}}\t{{.ID}}\t{{.Size}}\t{{.CreatedSince}}'
-        } | sort -u |
+        # the tiered images and the legacy ones, under either name.
+        for ns in $LABELS; do
+            docker images --filter "label=$ns.profile" \
+                --format '{{.Repository}}:{{.Tag}}\t{{.ID}}\t{{.Size}}\t{{.CreatedSince}}'
+        done | sort -u |
         while IFS=$'\t' read -r name id size created; do
             printf '%-40s %-11s %-9s redistributable=%-5s %s\n' "$name" \
                 "$(label "$id" profile)" "$size" "$(label "$id" redistributable)" \
@@ -365,7 +368,7 @@ Set SPEARKA_REGISTRY_IMAGE or SPEARKA_SHARE_DIR in $MACHINE_CONF, or put the tar
         done
 
         if [ "$target" = all ]; then
-            mapfile -t images < <(docker images -q --filter "label=$LABEL.profile" | sort -u)
+            mapfile -t images < <(for ns in $LABELS; do docker images -q --filter "label=$ns.profile"; done | sort -u)
         else
             image="$(image_of "$target")"
             exists "$image" || die "no such image: $image"

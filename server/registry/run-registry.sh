@@ -6,7 +6,7 @@
 #     server/registry/run-registry.sh --host NAME [--san NAME|IP]... \
 #         [--dir DIR] [--port PORT] [--user NAME] [--name CONTAINER]
 #
-# DIR (default ~/spear/registry) holds the three things the container mounts:
+# DIR (default ~/spearka/registry) holds the three things the container mounts:
 #
 #     data/            the images; kept across runs
 #     certs/           domain.crt and domain.key, TLS for --host
@@ -21,7 +21,15 @@
 
 set -euo pipefail
 
-DIR="$HOME/spear/registry" HOST="" PORT=5000 USER_NAME=spearka NAME=spearka-registry
+DIR="$HOME/spearka/registry" HOST="" PORT=5000 USER_NAME=spearka NAME=spearka-registry
+
+# A registry set up before 0.7 keeps its files in ~/spear/registry, its
+# account and its container under the former names.
+
+if [ ! -e "$DIR" ] && [ -d "$HOME/spear/registry" ]; then
+	DIR="$HOME/spear/registry" USER_NAME=spear NAME=spear-registry
+fi
+
 SANS=()
 
 die() { echo "run-registry.sh: $*" >&2; exit 1; }

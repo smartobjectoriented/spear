@@ -2,14 +2,14 @@
 # Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch
 #
 # Initialise or refresh the host-side SPEARKA entry point of a trusted project,
-# or a base spear-private anywhere.
+# or a base spearka-private anywhere.
 #
 #     spearka-init [--image IMAGE] [--project-corpora a,b] [--name NAME] [--refresh]
 #     spearka-init --base DIR [--refresh]
 #
-# Either makes spear-private/client/knowledge/, the knowledge layer of the
-# project (at the project root) or of a base (DIR/spear-private, or DIR when
-# it is a spear-private itself). --refresh moves an old spear-private's
+# Either makes spearka-private/client/knowledge/, the knowledge layer of the
+# project (at the project root) or of a base (DIR/spearka-private, or DIR when
+# it is a spearka-private itself). --refresh moves an old spearka-private's
 # rules.d, skills, benches, projects.json and knowledge.sqlite3 into it, and
 # merges its engagement.env into its local.conf.
 set -euo pipefail
@@ -17,7 +17,7 @@ HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 REPO="$(dirname "$HERE")"
 die() { echo "spearka-init: $*" >&2; exit 1; }
 ROOT="$(pwd -P)"
-# Do not create a nested spear-private from inside an existing project.
+# Do not create a nested spearka-private from inside an existing project.
 CORPORA=""
 NAME=""
 REFRESH=0
@@ -65,7 +65,7 @@ others add up. Commit it with the tree it describes.
 - skills/      procedures, offered where their scope admits
 - benches/     acceptance benches a corpus names with "bench"
 - rag/         projects.json (corpus declarations, paths relative to the
-               directory holding spear-private) and knowledge.sqlite3
+               directory holding spearka-private) and knowledge.sqlite3
                (spearka-knowledge-publish)
 - index/       generated indexes, never committed
 
@@ -94,7 +94,7 @@ EOF
 # rag/
 
 projects.json declares corpora, as the corpus registry does; a relative
-path is resolved against the directory holding spear-private. The machine's
+path is resolved against the directory holding spearka-private. The machine's
 registry wins on a name. knowledge.sqlite3 is what spearka-knowledge-publish
 wrote: committed, it is merged over an image's knowledge.
 EOF
@@ -177,7 +177,7 @@ migrate_knowledge() {
     done
 }
 
-# engagement.env was a spear-private's settings before its local.conf took
+# engagement.env was a spearka-private's settings before its local.conf took
 # them. --refresh appends its lines to local.conf, less those already there,
 # and removes it; an assignment local.conf makes differently is refused.
 
@@ -243,7 +243,23 @@ merge_engagement() {
 
 . "$HERE/common/spearka-bin.sh"
 
-# A base spear-private: the knowledge layer and its local.conf, no launcher,
+# Before 0.7 the private tree was spear-private: it takes its present name,
+# with git when the project tracks it, so the change is committed with the
+# rest of what this command writes.
+
+adopt_private() {
+    local dir="$1"
+
+    [ -d "$dir/spear-private" ] && [ ! -L "$dir/spear-private" ] && [ ! -e "$dir/spearka-private" ] || return 0
+    if git -C "$dir" ls-files --error-unmatch spear-private >/dev/null 2>&1; then
+        git -C "$dir" mv spear-private spearka-private
+    else
+        mv "$dir/spear-private" "$dir/spearka-private"
+    fi
+    echo "renamed   $dir/spear-private -> spearka-private"
+}
+
+# A base spearka-private: the knowledge layer and its local.conf, no launcher,
 # no image.
 
 if [ -n "$BASE" ]; then
@@ -251,16 +267,17 @@ if [ -n "$BASE" ]; then
     [ ! -L "$BASE" ] || die "--base must not be a symlink"
     mkdir -p "$BASE"
     BASE_DIR="$(cd "$BASE" && pwd -P)"
-    PRIVATE="$BASE_DIR/spear-private"
-    [ "${BASE_DIR##*/}" != spear-private ] || PRIVATE="$BASE_DIR"
-    [ ! -L "$PRIVATE" ] || die "spear-private must not be a symlink"
+    adopt_private "$BASE_DIR"
+    PRIVATE="$BASE_DIR/spearka-private"
+    [ "${BASE_DIR##*/}" != spearka-private ] || PRIVATE="$BASE_DIR"
+    [ ! -L "$PRIVATE" ] || die "spearka-private must not be a symlink"
     mkdir -p "$PRIVATE"
     migrate_knowledge "$PRIVATE"
     knowledge_skeleton "$PRIVATE/client/knowledge" "this base"
     [ ! -L "$PRIVATE/local.conf" ] || die "unexpected local.conf symlink"
     if [ ! -e "$PRIVATE/local.conf" ]; then
         {
-            echo '# Settings of this base spear-private: shell, one assignment per line,'
+            echo '# Settings of this base spearka-private: shell, one assignment per line,'
             echo '# no credentials. A personal local.conf reads them with'
             echo "#     [ ! -r $PRIVATE/local.conf ] || . $PRIVATE/local.conf"
         } > "$PRIVATE/local.conf"
@@ -281,11 +298,12 @@ fi
 case "$IMAGE" in *://*|*[[:space:]]*|-*) die "invalid image reference" ;; esac
 parent="$(dirname "$ROOT")"
 while [ "$parent" != / ]; do
-    [ ! -f "$parent/spear-private/image.env" ] || die "run at $parent (project root)"
+    [ ! -f "$(spearka_private "$parent")/image.env" ] || die "run at $parent (project root)"
     parent="$(dirname "$parent")"
 done
-PRIVATE="$ROOT/spear-private"
-[ ! -L "$PRIVATE" ] || die "spear-private must not be a symlink"
+adopt_private "$ROOT"
+PRIVATE="$ROOT/spearka-private"
+[ ! -L "$PRIVATE" ] || die "spearka-private must not be a symlink"
 mkdir -p "$PRIVATE"
 [ ! -L "$PRIVATE/scripts" ] || die "unexpected symlink: $PRIVATE/scripts"
 mkdir -p "$PRIVATE/scripts"
@@ -402,4 +420,4 @@ for old in "$PRIVATE"/scripts/spear "$PRIVATE"/scripts/spear-*; do
     fi
 done
 
-echo "Use: . spear-private/env.sh; spearka [--pull]"
+echo "Use: . spearka-private/env.sh; spearka [--pull]"

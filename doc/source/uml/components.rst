@@ -191,7 +191,7 @@ commands, such as ``spearka-chat`` and ``spearka-connect``, are shell scripts of
 ``docker/`` that start these programs (see :ref:`container_run`). The
 command ``spearka-chat`` (``/usr/local/bin`` in the image,
 ``client/spearka-chat.sh`` on a host) has the name of the program it starts;
-``/opt/spear/bin``, or the checkout's ``bin/``, comes last on ``PATH``, so
+``/opt/spearka/bin``, or the checkout's ``bin/``, comes last on ``PATH``, so
 the command is the one that runs.
 
 .. _uml_components_interfaces:
@@ -239,5 +239,5 @@ The browser tools reach the user's Chrome through three processes outside
 tools and arguments its filter (``spearka-chrome/host/gateway.py``) allows and
 relays them to Playwright's MCP server.  That server waits for the SPEARKA
 Chrome extension on a loopback WebSocket whose path is a one-use secret; the
-extension obtains it from the native messaging host ``ch.spear.chrome``
+extension obtains it from the native messaging host ``ch.spearka.chrome``
 once the user allows the connection.

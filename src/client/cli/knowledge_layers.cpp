@@ -32,8 +32,9 @@ const char *knowledge_layers_harness(void)
  * @brief Finds the nearest project layer above a directory.
  *
  * @param start  The directory the search starts from, itself included.
- * @return "<dir>/spear-private/client/knowledge" for the nearest such
- *         directory at or above start; NULL when there is none.
+ * @return "<dir>/spearka-private/client/knowledge", or its former
+ *         spear-private, for the nearest such directory at or above start;
+ *         NULL when there is none.
  */
 
 char *knowledge_layers_find_project(const char *start)
@@ -48,6 +49,12 @@ char *knowledge_layers_find_project(const char *start)
 	for (;;) {
 		char *candidate = sp_path_join(dir, KNOWLEDGE_LAYERS_PRIVATE, KNOWLEDGE_LAYERS_DIR,
 					       NULL);
+
+		if (sp_fs_is_dir(candidate))
+			return candidate;
+
+		candidate = sp_path_join(dir, KNOWLEDGE_LAYERS_FORMER_PRIVATE, KNOWLEDGE_LAYERS_DIR,
+					 NULL);
 
 		if (sp_fs_is_dir(candidate))
 			return candidate;
@@ -214,7 +221,7 @@ char *knowledge_layers_find(const Strv *roots, const char *relpath)
  *
  * @param root  The layer.
  * @return The directory holding the tree the layer belongs to: the one
- *         holding spear-private for a base or a project, the one holding
+ *         holding spearka-private for a base or a project, the one holding
  *         the checkout for the harness.
  */
 

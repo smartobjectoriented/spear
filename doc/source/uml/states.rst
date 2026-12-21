@@ -202,7 +202,7 @@ The image build pipeline
 ``scripts/docker/build-tiered.sh`` builds each tier as a content image,
 ``<tag>-content``. ``lay_code()`` then lays the harness code on it with
 ``docker/Dockerfile.code``, so a new harness replaces one small layer, not
-the content. The ``spear.content`` label keeps the launcher's index volume
+the content. The ``spearka.content`` label keeps the launcher's index volume
 across code updates. The base derives from the harness runtime
 (``Dockerfile.base``), a project from the base's content image
 (``Dockerfile.project``). ``spearka-image publish`` (``scripts/spearka-image``) is

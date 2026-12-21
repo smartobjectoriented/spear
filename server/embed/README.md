@@ -58,8 +58,8 @@ By hand, the same thing is:
 
 ```sh
 make                                              # bin/spearka-embed-server
-server/scripts/fetch-embed-models.sh ~/spear-runtime/models/embed
-SPEARKA_EMBED_MODELS_DIR=~/spear-runtime/models/embed \
+server/scripts/fetch-embed-models.sh ~/spearka-runtime/models/embed
+SPEARKA_EMBED_MODELS_DIR=~/spearka-runtime/models/embed \
     server/scripts/serve-embed.sh --detach        # prints the endpoint's URL
 ```
 
@@ -75,7 +75,7 @@ misconfiguration the client reports by name:
 ```sh
 # on the client, in the configuration directory
 echo 'operator@gpu-host'                       > ~/.config/spearka/active-embed-remote.conf
-echo '~/spear-runtime/embed/run-worker.sh'     > ~/.config/spearka/active-embed-remote-cmd.conf
+echo '~/spearka-runtime/embed/run-worker.sh'     > ~/.config/spearka/active-embed-remote-cmd.conf
 ```
 
 or `SPEARKA_EMBED_REMOTE` and `SPEARKA_EMBED_REMOTE_CMD` in the environment. A
@@ -87,16 +87,16 @@ cannot start a second command.
 Verify without indexing anything, on the host:
 
 ```sh
-scripts/bootstrap-runtime.sh --root ~/spear-runtime --verify --probe
+scripts/bootstrap-runtime.sh --root ~/spearka-runtime --verify --probe
 ```
 
 or from the client, through ssh:
 
 ```sh
-jq -nc '{spear_embed_protocol: 1, model: "BAAI/bge-m3", texts: ["hello"],
+jq -nc '{spearka_embed_protocol: 1, model: "BAAI/bge-m3", texts: ["hello"],
          prefix: "", max_seq_length: 1024, normalize: true, batch_size: 16,
          trust_remote_code: false}' \
-  | ssh operator@gpu-host '~/spear-runtime/embed/run-worker.sh' | head -1
+  | ssh operator@gpu-host '~/spearka-runtime/embed/run-worker.sh' | head -1
 ```
 
 A conforming worker answers with a JSON header line whose `status` is `ok`.
@@ -117,7 +117,7 @@ request per chunk.
 
 ## Versioning
 
-`spear_embed_protocol` is carried and checked in **both** directions. A
+`spearka_embed_protocol` is carried and checked in **both** directions. A
 mismatch is refused, naming both numbers; it is never negotiated down. Deploy
 the worker and the client together.
 

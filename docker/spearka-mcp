@@ -11,6 +11,6 @@
 # Its searches embed the query: the endpoint is started first when the
 # operator named none.
 
-. /opt/spear/embed-endpoint.sh
+. /opt/spearka/embed-endpoint.sh
 
-exec /opt/spear/bin/spearka-chat corpus mcp "$@"
+exec /opt/spearka/bin/spearka-chat corpus mcp "$@"

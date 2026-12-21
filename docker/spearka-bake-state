@@ -4,4 +4,4 @@
 # Write a user's state into this image's registry, index and common
 # knowledge; spearka --build runs it and commits the result.
 
-exec "${SPEARKA_BIN_DIR:-/opt/spear/bin}/spearka-chat" setup bake-state "$@"
+exec "${SPEARKA_BIN_DIR:-/opt/spearka/bin}/spearka-chat" setup bake-state "$@"

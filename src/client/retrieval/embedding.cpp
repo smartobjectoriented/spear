@@ -984,6 +984,7 @@ struct sp_bytes embedding_protocol_request(const Strv *texts, const sp_val *sema
 		request = spv_dict();
 
 	spv_set(request, EMBED_PROTOCOL_VERSION_KEY, spv_int(EMBED_PROTOCOL_VERSION));
+	spv_set(request, EMBED_PROTOCOL_FORMER_KEY, spv_int(EMBED_PROTOCOL_VERSION));
 	spv_set(request, "texts", spv_from_strv(texts));
 	text = sp_json_dumps(request);
 	out.data = (const uint8_t *)text;
@@ -1048,10 +1049,10 @@ VectorStoreVectors *embedding_protocol_response(const uint8_t *raw, size_t raw_l
 		return static_cast<VectorStoreVectors*>(not_a_worker(target));
 	}
 
-	if (!spv_is_dict(header) || !spv_has(header, EMBED_PROTOCOL_VERSION_KEY))
+	version = EmbedProtocol::version_of(header);
+	if (!version)
 		return static_cast<VectorStoreVectors*>(not_a_worker(target));
 
-	version = spv_get(header, EMBED_PROTOCOL_VERSION_KEY);
 	if (!spv_eq(version, spv_int(EMBED_PROTOCOL_VERSION)))
 		return static_cast<VectorStoreVectors*>(sp_raise(&RemoteEmbeddingError,
 				"protocol version mismatch with the worker on %s: it speaks version %s "

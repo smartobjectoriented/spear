@@ -36,7 +36,7 @@ The operator runs the launcher ``scripts/docker/spearka`` (``spearka`` on the
 PATH) from a host terminal in the tree to work on. It runs the container with
 ``--network host``, binds the state directory (``~/.local/state/spearka`` by default) at ``/state`` and the tree
 under ``/corpora``, and keeps the image's index in a named volume
-``spear-index-*`` so that it is not copied at every start. Inside,
+``spearka-index-*`` so that it is not copied at every start. Inside,
 ``spearka-chat`` goes through ``docker/entrypoint.sh``, which starts a CPU
 ``llama-server`` for query embeddings (``docker/embed-endpoint.sh``, which
 runs ``server/scripts/serve-embed.sh``) before it execs the program ``spearka-chat``.
@@ -55,12 +55,12 @@ base image there, when the checkout names that registry), or from
 ``ghcr.io`` for a public image; the source comes from GitHub.
 
 Browser Use runs the user's own Chrome from the container. On the first
-browser call ``spearka-chat`` starts ``controller.py`` from ``/run/spear-browser``
+browser call ``spearka-chat`` starts ``controller.py`` from ``/run/spearka-browser``
 (the image's copy, refused when it is not root's own), which filters the
 tools and starts Playwright's MCP server in extension mode; that server
 listens on ``127.0.0.1`` of the host network for the SPEARKA Chrome extension
 (:ref:`browser`).
-The launcher registers a temporary native messaging host, ``ch.spear.chrome``
+The launcher registers a temporary native messaging host, ``ch.spearka.chrome``
 (``spearka-chrome/host/native_messaging.py``, copied outside every bind), and
 starts its watcher; it hands the pairing address over to the extension
 through ``docker exec`` of ``show_pairing.py`` only once the user allows it
@@ -94,8 +94,8 @@ Image tiers
 project. ``docker/Dockerfile.harness`` gives four targets: ``runtime`` (the
 system libraries, ``llama-server`` and the embedding
 models), ``tools`` (``tunnel-client``), ``code`` (the programs of
-``/opt/spear/bin``, the client data files, the entrypoint, the in-container
-commands and ``/run/spear-browser``, Playwright's MCP server and the SPEARKA
+``/opt/spearka/bin``, the client data files, the entrypoint, the in-container
+commands and ``/run/spearka-browser``, Playwright's MCP server and the SPEARKA
 Chrome extension built from ``src/client/browser/playwright/``) and ``harness``, the three together, the only redistributable
 image. ``docker/Dockerfile.base`` and ``docker/Dockerfile.project`` build
 *content* images (``<tag>-content``) from contexts staged by the
@@ -103,6 +103,6 @@ image. ``docker/Dockerfile.base`` and ``docker/Dockerfile.project`` build
 ``tools`` and ``code`` images on each as the last layers. Notice the
 order: the code, which changes often and weighs a few MB, sits above tens of
 GB of content, so a new harness is one new layer to push and pull, and the
-launcher keeps its index volume, keyed on the ``spear.content`` label.
+launcher keeps its index volume, keyed on the ``spearka.content`` label.
 ``docker/Dockerfile.claude`` (``scripts/docker/add-claude.sh``) optionally
 adds Claude Code on top of any of these images.

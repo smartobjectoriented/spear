@@ -32,8 +32,8 @@ COPY --from=repo src/ /src/src/
 RUN cmake -S /src -B /build -DCMAKE_BUILD_TYPE=Release \
         -DSPEARKA_BUILD_TESTS=OFF -DSPEARKA_WERROR=OFF \
     && cmake --build /build -j"$(nproc)" \
-    && mkdir -p /out/opt/spear \
-    && cp -a /src/bin /out/opt/spear/bin
+    && mkdir -p /out/opt/spearka \
+    && cp -a /src/bin /out/opt/spearka/bin
 
 # llama-server, which serves the embeddings, from the llama.cpp revision the
 # runtime manifest pins. CPU only and for any CPU of the architecture: the
@@ -50,7 +50,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=repo server/runtime/manifest.json /src/server/runtime/manifest.json
 COPY --from=repo server/scripts/build-llama.sh /src/server/scripts/build-llama.sh
 RUN SPEARKA_LLAMA_NATIVE=0 /src/server/scripts/build-llama.sh /llama.cpp --cpu \
-    && install -D -m 0755 /llama.cpp/build/bin/llama-server /out/opt/spear/llama/llama-server
+    && install -D -m 0755 /llama.cpp/build/bin/llama-server /out/opt/spearka/llama/llama-server
 
 # The embedding models as GGUF files, fetched at build time so a fresh
 # container neither downloads them on first run nor fails offline: the
@@ -66,8 +66,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY --from=repo server/runtime/manifest.json /src/server/runtime/manifest.json
 COPY --from=repo server/scripts/fetch-model.sh server/scripts/fetch-embed-models.sh /src/server/scripts/
-RUN /src/server/scripts/fetch-embed-models.sh /out/opt/spear/models \
-    && chmod -R a+rX /out/opt/spear/models
+RUN /src/server/scripts/fetch-embed-models.sh /out/opt/spearka/models \
+    && chmod -R a+rX /out/opt/spearka/models
 
 FROM ubuntu:24.04 AS runtime
 
@@ -98,7 +98,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && locale-gen en_US.UTF-8 \
     && rm -rf /var/lib/apt/lists/*
 
-ARG APP=/opt/spear/client
+ARG APP=/opt/spearka/client
 WORKDIR $APP
 
 # llama-server and the models first; they change far less often than the
@@ -106,8 +106,8 @@ WORKDIR $APP
 
 COPY --from=llama-build /out/ /
 COPY --from=embed-fetch /out/ /
-ENV SPEARKA_EMBED_LLAMA_BIN=/opt/spear/llama/llama-server
-ENV SPEARKA_EMBED_MODELS_DIR=/opt/spear/models
+ENV SPEARKA_EMBED_LLAMA_BIN=/opt/spearka/llama/llama-server
+ENV SPEARKA_EMBED_MODELS_DIR=/opt/spearka/models
 
 # Empty knowledge, corpus and state directories, and an empty registry, so
 # the harness finds a directory rather than nothing. A base image fills them.
@@ -116,29 +116,29 @@ ENV SPEARKA_EMBED_MODELS_DIR=/opt/spear/models
 
 RUN mkdir -p "$APP/knowledge/rules.d/corpora" "$APP/knowledge/skills" \
         "$APP/knowledge/benches" "$APP/knowledge/rag" "$APP/knowledge/index/base" \
-        /corpora /opt/spear/common/standards /opt/spear/state \
+        /corpora /opt/spearka/common/standards /opt/spearka/state \
     && printf '{}\n' > "$APP/projects.json" \
-    && chmod -R 0777 /corpora /opt/spear/common /opt/spear/state "$APP/knowledge/index/base"
+    && chmod -R 0777 /corpora /opt/spearka/common /opt/spearka/state "$APP/knowledge/index/base"
 
 # Where the programs are and the tree whose data files they read: the image's
 # layout, not the build stage's.
 
-ENV SPEARKA_ROOT=/opt/spear
+ENV SPEARKA_ROOT=/opt/spearka
 ENV SPEARKA_APP_DIR=$APP
 # The image's registry and active-*.conf are in $APP, beside its content.
 
 ENV SPEARKA_CONFIG_DIR=$APP
-ENV SPEARKA_BIN_DIR=/opt/spear/bin
-ENV SPEARKA_COMMON_STATE_DIR=/opt/spear/common
-ENV SPEARKA_STANDARDS_ROOT=/opt/spear/common/standards
-ENV SPEARKA_STATE_DIR=/opt/spear/state
+ENV SPEARKA_BIN_DIR=/opt/spearka/bin
+ENV SPEARKA_COMMON_STATE_DIR=/opt/spearka/common
+ENV SPEARKA_STANDARDS_ROOT=/opt/spearka/common/standards
+ENV SPEARKA_STATE_DIR=/opt/spearka/state
 ENV SPEARKA_SHIPPED_DB_PATH=$APP/knowledge/index/base
 ENV SPEARKA_CORPUS_ROOT=/corpora
 # After the system directories: the spearka-chat of /usr/local/bin starts a
 # session through the entrypoint, the program of the same name does not.
-ENV PATH=$PATH:/opt/spear/bin
+ENV PATH=$PATH:/opt/spearka/bin
 WORKDIR /corpora
-ENTRYPOINT ["/opt/spear/entrypoint.sh"]
+ENTRYPOINT ["/opt/spearka/entrypoint.sh"]
 
 # OpenAI's tunnel-client, which spearka-connect runs to reach ChatGPT: the
 # release archive, pinned by its checksum in the release's SHA256SUMS.txt.
@@ -185,7 +185,7 @@ RUN python3 /prepare-embedded.py /playwright /extension-key.json \
     && npm ci --ignore-scripts --no-audit --no-fund \
     && npm run build
 RUN set -e; \
-    out=/out/run/spear-browser; \
+    out=/out/run/spearka-browser; \
     mkdir -p "$out/playwright-core" "$out/extension" "$out/requests" /tmp/pw-pack; \
     chmod 1777 "$out/requests"; \
     cp /usr/local/bin/node "$out/node"; \
@@ -197,7 +197,7 @@ RUN set -e; \
     cp LICENSE NOTICE "$out/playwright-core/"; \
     cp -a packages/extension/dist/. "$out/extension/"; \
     cp LICENSE NOTICE "$out/extension/"; \
-    cp LICENSE NOTICE SPEAR-UPSTREAM-REVISION "$out/"; \
+    cp LICENSE NOTICE SPEARKA-UPSTREAM-REVISION "$out/"; \
     printf '%s\n' 'Derived from Microsoft Playwright v1.66.0 (Apache-2.0).' \
         'SPEARKA modifies extension branding, manual pairing and loopback transport.' \
         > "$out/extension/SPEARKA-ORIGIN.txt"; \
@@ -219,7 +219,7 @@ COPY --from=tunnel-fetch /out/ /
 # stacked above it. Dockerfile.code lays it on a content image.
 
 FROM scratch AS code-core
-ARG APP=/opt/spear/client
+ARG APP=/opt/spearka/client
 
 COPY --from=build /out/ /
 COPY *.md $APP/
@@ -229,24 +229,24 @@ COPY deploy/ $APP/deploy/
 
 # The embedding endpoint's launcher and the manifest naming its models.
 
-COPY --chmod=0755 --from=repo server/scripts/serve-embed.sh /opt/spear/server/scripts/serve-embed.sh
-COPY --from=repo server/runtime/manifest.json /opt/spear/server/runtime/manifest.json
+COPY --chmod=0755 --from=repo server/scripts/serve-embed.sh /opt/spearka/server/scripts/serve-embed.sh
+COPY --from=repo server/runtime/manifest.json /opt/spearka/server/runtime/manifest.json
 
 # The launcher a recipient copies out to run the image, and the entrypoint.
 # Both live in the repo, not in client/, so they come from the `repo` context.
 
-COPY --chmod=0755 --from=repo scripts/docker/spearka /opt/spear/spearka
+COPY --chmod=0755 --from=repo scripts/docker/spearka /opt/spearka/spearka
 # A base recipient can initialise a new project without the source checkout.
 # Keep the kit's relative layout identical to the maintainer's scripts.
-COPY --chmod=0755 --from=repo scripts/spearka-init scripts/spearkaversion.sh scripts/spearka-client-setup.sh scripts/spearka-project-image scripts/spearka-knowledge-publish /opt/spear/bootstrap/scripts/
-COPY --from=repo scripts/common/image-project-config.sh scripts/common/spearka-bin.sh scripts/common/former-names.sh /opt/spear/bootstrap/scripts/common/
-COPY --chmod=0755 --from=repo scripts/docker/spearka /opt/spear/bootstrap/scripts/docker/spearka
-COPY --from=repo scripts/docker/project-env.sh /opt/spear/bootstrap/scripts/docker/project-env.sh
-COPY --from=build /out/opt/spear/bin/spearka-network-watch /opt/spear/bootstrap/bin/spearka-network-watch
-COPY --from=repo docker/bootstrap-kit /opt/spear/bootstrap/.bootstrap-kit
-COPY --chmod=0755 --from=repo docker/entrypoint.sh /opt/spear/entrypoint.sh
-COPY --from=repo docker/project-content.sh /opt/spear/project-content.sh
-COPY --from=repo docker/embed-endpoint.sh /opt/spear/embed-endpoint.sh
+COPY --chmod=0755 --from=repo scripts/spearka-init scripts/spearkaversion.sh scripts/spearka-client-setup.sh scripts/spearka-project-image scripts/spearka-knowledge-publish /opt/spearka/bootstrap/scripts/
+COPY --from=repo scripts/common/image-project-config.sh scripts/common/spearka-bin.sh scripts/common/former-names.sh /opt/spearka/bootstrap/scripts/common/
+COPY --chmod=0755 --from=repo scripts/docker/spearka /opt/spearka/bootstrap/scripts/docker/spearka
+COPY --from=repo scripts/docker/project-env.sh /opt/spearka/bootstrap/scripts/docker/project-env.sh
+COPY --from=build /out/opt/spearka/bin/spearka-network-watch /opt/spearka/bootstrap/bin/spearka-network-watch
+COPY --from=repo docker/bootstrap-kit /opt/spearka/bootstrap/.bootstrap-kit
+COPY --chmod=0755 --from=repo docker/entrypoint.sh /opt/spearka/entrypoint.sh
+COPY --from=repo docker/project-content.sh /opt/spearka/project-content.sh
+COPY --from=repo docker/embed-endpoint.sh /opt/spearka/embed-endpoint.sh
 COPY --chmod=0755 --from=repo docker/spearka-mcp /usr/local/bin/spearka-mcp
 COPY --chmod=0755 --from=repo docker/spearka-claude-export /usr/local/bin/spearka-claude-export
 
@@ -258,7 +258,7 @@ COPY --chmod=0755 --from=repo docker/spearka-shell docker/spearka-chat docker/sp
     docker/spearka-bake-state docker/spearka-claude-context docker/spearka-knowledge \
     docker/spearka-claude-setup docker/spearka-chat-source docker/spearka-connect \
     docker/spearka-supervisorctl /usr/local/bin/
-COPY --chmod=0755 --from=repo docker/spearka-claude-context /opt/spear/libexec/spearka-claude-context
+COPY --chmod=0755 --from=repo docker/spearka-claude-context /opt/spearka/libexec/spearka-claude-context
 
 # The commands' names of before 0.7.
 
@@ -274,11 +274,11 @@ COPY --chmod=0755 --from=repo docker/claude-launcher /usr/local/bin/claude
 
 FROM code-core AS code
 COPY --from=browser-build /out/ /
-COPY --from=vscode-build /vsix/ /opt/spear/vscode/
-COPY --chmod=0444 --from=repo spearka-chrome/playwright/controller.py /run/spear-browser/controller.py
-COPY --chmod=0444 --from=repo spearka-chrome/playwright/show_pairing.py /run/spear-browser/show_pairing.py
-COPY --chmod=0444 --from=repo spearka-chrome/host/native_messaging.py /run/spear-browser/native_messaging.py
-COPY --chmod=0444 --from=repo spearka-chrome/host/gateway.py /run/spear-browser/filter.py
+COPY --from=vscode-build /vsix/ /opt/spearka/vscode/
+COPY --chmod=0444 --from=repo spearka-chrome/playwright/controller.py /run/spearka-browser/controller.py
+COPY --chmod=0444 --from=repo spearka-chrome/playwright/show_pairing.py /run/spearka-browser/show_pairing.py
+COPY --chmod=0444 --from=repo spearka-chrome/host/native_messaging.py /run/spearka-browser/native_messaging.py
+COPY --chmod=0444 --from=repo spearka-chrome/host/gateway.py /run/spearka-browser/filter.py
 
 FROM runtime AS harness
 COPY --from=tools / /

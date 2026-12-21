@@ -119,7 +119,7 @@ liveness allowance: the user may take five minutes to approve.
 (``src/client/cli/tool_handlers.cpp``) stands every gate before the browser
 is reached: the turn's restriction for a call that changes something, the
 session's ``browser`` capability, the image's own files under
-``/run/spear-browser``, the tool's declaration in the listing, its arguments
+``/run/spearka-browser``, the tool's declaration in the listing, its arguments
 checked against it, and the operator's confirmation in ASK.  The
 ``McpProvider`` runs ``controller.py`` (``spearka-chrome/playwright/``), whose
 ``EmbeddedBrowser`` checks the arguments once more against its allowlist and
@@ -275,12 +275,12 @@ The container start of a project image
 
 The general launcher (``scripts/docker/spearka``, reached through
 ``scripts/spearka``) walks up from the working directory. When it finds a
-``spear-private/image.env``, it ``exec``\ s that project's own launcher, the
+``spearka-private/image.env``, it ``exec``\ s that project's own launcher, the
 same script installed by ``scripts/spearka-init``. That launcher reads
 ``image.env`` and ``local.conf``, chooses the local image before the registry
 one, mounts the index volumes and passes ``SPEARKA_PROJECT_PRIVATE`` when it is
 started inside the project. The project tree is mounted, so the session
-reads its knowledge layer, ``spear-private/client/knowledge``, in place
+reads its knowledge layer, ``spearka-private/client/knowledge``, in place
 above its directory (:ref:`knowledge_layers`). In the container,
 ``docker/entrypoint.sh`` sources ``docker/project-content.sh``, which merges
 ``rag/knowledge.sqlite3`` of that layer into a session-local copy of the
@@ -309,12 +309,12 @@ Publishing a project's knowledge
 
 .. rst-class:: center
 
-*spearka-knowledge-publish merging a user's knowledge into spear-private/client/knowledge/rag/knowledge.sqlite3*
+*spearka-knowledge-publish merging a user's knowledge into spearka-private/client/knowledge/rag/knowledge.sqlite3*
 
 ``scripts/spearka-knowledge-publish`` needs only docker: it runs the image's own
 ``spearka-chat setup consolidate`` (``Consolidate::main()`` in
 ``src/client/cli/consolidate.cpp``) with the user's state mounted read-only
-and ``spear-private/client/knowledge/rag`` read-write. Without ``--apply`` the common store is an
+and ``spearka-private/client/knowledge/rag`` read-write. Without ``--apply`` the common store is an
 in-memory copy, so the run only reports. ``workspace_knowledge_consolidate()``
 (``src/client/state/workspace_knowledge.cpp``) classifies each record of the
 project's workspaces (``WORKSPACE_KNOWLEDGE_ADDED`` … ``_CONFLICT``). Only

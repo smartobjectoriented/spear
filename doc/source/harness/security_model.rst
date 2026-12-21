@@ -526,7 +526,7 @@ it:
        bound (:ref:`machine_corpora`)
 
 The defaults are tightened or loosened in the ``local.conf`` of
-``spear-private`` (:doc:`/using/configuration`):
+``spearka-private`` (:doc:`/using/configuration`):
 
 .. list-table::
    :header-rows: 1

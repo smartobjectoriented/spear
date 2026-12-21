@@ -333,7 +333,7 @@ so once and does nothing:
 
    > generate a simple ping.c to run in so3
      ⎿  'so3' is a registered corpus (/srv/src/so3/so3), but your
-        tools run in /home/me/spear/client. To work there:
+        tools run in /home/me/spearka/client. To work there:
         cd /srv/src/so3/so3 && spearka-chat
 
 Matching is on whole words, longest registered name first (so ``micropython-so3``

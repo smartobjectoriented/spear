@@ -35,7 +35,7 @@ Rules and skills are files
 Rules (``rules.d/*.md``) and skills (``skills/*.md``) are a deployment's
 content, not code: they live in the knowledge layers — the harness's
 ``client/knowledge/``, which ships them with a README only, a base's and a
-project's ``spear-private/client/knowledge/`` — and a file of a higher layer
+project's ``spearka-private/client/knowledge/`` — and a file of a higher layer
 replaces the same-named one of a lower layer (:ref:`knowledge_layers`). Typical fragments look like this:
 
 .. list-table::

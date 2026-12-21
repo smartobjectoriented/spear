@@ -60,7 +60,7 @@ Building
 
 .. code-block:: console
 
-   $ cd ~/spear/doc
+   $ cd ~/spearka/doc
    $ make html                 # -> build/html/index.html
    $ make latexpdf             # -> build/latex/SPEARKA.pdf
    $ xdg-open build/html/index.html

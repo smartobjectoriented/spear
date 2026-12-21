@@ -3,4 +3,4 @@
 #
 # The name of the corpus the current directory is in, or nothing.
 
-exec "${SPEARKA_BIN_DIR:-/opt/spear/bin}/spearka-chat" corpus where
+exec "${SPEARKA_BIN_DIR:-/opt/spearka/bin}/spearka-chat" corpus where

@@ -4,20 +4,21 @@
 # A project's local.conf, like the machine's, is trusted shell code.
 #
 # spearka_image_project_config [ROOT] reads the project at ROOT, else the
-# nearest one above the current directory: a spear-private holding local.conf
-# and image.env. A base spear-private has a local.conf and no image.env.
+# nearest one above the current directory: a spearka-private holding local.conf
+# and image.env. A base spearka-private has a local.conf and no image.env.
 
 spearka_image_project_config() {
-    local dir
+    local dir private
     dir="${1:-$(pwd -P)}" || return 1
     while [ "$dir" != / ]; do
-        if [ -f "$dir/spear-private/local.conf" ] && { [ -n "${1:-}" ] || [ -f "$dir/spear-private/image.env" ]; }; then
-            [ -r "$dir/spear-private/local.conf" ] || {
-                echo "spearka-image: inaccessible $dir/spear-private/local.conf" >&2
+        private="$(spearka_private "$dir")"
+        if [ -f "$private/local.conf" ] && { [ -n "${1:-}" ] || [ -f "$private/image.env" ]; }; then
+            [ -r "$private/local.conf" ] || {
+                echo "spearka-image: inaccessible $private/local.conf" >&2
                 return 1
             }
             export SPEARKA_PROJECT_ROOT="$dir"
-            export SPEARKA_PROJECT_CONFIG="$dir/spear-private/local.conf"
+            export SPEARKA_PROJECT_CONFIG="$private/local.conf"
             printf '   project settings  %s\n' "$SPEARKA_PROJECT_CONFIG" >&2
             spearka_source "$SPEARKA_PROJECT_CONFIG" || return 1
             break

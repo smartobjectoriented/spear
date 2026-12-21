@@ -177,12 +177,12 @@ sp_val *EmbedProtocol::decode_request(const uint8_t *raw, size_t raw_len)
 		return static_cast<sp_val*>(sp_raise(&ProtocolError, "request must be a JSON object, got %s",
 				type_name(request)));
 
-	if (!spv_has(request, EMBED_PROTOCOL_VERSION_KEY))
+	version = version_of(request);
+	if (!version)
 		return static_cast<sp_val*>(sp_raise(&ProtocolError,
 				"request carries no %s; this worker speaks version %d",
 				EMBED_PROTOCOL_VERSION_KEY, EMBED_PROTOCOL_VERSION));
 
-	version = spv_get(request, EMBED_PROTOCOL_VERSION_KEY);
 	if (spv_is_str(version) || !spv_eq(version, spv_int(EMBED_PROTOCOL_VERSION)))
 		return static_cast<sp_val*>(sp_raise(&ProtocolError,
 				"protocol version mismatch: the request is version %s and this worker "
@@ -251,6 +251,7 @@ static struct sp_bytes header_line(const sp_val *header)
 struct sp_bytes EmbedProtocol::encode_response_header(int64_t count, int64_t dim)
 {
 	return header_line(spv_dict_of(EMBED_PROTOCOL_VERSION_KEY, spv_int(EMBED_PROTOCOL_VERSION),
+				       EMBED_PROTOCOL_FORMER_KEY, spv_int(EMBED_PROTOCOL_VERSION),
 				       "status", spv_str("ok"),
 				       "count", spv_int(count),
 				       "dim", spv_int(dim),
@@ -270,6 +271,7 @@ struct sp_bytes EmbedProtocol::encode_response_header(int64_t count, int64_t dim
 struct sp_bytes EmbedProtocol::encode_error(const char *message, const char *kind)
 {
 	return header_line(spv_dict_of(EMBED_PROTOCOL_VERSION_KEY, spv_int(EMBED_PROTOCOL_VERSION),
+				       EMBED_PROTOCOL_FORMER_KEY, spv_int(EMBED_PROTOCOL_VERSION),
 				       "status", spv_str("error"),
 				       "kind", spv_str(kind ? kind : EMBED_PROTOCOL_KIND_PROTOCOL),
 				       "error", spv_str(message ? message : "None"), NULL));
@@ -410,4 +412,25 @@ float *EmbedProtocol::unpack_floats(const uint8_t *data, size_t n)
 	}
 
 	return out;
+}
+
+/**
+ * @brief The version a request or a header states, under either key.
+ *
+ * @param message  The decoded request or header.
+ * @return The version value; NULL when the message states none.
+ */
+
+sp_val *EmbedProtocol::version_of(sp_val *message)
+{
+	if (!spv_is_dict(message))
+		return NULL;
+
+	if (spv_has(message, EMBED_PROTOCOL_VERSION_KEY))
+		return spv_get(message, EMBED_PROTOCOL_VERSION_KEY);
+
+	if (spv_has(message, EMBED_PROTOCOL_FORMER_KEY))
+		return spv_get(message, EMBED_PROTOCOL_FORMER_KEY);
+
+	return NULL;
 }

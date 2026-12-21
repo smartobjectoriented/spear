@@ -42,13 +42,17 @@ docker image inspect "$IMAGE" >/dev/null 2>&1 || {
 # The label, from the neutral namespace, falling back to the old one so images
 # built before the rename still read.
 
+# The tiered images and the legacy ones, each under its present name and its
+# name before 0.7.
+
 label() {
-    local v
-    v="$(docker image inspect "$IMAGE" \
-        --format "{{ index .Config.Labels \"spearka.$1\" }}" 2>/dev/null)"
-    [ -n "$v" ] && { printf '%s' "$v"; return; }
-    docker image inspect "$IMAGE" \
-        --format "{{ index .Config.Labels \"ch.heig-vd.reds.spear.$1\" }}" 2>/dev/null
+    local v ns
+
+    for ns in spearka spear ch.heig-vd.reds.spearka ch.heig-vd.reds.spear; do
+        v="$(docker image inspect "$IMAGE" \
+            --format "{{ index .Config.Labels \"$ns.$1\" }}" 2>/dev/null)"
+        [ -z "$v" ] || { printf '%s' "$v"; return; }
+    done
 }
 
 PROFILE="$(label profile)"

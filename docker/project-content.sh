@@ -3,9 +3,9 @@
 #
 # Sourced by entrypoint.sh before loading chat_settings.
 #
-# The project's knowledge layer, spear-private/client/knowledge, needs no
+# The project's knowledge layer, spearka-private/client/knowledge, needs no
 # overlay: the launcher mounts the project tree, and the harness reads the
-# nearest spear-private/client/knowledge above the session's directory over
+# nearest spearka-private/client/knowledge above the session's directory over
 # the image's own. What it cannot read in place is the project's published
 # knowledge, rag/knowledge.sqlite3 (spearka-knowledge-publish): it is merged
 # over the image's common store, in a session-local common state whose other
@@ -15,7 +15,7 @@ _spearka_knowledge="$SPEARKA_PROJECT_PRIVATE/client/knowledge/rag/knowledge.sqli
 if [ -L "$_spearka_knowledge" ]; then
     echo "SPEARKA: symlinked project knowledge ignored: $_spearka_knowledge" >&2
 elif [ -f "$_spearka_knowledge" ]; then
-    _spearka_image_common="${SPEARKA_COMMON_STATE_DIR:-/opt/spear/common}"
+    _spearka_image_common="${SPEARKA_COMMON_STATE_DIR:-/opt/spearka/common}"
     _spearka_common="$(mktemp -d "${TMPDIR:-/tmp}/spearka-project-common.XXXXXXXX")"
     for _spearka_entry in "$_spearka_image_common"/*; do
         [ -e "$_spearka_entry" ] || continue
@@ -24,7 +24,7 @@ elif [ -f "$_spearka_knowledge" ]; then
     done
     [ -f "$_spearka_image_common/knowledge.sqlite3" ] \
         && cp "$_spearka_image_common/knowledge.sqlite3" "$_spearka_common/"
-    if "${BIN:-/opt/spear/bin}/spearka-chat" setup consolidate --into "$_spearka_common/knowledge.sqlite3" \
+    if "${BIN:-/opt/spearka/bin}/spearka-chat" setup consolidate --into "$_spearka_common/knowledge.sqlite3" \
             "$_spearka_knowledge" --apply >/dev/null; then
         export SPEARKA_COMMON_STATE_DIR="$_spearka_common"
     else

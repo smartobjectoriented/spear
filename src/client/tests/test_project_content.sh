@@ -137,5 +137,5 @@ echo 'PASS: symlinked project knowledge ignored'
 # knowledge file must not be one.
 ln -s "$project" "$tmp/project-link"
 launch base EXPECT_PROJECT_OVERLAY=1 SPEARKA_PROJECT_PRIVATE="$tmp/project-link" >/dev/null \
-    || fail "launch through a symlinked spear-private"
-echo 'PASS: symlinked spear-private accepted'
+    || fail "launch through a symlinked spearka-private"
+echo 'PASS: symlinked spearka-private accepted'

@@ -948,7 +948,7 @@ case "${1:-}" in
     start|status|stop|restart|logs|setup) ACTION="$1"; shift ;;
     watch)
         shift
-        watch_bin=/opt/spear/bin
+        watch_bin=/opt/spearka/bin
         [ -x "$SRC_BIN/spearka-chat" ] && watch_bin="$SRC_BIN"
         exec "$watch_bin/spearka-chat" bridge watch --state-dir "$STATE" --url "$URL" "$@"
         ;;

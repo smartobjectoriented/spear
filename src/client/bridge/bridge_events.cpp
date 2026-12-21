@@ -67,7 +67,7 @@ char *bridge_events_stamp(const sp_val *moment)
  *
  * @param session  The bridge session id.
  * @param turn     Position of the turn in the session, from 1.
- * @return "spear.turn.finished:<session>:<turn>".
+ * @return "spearka.turn.finished:<session>:<turn>".
  */
 
 char *bridge_events_make_event_id(const char *session, int64_t turn)

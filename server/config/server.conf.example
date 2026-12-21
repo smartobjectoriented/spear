@@ -3,7 +3,7 @@
 # Copy to the real location and fill it in. The real file lives OUTSIDE the
 # Git checkout, because it names one machine:
 #
-#     ~/spear-runtime/config/server.conf
+#     ~/spearka-runtime/config/server.conf
 #
 # Resolution, for every value below:
 #
@@ -19,11 +19,11 @@
 
 # The llama-server binary. Built by install-llamacpp.sh, which derives the
 # build location from this same value -- one variable, not two.
-SPEARKA_SERVER_LLAMA_BIN=/srv/spear-runtime/llama.cpp/build/bin/llama-server
+SPEARKA_SERVER_LLAMA_BIN=/srv/spearka-runtime/llama.cpp/build/bin/llama-server
 
 # The GGUF to serve, absolute. For a sharded model name the FIRST shard:
 # llama.cpp opens it and finds its siblings beside it under their real names.
-SPEARKA_SERVER_MODEL=/srv/spear-runtime/models/gguf/Model-Q8_0-00001-of-00004.gguf
+SPEARKA_SERVER_MODEL=/srv/spearka-runtime/models/gguf/Model-Q8_0-00001-of-00004.gguf
 
 # Context window, in tokens. REQUIRED, and deliberately without a default.
 #
@@ -83,11 +83,11 @@ SPEARKA_SERVER_NGL=99
 
 # Where fetch-model.sh puts downloaded weights, and which repository and file
 # it fetches. Only the fetch tooling reads these.
-SPEARKA_SERVER_MODELS_DIR=/srv/spear-runtime/models/gguf
+SPEARKA_SERVER_MODELS_DIR=/srv/spearka-runtime/models/gguf
 #SPEARKA_SERVER_MODEL_REPO=owner/Model-GGUF
 #SPEARKA_SERVER_MODEL_FILE=Model-Q8_0-00001-of-00004.gguf
 
 # HF_HOME is the Hugging Face client's own variable, not one SPEARKA invents.
 # On a shared machine, point it somewhere of your own rather than pouring
 # tens of gigabytes into an account-wide cache others depend on.
-#HF_HOME=/srv/spear-runtime/hf
+#HF_HOME=/srv/spearka-runtime/hf

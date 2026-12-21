@@ -6,7 +6,7 @@
 # Each setting lives in one file. The machine-wide ones go in $MACHINE_CONF,
 # local.conf of the configuration directory, below the local-additions
 # marker, which spearka-configure carries over when it regenerates the rest. The project ones go in the project's own
-# spear-private/local.conf, found from the current directory.
+# spearka-private/local.conf, found from the current directory.
 
 IMAGE_CONFIG_KEYS="base-corpora project-corpora knowledge entity project-name registry entity-registry image"
 
@@ -30,7 +30,7 @@ Keys:
   project-name     SPEARKA_PROJECT_NAME    tag suffix and licensee of a project  project
 
 A corpus must be registered (spearka-chat corpus list). Project keys need the current
-directory inside a project, the one holding spear-private/local.conf and image.env.
+directory inside a project, the one holding spearka-private/local.conf and image.env.
 EOF
 }
 
@@ -106,7 +106,7 @@ image_config_corpora() {
         jq -r 'keys[]' "$CONFIG_DIR/projects.json" 2>/dev/null
         jq -r 'keys[]' "$HERE/../client/knowledge/rag/projects.json" 2>/dev/null
         [ -n "${SPEARKA_PROJECT_ROOT:-}" ] \
-            && jq -r 'keys[]' "$SPEARKA_PROJECT_ROOT/spear-private/client/knowledge/rag/projects.json" \
+            && jq -r 'keys[]' "$(spearka_private "$SPEARKA_PROJECT_ROOT")/client/knowledge/rag/projects.json" \
                 2>/dev/null
     } | sort -u
 }

@@ -23,7 +23,7 @@ Architecture
    Chrome + SPEARKA Chrome extension  ◄─ws──── playwright-core "mcp" (Node)  127.0.0.1
         │  native messaging                       ▲ stdio
         ▼                                         │
-   ch.spear.chrome pairing host ──docker exec──► controller.py + filter.py
+   ch.spearka.chrome pairing host ──docker exec──► controller.py + filter.py
    (temporary, launcher-owned)                    ▲ stdio (MCP)
                                                   │
                                              spearka-chat: browser_list / browser_call
@@ -41,14 +41,14 @@ built from the same pinned source as the extension.  It listens on
 extension's one connection, and adds SPEARKA's tools, its visible cursor and a
 20-second limit per action.
 
-**The controller** (``/run/spear-browser/controller.py``) is the only way the
+**The controller** (``/run/spearka-browser/controller.py``) is the only way the
 chat reaches that server: ``spearka-chat`` starts it on the first browser call,
 over stdio, and it starts Node in turn.  It serves MCP through
 ``filter.py`` — ``spearka-chrome/host/gateway.py`` in the image — which admits
 only allowlisted tools and arguments and rebuilds each tool's schema from its
 own allowlist.
 
-**The pairing host** (``ch.spear.chrome``) is a native messaging helper the
+**The pairing host** (``ch.spearka.chrome``) is a native messaging helper the
 ``spearka`` launcher registers for the life of the session.  It routes a
 pairing request from the extension to the container that made it, and gives
 the extension the relay address only when the user approves.
@@ -64,20 +64,20 @@ made there.  The ``browser-build`` stage of ``docker/Dockerfile.harness``
 applies ``spearka-chrome/playwright/prepare_embedded.py`` and the files of
 ``spearka-chrome/playwright/overlay/`` to a copy, builds ``playwright-core`` and
 the extension with ``npm ci``, and the ``code`` stage lays the result, with
-Node, under ``/run/spear-browser`` in every image.  Nothing is downloaded at
+Node, under ``/run/spearka-browser`` in every image.  Nothing is downloaded at
 run time.
 
 Installing the extension
 ========================
 
 The ``spearka`` launcher copies the extension and the pairing host out of the
-image into ``~/.local/share/spear-chrome`` (``$XDG_DATA_HOME/spear-chrome``)
+image into ``~/.local/share/spearka-chrome`` (``$XDG_DATA_HOME/spearka-chrome``)
 whenever the image changes, never from a tree the container can write.  The
 first time, it says so:
 
 .. code-block:: text
 
-   spearka: load SPEARKA Chrome once, unpacked, from ~/.local/share/spear-chrome/extension (chrome://extensions)
+   spearka: load SPEARKA Chrome once, unpacked, from ~/.local/share/spearka-chrome/extension (chrome://extensions)
 
 In Chrome, open ``chrome://extensions``, turn on *Developer mode*, choose
 *Load unpacked* and select that directory.  Chrome does not reload an unpacked
@@ -128,7 +128,7 @@ it; read it from a separate trusted terminal instead:
 
 .. code-block:: console
 
-   $ docker exec -it <spearka-container> python3 -I /run/spear-browser/show_pairing.py
+   $ docker exec -it <spearka-container> python3 -I /run/spearka-browser/show_pairing.py
 
 In Chrome, open SPEARKA Chrome's *Connect to SPEARKA* page, paste the address,
 *Select tabs*, then *Allow*.  Never paste the address into the chat, and do
@@ -230,7 +230,7 @@ Security boundary
 
 * The extension and the pairing host come from the image, are copied
   outside every tree the container can write, and are refused when
-  ``~/.local/share/spear-chrome`` lies inside a mounted tree: the model cannot
+  ``~/.local/share/spearka-chrome`` lies inside a mounted tree: the model cannot
   change what Chrome loads.
 * The pairing host's manifest allows only SPEARKA Chrome's origin.  The
   launcher runs a private snapshot of it from
@@ -240,7 +240,7 @@ Security boundary
 * The relay accepts one WebSocket connection, from SPEARKA Chrome's origin, on
   its secret path.
 * Commands run as the same user in the same container as the controller,
-  and nothing separates them from ``/run/spear-browser`` or the loopback
+  and nothing separates them from ``/run/spearka-browser`` or the loopback
   relay (:doc:`/harness/network`): the boundary is the one connection the
   relay accepts and the pairing approved in Chrome.
 * Page content is untrusted data: the model is told so, and
@@ -259,7 +259,7 @@ Troubleshooting
    No registration was possible: pair by hand (`Manual pairing`_).
 
 ``spearka: … is inside a mounted tree …; SPEARKA Chrome is not updated or paired``
-   Move ``~/.local/share/spear-chrome`` out of the trees the container mounts.
+   Move ``~/.local/share/spearka-chrome`` out of the trees the container mounts.
 
 *SPEARKA Chrome pairing timed out*
    Nobody approved within five minutes: approve the next request.

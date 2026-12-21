@@ -304,7 +304,7 @@ In a container started by ``spearka`` (:ref:`container_run`), SPEARKA can drive
 your own Chrome through the SPEARKA Chrome extension: read and act on pages,
 list and manage tabs, bookmarks, downloads and site settings.  The image
 carries the browser stack; the launcher copies the extension to
-``~/.local/share/spear-chrome/extension``, which you load once, unpacked, from
+``~/.local/share/spearka-chrome/extension``, which you load once, unpacked, from
 ``chrome://extensions`` (the launcher says when it changed and must be
 reloaded).  On the first browser action of a session the launcher opens
 SPEARKA Chrome's connect page — starting Chrome if needed — and SPEARKA waits

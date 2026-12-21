@@ -7,4 +7,4 @@
 #     docker run --rm --entrypoint spearka-claude-export IMAGE --corpus NAME \
 #         | tar -x -C <project tree>
 
-exec /opt/spear/bin/spearka-chat claude export "$@"
+exec /opt/spearka/bin/spearka-chat claude export "$@"

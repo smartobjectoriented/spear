@@ -1746,7 +1746,7 @@ static sp_val *bare_tools(void)
 						  spv_str("A supervision group the operator "
 							  "authorized: the end of each turn of the "
 							  "session is then sent as a "
-							  "spear.turn.finished event to the "
+							  "spearka.turn.finished event to the "
 							  "subscribers of that group."),
 						  NULL),
 			     "wait_seconds", wait_schema(), NULL),

@@ -216,7 +216,7 @@ Glossary
       the corpus registry, ``capabilities.json``, the ``active-*.conf``
       files: ``SPEARKA_CONFIG_DIR``, else
       ``$XDG_CONFIG_HOME/spearka``, else ``~/.config/spearka``. An image sets it
-      to its own ``/opt/spear/client`` (:doc:`/operations/directory_layout`).
+      to its own ``/opt/spearka/client`` (:doc:`/operations/directory_layout`).
 
    SPEARKA Chrome
       The Chrome extension through which SPEARKA drives the user's own Chrome

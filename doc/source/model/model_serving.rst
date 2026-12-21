@@ -112,13 +112,13 @@ the base model, saying so, when the adapter is unreadable.
 Service placement
 =================
 
-On the host the server is ``spear-inference.service``, a system unit
+On the host the server is ``spearka-inference.service``, a system unit
 (:ref:`inference_host`, step 6), so it sits in ``system.slice``:
 
 .. code-block:: console
 
-   $ cat /proc/$(systemctl show spear-inference -p MainPID --value)/cgroup
-   0::/system.slice/spear-inference.service
+   $ cat /proc/$(systemctl show spearka-inference -p MainPID --value)/cgroup
+   0::/system.slice/spearka-inference.service
 
 This placement matters when the harness runs on the same machine in its
 container: the container has a cgroup of its own, disjoint from

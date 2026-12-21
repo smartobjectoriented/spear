@@ -44,7 +44,7 @@ registry and are for its members.  Each release publishes two of them:
    their retrieval index and the rules written for them;
 
 ``<version>-project``
-   the base and the trees of one project, with its ``spear-private``
+   the base and the trees of one project, with its ``spearka-private``
    (:ref:`container`).
 
 Log in with your GitLab account (a personal access token with the
@@ -86,7 +86,7 @@ container reaches it through an SSH tunnel you open on your machine.
    .. code-block:: console
 
       $ IMAGE=reds-gitlab.heig-vd.ch:5050/reds-general/spear/spear:<version>-base
-      $ docker run --rm --entrypoint cat $IMAGE /opt/spear/spearka > /tmp/spearka
+      $ docker run --rm --entrypoint cat $IMAGE /opt/spearka/spearka > /tmp/spearka
       $ bash /tmp/spearka --install --image $IMAGE
 
 4. **Run** it on the corpus you want to work in, by its path under
@@ -106,11 +106,11 @@ container reaches it through an SSH tunnel you open on your machine.
    assignment per line.  ``REDS_HOST`` and ``SPEARKA_REDS_KEY`` there
    save the two options above, ``SPEARKA_IMAGE`` saves ``--image``.
 
-   A project's own settings sit in its ``spear-private/local.conf``, read
+   A project's own settings sit in its ``spearka-private/local.conf``, read
    by the project's launcher after the personal file: ``REDS_HOST`` there
    names the project's inference host, ``SPEARKA_REDS_KEY`` (set with
    ``:=``) only a default key that a personal one overrides, and
-   ``SPEARKA_IMAGE`` an image other than the one ``spear-private/image.env``
+   ``SPEARKA_IMAGE`` an image other than the one ``spearka-private/image.env``
    names.  The registry's ``registry-ca.crt`` sits beside them when the
    certificate is a site's own, so that a clone of the project is all it
    takes.  Steps 2 and 3 are then one command, to run again to update the
@@ -119,15 +119,15 @@ container reaches it through an SSH tunnel you open on your machine.
    .. code-block:: console
 
       $ cd <project>
-      $ spear-private/scripts/spearka-client-setup.sh
-      $ . spear-private/env.sh
+      $ spearka-private/scripts/spearka-client-setup.sh
+      $ . spearka-private/env.sh
       $ spearka
 
    It trusts the certificate, logs in with your own account
    (``SPEARKA_REGISTRY_USER`` and ``SPEARKA_REGISTRY_PASSWORD`` from the
    environment, else asked), pulls the image and installs the launcher.
    Nothing of the project is copied to ``~/.config/spearka``: the launcher
-   reads ``spear-private/local.conf`` on every start.
+   reads ``spearka-private/local.conf`` on every start.
 
    Without the launcher, the same run by hand:
 
@@ -157,7 +157,7 @@ container reaches it through an SSH tunnel you open on your machine.
 
    git works in the container as on the host, every command included
    (:doc:`/harness/security_model`): when ``SSH_AUTH_SOCK`` names your
-   ssh-agent, the launcher binds its socket at ``/run/spear/ssh-agent.sock``
+   ssh-agent, the launcher binds its socket at ``/run/spearka/ssh-agent.sock``
    (no private key is ever mounted) and your ``~/.ssh/known_hosts`` read-only,
    for ``GIT_SSH_COMMAND`` to trust; a host it does not know is accepted on
    first use into the state's home.  Your ``git config --global`` ``user.name``
@@ -284,7 +284,7 @@ container reaches it through an SSH tunnel you open on your machine.
 
    **Your browser.**  The image carries the browser stack, and ``spearka``
    copies the SPEARKA Chrome extension to
-   ``~/.local/share/spear-chrome/extension``; it says so when you have to
+   ``~/.local/share/spearka-chrome/extension``; it says so when you have to
    load it — once, unpacked, in ``chrome://extensions`` — or reload it after
    an update.  A session in ``--ask`` or ``--auto`` can then drive your
    Chrome: on its first browser action the launcher opens the extension's
@@ -346,12 +346,12 @@ relative path is rooted where the harness roots it on this machine:
 is left to it, and a tree this machine does not have is passed over; the
 session counts it at start among the corpora that are not mounted.  A tree
 is refused, with one line saying why, when it would cover the image
-(``/opt/spear``, ``/corpora``), the state (``/state`` or the state
+(``/opt/spearka``, ``/corpora``), the state (``/state`` or the state
 directory), the configuration directory, a system directory, or the whole
 home.
 
 The registry file itself is bound read-write at
-``/opt/spear/machine-registry.json`` (``SPEARKA_MACHINE_REGISTRY``).  The
+``/opt/spearka/machine-registry.json`` (``SPEARKA_MACHINE_REGISTRY``).  The
 container reads the image's registry first, which wins on a name, then this
 one, which adds names, then the knowledge layers'.  ``/corpus add`` in the
 container writes this file, so what it declares is declared on your
@@ -413,7 +413,7 @@ To see the list an image expects, ask it:
 .. code-block:: console
 
    $ docker run --rm --entrypoint cat ghcr.io/spearka/spearka:<version>-public \
-         /opt/spear/client/projects.json
+         /opt/spearka/client/projects.json
 
 Running it
 ==========

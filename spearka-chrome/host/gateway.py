@@ -7,7 +7,7 @@
 Speaks newline-delimited JSON-RPC (MCP protocol 2025-06-18) to one client
 and forwards only allowlisted tools, with validated arguments, to one
 Playwright MCP backend child. The image installs this file as
-/run/spear-browser/filter.py; controller.py subclasses Gateway and
+/run/spearka-browser/filter.py; controller.py subclasses Gateway and
 provides the backend.
 
 Security model, in one paragraph: this gateway is a strict filter, not a

@@ -10,7 +10,7 @@ participant "McpProvider\n(browser)" as Prov
 participant "controller.py\n(EmbeddedBrowser)" as Ctl
 participant "Playwright MCP\n(mcp --extension)" as PW
 participant "show_pairing.py\n(docker exec)" as Show
-participant "native-host.py\n(ch.spear.chrome)" as NH
+participant "native-host.py\n(ch.spearka.chrome)" as NH
 participant "SPEARKA Chrome\n(connect.html)" as Ext
 
 Disp -> Host : browser("browser_call", {name, arguments})

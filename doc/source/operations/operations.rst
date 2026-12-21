@@ -220,7 +220,7 @@ The paths below are relative to the state directory
 
 Server log
    Server-side: model load, context, slot activity.  In the journal
-   (``sudo journalctl -u spear-inference``), or in the file the unit was
+   (``sudo journalctl -u spearka-inference``), or in the file the unit was
    rendered with ``--log``.
 
 ``audit/tool-actions.jsonl``

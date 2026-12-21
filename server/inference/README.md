@@ -5,7 +5,7 @@ starts it owns the output and owns restarting it. This directory offers a
 supervisor for when that "whatever" should not be a terminal.
 
     serve.sh                    the server, configured, foreground
-    spear-inference.service     a systemd template for supervising it
+    spearka-inference.service     a systemd template for supervising it
     render-unit.sh              that template as a user or a system unit
     install-llamacpp.sh         builds the llama.cpp binary serve.sh runs
 
@@ -14,7 +14,7 @@ supervisor for when that "whatever" should not be a terminal.
 The unit contains **no serving decision** — no model, no port, no context
 size, no card. All of those live in configuration that `serve.sh` reads:
 
-    $SPEARKA_SERVER_ROOT/config/server.conf      (default: ~/spear-runtime)
+    $SPEARKA_SERVER_ROOT/config/server.conf      (default: ~/spearka-runtime)
     $SPEARKA_SERVER_ROOT/config/gpu.conf
 
 See `server/config/server.conf.example` and `gpu.conf.example`. Get the server
@@ -24,9 +24,9 @@ running in the foreground first; supervise it only once it serves.
 
 ```sh
 mkdir -p ~/.config/systemd/user
-cp spear-inference.service ~/.config/systemd/user/
+cp spearka-inference.service ~/.config/systemd/user/
 systemctl --user daemon-reload
-systemctl --user enable --now spear-inference
+systemctl --user enable --now spearka-inference
 ```
 
 Copy it; do not symlink into the checkout. A unit that lives in a git working
@@ -55,13 +55,13 @@ every `%h` replaced by the account's home (under pid 1 `%h` is root's), and
 
 ```sh
 render-unit.sh --system --account svc \
-    | sudo tee /etc/systemd/system/spear-inference.service >/dev/null
+    | sudo tee /etc/systemd/system/spearka-inference.service >/dev/null
 sudo systemctl daemon-reload
-sudo systemctl enable --now spear-inference
+sudo systemctl enable --now spearka-inference
 ```
 
 `--log FILE` sends the output to a file instead of the journal. Operate a
-system unit with `sudo systemctl …` and `sudo journalctl -u spear-inference`
+system unit with `sudo systemctl …` and `sudo journalctl -u spearka-inference`
 (no `--user`).
 
 Neither is a detail of deploying a model server. Pick deliberately.
@@ -82,14 +82,14 @@ and a unit claiming it would be lying.
 ## Operating it
 
 ```sh
-systemctl --user status  spear-inference
-systemctl --user restart spear-inference
-systemctl --user stop    spear-inference
-journalctl --user -u spear-inference -f
-journalctl --user -u spear-inference --since "10 min ago"
+systemctl --user status  spearka-inference
+systemctl --user restart spearka-inference
+systemctl --user stop    spearka-inference
+journalctl --user -u spearka-inference -f
+journalctl --user -u spearka-inference --since "10 min ago"
 ```
 
-Logging goes to the journal (`SyslogIdentifier=spear-inference`), not to a
+Logging goes to the journal (`SyslogIdentifier=spearka-inference`), not to a
 file the service has to rotate.
 
 ## Restart policy

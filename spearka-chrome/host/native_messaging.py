@@ -21,13 +21,13 @@ import sys
 import tempfile
 import time
 
-NAME = "ch.spear.chrome"
+NAME = "ch.spearka.chrome"
 ORIGIN = "chrome-extension://iphfnodckehefkbbogbehalibopiehml/"
 ROUTE = re.compile(r"session-([0-9a-f]{32})")
 PAIR = re.compile(r"pair-[a-z0-9_]{8}-[0-9a-f]{32}")
 CID = re.compile(r"[0-9a-f]{64}")
 ADDRESS = re.compile(r"ws://127\.0\.0\.1:([1-9][0-9]{0,4})/extension/[0-9a-f]{64}")
-HELPER = "/run/spear-browser/show_pairing.py"
+HELPER = "/run/spearka-browser/show_pairing.py"
 REQUEST_TITLE = "Connect to SPEARKA"
 
 

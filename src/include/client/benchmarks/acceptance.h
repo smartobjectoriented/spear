@@ -32,7 +32,7 @@ class ToolRuntimeCommandRunner;
  * the tests are written.
  */
 
-#define ACCEPTANCE_ORACLE_DIR ".spear-oracle"
+#define ACCEPTANCE_ORACLE_DIR ".spearka-oracle"
 
 /**
  * @brief Runs a task's oracle tests in a duplicate of a workspace.

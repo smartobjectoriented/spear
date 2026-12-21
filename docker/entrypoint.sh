@@ -13,8 +13,8 @@ printf '%s\n' '  Starting SPEARKA... Please wait (the first launch may take a wh
 # names another tree of the same layout, with its programs in bin/:
 # spearka-chat-source points it at a snapshot of a checkout's code.
 
-APP="${SPEARKA_APP:-/opt/spear/client}"
-BIN=/opt/spear/bin
+APP="${SPEARKA_APP:-/opt/spearka/client}"
+BIN=/opt/spearka/bin
 if [ -n "${SPEARKA_APP:-}" ] && [ -x "$SPEARKA_APP/bin/spearka-chat" ]; then
     BIN="$SPEARKA_APP/bin"
 fi
@@ -23,7 +23,7 @@ export SPEARKA_APP_DIR="$APP" SPEARKA_BIN_DIR="$BIN"
 # Merge the project's published knowledge over the image's common store in a
 # session-local directory. Never overwrite the image or the host checkout.
 if [ -n "${SPEARKA_PROJECT_PRIVATE:-}" ]; then
-    . /opt/spear/project-content.sh
+    . /opt/spearka/project-content.sh
 fi
 
 # 1. The corpora. An empty mount point is the difference between "the model
@@ -57,7 +57,7 @@ printf '%s\n' '  Checking corpora and indexes...' >&2
 
 # 2. The embedding endpoint every search goes through: the operator's
 #    SPEARKA_EMBED_URL, or the image's llama-server started on loopback.
-. /opt/spear/embed-endpoint.sh
+. /opt/spearka/embed-endpoint.sh
 
 printf '%s\n' '  Loading the chat session...' >&2
 exec "$BIN/spearka-chat" "$@"

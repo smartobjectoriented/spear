@@ -12,25 +12,25 @@ node "Developer workstation" as ws {
   folder "~/.local/state/spearka" as hstate
   folder "working tree" as htree
   component "Chrome\n+ SPEARKA Chrome extension" as chrome
-  component "native-host.py\n(snapshot of native_messaging.py,\nch.spear.chrome)" as nhost
+  component "native-host.py\n(snapshot of native_messaging.py,\nch.spearka.chrome)" as nhost
   node "Docker engine" as docker {
     node "SPEARKA container\n(--network host)" as ctr {
       artifact "spearka-chat\nentrypoint.sh" as chat
-      component "spearka-chat\n(/opt/spear/bin)" as rag
+      component "spearka-chat\n(/opt/spearka/bin)" as rag
       component "spearka-connect\nspearka-chat bridge" as bridge
       component "spearka-chat corpus" as corpus
       component "llama-server\n(serve-embed.sh, CPU)" as cemb
-      component "controller.py\n(/run/spear-browser)" as bctl
+      component "controller.py\n(/run/spearka-browser)" as bctl
       component "Playwright MCP\n(node playwright-core/cli.js mcp)" as pw
       folder "/state" as cstate
       folder "/corpora" as corpora
-      database "vector-store\n(volume spear-index-*)" as idx
+      database "vector-store\n(volume spearka-index-*)" as idx
     }
   }
 }
 
 node "Inference host (GPU)" as gpu {
-  component "llama-server, chat model\n(serve.sh, spear-inference.service)\n:8010" as llama
+  component "llama-server, chat model\n(serve.sh, spearka-inference.service)\n:8010" as llama
   component "llama-server, embeddings\n(serve-embed.sh) :8011" as gemb
   component "spearka-embed-server\n(embed/run-worker.sh)" as worker
 }

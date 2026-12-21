@@ -8,7 +8,7 @@
 # needs no model.
 case "${1:-}" in
     ""|-*) ;;
-    *) exec /opt/spear/bin/spearka-chat "$@" ;;
+    *) exec /opt/spearka/bin/spearka-chat "$@" ;;
 esac
 
 MODEL=()
@@ -44,4 +44,4 @@ MSG
        fi ;;
 esac
 
-exec /opt/spear/entrypoint.sh "${MODEL[@]}" "$@"
+exec /opt/spearka/entrypoint.sh "${MODEL[@]}" "$@"

@@ -8,7 +8,7 @@
  * stopped). A turn tracker says so, in structure: a bounded journal the
  * bridge keeps, and a sink (the MCP event service, or one a test injects).
  *
- * Each finished turn yields one event, named spear.turn.finished: a stable
+ * Each finished turn yields one event, named spearka.turn.finished: a stable
  * id fixed by the session and the turn's position in it, and a payload of
  * metadata only (session, supervision group, turn, state, outcome,
  * timestamps, and the task id when the audit names one). The console is
@@ -50,7 +50,7 @@ typedef char *(*bridge_events_clock_fn)(void *ctx, const sp_val *moment);
  * @brief Name of the one event type: the end of a submitted turn.
  */
 
-#define BRIDGE_EVENTS_EVENT_TURN_FINISHED "spear.turn.finished"
+#define BRIDGE_EVENTS_EVENT_TURN_FINISHED "spearka.turn.finished"
 
 /**
  * @brief The ways a turn is observed to end.
@@ -98,7 +98,7 @@ char *bridge_events_stamp(const sp_val *moment);
  *
  * @param session  The bridge session id.
  * @param turn     Position of the turn in the session, from 1.
- * @return "spear.turn.finished:<session>:<turn>".
+ * @return "spearka.turn.finished:<session>:<turn>".
  */
 
 char *bridge_events_make_event_id(const char *session, int64_t turn);

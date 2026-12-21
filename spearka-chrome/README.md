@@ -19,13 +19,13 @@ manual's chapter *SPEARKA Chrome (Browser)*: `doc/source/harness/browser.rst`.
   changes. The `browser-build` stage of `docker/Dockerfile.harness` applies
   them to a copy of the vendored tree, builds playwright-core and the
   extension, and the `code` stage installs both, with Node, under
-  `/run/spear-browser` in every image.
+  `/run/spearka-browser` in every image.
 - `playwright/controller.py` is the controller `spearka-chat` starts over
   stdio; it runs `playwright-core mcp --extension` and serves it through
-  the allowlist of `host/gateway.py`, installed as `/run/spear-browser/filter.py`.
+  the allowlist of `host/gateway.py`, installed as `/run/spearka-browser/filter.py`.
 - `playwright/show_pairing.py` answers the pairing host's requests and shows
   a pending pairing address on an operator terminal (manual pairing).
-- `host/native_messaging.py` is the temporary `ch.spear.chrome` native
+- `host/native_messaging.py` is the temporary `ch.spearka.chrome` native
   messaging host the `spearka` launcher registers for automatic pairing.
 - `extension/upstream.json` carries the public key that fixes the extension
   ID, `iphfnodckehefkbbogbehalibopiehml`.

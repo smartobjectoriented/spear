@@ -4,7 +4,7 @@
 # (~/.config/spearka/local.conf) for project builds. Keep credentials and machine-specific paths out of Git.
 #
 # SPEARKA_PROJECT_ROOT and SPEARKA_PROJECT_CONFIG are set by the image scripts.
-# The project's knowledge is spear-private/client/knowledge, beside this file:
+# The project's knowledge is spearka-private/client/knowledge, beside this file:
 # sessions read it, and the project image carries it.
 
 # Corpora registered and indexed on the build host, to bake into this image.

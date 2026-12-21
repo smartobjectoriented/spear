@@ -6,7 +6,7 @@ Using VS Code
 
 VS Code stays on your machine, with your extensions and your checkout; SPEARKA
 and Claude Code run in the project's container, with its knowledge: the rules
-and skills, the corpus index and the project's ``spear-private``.
+and skills, the corpus index and the project's ``spearka-private``.
 
 .. code-block:: text
 
@@ -22,12 +22,12 @@ Setting it up
 =============
 
 You need Docker, VS Code 1.106 or later, and a project that has a
-``spear-private`` directory; for Claude Code, its extension too.  From the
+``spearka-private`` directory; for Claude Code, its extension too.  From the
 project's tree, once per machine:
 
 .. code-block:: console
 
-   $ spear-private/scripts/spearka --vscode
+   $ spearka-private/scripts/spearka --vscode
 
 It starts the project's container, installs the *SPEARKA* extension the image
 carries, and adds two settings to VS Code's user settings, keeping a copy of
@@ -136,13 +136,13 @@ your claude.ai account.  Claude Code's own general skills remain.
 Outside a project
 =================
 
-A folder that is in no project with a ``spear-private`` keeps the Claude Code
+A folder that is in no project with a ``spearka-private`` keeps the Claude Code
 of your machine, with your own login and settings.
 
 For the project's maintainer
 ============================
 
-``spear-private/scripts/spearka`` must be recent enough to know ``--chat``:
+``spearka-private/scripts/spearka`` must be recent enough to know ``--chat``:
 ``spearka-init --refresh`` updates it, and you commit it.  The project's image
 must carry the extension, so be built with SPEARKA 0.6.2 or later.  After a new
 image, ``spearka --vscode`` installs the extension that goes with it.  An image without Claude Code gains it on each machine, as a

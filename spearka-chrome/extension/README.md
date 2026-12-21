@@ -11,6 +11,6 @@ build keeps Playwright's LICENSE and NOTICE beside it. No private signing key
 is shipped.
 
 The `spearka` launcher copies the built extension to
-`~/.local/share/spear-chrome/extension`; load it unpacked from there
+`~/.local/share/spearka-chrome/extension`; load it unpacked from there
 (`doc/source/harness/browser.rst`). Do not load the upstream Playwright
 extension in its place.

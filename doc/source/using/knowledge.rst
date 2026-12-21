@@ -120,7 +120,7 @@ then shadows it, and the next user is still given the original. ``/knowledge
 purge`` deletes the user's records only. ``spearka-consolidate`` merges users'
 records back into the common store for the next image, and
 ``spearka-knowledge-publish`` merges them into a project's
-``spear-private/client/knowledge/rag/knowledge.sqlite3``, which colleagues
+``spearka-private/client/knowledge/rag/knowledge.sqlite3``, which colleagues
 receive with the project checkout (:ref:`container`,
 :ref:`knowledge_layers`).
 

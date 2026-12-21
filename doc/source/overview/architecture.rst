@@ -109,7 +109,7 @@ touches a tree or keeps state: the control plane, the coding core and the
 normative runtime, the shell commands, builds and tests; native Web tools use the controller network, the
 project trees, the retrieval index and the state directory.  The inference
 host holds the GPU and runs only the ``server/`` component: ``llama-server``
-behind the ``spear-inference`` unit, serving the model on ``:8010``, the
+behind the ``spearka-inference`` unit, serving the model on ``:8010``, the
 embedding worker that indexing calls over SSH, and fine-tuning.
 
 Two things cross between them.  Every model call goes through an SSH tunnel

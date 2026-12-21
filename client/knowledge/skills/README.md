@@ -29,5 +29,5 @@ written (an image), to `skills/` of the state directory, which every layer
 yields to.
 
 This directory ships empty. A skill describes a particular codebase, build
-system or standard, so it belongs with that material, in a `spear-private`
+system or standard, so it belongs with that material, in a `spearka-private`
 tree, rather than with the platform.

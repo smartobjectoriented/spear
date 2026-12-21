@@ -10,7 +10,7 @@ package "Dockerfile.harness" as dh {
     --
     system libraries
     llama-server, embedding models (GGUF)
-    empty /corpora, /opt/spear/state, knowledge/
+    empty /corpora, /opt/spearka/state, knowledge/
   ]
   artifact tools [
     **spearka:<v>-tools**
@@ -20,9 +20,9 @@ package "Dockerfile.harness" as dh {
   artifact code [
     **spearka:<v>-code**
     --
-    /opt/spear/bin (spearka-chat, ...)
+    /opt/spearka/bin (spearka-chat, ...)
     client data files, entrypoint.sh
-    /run/spear-browser (Playwright MCP, node,
+    /run/spearka-browser (Playwright MCP, node,
     SPEARKA Chrome extension, controller.py)
     spearka-chat, spearka-connect, ... launcher spearka
   ]
@@ -38,15 +38,15 @@ artifact "staged build contexts\n(spearka-tools stage-index, stage-content,\nsta
 artifact basec [
   **spearka:<v>-base-content** (Dockerfile.base)
   --
-  knowledge/: harness + base spear-private
+  knowledge/: harness + base spearka-private
   (--private), index/base, projects.json
-  baked /corpora, /opt/spear/common (standards, knowledge)
+  baked /corpora, /opt/spearka/common (standards, knowledge)
   base-manifest.json
 ]
 artifact projc [
   **spearka:<v>-project[-<name>]-content** (Dockerfile.project)
   --
-  knowledge/: + project spear-private
+  knowledge/: + project spearka-private
   index/project, project /corpora
   appended standards, project-manifest.json
 ]

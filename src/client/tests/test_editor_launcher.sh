@@ -12,11 +12,11 @@ trap 'rm -rf "$tmp"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 export HOME="$tmp/home" XDG_CONFIG_HOME="" XDG_DATA_HOME="" XDG_STATE_HOME="" SPEARKA_CONFIG_DIR="" SPEARKA_STATE_DIR=""
-mkdir -p "$tmp/bin" "$tmp/lib" "$HOME/.config/Code/User" "$tmp/proj/spear-private/scripts" "$tmp/proj/sub dir" "$tmp/other"
+mkdir -p "$tmp/bin" "$tmp/lib" "$HOME/.config/Code/User" "$tmp/proj/spearka-private/scripts" "$tmp/proj/sub dir" "$tmp/other"
 cp "$repo/scripts/docker/spearka" "$tmp/lib/spearka"
-cp "$repo/scripts/docker/spearka" "$tmp/proj/spear-private/scripts/spearka"
-printf 'SPEARKA_PROJECT_LOCAL_IMAGE=spearka:t\nSPEARKA_PROJECT_REGISTRY_IMAGE=spearka:t\n' > "$tmp/proj/spear-private/image.env"
-echo 'export SPEARKA_PROJECT_CORPORA=p' > "$tmp/proj/spear-private/local.conf"
+cp "$repo/scripts/docker/spearka" "$tmp/proj/spearka-private/scripts/spearka"
+printf 'SPEARKA_PROJECT_LOCAL_IMAGE=spearka:t\nSPEARKA_PROJECT_REGISTRY_IMAGE=spearka:t\n' > "$tmp/proj/spearka-private/image.env"
+echo 'export SPEARKA_PROJECT_CORPORA=p' > "$tmp/proj/spearka-private/local.conf"
 
 cat > "$tmp/bin/docker" <<'SH'
 #!/bin/bash
@@ -25,7 +25,7 @@ case "$1" in
     run) echo "$@" >> "$HOME/runs"; rm -f "$HOME/no-container" ;;
     exec)
         case "$*" in
-            *"cat /opt/spear/vscode/spearka.vsix") echo vsix; exit ;;
+            *"cat /opt/spearka/vscode/spearka.vsix") echo vsix; exit ;;
             *"grep -qa"*) [ ! -e "$HOME/old-image" ]; exit ;;
         esac
         printf '<%s>' "$@"; echo; cat ;;

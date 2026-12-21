@@ -18,7 +18,7 @@ everything and runs them all through ``ctest``:
 
 .. code-block:: console
 
-   $ cd ~/spear
+   $ cd ~/spearka
    $ make test
    100% tests passed, 0 tests failed out of …
 

@@ -23,7 +23,7 @@
 #           [-- harness args, e.g. --ask, --auto, --fresh]
 #
 #   --image     override the configured image (project image when installed
-#               in spear-private, otherwise the release default)
+#               in spearka-private, otherwise the release default)
 #   --pull      docker pull it first; a registry image not here yet is
 #               pulled anyway, its registry trusted and logged in to on the way
 #   --reds      the inference host SPEARKA talks to, as ssh names it; a tunnel
@@ -116,6 +116,18 @@ spearka_user_dir() {
 	fi
 }
 
+# spearka_private ROOT prints the private tree of the project at ROOT:
+# ROOT/spearka-private, or the former ROOT/spear-private while only that one
+# exists.
+
+spearka_private() {
+	if [ ! -e "$1/spearka-private" ] && [ -d "$1/spear-private" ]; then
+		printf '%s/spear-private\n' "$1"
+	else
+		printf '%s/spearka-private\n' "$1"
+	fi
+}
+
 # spearka_adopt_names gives every SPEAR_* variable its present name, which
 # wins when both are set.
 
@@ -182,13 +194,16 @@ flush_notices() {
 # script answers; from a copy of this file alone, the constant does.
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
-# A project launcher lives in spear-private/scripts. Recognise the former
-# flat layout too, so distributed copies remain usable during migration.
+# A project launcher lives in spearka-private/scripts, spear-private/scripts
+# before 0.7. Recognise the former flat layout too, so distributed copies
+# remain usable during migration.
+
 PROJECT_PRIVATE=""
-if [ "$(basename "$HERE")" = scripts ] && [ "$(basename "$(dirname "$HERE")")" = spear-private ] &&
+if [ "$(basename "$HERE")" = scripts ] &&
+        { [ "$(basename "$(dirname "$HERE")")" = spearka-private ] || [ "$(basename "$(dirname "$HERE")")" = spear-private ]; } &&
         [ -r "$HERE/../image.env" ] && [ -r "$HERE/../local.conf" ]; then
     PROJECT_PRIVATE="$(cd "$HERE/.." && pwd -P)"
-elif [ "$(basename "$HERE")" = spear-private ] &&
+elif { [ "$(basename "$HERE")" = spearka-private ] || [ "$(basename "$HERE")" = spear-private ]; } &&
         [ -r "$HERE/image.env" ] && [ -r "$HERE/local.conf" ]; then
     PROJECT_PRIVATE="$HERE"
 fi
@@ -199,11 +214,12 @@ fi
 
 if [ -z "$PROJECT_PRIVATE" ] && [ -z "${SPEARKA_NO_PROJECT_LAUNCHER:-}" ]; then
     _dir="$(pwd -P)"
-    while [ "$_dir" != / ] && [ ! -f "$_dir/spear-private/image.env" ]; do
+    while [ "$_dir" != / ] && [ ! -f "$(spearka_private "$_dir")/image.env" ]; do
         _dir="$(dirname "$_dir")"
     done
-    _copy="$_dir/spear-private/scripts/spearka"
-    [ -e "$_copy" ] || _copy="$_dir/spear-private/scripts/spear"
+    _private="$(spearka_private "$_dir")"
+    _copy="$_private/scripts/spearka"
+    [ -e "$_copy" ] || _copy="$_private/scripts/spear"
     _old_copy=0
     case "${1:-}" in
         --vscode|--attach|--claude|--chat|--background|--stop)
@@ -211,18 +227,18 @@ if [ -z "$PROJECT_PRIVATE" ] && [ -z "${SPEARKA_NO_PROJECT_LAUNCHER:-}" ]; then
     esac
     if [ "$_dir" != / ] && [ -x "$_copy" ] &&
             [ "$(readlink -f "$_copy")" != "$(readlink -f "$0")" ]; then
-        if [ -x "$(dirname "$(readlink -f "$0")")/../spearka-init" ] && [ -r "$_dir/spear-private/local.conf" ] &&
+        if [ -x "$(dirname "$(readlink -f "$0")")/../spearka-init" ] && [ -r "$_private/local.conf" ] &&
                 ! cmp -s "$_copy" "$(readlink -f "$0")"; then
             notice "$_copy is out of date (spearka-init --refresh updates it); using $(readlink -f "$0")"
-            PROJECT_PRIVATE="$_dir/spear-private"
-        elif [ "$_old_copy" = 1 ] && [ -r "$_dir/spear-private/local.conf" ]; then
+            PROJECT_PRIVATE="$_private"
+        elif [ "$_old_copy" = 1 ] && [ -r "$_private/local.conf" ]; then
             notice "$_copy predates VS Code support (spearka-init --refresh updates it); using $(readlink -f "$0")"
-            PROJECT_PRIVATE="$_dir/spear-private"
+            PROJECT_PRIVATE="$_private"
         else
             exec "$_copy" "$@"
         fi
     fi
-    unset _dir _copy _old_copy
+    unset _dir _private _copy _old_copy
 fi
 
 # The configuration directory, resolved as the harness resolves it. This
@@ -399,7 +415,7 @@ fi
 # `spearka --claude` here; outside a project it runs the host's own copy. SPEARKA's
 # extension starts `spearka --chat`, spearka-chat as a stream of events.
 
-EDITOR_LABEL=spear.editor
+EDITOR_LABEL=spearka.editor
 
 # An image from before 0.7 knows the former names only: what is run in it is
 # given those.
@@ -415,12 +431,30 @@ former_image() {
     return 1
 }
 
+# Inside such an image, /opt/spearka, /run/spearka and /corpora/spearka are
+# still spelt spear, as are its programs and the labels of its content.
+
+former_word() {
+    local word="$1" out="" path
+
+    while [[ $word =~ ^(.*)(/opt|/run|/corpora)/spearka([^,:= ]*)(.*)$ ]]; do
+        path="${BASH_REMATCH[2]}/spear${BASH_REMATCH[3]}"
+        out="${path//spearka/spear}${BASH_REMATCH[4]}$out"
+        word="${BASH_REMATCH[1]}"
+    done
+    word="$word$out"
+    word="${word//spearka-claude-setup/spear-claude-setup}"
+    word="${word//spearka.content/spear.content}"
+    printf '%s' "${word//spearka.index.base/spear.index.base}"
+}
+
 docker_argv() {
     local arg ref old
     DOCKER_ARGV=("$@")
     case "$1" in
-        run) ref="$IMAGE" ;;
+        run|commit|cp|create) ref="$IMAGE" ;;
         exec) ref="$(editor_container)" ;;
+        image) [ "${2:-}" = inspect ] && ref="$IMAGE" ;;
         *) return 0 ;;
     esac
     former_image "$ref" || return 0
@@ -434,9 +468,7 @@ docker_argv() {
             spearka-shell|spearka-chat|spearka-bake-state|spearka-connect|spearka-supervisorctl|spearka-knowledge)
                 arg="spear-${arg#spearka-}" ;;
         esac
-        arg="${arg//spearka-claude-setup/spear-claude-setup}"
-        arg="${arg//\/opt\/spear\/bin\/spearka-//opt/spear/bin/spear-}"
-        DOCKER_ARGV+=("${arg//vscode\/spearka.vsix/vscode/spear.vsix}")
+        DOCKER_ARGV+=("$(former_word "$arg")")
     done
 }
 
@@ -507,7 +539,7 @@ editor_claude() {
         case " $* " in
             *stream-json*)
                 mkdir -p "$HOME/.claude"
-                flock "$HOME/.claude/.spear-setup.lock" spearka-claude-setup </dev/null >/dev/null 2>&1 || true ;;
+                flock "$HOME/.claude/.spearka-setup.lock" spearka-claude-setup </dev/null >/dev/null 2>&1 || true ;;
         esac
         exec "$bin" "$@"' claude "$CLAUDE_BIN" "$@"
     exec docker "${DOCKER_ARGV[@]}"
@@ -580,7 +612,7 @@ vscode_setup() {
 
 vscode_extension() {
     local file="${XDG_DATA_HOME:-$HOME/.local/share}/spearka/spearka.vsix" cli done=0
-    if ! docker exec "$(editor_container)" cat /opt/spear/vscode/spearka.vsix > "$file.new" 2>/dev/null; then
+    if ! docker exec "$(editor_container)" cat /opt/spearka/vscode/spearka.vsix > "$file.new" 2>/dev/null; then
         rm -f "$file.new"
         echo "  this image has no SPEARKA extension: take a newer one (spearka --pull), then spearka --stop and spearka --vscode" >&2
         return 0
@@ -606,11 +638,11 @@ case "$EDITOR_MODE" in
         fi ;;
     attach)
         if [ -z "$PROJECT_PRIVATE" ]; then
-            notice "this folder is in no project with a spear-private: a container of its own"
+            notice "this folder is in no project with a spearka-private: a container of its own"
             EDITOR_MODE=""
         fi ;;
     background|stop|chat)
-        [ -n "$PROJECT_PRIVATE" ] || die "--$EDITOR_MODE works in a project with a spear-private" ;;
+        [ -n "$PROJECT_PRIVATE" ] || die "--$EDITOR_MODE works in a project with a spearka-private" ;;
 esac
 
 command -v docker >/dev/null || die "docker is not installed"
@@ -626,7 +658,7 @@ case "$EDITOR_MODE" in
         flush_notices
         vscode_setup
         if [ -z "$PROJECT_PRIVATE" ]; then
-            echo "Reload VS Code. Run this in a project with a spear-private for the SPEARKA extension."
+            echo "Reload VS Code. Run this in a project with a spearka-private for the SPEARKA extension."
             exit 0
         fi
         if [ -n "$(editor_container)" ]; then
@@ -669,7 +701,7 @@ fi
 PROJECT_PULL_ALIAS=""
 if [ -n "$PROJECT_LOCAL_IMAGE" ] && [ -z "$PROJECT_IMAGE_OVERRIDE" ] && [ "$IMAGE_EXPLICIT" = 0 ]; then
     if [ "$PULL" = 1 ]; then
-        [ -n "$PROJECT_REGISTRY_IMAGE" ] || die "no project registry configured; use --image or refresh spear-private"
+        [ -n "$PROJECT_REGISTRY_IMAGE" ] || die "no project registry configured; use --image or refresh spearka-private"
         IMAGE="$PROJECT_REGISTRY_IMAGE"
         if [ "$PROJECT_LOCAL_IMAGE" != "$IMAGE" ]; then
             PROJECT_PULL_ALIAS="$PROJECT_LOCAL_IMAGE"
@@ -715,7 +747,7 @@ banner() {
 flush_notices
 
 # A registry signed by a private authority, such as a lab's own CA, is
-# trusted from the registry-ca.crt the project ships in spear-private, or the
+# trusted from the registry-ca.crt the project ships in spearka-private, or the
 # one spearka-client-setup.sh left in ~/.config/spearka. Docker reads certs.d on
 # each connection: no restart.
 
@@ -751,7 +783,7 @@ pull_image() {
             *x509*|*certificate*|*"CA cert"*)
                 trust_registry "$reg" force && continue
                 die "docker does not trust $reg. Ask for the certificate authority that signs it
-and put it in /etc/docker/certs.d/$reg/ca.crt, or as spear-private/registry-ca.crt
+and put it in /etc/docker/certs.d/$reg/ca.crt, or as spearka-private/registry-ca.crt
 in the project." ;;
             *unauthorized*|*denied*|*forbidden*|*"authentication required"*|*"no basic auth"*)
                 [ -t 0 ] || break
@@ -770,7 +802,7 @@ if [ "$PULL" = 1 ]; then
 
     PULL_REGISTRY="$(image_registry "$IMAGE")"
     [ -n "$PULL_REGISTRY" ] || die "$IMAGE names no registry, so there is nothing to pull it from.
-Run spearka from a project tree whose spear-private/image.env names one, or set
+Run spearka from a project tree whose spearka-private/image.env names one, or set
 SPEARKA_IMAGE in $CONFIG_DIR/local.conf to a registry image
 (host/path:tag), or pass --image."
     pull_image "$PULL_REGISTRY"
@@ -821,7 +853,7 @@ registry_refusal() {
         echo "it would expose the whole home"
         return 0
     fi
-    for zone in /opt/spear /state /corpora "$STATE_REAL" "$CONFIG_REAL"; do
+    for zone in /opt/spearka /state /corpora "$STATE_REAL" "$CONFIG_REAL"; do
         if path_within "$tree" "$zone" || path_within "$zone" "$tree"; then
             echo "it would cover $zone"
             return 0
@@ -863,7 +895,7 @@ migrate_state_registry() {
         [ -n "$name" ] || continue
         total=$((total + 1))
         case "$path" in
-            /corpora|/corpora/*|/opt/spear/*|/state/*) continue ;;
+            /corpora|/corpora/*|/opt/spearka/*|/state/*) continue ;;
             /*) ;;
             *) continue ;;
         esac
@@ -979,8 +1011,8 @@ if [ -n "$BUILD" ]; then
     migrate_state_registry
     BAKE_REGISTRY=()
     [ ! -f "$CONFIG_DIR/projects.json" ] || BAKE_REGISTRY=(
-        --mount "type=bind,source=$(readlink -f "$CONFIG_DIR/projects.json"),target=/opt/spear/machine-registry.json,readonly"
-        -e SPEARKA_MACHINE_REGISTRY=/opt/spear/machine-registry.json)
+        --mount "type=bind,source=$(readlink -f "$CONFIG_DIR/projects.json"),target=/opt/spearka/machine-registry.json,readonly"
+        -e SPEARKA_MACHINE_REGISTRY=/opt/spearka/machine-registry.json)
 
     docker run --name "$NAME" --user 0 -v "$STATE:/state:ro" "${BAKE_REGISTRY[@]}" \
         --entrypoint spearka-bake-state "$IMAGE" /state "$HOME" \
@@ -989,8 +1021,8 @@ if [ -n "$BUILD" ]; then
     # The container was started on another program than the image's own.
 
     content_id="$(docker inspect -f '{{.Id}}' "$NAME")"
-    docker commit --change 'ENTRYPOINT ["/opt/spear/entrypoint.sh"]' --change 'CMD []' \
-        --change "LABEL spear.content=sha256:$content_id" \
+    docker commit --change 'ENTRYPOINT ["/opt/spearka/entrypoint.sh"]' --change 'CMD []' \
+        --change "LABEL spearka.content=sha256:$content_id" \
         --change 'USER root' "$NAME" "$BUILD" >/dev/null
     docker rm "$NAME" >/dev/null
     echo "built $BUILD"
@@ -1032,7 +1064,7 @@ EOF
 
 # The image's corpora: a name and a path under /corpora on each line.
 REGISTRY="$(docker run --rm --entrypoint jq "$IMAGE" -r \
-    'to_entries | sort_by(.key)[] | select(.value | type == "object") | "\(.key) \(.value.path)"' /opt/spear/client/projects.json)"
+    'to_entries | sort_by(.key)[] | select(.value | type == "object") | "\(.key) \(.value.path)"' /opt/spearka/client/projects.json)"
 
 if [ "$LIST" = 1 ]; then
     while read -r name rel; do
@@ -1293,7 +1325,7 @@ if [ "$EDITOR_MODE" = attach ] || [ "$EDITOR_MODE" = chat ]; then
     # The panel opens the files it is told of, so it needs the host's paths.
 
     if [ "$EDITOR_MODE" = chat ]; then
-        if ! docker exec "$_id" grep -qa -e --events /opt/spear/bin/spearka-chat; then
+        if ! docker exec "$_id" grep -qa -e --events /opt/spearka/bin/spearka-chat; then
             echo '{"type": "error", "code": "old_image", "text": "The project container runs an image older than this panel. Take a newer one: spearka --pull, then spearka --stop."}'
             exit 1
         fi
@@ -1461,15 +1493,15 @@ if [ "${SPEARKA_DOCKER_REGISTRY_MOUNTS:-1}" != 0 ]; then
         printf '{}\n' > "$REGISTRY_FILE"
     fi
     registry_binds
-    BINDS+=(--mount "type=bind,source=$(readlink -f "$REGISTRY_FILE"),target=/opt/spear/machine-registry.json")
-    SOURCE_REGISTRY=(-e SPEARKA_MACHINE_REGISTRY=/opt/spear/machine-registry.json
+    BINDS+=(--mount "type=bind,source=$(readlink -f "$REGISTRY_FILE"),target=/opt/spearka/machine-registry.json")
+    SOURCE_REGISTRY=(-e SPEARKA_MACHINE_REGISTRY=/opt/spearka/machine-registry.json
                      -e "SPEARKA_HOST_TREES=$(IFS=:; printf '%s' "${HOST_TREES[*]}")")
     [ -z "${SPEARKA_CORPUS_ROOT:-$SOURCE}" ] ||
         SOURCE_REGISTRY+=(-e "SPEARKA_MACHINE_CORPUS_ROOT=${SPEARKA_CORPUS_ROOT:-$SOURCE}")
-    [ -z "$SOURCE" ] || SOURCE_REGISTRY+=(-e SPEARKA_SOURCE_REGISTRY=/opt/spear/machine-registry.json)
+    [ -z "$SOURCE" ] || SOURCE_REGISTRY+=(-e SPEARKA_SOURCE_REGISTRY=/opt/spearka/machine-registry.json)
 elif [ -n "$SOURCE" ] && [ -f "$REGISTRY_FILE" ]; then
-    BINDS+=(-v "$REGISTRY_FILE:/opt/spear/source-registry.json:ro")
-    SOURCE_REGISTRY=(-e SPEARKA_SOURCE_REGISTRY=/opt/spear/source-registry.json)
+    BINDS+=(-v "$REGISTRY_FILE:/opt/spearka/source-registry.json:ro")
+    SOURCE_REGISTRY=(-e SPEARKA_SOURCE_REGISTRY=/opt/spearka/source-registry.json)
 fi
 
 # VS Code names files by their path on the host, so the project is bound there
@@ -1497,7 +1529,7 @@ ENVS=()
 if [ -n "$PROJECT_PRIVATE" ] && [ -z "$CORPUS" ] && [ -z "$TREE" ] &&
         { [ "$PWD" = "$SPEARKA_PROJECT_ROOT" ] ||
           [ "${PWD#"$SPEARKA_PROJECT_ROOT"/}" != "$PWD" ]; }; then
-    ENVS+=(-e "SPEARKA_PROJECT_PRIVATE=$LAUNCH_ROOT/spear-private")
+    ENVS+=(-e "SPEARKA_PROJECT_PRIVATE=$(spearka_private "$LAUNCH_ROOT")")
 fi
 
 if [ -n "$TOOLPATH" ]; then
@@ -1531,8 +1563,8 @@ if [ -n "$GITLAB_TOKEN_FILE" ]; then
     case "$GITLAB_TOKEN_FILE" in
         "$STATE_REAL"/*) ENVS+=(-e "SPEARKA_GITLAB_TOKEN_FILE=/state/${GITLAB_TOKEN_FILE#"$STATE_REAL"/}") ;;
         *) if [ -r "$GITLAB_TOKEN_FILE" ]; then
-               BINDS+=(-v "$GITLAB_TOKEN_FILE:/run/spear-gitlab.token:ro")
-               ENVS+=(-e "SPEARKA_GITLAB_TOKEN_FILE=/run/spear-gitlab.token")
+               BINDS+=(-v "$GITLAB_TOKEN_FILE:/run/spearka-gitlab.token:ro")
+               ENVS+=(-e "SPEARKA_GITLAB_TOKEN_FILE=/run/spearka-gitlab.token")
            else
                echo "spearka: SPEARKA_GITLAB_TOKEN_FILE $GITLAB_TOKEN_FILE is not readable: the GitLab tools stay off" >&2
            fi ;;
@@ -1544,13 +1576,13 @@ fi
 # environment names one. SPEARKA_DOCKER_SSH_AGENT=0 keeps the agent out.
 
 if [ "${SPEARKA_DOCKER_SSH_AGENT:-1}" != 0 ] && [ -S "${SSH_AUTH_SOCK:-}" ]; then
-    BINDS+=(-v "$(readlink -f "$SSH_AUTH_SOCK"):/run/spear/ssh-agent.sock")
-    ENVS+=(-e SSH_AUTH_SOCK=/run/spear/ssh-agent.sock)
+    BINDS+=(-v "$(readlink -f "$SSH_AUTH_SOCK"):/run/spearka/ssh-agent.sock")
+    ENVS+=(-e SSH_AUTH_SOCK=/run/spearka/ssh-agent.sock)
 fi
 GIT_SSH="ssh -o StrictHostKeyChecking=accept-new"
 if [ -r "$HOME/.ssh/known_hosts" ]; then
-    BINDS+=(-v "$(readlink -f "$HOME/.ssh/known_hosts"):/run/spear/known_hosts:ro")
-    GIT_SSH="$GIT_SSH -o GlobalKnownHostsFile=/run/spear/known_hosts"
+    BINDS+=(-v "$(readlink -f "$HOME/.ssh/known_hosts"):/run/spearka/known_hosts:ro")
+    GIT_SSH="$GIT_SSH -o GlobalKnownHostsFile=/run/spearka/known_hosts"
 fi
 ENVS+=(-e "GIT_SSH_COMMAND=${GIT_SSH_COMMAND:-$GIT_SSH}")
 
@@ -1595,13 +1627,13 @@ embed_remote_args() {
                 if [ -r "$STATE/home/${word#"$HOME"/}" ]; then
                     word="/state/home/${word#"$HOME"/}"
                 elif [ -r "$public" ]; then
-                    BINDS+=(-v "$(readlink -f "$public"):/run/spear/embed-remote.pub:ro")
-                    word=/run/spear/embed-remote.pub
+                    BINDS+=(-v "$(readlink -f "$public"):/run/spearka/embed-remote.pub:ro")
+                    word=/run/spearka/embed-remote.pub
                 fi ;;
         esac
         mapped+=("$word")
     done
-    [ ! -r "$HOME/.ssh/known_hosts" ] || mapped+=(-o GlobalKnownHostsFile=/run/spear/known_hosts)
+    [ ! -r "$HOME/.ssh/known_hosts" ] || mapped+=(-o GlobalKnownHostsFile=/run/spearka/known_hosts)
 
     command="${SPEARKA_EMBED_REMOTE_CMD:-$(sed -E '/^[[:space:]]*(#|$)/d' \
         "$CONFIG_DIR/active-embed-remote-cmd.conf" 2>/dev/null || true)}"
@@ -1661,26 +1693,32 @@ DOCKER_ARGS=(${SPEARKA_DOCKER_ARGS:-})
 
 ROOTFS=()
 [ "${SPEARKA_DOCKER_READ_ONLY:-1}" = 0 ] || ROOTFS=(--read-only --tmpfs /tmp:exec --tmpfs /var/tmp:exec
-    --tmpfs /run/spear-browser/requests:mode=1777)
+    --tmpfs /run/spearka-browser/requests:mode=1777)
 
 # The store opens the image's index read-write, and overlayfs then copies the
 # whole database into each new container: some 25 GB and tens of seconds at
 # every start, long enough for the store to give up waiting. A named volume
 # holds it instead, filled from the image once and reused while its content
-# stays the same -- the content image the code was laid on (spear.content),
+# stays the same -- the content image the code was laid on (spearka.content),
 # so a new harness alone keeps the volume; base and project volumes have separate identities.
 
 INDEX=()
 IMAGE_ENV="$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$IMAGE")"
-CONTENT="$(docker image inspect -f '{{ index .Config.Labels "spear.content" }}' "$IMAGE")"
+CONTENT="$(docker image inspect -f '{{ index .Config.Labels "spearka.content" }}' "$IMAGE")"
 [ -n "$CONTENT" ] || CONTENT="$(docker image inspect -f '{{.Id}}' "$IMAGE")"
-BASE_CONTENT="$(docker image inspect -f '{{ index .Config.Labels "spear.index.base" }}' "$IMAGE")"
+BASE_CONTENT="$(docker image inspect -f '{{ index .Config.Labels "spearka.index.base" }}' "$IMAGE")"
 [ -n "$BASE_CONTENT" ] || BASE_CONTENT="$CONTENT"
 
 mount_index() {
     local path="$1" identity="$2" volume
     [ -n "$path" ] || return 0
-    volume="spear-index-$(printf '%s' "$identity" | cut -d: -f2 | cut -c1-12)"
+    volume="spearka-index-$(printf '%s' "$identity" | cut -d: -f2 | cut -c1-12)"
+    # A volume filled before 0.7 holds the same index under the former name.
+
+    if ! docker volume inspect "$volume" >/dev/null 2>&1 &&
+            docker volume inspect "spear-${volume#spearka-}" >/dev/null 2>&1; then
+        volume="spear-${volume#spearka-}"
+    fi
     docker volume inspect "$volume" >/dev/null 2>&1 \
         || echo "spearka: copying the image's index into the volume $volume, once" >&2
     INDEX+=(-v "$volume:$path")
@@ -1696,14 +1734,17 @@ mount_index "$(printf '%s\n' "$IMAGE_ENV" | sed -nE 's/^SPEAR(KA)?_PROJECT_DB_PA
 # They are refreshed whenever the image changes; Chrome does not reload an
 # unpacked extension by itself, so a change is announced.
 
-CHROME_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/spear-chrome"
+# Chrome loads the extension from this path: a former spear-chrome stays.
+
+CHROME_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/spearka-chrome"
+[ -e "$CHROME_DIR" ] || [ ! -d "${CHROME_DIR%ka-chrome}-chrome" ] || CHROME_DIR="${CHROME_DIR%ka-chrome}-chrome"
 if mkdir -p "$CHROME_DIR" 2>/dev/null && chmod 700 "$CHROME_DIR"; then
     _id="$(docker image inspect -f '{{.Id}}' "$IMAGE")"
     if [ "$(cat "$CHROME_DIR/.image" 2>/dev/null)" != "$_id" ] &&
             _c="$(docker create "$IMAGE" 2>/dev/null)"; then
         _tmp="$(mktemp -d "$CHROME_DIR/.new.XXXXXX")"
-        if docker cp -q "$_c:/run/spear-browser/extension/." "$_tmp/extension" 2>/dev/null &&
-                docker cp -q "$_c:/run/spear-browser/native_messaging.py" "$_tmp/native_messaging.py" 2>/dev/null; then
+        if docker cp -q "$_c:/run/spearka-browser/extension/." "$_tmp/extension" 2>/dev/null &&
+                docker cp -q "$_c:/run/spearka-browser/native_messaging.py" "$_tmp/native_messaging.py" 2>/dev/null; then
             if ! diff -rq "$_tmp/extension" "$CHROME_DIR/extension" >/dev/null 2>&1; then
                 if [ -d "$CHROME_DIR/extension" ]; then
                     echo "spearka: SPEARKA Chrome changed: reload it in chrome://extensions ($CHROME_DIR/extension)" >&2

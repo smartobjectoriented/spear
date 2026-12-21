@@ -7,7 +7,7 @@
 #include <client/training/training_launcher.h>
 
 #define JOB_ID "ftjob_aaaaaaaaaaaaaaaaaaaaaaaa"
-#define REMOTE "/srv/spear/jobs/" JOB_ID
+#define REMOTE "/srv/spearka/jobs/" JOB_ID
 
 /** A runner that answers every command with one fixed output. */
 
@@ -65,7 +65,7 @@ static SshTrainingLauncher *make_launcher(struct fake_runner *fake)
 	ScriptedRunner *runner = new ScriptedRunner();
 
 	config->host = "gpu.example";
-	config->remote_root = "/srv/spear";
+	config->remote_root = "/srv/spearka";
 	config->inference_service_type = "disabled";
 	runner->fake = fake;
 
@@ -144,7 +144,7 @@ static void test_status(void)
 
 	make_launcher(&fake)->status(make_job());
 	SP_EXPECT_STR(sp_join(" ", fake.argv),
-		      "ssh -- gpu.example sh -s -- /srv/spear " JOB_ID " " REMOTE " 123");
+		      "ssh -- gpu.example sh -s -- /srv/spearka " JOB_ID " " REMOTE " 123");
 }
 
 /**

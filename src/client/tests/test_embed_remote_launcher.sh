@@ -42,17 +42,17 @@ printf '# the worker\n\n~/embed/run-worker.sh --x\n' > "$CONFIG_DIR/active-embed
 touch "$HOME/.ssh/key" "$HOME/.ssh/key.pub"
 run
 case " ${ENVS[*]} " in
-    *" SPEARKA_EMBED_REMOTE=op@gpu "*"SSH_OPTS=-o IdentitiesOnly=yes -i /run/spear/embed-remote.pub "*"REMOTE_CMD=~/embed/run-worker.sh --x "*) ;;
+    *" SPEARKA_EMBED_REMOTE=op@gpu "*"SSH_OPTS=-o IdentitiesOnly=yes -i /run/spearka/embed-remote.pub "*"REMOTE_CMD=~/embed/run-worker.sh --x "*) ;;
     *) fail "passed: ${ENVS[*]}" ;;
 esac
-[ "${BINDS[*]}" = "-v $HOME/.ssh/key.pub:/run/spear/embed-remote.pub:ro" ] || fail "bound: ${BINDS[*]}"
+[ "${BINDS[*]}" = "-v $HOME/.ssh/key.pub:/run/spearka/embed-remote.pub:ro" ] || fail "bound: ${BINDS[*]}"
 
 # The container's own key is preferred, and the known hosts follow.
 
 touch "$STATE/home/.ssh/key" "$HOME/.ssh/known_hosts"
 run
 case " ${ENVS[*]} " in
-    *"-i /state/home/.ssh/key -o GlobalKnownHostsFile=/run/spear/known_hosts "*) ;;
+    *"-i /state/home/.ssh/key -o GlobalKnownHostsFile=/run/spearka/known_hosts "*) ;;
     *) fail "with the container's key: ${ENVS[*]}" ;;
 esac
 [ ${#BINDS[@]} -eq 0 ] || fail "bound: ${BINDS[*]}"

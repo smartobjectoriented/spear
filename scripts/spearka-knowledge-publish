@@ -7,7 +7,7 @@
 #
 # Merges the active knowledge records of your own state (the one the spearka
 # launcher mounts, ~/.local/state/spearka by default) on the project's corpora into
-# spear-private/client/knowledge/rag/knowledge.sqlite3, the project's
+# spearka-private/client/knowledge/rag/knowledge.sqlite3, the project's
 # knowledge layer. Without --apply it only reports what would
 # change. Then commit that file: a colleague's container merges it over the
 # image's knowledge at its next start, after a git pull, without a new image.
@@ -32,11 +32,17 @@ while [ $# -gt 0 ]; do
 done
 
 ROOT="$(pwd -P)"
-while [ "$ROOT" != / ] && ! { [ -f "$ROOT/spear-private/local.conf" ] && [ -f "$ROOT/spear-private/image.env" ]; }; do
+# The private tree is spearka-private, or spear-private as named before 0.7.
+
+private_of() {
+    if [ ! -e "$1/spearka-private" ] && [ -d "$1/spear-private" ]; then echo "$1/spear-private"; else echo "$1/spearka-private"; fi
+}
+
+while [ "$ROOT" != / ] && ! { [ -f "$(private_of "$ROOT")/local.conf" ] && [ -f "$(private_of "$ROOT")/image.env" ]; }; do
     ROOT="$(dirname "$ROOT")"
 done
-[ "$ROOT" != / ] || die "run it inside a project (a tree with spear-private/local.conf and image.env, from spearka-init)"
-PRIVATE="$ROOT/spear-private"
+[ "$ROOT" != / ] || die "run it inside a project (a tree with spearka-private/local.conf and image.env, from spearka-init)"
+PRIVATE="$(private_of "$ROOT")"
 RAG="$PRIVATE/client/knowledge/rag"
 [ ! -e "$PRIVATE/knowledge.sqlite3" ] \
     || die "$PRIVATE/knowledge.sqlite3 is the former layout: spearka-init --refresh, at $ROOT, moves it to $RAG"
@@ -68,19 +74,19 @@ fi
 docker image inspect "$IMAGE" >/dev/null 2>&1 || die "$IMAGE is not here: spearka --pull"
 
 WORKSPACES="$(. "$PRIVATE/local.conf" >/dev/null 2>&1; former_names; printf '%s' "${SPEARKA_PROJECT_CORPORA:-}")"
-[ -n "$WORKSPACES" ] || die "spear-private/local.conf names no corpus (SPEARKA_PROJECT_CORPORA)"
+[ -n "$WORKSPACES" ] || die "spearka-private/local.conf names no corpus (SPEARKA_PROJECT_CORPORA)"
 
 mkdir -p "$RAG"
 docker run --rm --user "$(id -u):$(id -g)" \
     -v "$STATE:/state:ro" -v "$RAG:/rag" \
-    -e SPEARKA_APP_DIR=/opt/spear/client \
-    --entrypoint /opt/spear/bin/spearka-chat "$IMAGE" \
+    -e SPEARKA_APP_DIR=/opt/spearka/client \
+    --entrypoint /opt/spearka/bin/spearka-chat "$IMAGE" \
     setup consolidate --into /rag/knowledge.sqlite3 --workspaces "$WORKSPACES" \
     "${APPLY[@]}" /state/knowledge.sqlite3
 
 if [ "${#APPLY[@]}" -gt 0 ]; then
     echo
-    echo "Now commit it: git add spear-private/client/knowledge/rag/knowledge.sqlite3 && git commit"
+    echo "Now commit it: git add ${PRIVATE#"$ROOT"/}/client/knowledge/rag/knowledge.sqlite3 && git commit"
 else
     echo
     echo "Nothing written. Run again with --apply to publish."

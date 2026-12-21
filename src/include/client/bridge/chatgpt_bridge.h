@@ -123,7 +123,7 @@ class TurnRecording;
 	"full; follow 'cursor' while 'more'."
 #define CHATGPT_BRIDGE_EVENTS_INSTRUCTIONS                                             \
 	" Events: start_session with a supervision group, and subscribe to "           \
-	"spear.turn.finished for that group: each turn's end is delivered without "    \
+	"spearka.turn.finished for that group: each turn's end is delivered without "    \
 	"polling. The event carries no console; read it with read_output."
 
 /**

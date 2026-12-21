@@ -15,16 +15,16 @@ case (base)
   endif
   :spearka-tools gen-registry (--knowledge layers);
   :stage-index, stage-content (harness
-  + --private spear-private knowledge),
+  + --private spearka-private knowledge),
   stage-standards, stage-knowledge,
   stage-corpora (--bake BASE_CORPORA);
   :docker build Dockerfile.base
   FROM runtime -> <tag>-content;
   :build_harness tools code;
   :lay_code(<tag>-content -> <tag>)
-  Dockerfile.code, label spear.content;
+  Dockerfile.code, label spearka.content;
 case (project)
-  if (<base>-content exists and spear-private/client/knowledge found?) then (no)
+  if (<base>-content exists and spearka-private/client/knowledge found?) then (no)
     :die;
     stop
   endif
@@ -48,10 +48,10 @@ case (code)
 endswitch
 if (spearka-image publish?) then (yes)
   :build-tiered.sh code --tag ...;
-  :check the spear.profile label of each output;
+  :check the spearka.profile label of each output;
   :docker tag <tag> REGISTRY_IMAGE:V-<tier>;
   :push.sh <ref>;
-  if (spear.profile label?) then (none)
+  if (spearka.profile label?) then (none)
     :refuse;
     stop
   elseif (redistributable=true?) then (yes)

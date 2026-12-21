@@ -10,7 +10,7 @@
  * every derived value can be found instead of typed:
  *
  *   state          SPEARKA_STATE_DIR, else the per-user default
- *   private tree   a sibling spear-private/ holding client/knowledge or
+ *   private tree   a sibling spearka-private/ holding client/knowledge or
  *                  local.conf
  *   embedding      the active embedding model, the configured remote host,
  *                  and the revision both ends' Hub caches resolve `main` to
@@ -120,7 +120,7 @@ const char *machine_config_local_revision(const char *model, const Map *env);
 /**
  * @brief Finds the private tree.
  *
- * As named, else a sibling spear-private/ of the repository, else none. A
+ * As named, else a sibling spearka-private/ of the repository, else none. A
  * tree counts when it holds client/knowledge or local.conf.
  *
  * @param private_  The tree's path; NULL to look for the sibling; "" for no

@@ -18,6 +18,18 @@ spearka_user_dir() {
 	fi
 }
 
+# spearka_private ROOT prints the private tree of the project at ROOT:
+# ROOT/spearka-private, or the former ROOT/spear-private while only that one
+# exists.
+
+spearka_private() {
+	if [ ! -e "$1/spearka-private" ] && [ -d "$1/spear-private" ]; then
+		printf '%s/spear-private\n' "$1"
+	else
+		printf '%s/spearka-private\n' "$1"
+	fi
+}
+
 # spearka_adopt_names gives every SPEAR_* variable its present name, which
 # wins when both are set.
 

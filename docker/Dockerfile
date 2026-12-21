@@ -35,8 +35,8 @@ COPY --from=repo src/ /src/src/
 RUN cmake -S /src -B /build -DCMAKE_BUILD_TYPE=Release \
         -DSPEARKA_BUILD_TESTS=OFF -DSPEARKA_WERROR=OFF \
     && cmake --build /build -j"$(nproc)" \
-    && mkdir -p /out/opt/spear \
-    && cp -a /src/bin /out/opt/spear/bin
+    && mkdir -p /out/opt/spearka \
+    && cp -a /src/bin /out/opt/spearka/bin
 
 # llama-server, from the llama.cpp revision the runtime manifest pins. CPU
 # only, for any CPU of the architecture: the index ships prebuilt, so the
@@ -52,7 +52,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=repo server/runtime/manifest.json /src/server/runtime/manifest.json
 COPY --from=repo server/scripts/build-llama.sh /src/server/scripts/build-llama.sh
 RUN SPEARKA_LLAMA_NATIVE=0 /src/server/scripts/build-llama.sh /llama.cpp --cpu \
-    && install -D -m 0755 /llama.cpp/build/bin/llama-server /out/opt/spear/llama/llama-server
+    && install -D -m 0755 /llama.cpp/build/bin/llama-server /out/opt/spearka/llama/llama-server
 
 # The embedding models, downloaded at BUILD time as GGUF files. Left to first
 # run they would be a surprise on a machine that may have no Hub access at
@@ -68,8 +68,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY --from=repo server/runtime/manifest.json /src/server/runtime/manifest.json
 COPY --from=repo server/scripts/fetch-model.sh server/scripts/fetch-embed-models.sh /src/server/scripts/
-RUN /src/server/scripts/fetch-embed-models.sh /out/opt/spear/models \
-    && chmod -R a+rX /out/opt/spear/models
+RUN /src/server/scripts/fetch-embed-models.sh /out/opt/spearka/models \
+    && chmod -R a+rX /out/opt/spearka/models
 
 FROM ubuntu:24.04
 
@@ -102,15 +102,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && locale-gen en_US.UTF-8 \
     && rm -rf /var/lib/apt/lists/*
 
-ARG APP=/opt/spear/client
+ARG APP=/opt/spearka/client
 WORKDIR $APP
 
 # llama-server and the models first: they change far less often than the
 # harness code, so an edit to the harness must not refetch 1.2 GB.
 COPY --from=llama-build /out/ /
 COPY --from=embed-fetch /out/ /
-ENV SPEARKA_EMBED_LLAMA_BIN=/opt/spear/llama/llama-server
-ENV SPEARKA_EMBED_MODELS_DIR=/opt/spear/models
+ENV SPEARKA_EMBED_LLAMA_BIN=/opt/spearka/llama/llama-server
+ENV SPEARKA_EMBED_MODELS_DIR=/opt/spearka/models
 
 # The prebuilt index, then the code: the programs, and the data files they
 # read beside them.
@@ -162,49 +162,49 @@ COPY --from=baked --chmod=0777 . /corpora/
 # that can bind a standard has one to bind (which documents travel is decided
 # per document -- see spearka-tools stage-standards), and the workspace
 # knowledge the build was asked to ship (spearka-tools stage-knowledge).
-COPY --from=common . /opt/spear/common/
+COPY --from=common . /opt/spearka/common/
 
 # The launcher for a machine that has this image and nothing else: a recipient
-# copies it out (`docker run --rm --entrypoint cat <image> /opt/spear/spearka`)
+# copies it out (`docker run --rm --entrypoint cat <image> /opt/spearka/spearka`)
 # and runs the image with it, tunnel included.
-COPY --from=repo scripts/docker/spearka /opt/spear/spearka
+COPY --from=repo scripts/docker/spearka /opt/spearka/spearka
 # The embedding endpoint's launcher and the manifest naming its models.
-COPY --chmod=0755 --from=repo server/scripts/serve-embed.sh /opt/spear/server/scripts/serve-embed.sh
-COPY --from=repo server/runtime/manifest.json /opt/spear/server/runtime/manifest.json
-ENV SPEARKA_COMMON_STATE_DIR=/opt/spear/common
+COPY --chmod=0755 --from=repo server/scripts/serve-embed.sh /opt/spearka/server/scripts/serve-embed.sh
+COPY --from=repo server/runtime/manifest.json /opt/spearka/server/runtime/manifest.json
+ENV SPEARKA_COMMON_STATE_DIR=/opt/spearka/common
 # The standards store stays writable, so that a standard ingested in the
 # container can be bound there; it is kept apart from the state directory
 # because every documented run mounts its own state over that one.
-COPY --from=standards --chmod=0777 . /opt/spear/common/standards/
-ENV SPEARKA_STANDARDS_ROOT=/opt/spear/common/standards
+COPY --from=standards --chmod=0777 . /opt/spearka/common/standards/
+ENV SPEARKA_STANDARDS_ROOT=/opt/spearka/common/standards
 
 # The user's own state, for a run that mounts none. 0777 because the session
 # WRITES here: history, knowledge, the audit trail, and the container runs as
 # whichever uid the operator passes.
-RUN mkdir -p /opt/spear/state && chmod 0777 /opt/spear/state
-ENV SPEARKA_STATE_DIR=/opt/spear/state
+RUN mkdir -p /opt/spearka/state && chmod 0777 /opt/spearka/state
+ENV SPEARKA_STATE_DIR=/opt/spearka/state
 # NOT in /usr/local/bin: the host's copy of that directory is mounted over
 # it (189 toolchain symlinks that ib.md tells the operator to put there),
 # which would hide the entrypoint and stop the container dead.
-COPY --from=repo docker/entrypoint.sh /opt/spear/entrypoint.sh
-COPY --from=repo docker/project-content.sh docker/embed-endpoint.sh /opt/spear/
-RUN chmod +x /opt/spear/entrypoint.sh
+COPY --from=repo docker/entrypoint.sh /opt/spearka/entrypoint.sh
+COPY --from=repo docker/project-content.sh docker/embed-endpoint.sh /opt/spearka/
+RUN chmod +x /opt/spearka/entrypoint.sh
 
 # Where the mounted trees live. Every corpus path in projects.json is relative
 # to this, which is the whole point: the colleague mounts THEIR checkouts here.
 ENV SPEARKA_CORPUS_ROOT=/corpora
 # Where the programs are and the tree whose data files they read: the image's
 # layout, not the build stage's.
-ENV SPEARKA_ROOT=/opt/spear
+ENV SPEARKA_ROOT=/opt/spearka
 ENV SPEARKA_APP_DIR=$APP
 # The image's registry, active-*.conf and index are in $APP, beside its
 # content, not in the configuration and state directories.
 
 ENV SPEARKA_CONFIG_DIR=$APP
 ENV SPEARKA_DB_PATH=$APP/vector-store
-ENV SPEARKA_BIN_DIR=/opt/spear/bin
+ENV SPEARKA_BIN_DIR=/opt/spearka/bin
 # After the system directories: the spearka-chat of /usr/local/bin starts a
 # session through the entrypoint, the program of the same name does not.
-ENV PATH=$PATH:/opt/spear/bin
+ENV PATH=$PATH:/opt/spearka/bin
 WORKDIR /corpora
-ENTRYPOINT ["/opt/spear/entrypoint.sh"]
+ENTRYPOINT ["/opt/spearka/entrypoint.sh"]

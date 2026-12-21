@@ -8,6 +8,7 @@
  */
 
 #include <client/cli/machine_config.h>
+#include <client/cli/knowledge_layers.h>
 
 #include <unistd.h>
 
@@ -111,7 +112,7 @@ static bool holds_private_dir(const char *tree)
 /**
  * @brief Finds the private tree.
  *
- * As named, else a sibling spear-private/ of the repository, else none. A
+ * As named, else a sibling spearka-private/ of the repository, else none. A
  * tree counts when it holds client/knowledge or local.conf.
  *
  * @param private_  The tree's path; NULL to look for the sibling; "" for no
@@ -129,11 +130,19 @@ const char *machine_config_detect_private(const char *private_)
 		return NULL;
 
 	candidate = private_ ? sp_path_expanduser(private_) :
-			       sp_path_join(sp_path_dirname(machine_config_repo()), "spear-private",
-					    NULL);
+			       sp_path_join(sp_path_dirname(machine_config_repo()),
+					    KNOWLEDGE_LAYERS_PRIVATE, NULL);
 
 	if (holds_private_dir(candidate))
 		return sp_path_resolve(candidate, false);
+
+	if (!private_) {
+		candidate = sp_path_join(sp_path_dirname(machine_config_repo()),
+					 KNOWLEDGE_LAYERS_FORMER_PRIVATE, NULL);
+
+		if (holds_private_dir(candidate))
+			return sp_path_resolve(candidate, false);
+	}
 
 	if (private_)
 		sp_raise(&ConfigureError, "%s holds neither client/knowledge nor local.conf",
@@ -378,7 +387,7 @@ static Args *parser(void)
 		.action = SP_ARGS_STORE_TRUE,
 		.help = "replace a differing local.conf without asking" }));
 	ap->add("--private", SP_TEMP(struct sp_args_opt, {
-		.help = "the private tree (default: a sibling spear-private/)", .metavar = "DIR" }));
+		.help = "the private tree (default: a sibling spearka-private/)", .metavar = "DIR" }));
 	ap->add("--no-private", SP_TEMP(struct sp_args_opt, {
 		.action = SP_ARGS_STORE_TRUE, .help = "configure without a private tree" }));
 	ap->add("--state", SP_TEMP(struct sp_args_opt, {

@@ -23,7 +23,7 @@ inherits its environment:
 | `SPEARKA_GITLAB_GROUP` | What `:group` names. Defaults to the top-level namespace of `SPEARKA_GITLAB_PROJECT` (`mecatronyx`). |
 | `SPEARKA_GITLAB_BASE_URL` | Optional. Strict HTTPS with an API path (e.g. `https://gitlab.example.com/api/v4`); defaults to `https://gitlab.com/api/v4`. GraphQL goes to its sibling, `.../api/graphql`. Plain HTTP, or a URL with a query, fragment or userinfo, is refused. |
 
-A project's `spear-private/local.conf` may set `SPEARKA_GITLAB_PROJECT` and
+A project's `spearka-private/local.conf` may set `SPEARKA_GITLAB_PROJECT` and
 `SPEARKA_GITLAB_GROUP`; keep the token in your own configuration, never in a
 project's tree.
 
@@ -48,7 +48,7 @@ SPEARKA_GITLAB_PROJECT=mecatronyx/opencnc/opencn-ng
 A token file under the state directory is read at `/state/...` in the
 container; `$SPEARKA_STATE_DIR/connect/gitlab.token` is picked up even when
 `SPEARKA_GITLAB_TOKEN_FILE` is not set. A file elsewhere is bound read-only at
-`/run/spear-gitlab.token`.
+`/run/spearka-gitlab.token`.
 
 ## Token
 

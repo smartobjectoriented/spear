@@ -52,7 +52,7 @@ Put the tree's commands on ``PATH`` once per shell, from the repository root:
 
 .. code-block:: console
 
-   $ cd ~/spear && . ./env.sh
+   $ cd ~/spearka && . ./env.sh
 
 ``scripts/`` goes on ``PATH``, and ``bin/`` at its end, but not
 ``scripts/docker/``: it holds a ``build.sh``, and a shell that has also
@@ -72,8 +72,8 @@ in ``local.conf`` in the configuration directory (``~/.config/spearka``,
    $ spearka-image get base            # pull from the registry, else load the shared tarball
    $ spearka-image run base --reds     # start a session against the model endpoint
    $ spearka-image update base         # rebuild from local.conf, refresh the tarball, try to push
-   $ spearka-image update base --private DIR   # the same, with a base spear-private's knowledge
-   $ spearka-image get project         # base + a project's spear-private
+   $ spearka-image update base --private DIR   # the same, with a base spearka-private's knowledge
+   $ spearka-image get project         # base + a project's spearka-private
    $ spearka-image update project
    $ spearka-image publish             # refresh code and publish both tiers
    $ spearka-image pull project        # refresh an installed image
@@ -87,9 +87,9 @@ tree's parent), each named ``spearka-<tier>-<version>.tar.zst``.
 (``SPEARKA_BASE_CORPORA``, the corpora baked into the base, which
 ``build-tiered.sh base --base-corpora a,b`` overrides for one build;
 ``SPEARKA_PROJECT_CORPORA`` for the project, whose knowledge is the
-``spear-private/client/knowledge`` above the current directory) — then
+``spearka-private/client/knowledge`` above the current directory) — then
 refreshes that tarball and, if a registry is set, tries to push. A base
-carries the harness's knowledge, and a base spear-private's only when
+carries the harness's knowledge, and a base spearka-private's only when
 ``--private DIR`` names it (:ref:`knowledge_layers`).  Re-indexing a corpus is a separate, deliberate step
 (`Refreshing the index`_): it takes hours, and a rebuild is not the place for
 it.  ``update base`` builds the harness first if it is missing; ``update
@@ -155,7 +155,7 @@ nobody edits ``local.conf`` by hand:
 ``image`` are machine settings, written in ``~/.config/spearka/local.conf`` below the
 local-additions marker, which ``spearka-configure`` keeps when it regenerates
 the file.  ``project-corpora`` and ``project-name`` belong to the project and go in its
-``spear-private/local.conf``.  A corpus must be registered
+``spearka-private/local.conf``.  A corpus must be registered
 (``spearka-chat corpus list``); ``--add``, ``--rm`` and ``--unset`` edit a value in
 place.  ``spearka-image config --help`` lists the keys.
 
@@ -169,11 +169,11 @@ project root, the maintainer runs:
 .. code-block:: sh
 
    spearka-init --project-corpora opencn-ng,opencn-ng-linux,opencn-usr
-   # For an existing spear-private/local.conf:
+   # For an existing spearka-private/local.conf:
    spearka-init --refresh
 
 The alias ``spearka-image init-project`` accepts the same options. The
-initializer creates ``spear-private`` with ``local.conf``, the project's
+initializer creates ``spearka-private`` with ``local.conf``, the project's
 knowledge layer ``client/knowledge/`` (:ref:`knowledge_layers`), ``env.sh``, the standalone ``scripts/spearka`` launcher, its
 ``scripts/spearka-network-watch``, generated ``image.env``, and three scripts
 for the people of the project: ``spearka-client-setup.sh`` (prepare a
@@ -184,8 +184,8 @@ generated launch files, migrates the former flat script layout and moves
 the former top-level ``rules.d``, ``skills``, ``benches``, ``projects.json``
 and ``knowledge.sqlite3`` under ``client/knowledge/``, and merges a former
 ``engagement.env`` into ``local.conf``; conflicting copies or assignments are
-refused. ``spearka-init --base DIR`` makes a base spear-private anywhere, with a
-commented ``local.conf``; a project is the tree whose ``spear-private`` holds
+refused. ``spearka-init --base DIR`` makes a base spearka-private anywhere, with a
+commented ``local.conf``; a project is the tree whose ``spearka-private`` holds
 ``image.env`` beside its ``local.conf``. The environment entry point stays at
 the project-private root; the registry reference and local tag follow the maintainer's
 configuration. No personal credentials are copied. Distribute those files
@@ -196,17 +196,17 @@ and inference endpoint, not the SPEARKA source checkout:
 
 .. code-block:: sh
 
-   . spear-private/env.sh
+   . spearka-private/env.sh
    spearka --pull
 
-On a new workstation, ``spear-private/scripts/spearka-client-setup.sh`` trusts
-the registry (``spear-private/registry-ca.crt``), logs in with the
+On a new workstation, ``spearka-private/scripts/spearka-client-setup.sh`` trusts
+the registry (``spearka-private/registry-ca.crt``), logs in with the
 colleague's own account and pulls the image first.  Subsequent ``spearka`` starts use the local image alias.  A ``spearka`` launcher
 installed from a SPEARKA checkout, run inside the project, hands over to
-``spear-private/scripts/spearka`` and so runs the project's image
+``spearka-private/scripts/spearka`` and so runs the project's image
 (``SPEARKA_NO_PROJECT_LAUNCHER=1`` keeps it general). The inference host
 the project uses (``REDS_HOST``, and a default ``SPEARKA_REDS_KEY``) goes in
-``spear-private/local.conf``; the launcher reads ``~/.config/spearka/local.conf``
+``spearka-private/local.conf``; the launcher reads ``~/.config/spearka/local.conf``
 first, so a personal key set there wins. The first corpus in
 ``SPEARKA_PROJECT_CORPORA`` identifies the project root; override it with
 ``SPEARKA_PROJECT_TREE`` if needed. ``--image`` overrides the generated
@@ -215,16 +215,16 @@ image selection.
 Sharing what a project learned
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The knowledge of ``spear-private/client/knowledge`` reaches a colleague's
+The knowledge of ``spearka-private/client/knowledge`` reaches a colleague's
 container with the project checkout: the session finds it above its
 directory and reads it over the image's. Workspace knowledge travels the
-same way, through ``spear-private/client/knowledge/rag/knowledge.sqlite3``:
+same way, through ``spearka-private/client/knowledge/rag/knowledge.sqlite3``:
 
 .. code-block:: sh
 
    spearka-knowledge-publish            # what would be published
-   spearka-knowledge-publish --apply    # merge it into spear-private/client/knowledge/rag/
-   git add spear-private/client/knowledge/rag/knowledge.sqlite3 && git commit
+   spearka-knowledge-publish --apply    # merge it into spearka-private/client/knowledge/rag/
+   git add spearka-private/client/knowledge/rag/knowledge.sqlite3 && git commit
 
 Only the active records of the project's corpora (``SPEARKA_PROJECT_CORPORA``) are
 merged, from the state directory the launcher mounts; proposals stay with
@@ -252,7 +252,7 @@ Starting a new project without a SPEARKA checkout
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 A BASE image contains the common REDS resources and the standalone
-initialization kit under ``/opt/spear/bootstrap``. A colleague with Docker
+initialization kit under ``/opt/spearka/bootstrap``. A colleague with Docker
 and registry access can initialize a new project directly from that image:
 
 .. code-block:: sh
@@ -262,9 +262,9 @@ and registry access can initialize a new project directly from that image:
    docker pull "$IMAGE"
    docker run --rm --user "$(id -u):$(id -g)" \
        -v "$PWD:/project" -w /project \
-       --entrypoint /opt/spear/bootstrap/scripts/spearka-init \
+       --entrypoint /opt/spearka/bootstrap/scripts/spearka-init \
        "$IMAGE" --image "$IMAGE"
-   . spear-private/env.sh
+   . spearka-private/env.sh
    spearka
 
 The initializer runs without Docker access inside the container and writes
@@ -276,7 +276,7 @@ itself a prebuilt index. The project's knowledge layer is read over the
 image's on every request.
 
 The same kit is carried by PROJECT images. For an existing project,
-distribute its actual ``spear-private`` directory alongside the matching
+distribute its actual ``spearka-private`` directory alongside the matching
 project image. This directory is the editable project source of truth.
 The image contains the selected, staged resources, not necessarily every
 file of the original private tree. Running the kit against a PROJECT
@@ -296,13 +296,13 @@ For example, OpenCN-NG can use:
 
 .. code-block:: sh
 
-   # ~/opencn/opencn-ng/spear-private/local.conf
+   # ~/opencn/opencn-ng/spearka-private/local.conf
    export SPEARKA_PROJECT_CORPORA=opencn-ng,opencn-ng-linux,opencn-usr
    # Optional distinct project image identity:
    #export SPEARKA_PROJECT_NAME=opencn-ng
 
 The base and project indexes are separate physical vector stores, under the
-image's knowledge directory: ``/opt/spear/client/knowledge/index/base``
+image's knowledge directory: ``/opt/spearka/client/knowledge/index/base``
 (``SPEARKA_SHIPPED_DB_PATH``) and ``index/project`` (``SPEARKA_PROJECT_DB_PATH``).
 A project build exports only its own selected collections and inherits
 the base's registry and index. At runtime collection lookup prefers the
@@ -348,8 +348,8 @@ profiles, follow.
    $ spearka-image list                        # profile and label of each
    $ spearka-image inspect private
    $ spearka-image run private -- --auto       # spearka-docker.sh options, then -- harness args
-   $ spearka-image save private                # -> spear-private.tar.zst
-   $ spearka-image load spear-private.tar.zst
+   $ spearka-image save private                # -> spearka-private.tar.zst
+   $ spearka-image load spearka-private.tar.zst
    $ spearka-image push ghcr.io/<org>/spearka:<version>-public
    $ spearka-image erase private [--cache]     # or public, all, a tag
 
@@ -379,7 +379,7 @@ unchanged.  It runs the ``private`` image of this machine,
 ``spearka:<version>-private`` (``SPEARKA_IMAGE`` names another), and needs the
 native installation beside it.  It reads the registry from the configuration
 directory and binds ``projects.json`` read-write over
-``/opt/spear/client/projects.json``, so that ``/corpus add`` declares a tree
+``/opt/spearka/client/projects.json``, so that ``/corpus add`` declares a tree
 on this machine (``SPEARKA_DOCKER_REGISTRY_MOUNTS=0`` binds it read-only).
 Three things the runner does that the
 native launcher does not have to:
@@ -425,7 +425,7 @@ What is baked, and what is not
    * - Content
      - Where
      - Why
-   * - harness (``/opt/spear/bin``)
+   * - harness (``/opt/spearka/bin``)
      - image
      - built in the image from the checkout, reproducible
    * - embedder: ``llama-server`` (CPU build) and the GGUF model
@@ -434,7 +434,7 @@ What is baked, and what is not
      - fetching them on first run is a surprise on a machine that may have no
        Hugging Face access at all
    * - browser: SPEARKA Chrome's embedded Playwright, the extension and its
-       pairing host (``/run/spear-browser``)
+       pairing host (``/run/spearka-browser``)
      - every image
      - built from the reviewed source tree; nothing is downloaded at launch,
        and ``spearka`` extracts the extension for the user's Chrome
@@ -522,7 +522,7 @@ less.
 ``build.sh`` prints which of the three it found and which it did not, so an
 image that carries less says so at build time rather than at the first
 question.  An empty context still creates the directory, so the harness finds
-an empty directory rather than no directory. A base spear-private's knowledge
+an empty directory rather than no directory. A base spearka-private's knowledge
 is the tiered build's (``build-tiered.sh base --private DIR``), not this
 one's.
 
@@ -590,7 +590,7 @@ ingestion:
        ``SPEARKA_ENTITY=reds`` (which is then labelled
        ``redistributable=false``)
    * - a project, e.g. ``opencn-ng``
-     - the tiered project image whose ``spear-private/local.conf`` sets
+     - the tiered project image whose ``spearka-private/local.conf`` sets
        ``SPEARKA_PROJECT_NAME=opencn-ng``, on top of its base
    * - nobody said
      - a ``private`` image only
@@ -642,7 +642,7 @@ corpora they do not have and cannot get.
 Common and local state
 ======================
 
-An image carries a **common state**, ``/opt/spear/common``, that everyone who
+An image carries a **common state**, ``/opt/spearka/common``, that everyone who
 runs it reads and nobody writes: the normative store and, when the build is
 asked for it, the workspace knowledge of named projects. Each user keeps their
 own state in the directory mounted on ``/state``, where everything a session
@@ -712,7 +712,7 @@ A deployment's own content, and how it gets in
 ==============================================
 
 A deployment keeps what is specific to it **outside the checkout**: its
-knowledge in a spear-private tree (:ref:`knowledge_layers`), the trees it
+knowledge in a spearka-private tree (:ref:`knowledge_layers`), the trees it
 works on and the normative documents it answers from. ``local.conf``, in the
 configuration directory (``~/.config/spearka``), says where the state, the
 index and the notes live, and it is read by the launcher, by ``env.sh`` and
@@ -729,7 +729,7 @@ is a second repository:
      - How it gets in
    * - knowledge (rules, skills, benches)
      - the harness's ``client/knowledge`` (:ref:`optional-build-inputs`); a
-       base spear-private's with ``build-tiered.sh base --private DIR``; a
+       base spearka-private's with ``build-tiered.sh base --private DIR``; a
        project's from its tree (:ref:`knowledge_layers`)
    * - the normative store
      - staged per document by profile (:ref:`image-profiles`)

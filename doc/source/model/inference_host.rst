@@ -23,15 +23,15 @@ What you are building
 
    GPU host                                         each client
    ─────────────────────────────────────────        ───────────────────────
-   ~/spear/            checkout (tens of MB)        spearka-chat --reds
-   ~/spear-runtime/                                   │  SSH tunnel
+   ~/spearka/            checkout (tens of MB)        spearka-chat --reds
+   ~/spearka-runtime/                                   │  SSH tunnel
      llama.cpp/        pinned build                   │  127.0.0.1:8082
      models/gguf/      the weights, 46 GiB            ▼
      embed/            embedding worker        ◄──── ssh … run-worker.sh
      models/embed/     embedding GGUFs                   (spearka-embed-server)
      config/           server.conf, gpu.conf
      log/
-   spear-inference.service ─► serve.sh ─► llama-server 127.0.0.1:<port>
+   spearka-inference.service ─► serve.sh ─► llama-server 127.0.0.1:<port>
 
 The server listens on ``127.0.0.1`` only.  Clients never reach it over the
 network: they open an SSH tunnel, and the embedding worker is started per
@@ -87,7 +87,7 @@ Measured: 91 of 97.9 GB in use.  On a smaller card, lower ``SPEARKA_SERVER_CTX``
 root, except installing the system unit (step 6).  On a machine shared with
 other people *under the same account*, the isolation is a matter of
 discipline rather than permissions: pin the card by UUID (step 3), keep every
-cache inside ``~/spear-runtime`` (step 7), and never stop a process you did
+cache inside ``~/spearka-runtime`` (step 7), and never stop a process you did
 not start by pattern — ``pkill -f`` matches other people's command lines, and
 its own.
 
@@ -104,8 +104,8 @@ Check:
 
 .. code-block:: console
 
-   $ git clone https://github.com/spearka/spearka.git ~/spear
-   $ cd ~/spear && git checkout <release>
+   $ git clone https://github.com/spearka/spearka.git ~/spearka
+   $ cd ~/spearka && git checkout <release>
 
 Deploy a **release**, not whatever ``main`` holds (:ref:`release_process`).
 The host runs its launcher from this checkout, so it must stay a clean
@@ -123,9 +123,9 @@ build everything the manifest describes:
    $ nvidia-smi -L
    GPU 0: NVIDIA RTX PRO 6000 Blackwell … (UUID: GPU-xxxxxxxx-…)
 
-   $ cd ~/spear
-   $ scripts/bootstrap-runtime.sh --root ~/spear-runtime --gpu GPU-xxxxxxxx-… --dry-run
-   $ scripts/bootstrap-runtime.sh --root ~/spear-runtime --gpu GPU-xxxxxxxx-…
+   $ cd ~/spearka
+   $ scripts/bootstrap-runtime.sh --root ~/spearka-runtime --gpu GPU-xxxxxxxx-… --dry-run
+   $ scripts/bootstrap-runtime.sh --root ~/spearka-runtime --gpu GPU-xxxxxxxx-…
 
 The dry run says what it would do and writes nothing.  The real run clones
 and builds the pinned llama.cpp, downloads the model file at its pinned
@@ -142,8 +142,8 @@ Check, and prove the weights byte for byte once:
 
 .. code-block:: console
 
-   $ scripts/bootstrap-runtime.sh --root ~/spear-runtime --verify
-   $ scripts/bootstrap-runtime.sh --root ~/spear-runtime --verify --checksum
+   $ scripts/bootstrap-runtime.sh --root ~/spearka-runtime --verify
+   $ scripts/bootstrap-runtime.sh --root ~/spearka-runtime --verify --checksum
 
 ``--verify`` exits 0 only when the runtime satisfies the manifest, and ends
 with the exact command line the launcher would run.
@@ -151,7 +151,7 @@ with the exact command line the launcher would run.
 4. The configuration
 ====================
 
-``~/spear-runtime/config/server.conf`` is generated once from the profile and
+``~/spearka-runtime/config/server.conf`` is generated once from the profile and
 is the deployment's from then on; no later bootstrap overwrites it.  Every key
 is described in ``server/config/server.conf.example``.  The ones to review:
 
@@ -186,7 +186,7 @@ misconfigured server hides the error behind a restart loop:
 
 .. code-block:: console
 
-   $ SPEARKA_SERVER_ROOT=~/spear-runtime ~/spear/server/inference/serve.sh
+   $ SPEARKA_SERVER_ROOT=~/spearka-runtime ~/spearka/server/inference/serve.sh
 
 It prints the card it pinned and, past the trained length, the YaRN factor.
 Loading takes a minute or two.  From a second shell:
@@ -208,14 +208,14 @@ template for it — account, home, boot target — and prints the result:
 
 .. code-block:: console
 
-   $ ~/spear/server/inference/render-unit.sh --system --account "$USER" \
-         | sudo tee /etc/systemd/system/spear-inference.service >/dev/null
+   $ ~/spearka/server/inference/render-unit.sh --system --account "$USER" \
+         | sudo tee /etc/systemd/system/spearka-inference.service >/dev/null
    $ sudo systemctl daemon-reload
-   $ sudo systemctl enable --now spear-inference
+   $ sudo systemctl enable --now spearka-inference
 
-Add ``--log ~/spear-runtime/log/serve.log`` to send the output to a file
+Add ``--log ~/spearka-runtime/log/serve.log`` to send the output to a file
 instead of the journal, and ``--root DIR`` when the runtime is not
-``~/spear-runtime``.  The unit starts ``serve.sh`` from the checkout
+``~/spearka-runtime``.  The unit starts ``serve.sh`` from the checkout
 ``render-unit.sh`` belongs to.  The unit holds **no serving decision**: model, port,
 context and card all stay in ``config/``, so changing one is an edit there and
 a restart, never an edit of the unit.
@@ -237,17 +237,17 @@ Day to day:
 
 .. code-block:: console
 
-   $ sudo systemctl restart spear-inference
-   $ systemctl status spear-inference
-   $ sudo journalctl -u spear-inference -f          # or tail the --log file
+   $ sudo systemctl restart spearka-inference
+   $ systemctl status spearka-inference
+   $ sudo journalctl -u spearka-inference -f          # or tail the --log file
 
 7. The embedding worker
 =======================
 
 Clients offload corpus indexing to this host's GPU.  The bootstrap already
 built the worker (``spearka-embed-server``), fetched the embedding models into
-``~/spear-runtime/models/embed`` and wrote the launcher,
-``~/spear-runtime/embed/run-worker.sh``, which pins the same card.  The worker
+``~/spearka-runtime/models/embed`` and wrote the launcher,
+``~/spearka-runtime/embed/run-worker.sh``, which pins the same card.  The worker
 is not a daemon: each client request starts it over SSH and it exits when
 done.  It computes nothing itself: it relays to this host's ``/v1/embeddings``
 endpoint, ``SPEARKA_EMBED_URL`` when that is set, else a ``llama-server`` in
@@ -258,7 +258,7 @@ Prove it end to end — the real launcher, the real protocol, one text:
 
 .. code-block:: console
 
-   $ scripts/bootstrap-runtime.sh --root ~/spear-runtime --verify --probe
+   $ scripts/bootstrap-runtime.sh --root ~/spearka-runtime --verify --probe
 
 The first probe starts the embedding endpoint and loads ``BAAI/bge-m3``
 (1.2 GB, FP16 GGUF).  The client side of the worker is in step 8; the
@@ -312,7 +312,7 @@ describes them):
 
    active-embed-remote.conf       line 1: spearka-host
                                   line 2: extra ssh options, if any
-   active-embed-remote-cmd.conf   ~/spear-runtime/embed/run-worker.sh
+   active-embed-remote-cmd.conf   ~/spearka-runtime/embed/run-worker.sh
 
 A leading ``~/`` is expanded on the host.  Indexing (``/reindex``,
 ``spearka-chat corpus index``) then encodes on the host's GPU.
@@ -322,7 +322,7 @@ A leading ``~/`` is expanded on the host.  Indexing (``/reindex``,
 
 .. code-block:: console
 
-   host   $ scripts/bootstrap-runtime.sh --root ~/spear-runtime --verify --probe
+   host   $ scripts/bootstrap-runtime.sh --root ~/spearka-runtime --verify --probe
    host   $ curl -s http://127.0.0.1:8010/props | grep -o '"n_ctx":[0-9]*'
    client $ spearka-chat --reds          # the banner shows the model and the window
 
@@ -344,10 +344,10 @@ registry on this host, a ``registry:2`` container behind TLS and a password:
 
    $ server/registry/run-registry.sh --host <host name> --san <short name> --san <address>
 
-It keeps the images in ``~/spear/registry/data`` and creates what is missing
+It keeps the images in ``~/spearka/registry/data`` and creates what is missing
 beside them: a self-signed certificate in ``certs/`` and an account in
 ``auth/htpasswd``, whose generated password it prints once.  Workstations get
-``certs/domain.crt`` as ``registry-ca.crt`` in the project's ``spear-private/``,
+``certs/domain.crt`` as ``registry-ca.crt`` in the project's ``spearka-private/``,
 which ``scripts/spearka-client-setup.sh`` trusts.  A rerun keeps both and only restarts
 the container.
 
@@ -359,10 +359,10 @@ says, then a restart:
 
 .. code-block:: console
 
-   $ cd ~/spear && git fetch && git checkout <new-release>
-   $ scripts/bootstrap-runtime.sh --root ~/spear-runtime --dry-run
-   $ scripts/bootstrap-runtime.sh --root ~/spear-runtime
-   $ sudo systemctl restart spear-inference
+   $ cd ~/spearka && git fetch && git checkout <new-release>
+   $ scripts/bootstrap-runtime.sh --root ~/spearka-runtime --dry-run
+   $ scripts/bootstrap-runtime.sh --root ~/spearka-runtime
+   $ sudo systemctl restart spearka-inference
 
 The dry run shows whether the release moved the llama.cpp pin or the model;
 if it did not, the bootstrap only verifies.  ``config/`` is never rewritten,

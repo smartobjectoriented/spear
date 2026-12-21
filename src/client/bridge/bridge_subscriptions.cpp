@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 REDS Institute (HEIG-VD), Author: daniel.rossier@heig-vd.ch */
 /*
- * MCP Events for the ChatGPT bridge: the catalog of spear.turn.finished, the
+ * MCP Events for the ChatGPT bridge: the catalog of spearka.turn.finished, the
  * subscriptions a principal makes to it (kept on disk, secrets included),
  * the signed challenge a callback URL must echo, and the fan-out of each
  * turn's end to the subscriptions it matches, each delivery retried on its
@@ -863,7 +863,8 @@ static sp_val *arguments_of(const sp_val *params)
 	sp_val *arguments, *group, *session, *out;
 	Strv *keys;
 
-	if (!sp_streq(spv_get_str(params, "name"), BRIDGE_SUBSCRIPTIONS_EVENT_NAME))
+	if (!sp_streq(spv_get_str(params, "name"), BRIDGE_SUBSCRIPTIONS_EVENT_NAME) &&
+	    !sp_streq(spv_get_str(params, "name"), BRIDGE_SUBSCRIPTIONS_FORMER_EVENT_NAME))
 		return static_cast<sp_val*>(event_error(BRIDGE_SUBSCRIPTIONS_NOT_FOUND, "NotFound",
 				   spv_dict_of("kind", spv_str("event"), NULL)));
 

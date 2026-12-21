@@ -18,9 +18,9 @@
 #
 # The knowledge an image carries is assembled from the knowledge layers,
 # each a client/knowledge directory: the harness's, of this checkout; a base
-# spear-private's, named by --private (the spear-private directory or the one
+# spearka-private's, named by --private (the spearka-private directory or the one
 # holding it), without which a base carries the harness's alone; and for a
-# project, its spear-private's, the one above the current directory.
+# project, its spearka-private's, the one above the current directory.
 #
 # A project adds its own standards too: --licensed takes the licensed documents
 # of --standards DIR (a store holding, say, only one private standard), appended over the
@@ -50,7 +50,7 @@ HERE="$REPO/scripts/docker"
 BIN="${SPEARKA_BIN_DIR:-$REPO/bin}"
 APP="${SPEARKA_APP:-$REPO/client}"
 VERSION="$("$REPO/scripts/spearkaversion.sh")"
-LABEL=spear
+LABEL=spearka
 
 die() { echo "build-tiered: $*" >&2; exit 1; }
 
@@ -109,7 +109,7 @@ while [ $# -gt 0 ]; do
         --entity)    ENTITY="$2"; shift 2 ;;
         --from)      FROM_BASE="$2"; shift 2 ;;
         --private)   PRIVATE="$2"; shift 2 ;;
-        --tree)      die "--tree is gone: a project's knowledge is its spear-private/client/knowledge, found from the current directory" ;;
+        --tree)      die "--tree is gone: a project's knowledge is its spearka-private/client/knowledge, found from the current directory" ;;
         --standards) STANDARDS_STORE="$2"; shift 2 ;;
         --licensed)  LICENSED=1; shift ;;
         --tag)       TAG="$2"; LAY+=("$2"); shift 2 ;;
@@ -117,7 +117,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-[ -z "$PRIVATE" ] || [ "$TIER" = base ] || die "--private names a base's spear-private: build-tiered.sh base --private DIR"
+[ -z "$PRIVATE" ] || [ "$TIER" = base ] || die "--private names a base's spearka-private: build-tiered.sh base --private DIR"
 [ -f "$REPO/src/include/client/spearka-chat/chat.h" ] || die "no harness sources under $REPO/src"
 [ -f "$APP/agent/tool_schemas.json" ] || die "no harness data under $APP — set SPEARKA_APP"
 
@@ -129,7 +129,7 @@ exists() { docker image inspect "$1" >/dev/null 2>&1; }
 
 # The harness's knowledge layer, and whether it holds a file git does not
 # track: dropped there on this machine, it is no more publishable than a
-# spear-private's.
+# spearka-private's.
 
 HARNESS_KNOWLEDGE="$APP/knowledge"
 [ -d "$HARNESS_KNOWLEDGE" ] || die "no knowledge directory at $HARNESS_KNOWLEDGE"
@@ -142,17 +142,17 @@ harness_knowledge_untracked() {
     [ -n "$(git -C "$REPO" ls-files --others -- "$rel")" ]
 }
 
-# --private DIR: the spear-private directory itself, or the one holding it.
+# --private DIR: the spearka-private directory itself, or the one holding it.
 # Its knowledge layer must exist; spearka-init --base DIR makes one.
 
 private_knowledge() {
     local dir="$1"
     [ -d "$dir" ] || die "--private: not a directory: $dir"
     dir="$(cd "$dir" && pwd -P)"
-    if [ -d "$dir/spear-private/client/knowledge" ]; then
-        dir="$dir/spear-private"
-    elif [ ! -d "$dir/client/knowledge" ] || [ "${dir##*/}" != spear-private ]; then
-        die "--private: neither $dir nor $dir/spear-private holds client/knowledge (spearka-init --base DIR makes one; spearka-init --base DIR --refresh migrates an old layout)"
+    if [ -d "$(spearka_private "$dir")/client/knowledge" ]; then
+        dir="$(spearka_private "$dir")"
+    elif [ ! -d "$dir/client/knowledge" ] || { [ "${dir##*/}" != spearka-private ] && [ "${dir##*/}" != spear-private ]; }; then
+        die "--private: neither $dir nor $dir/spearka-private holds client/knowledge (spearka-init --base DIR makes one; spearka-init --base DIR --refresh migrates an old layout)"
     fi
     printf '%s/client/knowledge\n' "$dir"
 }
@@ -219,15 +219,24 @@ build_harness() {
 
 # $1 = the content image, $2 = the image it becomes with the code on top. The
 # content image's labels are inherited; only the build date is new, and
-# spear.content names the content, so the launcher keeps the index volume it
+# spearka.content names the content, so the launcher keeps the index volume it
 # filled from it across code updates. $3, when given, is that name instead:
 # the content of a finished image laid on again is the one it already names.
 
 lay_code() {
+    local root=/opt/spearka
+
+    # A content image of before 0.7 keeps its tree under /opt/spear.
+
+    if docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$1" | grep -qx 'SPEAR_ROOT=/opt/spear' &&
+            ! docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$1" | grep -q '^SPEARKA_ROOT='; then
+        root=/opt/spear
+    fi
     echo "== laying $CODE on $1 -> $2 =="
     docker build -f "$REPO/docker/Dockerfile.code" \
         "${ATTEST[@]}" \
         --build-arg "CONTENT_IMAGE=$1" \
+        --build-arg "ROOT=$root" \
         --build-context "tools=docker-image://$TOOLS" \
         --build-context "code=docker-image://$CODE" \
         --label "$LABEL.built=$(date -Iseconds)" \
@@ -264,7 +273,7 @@ code)
         fi
 
         lay_code "$image-content" "$image" \
-            "$(docker image inspect -f '{{ index .Config.Labels "spear.content" }}' "$image-content")"
+            "$(docker image inspect -f '{{ index .Config.Labels "spearka.content" }}' "$image-content")"
     done
     ;;
 
@@ -274,7 +283,7 @@ base)
     exists "$RUNTIME" || build_harness runtime
     TAG="${TAG:-spearka:$VERSION-base}"
 
-    # The knowledge layers: the harness's, and the base spear-private's.
+    # The knowledge layers: the harness's, and the base spearka-private's.
 
     LAYERS=(--knowledge "$HARNESS_KNOWLEDGE")
     BASE_PRIVATE=""
@@ -310,7 +319,7 @@ base)
     SPEARKA_COMMON_STATE_DIR="${SPEARKA_COMMON_STATE_DIR:-}" \
         "$BIN/spearka-tools" stage-knowledge --workspaces "$KNOWLEDGE" "$STAGE/common"
 
-    # What the base spear-private published (rag/knowledge.sqlite3) is merged
+    # What the base spearka-private published (rag/knowledge.sqlite3) is merged
     # over that seed, as a container merges a project's at its start.
 
     PUBLISHED="${BASE_PRIVATE:+$BASE_PRIVATE/rag/knowledge.sqlite3}"
@@ -327,7 +336,7 @@ base)
 
     write_manifest "$STAGE/manifest/base-manifest.json" "$BASE_CORPORA"
 
-    # A base spear-private's knowledge, the harness's untracked files and the
+    # A base spearka-private's knowledge, the harness's untracked files and the
     # notes are a deployment's own: a base carrying any of them is not
     # redistributable either.
 
@@ -364,10 +373,10 @@ project)
     exists "$FROM_BASE-content" \
         || die "$FROM_BASE-content not found — build the base first: spearka-image build base ..."
     [ -n "${SPEARKA_PROJECT_ROOT:-}" ] \
-        || die "project runs inside a project: a tree with spear-private/local.conf and image.env (spearka-init)"
-    PROJECT_KNOWLEDGE="$SPEARKA_PROJECT_ROOT/spear-private/client/knowledge"
+        || die "project runs inside a project: a tree with spearka-private/local.conf and image.env (spearka-init)"
+    PROJECT_KNOWLEDGE="$(spearka_private "$SPEARKA_PROJECT_ROOT")/client/knowledge"
     [ -d "$PROJECT_KNOWLEDGE" ] \
-        || die "no $PROJECT_KNOWLEDGE: spearka-init --refresh, at $SPEARKA_PROJECT_ROOT, migrates an old spear-private"
+        || die "no $PROJECT_KNOWLEDGE: spearka-init --refresh, at $SPEARKA_PROJECT_ROOT, migrates an old spearka-private"
     TAG="${TAG:-spearka:$VERSION-$(spearka_image_tier_suffix project)}"
     HARNESS=""
 
@@ -386,7 +395,7 @@ project)
     fi
 
     # Read the actual parent registry. It may have been built on another host.
-    docker run --rm --entrypoint cat "$FROM_BASE-content" /opt/spear/client/projects.json > "$STAGE/base-registry.json"
+    docker run --rm --entrypoint cat "$FROM_BASE-content" /opt/spearka/client/projects.json > "$STAGE/base-registry.json"
     BASE_CONTENT_ID="$(docker image inspect -f '{{.Id}}' "$FROM_BASE-content")"
     [ -n "$BASE_CONTENT_ID" ] || die "cannot identify base content"
 

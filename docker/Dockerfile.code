@@ -14,6 +14,12 @@
 ARG CONTENT_IMAGE=scratch
 FROM ${CONTENT_IMAGE}
 
+# The tree the content lies in: /opt/spear in a content image of before 0.7,
+# whose layers are kept as they are. build-tiered.sh says which; the code goes
+# beside the content, and /opt/spearka leads there.
+
+ARG ROOT=/opt/spearka
+
 # A content image older than the runtime's QEMU libraries gets them here, below
 # the tools: one layer, which stays the same under every new code.
 
@@ -29,7 +35,7 @@ COPY --from=tools / /
 # A content image of the former layout keeps its rules.d, skills and benches
 # beside the code: they move under knowledge/, where the harness reads them.
 
-RUN rm -rf /opt/spear/bin && cd /opt/spear/client && rm -rf agent cli context evidence harness models \
+RUN rm -rf ${ROOT}/bin && cd ${ROOT}/client && rm -rf agent cli context evidence harness models \
         normative retrieval runtime standard training eval deploy \
         bridge supervisor task exploration learning completion state \
     && for dir in rules.d skills benches; do \
@@ -37,7 +43,11 @@ RUN rm -rf /opt/spear/bin && cd /opt/spear/client && rm -rf agent cli context ev
             mkdir -p knowledge && mv "$dir" knowledge/; \
         fi; \
     done
-COPY --from=code / /
+COPY --from=code /opt/spearka/ ${ROOT}/
+COPY --from=code /run/ /run/
+COPY --from=code /usr/ /usr/
+COPY --from=code /etc/ /etc/
+RUN [ "${ROOT}" = /opt/spearka ] || ln -sfn "${ROOT}" /opt/spearka
 
 # A content image of before 0.7 sets these under their former names.
 

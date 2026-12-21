@@ -3,9 +3,9 @@
 #
 # Reconstruct a SPEARKA runtime directory from a versioned manifest.
 #
-#     scripts/bootstrap-runtime.sh --root ~/spear-runtime
-#     scripts/bootstrap-runtime.sh --root ~/spear-runtime --verify
-#     scripts/bootstrap-runtime.sh --root ~/spear-runtime --dry-run
+#     scripts/bootstrap-runtime.sh --root ~/spearka-runtime
+#     scripts/bootstrap-runtime.sh --root ~/spearka-runtime --verify
+#     scripts/bootstrap-runtime.sh --root ~/spearka-runtime --dry-run
 #
 # What it builds is a deployable runtime and nothing else:
 #
@@ -384,7 +384,7 @@ LAUNCHER
     if [ "$PROBE" = 1 ] && [ "$MODE" = verify ] && [ -x "$LAUNCH" ]; then
         probe_err=$(mktemp); SCRATCH+=("$probe_err")
         header=$(jq -nc --arg model "$EMBED_MODEL" --argjson version "$EMBED_PROTOCOL" \
-                     '{spear_embed_protocol: $version, model: $model, texts: ["a short probe"],
+                     '{spearka_embed_protocol: $version, model: $model, texts: ["a short probe"],
                        prefix: "", max_seq_length: 1024, normalize: true, batch_size: 1,
                        trust_remote_code: false}' |
                  timeout 900 "$LAUNCH" 2>"$probe_err" | head -n 1) || true

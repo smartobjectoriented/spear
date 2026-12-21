@@ -97,8 +97,8 @@ static void test_stage_layers(void)
 {
 	const char *d = sp_fs_mkdtemp(NULL, NULL, NULL);
 	const char *harness = sp_path_join(d, "spearka", "client", "knowledge", NULL);
-	const char *base = sp_path_join(d, "base", "spear-private", "client", "knowledge", NULL);
-	const char *project = sp_path_join(d, "p", "spear-private", "client", "knowledge", NULL);
+	const char *base = sp_path_join(d, "base", "spearka-private", "client", "knowledge", NULL);
+	const char *project = sp_path_join(d, "p", "spearka-private", "client", "knowledge", NULL);
 	const char *out = sp_path_join(d, "out", NULL);
 	Map *named = Map::create();
 

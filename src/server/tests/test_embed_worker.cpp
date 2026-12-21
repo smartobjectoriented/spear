@@ -71,33 +71,41 @@ static void expect_refused(const char *raw, const char *want)
 
 static void test_requests(void)
 {
-	const char *good = "{\"spear_embed_protocol\":1,\"model\":\"m\",\"texts\":[\"a\"],\"prefix\":"
+	const char *good = "{\"spearka_embed_protocol\":1,\"model\":\"m\",\"texts\":[\"a\"],\"prefix\":"
 			   "\"\",\"normalize\":true,\"trust_remote_code\":false,\"batch_size\":2,";
 
 	expect_refused("[1]", "request must be a JSON object, got list");
 	expect_refused("{", "request is not JSON: Expecting property name enclosed in double quotes: "
 			    "line 1 column 2 (char 1)");
-	expect_refused("{}", "request carries no spear_embed_protocol; this worker speaks version 1");
-	expect_refused("{\"spear_embed_protocol\":1.0}", "request is missing 'model'");
-	expect_refused("{\"spear_embed_protocol\":\"1\"}",
+	expect_refused("{}", "request carries no spearka_embed_protocol; this worker speaks version 1");
+	expect_refused("{\"spearka_embed_protocol\":1.0}", "request is missing 'model'");
+	expect_refused("{\"spearka_embed_protocol\":\"1\"}",
 		       "protocol version mismatch: the request is version '1' and this worker speaks "
 		       "version 1. Deploy the worker and the client together.");
-	expect_refused("{\"spear_embed_protocol\":true,\"model\":\" \"}",
+	expect_refused("{\"spearka_embed_protocol\":true,\"model\":\" \"}",
 		       "'model' is a non-empty string");
-	expect_refused("{\"spear_embed_protocol\":1,\"model\":\"m\",\"texts\":[\"a\",2]}",
+	expect_refused("{\"spearka_embed_protocol\":1,\"model\":\"m\",\"texts\":[\"a\",2]}",
 		       "texts[1] must be a string, got int");
-	expect_refused("{\"spear_embed_protocol\":1,\"model\":\"m\",\"texts\":[\"a\"],\"prefix\":\"\","
+	expect_refused("{\"spearka_embed_protocol\":1,\"model\":\"m\",\"texts\":[\"a\"],\"prefix\":\"\","
 		       "\"normalize\":1}", "'normalize' must be a boolean, got int");
 	expect_refused(sp_cat(good, "\"max_seq_length\":1.5}", NULL),
 		       "'max_seq_length' must be a positive integer or null, got float");
-	expect_refused("{\"spear_embed_protocol\":1,\"model\":\"m\",\"texts\":[\"a\"],\"prefix\":\"\","
+	expect_refused("{\"spearka_embed_protocol\":1,\"model\":\"m\",\"texts\":[\"a\"],\"prefix\":\"\","
 		       "\"normalize\":true,\"trust_remote_code\":false,\"batch_size\":true}",
 		       "'batch_size' must be a positive integer, got bool");
-	expect_refused("{\"spear_embed_protocol\":1,\"model\":\"m\",\"texts\":[\"a\"],\"prefix\":\"\","
+	expect_refused("{\"spearka_embed_protocol\":1,\"model\":\"m\",\"texts\":[\"a\"],\"prefix\":\"\","
 		       "\"normalize\":true,\"trust_remote_code\":false,\"batch_size\":2}",
 		       "request is missing 'max_seq_length'");
 	expect_refused("\xff", "request is not JSON: 'utf-8' codec can't decode byte 0xff in "
 			       "position 0: invalid start byte");
+	SP_EXPECT(EmbedProtocol::decode_request((const uint8_t *)sp_cat(good, "\"max_seq_length\":null}",
+								  NULL),
+					  strlen(good) + 22) != NULL);
+
+	/* A client of 0.6 states its version under the former key. */
+
+	good = "{\"spear_embed_protocol\":1,\"model\":\"m\",\"texts\":[\"a\"],\"prefix\":"
+	       "\"\",\"normalize\":true,\"trust_remote_code\":false,\"batch_size\":2,";
 	SP_EXPECT(EmbedProtocol::decode_request((const uint8_t *)sp_cat(good, "\"max_seq_length\":null}",
 								  NULL),
 					  strlen(good) + 22) != NULL);
@@ -114,23 +122,23 @@ static void test_responses(void)
 	const char *raw;
 
 	SP_EXPECT_STR((const char *)EmbedProtocol::encode_response_header(2, 3).data,
-		      "{\"spear_embed_protocol\": 1, \"status\": \"ok\", \"count\": 2, \"dim\": 3, "
+		      "{\"spearka_embed_protocol\": 1, \"spear_embed_protocol\": 1, \"status\": \"ok\", \"count\": 2, \"dim\": 3, "
 		      "\"dtype\": \"float32\", \"byte_count\": 24}\n");
 	SP_EXPECT_STR((const char *)EmbedProtocol::encode_error("x\xc3\xa9", "encoding").data,
-		      "{\"spear_embed_protocol\": 1, \"status\": \"error\", \"kind\": \"encoding\", "
+		      "{\"spearka_embed_protocol\": 1, \"spear_embed_protocol\": 1, \"status\": \"error\", \"kind\": \"encoding\", "
 		      "\"error\": \"x\\u00e9\"}\n");
 	SP_EXPECT(EmbedProtocol::decode_response((const uint8_t *)"x", 1, &header, &body) < 0);
 	SP_EXPECT_STR(sp_err_msg(), "response has no header line");
 	sp_err_clear();
-	raw = "{\"spear_embed_protocol\":1,\"status\":\"weird\"}\n";
+	raw = "{\"spearka_embed_protocol\":1,\"status\":\"weird\"}\n";
 	SP_EXPECT(EmbedProtocol::decode_response((const uint8_t *)raw, strlen(raw), &header, &body) < 0);
 	SP_EXPECT_STR(sp_err_msg(), "unknown response status 'weird'");
 	sp_err_clear();
-	raw = "{\"spear_embed_protocol\":1,\"status\":\"ok\",\"byte_count\":3}\nab";
+	raw = "{\"spearka_embed_protocol\":1,\"status\":\"ok\",\"byte_count\":3}\nab";
 	SP_EXPECT(EmbedProtocol::decode_response((const uint8_t *)raw, strlen(raw), &header, &body) < 0);
 	SP_EXPECT_STR(sp_err_msg(), "response body is 2 bytes, header says 3");
 	sp_err_clear();
-	raw = "{\"spear_embed_protocol\":1}\n";
+	raw = "{\"spearka_embed_protocol\":1}\n";
 	SP_EXPECT(EmbedProtocol::decode_response((const uint8_t *)raw, strlen(raw), &header, &body) < 0);
 	SP_EXPECT_STR(sp_err_msg(), "unknown response status None");
 	sp_err_clear();
@@ -145,7 +153,7 @@ static void test_worker(void)
 	Httpd *server = Httpd::create(NULL, fake_server, NULL);
 	Map *env = Map::create();
 	char *dir = sp_fs_mkdtemp("test_embed_worker.", NULL, NULL), *outp, *errp;
-	const char *req = "{\"spear_embed_protocol\":1,\"model\":\"m\",\"texts\":[\"ab\",\"c\"],"
+	const char *req = "{\"spearka_embed_protocol\":1,\"model\":\"m\",\"texts\":[\"ab\",\"c\"],"
 			  "\"prefix\":\"p:\",\"normalize\":false,\"trust_remote_code\":false,"
 			  "\"batch_size\":1,\"max_seq_length\":null}";
 	FILE *in, *out, *err;

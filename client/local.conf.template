@@ -20,11 +20,11 @@ export SPEARKA_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/spearka"
 
 # The deployment's private tree, and its settings (its local.conf, which
 # spearka-init --base creates). Written so, the line succeeds when the file is
-# missing: a failing last line would stop the scripts that source this one. Its knowledge (spear-private/client/knowledge)
+# missing: a failing last line would stop the scripts that source this one. Its knowledge (spearka-private/client/knowledge)
 # is not named here: it reaches a base image with
-# spearka-image build base --private /path/to/spear-private, and a session reads
-# a project's own spear-private found above its directory.
-[ ! -r /path/to/spear-private/local.conf ] || . /path/to/spear-private/local.conf
+# spearka-image build base --private /path/to/spearka-private, and a session reads
+# a project's own spearka-private found above its directory.
+[ ! -r /path/to/spearka-private/local.conf ] || . /path/to/spearka-private/local.conf
 
 # The harness's programs, when they are not this checkout's bin/.
 #export SPEARKA_BIN_DIR=/path/to/spearka/bin
@@ -110,7 +110,7 @@ export SPEARKA_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/spearka"
 # the container reads it at /state. See client/GITLAB.md.
 #export SPEARKA_GITLAB_TOKEN_FILE="$SPEARKA_STATE_DIR/connect/gitlab.token"
 # The default project (:id) and group (:group); a project's own
-# spear-private/local.conf may set these, never the token.
+# spearka-private/local.conf may set these, never the token.
 #export SPEARKA_GITLAB_PROJECT=group/subgroup/project
 #export SPEARKA_GITLAB_GROUP=group
 # A self-managed GitLab; gitlab.com by default.
@@ -132,10 +132,10 @@ export SPEARKA_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/spearka"
 #export SPEARKA_KNOWLEDGE=all
 
 # project -- defaults for builds without a project-specific configuration.
-# Prefer <project>/spear-private/local.conf for these choices; see
+# Prefer <project>/spearka-private/local.conf for these choices; see
 # client/project.local.conf.example. The image scripts find the nearest such
 # file from the current directory, and the project image carries the knowledge
-# of that spear-private (spear-private/client/knowledge).
+# of that spearka-private (spearka-private/client/knowledge).
 # project -- the base it builds on (was --from; empty => spearka:<ver>-base).
 #export SPEARKA_FROM_BASE=
 # Optional unique project image suffix (prefer setting this per project).
@@ -180,7 +180,7 @@ export SPEARKA_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/spearka"
 # from and update pushes to. Required for publish and pull. If unset, get and
 # update use the tarball. Private images still require their entity's registry
 # to be configured above.
-#export SPEARKA_REGISTRY_IMAGE=reds-gitlab.heig-vd.ch:5050/<group>/spear/spear
+#export SPEARKA_REGISTRY_IMAGE=reds-gitlab.heig-vd.ch:5050/<group>/spearka/spearka
 #
 # REDS internal registry (uncomment on REDS workstations):
 #export SPEARKA_REGISTRY_IMAGE=reds-ml-2.reds-heig-vd.in:5000/spearka

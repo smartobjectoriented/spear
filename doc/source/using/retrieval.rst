@@ -264,7 +264,7 @@ cap and the normalisation were decided by a file nobody was comparing against
 the client's.  A collection filled with two different prefixes is inconsistent
 in a way no later query reports — results merely get worse.
 
-``spear_embed_protocol`` is carried and checked in both directions.  A
+``spearka_embed_protocol`` is carried and checked in both directions.  A
 mismatch is refused, naming both numbers, and is never negotiated down: two
 sides that still parse each other's bytes while disagreeing about who applies
 the prefix would produce vectors that are subtly wrong and perfectly

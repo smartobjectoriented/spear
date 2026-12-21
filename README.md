@@ -59,8 +59,8 @@ explicitly granted network access.
 With Docker and an OpenAI-compatible model endpoint:
 
 ```sh
-git clone https://github.com/spearka/spearka ~/spear
-cd ~/spear
+git clone https://github.com/spearka/spearka ~/spearka
+cd ~/spearka
 scripts/docker/build.sh          # spearka:<version>-public: the harness, llama.cpp, the embedding model
 ```
 

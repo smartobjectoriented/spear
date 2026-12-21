@@ -37,7 +37,13 @@ for _k in "${KEYS[@]}"; do
     eval "_env_$_k=\${SPEARKA_SERVER_$_k-}"
 done
 
-SPEARKA_SERVER_ROOT="${SPEARKA_SERVER_ROOT:-$HOME/spear-runtime}"
+SPEARKA_SERVER_ROOT="${SPEARKA_SERVER_ROOT:-$HOME/spearka-runtime}"
+
+# A host set up before 0.7 keeps its runtime in spear-runtime.
+
+if [ ! -e "$SPEARKA_SERVER_ROOT" ] && [ -d "${SPEARKA_SERVER_ROOT%spearka-runtime}spear-runtime" ]; then
+    SPEARKA_SERVER_ROOT="${SPEARKA_SERVER_ROOT%spearka-runtime}spear-runtime"
+fi
 CONF="${SPEARKA_SERVER_CONF:-$SPEARKA_SERVER_ROOT/config/server.conf}"
 GPU_CONF="${SPEARKA_SERVER_GPU_CONF:-$SPEARKA_SERVER_ROOT/config/gpu.conf}"
 

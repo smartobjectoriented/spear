@@ -67,7 +67,7 @@
   "server": {
     "label": "SPEARKA Server - inference host",
     "boxes": [
-      ["inference", "server/inference/", "Inference Service", "llama-server; spear-inference", "model"],
+      ["inference", "server/inference/", "Inference Service", "llama-server; spearka-inference", "model"],
       ["embedserver", "server/spearka-embed-server/", "Embedding Server", "program the SSH call runs", "model"],
       ["embedding", "server/embed/", "Embedding Worker", "worker.cpp", "model"]
     ],

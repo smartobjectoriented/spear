@@ -130,7 +130,7 @@ The fixture's own tests stay in the workspace — several tasks tell the model
 to run or update them — but they decide nothing: a test the model can edit is
 a test the model can make pass.  The oracle tests live in the task definition,
 are written into a throwaway copy of the finished workspace under
-`.spear-oracle/`, and the run never sees them.  They state the *requirement*,
+`.spearka-oracle/`, and the run never sees them.  They state the *requirement*,
 so most of them check more than the fixture's test does.
 
 They are C files.  `spearka-chat` is copied beside them and, through the

@@ -6,8 +6,8 @@ in one layout, found in three places:
 | layer   | where                                                | carried by                  |
 |---------|------------------------------------------------------|-----------------------------|
 | harness | `<spearka checkout>/client/knowledge/` (this directory) | every install and image     |
-| base    | `<dir>/spear-private/client/knowledge/`              | a base image (`--private`)  |
-| project | `<project root>/spear-private/client/knowledge/`     | the project tree, its image |
+| base    | `<dir>/spearka-private/client/knowledge/`              | a base image (`--private`)  |
+| project | `<project root>/spearka-private/client/knowledge/`     | the project tree, its image |
 
 Each layer has the same sub-directories, each with its own README:
 
@@ -31,9 +31,9 @@ same-named entry of a lower one. The machine registry
 layers only add corpora it does not name.
 
 On a workstation, `spearka-chat` always reads the harness layer of its install
-plus the project layer: the nearest `spear-private/client/knowledge` above the
+plus the project layer: the nearest `spearka-private/client/knowledge` above the
 session's directory. No variable selects either. In an image the harness
-layer is the assembled one, `/opt/spear/client/knowledge`: harness and base
+layer is the assembled one, `/opt/spearka/client/knowledge`: harness and base
 for a base image, plus the project for a project image; the project tree
 mounted in the container is read as the project layer on top.
 
@@ -44,8 +44,8 @@ corpus registry in the configuration directory. Neither is knowledge.
 ## This directory
 
 Knowledge committed here is the harness's own: every install and every
-image uses it, whatever spear-private is added on top. Knowledge that
-describes a particular organisation's code belongs in a `spear-private`
+image uses it, whatever spearka-private is added on top. Knowledge that
+describes a particular organisation's code belongs in a `spearka-private`
 tree instead — `spearka-init --base DIR` makes one anywhere, `spearka-init` one
 in a project. Only `index/` is ignored by git. A file here that git does not
 track is still used on this machine, but a base image carrying it is

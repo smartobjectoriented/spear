@@ -132,7 +132,7 @@ principal, group and optional session, has a finite lifetime, and uses a
 verified HTTPS callback. Signed webhook delivery is bounded and does not
 follow redirects.
 
-``spear.turn.finished`` identifies the submitted turn by session and turn
+``spearka.turn.finished`` identifies the submitted turn by session and turn
 number. Its payload is metadata (group, state, outcome, timestamps, duration
 and task id when available), never the prompt, console, code or reasoning.
 The observed outcome (idle, interrupted or exited) is not an engineering
@@ -162,14 +162,14 @@ content.  It is the code side of the image/content split:
   harness back into the checkout, whose registry names this machine's trees
   rather than the image's.
 * the **content** — the registry, the index, the rules, the skills — is the
-  installed image's (``/opt/spear/client``), symlinked into each snapshot.
+  installed image's (``/opt/spearka/client``), symlinked into each snapshot.
 
 When ``spearka`` binds a checkout, ``SPEARKA_SOURCE_REGISTRY`` names the host's
 corpus registry (``projects.json`` of the configuration directory), bound at
-``/opt/spear/machine-registry.json`` (:ref:`machine_corpora`): the image's
+``/opt/spearka/machine-registry.json`` (:ref:`machine_corpora`): the image's
 registry takes the standards and corpus relationships that file declares on
 top of its own.  With ``SPEARKA_DOCKER_REGISTRY_MOUNTS=0`` the file is bound
-read-only at ``/opt/spear/source-registry.json`` for that alone.
+read-only at ``/opt/spearka/source-registry.json`` for that alone.
 
 ``spearka-chat-source --snapshot`` only prints the snapshot's path.
 

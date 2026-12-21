@@ -4,9 +4,9 @@
 # unit that lives in a git working tree changes under the supervisor's feet on
 # every pull.
 #
-#   user unit    cp spear-inference.service ~/.config/systemd/user/
+#   user unit    cp spearka-inference.service ~/.config/systemd/user/
 #                systemctl --user daemon-reload
-#                systemctl --user enable --now spear-inference
+#                systemctl --user enable --now spearka-inference
 #
 #   system unit  render-unit.sh --system --account NAME, installed under
 #                /etc/systemd/system/ -- it adds User=/Group= and resolves
@@ -64,11 +64,11 @@ Type=exec
 
 # Where the deployment keeps its runtime. serve.sh reads config/server.conf
 # and config/gpu.conf from here; see server/config/*.example.
-Environment=SPEARKA_SERVER_ROOT=%h/spear-runtime
+Environment=SPEARKA_SERVER_ROOT=%h/spearka-runtime
 
 # Optional, and optional on purpose: everything can equally be set in
 # server.conf. The leading `-` means an absent file is not an error.
-EnvironmentFile=-%h/spear-runtime/config/service.env
+EnvironmentFile=-%h/spearka-runtime/config/service.env
 
 ExecStart=%h/spearka/server/inference/serve.sh
 
@@ -87,7 +87,7 @@ TimeoutStopSec=120
 
 StandardOutput=journal
 StandardError=journal
-SyslogIdentifier=spear-inference
+SyslogIdentifier=spearka-inference
 
 [Install]
 WantedBy=default.target

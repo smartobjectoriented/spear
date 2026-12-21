@@ -14,7 +14,7 @@
  *         --knowledge DIR [--knowledge DIR]... OUT
  *
  * Each --knowledge names a knowledge layer, a client/knowledge directory:
- * the harness's, a base spear-private's, a project's. OUT is laid out the
+ * the harness's, a base spearka-private's, a project's. OUT is laid out the
  * same way. The layers are merged in the order given; a file a later layer
  * names again replaces the earlier one, and the build says so.
  *
@@ -24,7 +24,7 @@
  * rule or skill that declares no scope applies nowhere in a session either,
  * and is left out for the same reason; a rule scoped to a host path names a
  * directory the image does not have. Files that are not rules or skills
- * travel as they are. The READMEs are the harness layer's: a spear-private
+ * travel as they are. The READMEs are the harness layer's: a spearka-private
  * tree's describe that tree. Of rag/ and index/ only those travel: the
  * image's registry is generated, its common knowledge merged by the build
  * and its index staged by spearka-tools stage-index.

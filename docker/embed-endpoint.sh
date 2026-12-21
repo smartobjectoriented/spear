@@ -12,7 +12,7 @@
 if [ -z "${SPEARKA_EMBED_URL:-}" ]; then
     if _spearka_embed_url="$(SPEARKA_EMBED_PRELOAD="${SPEARKA_EMBED_MODEL:-BAAI/bge-m3}" \
             SPEARKA_EMBED_RUN_DIR="${SPEARKA_EMBED_RUN_DIR:-/tmp/spearka-embed}" \
-            /opt/spear/server/scripts/serve-embed.sh --detach)"; then
+            /opt/spearka/server/scripts/serve-embed.sh --detach)"; then
         export SPEARKA_EMBED_URL="$_spearka_embed_url"
     else
         echo "SPEARKA: the embedding endpoint did not start: retrieval is unavailable" >&2

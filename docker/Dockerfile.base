@@ -2,7 +2,7 @@
 #
 # It carries what every project of the company needs: the shared build system
 # and corpora (its family included), the prebuilt index, the knowledge (the
-# harness's and the base spear-private's), the standards and the common
+# harness's and the base spearka-private's), the standards and the common
 # knowledge seed.
 # It is private whenever it bakes a non-public tree -- which it does, so it is.
 # Dockerfile.project builds one project's delta on top of this.
@@ -15,10 +15,10 @@
 ARG RUNTIME_IMAGE=scratch
 FROM ${RUNTIME_IMAGE}
 
-ARG APP=/opt/spear/client
+ARG APP=/opt/spearka/client
 # The parent must be the harness runtime: its llama-server serves the index's
 # embedder.
-RUN test -x /opt/spear/llama/llama-server
+RUN test -x /opt/spearka/llama/llama-server
 
 # The prebuilt index, cut to the commons corpora. The store opens its sqlite
 # files read-write even to query, so it must be writable by whichever uid runs.
@@ -26,12 +26,12 @@ RUN test -x /opt/spear/llama/llama-server
 COPY --chmod=0777 --from=index . $APP/knowledge/index/base/
 ENV SPEARKA_SHIPPED_DB_PATH=$APP/knowledge/index/base
 
-# The knowledge layers, harness and base spear-private, assembled by
+# The knowledge layers, harness and base spearka-private, assembled by
 # spearka-tools stage-content over the harness's empty directories.
 
 COPY --from=knowledge . $APP/knowledge/
 
-# The commons registry, and the shared notes. A bind mount on /corpora/spear
+# The commons registry, and the shared notes. A bind mount on /corpora/spearka
 # shadows them for a host that has the spearka checkout.
 
 COPY --from=repo docker/projects.docker.json $APP/projects.json
@@ -46,10 +46,10 @@ COPY --from=baked --chmod=0777 . /corpora/
 # The common knowledge seed and the standards store (which documents travel is
 # decided per document -- see spearka-tools stage-standards).
 
-COPY --from=common . /opt/spear/common/
-COPY --from=standards --chmod=0777 . /opt/spear/common/standards/
+COPY --from=common . /opt/spearka/common/
+COPY --from=standards --chmod=0777 . /opt/spearka/common/standards/
 
 # What this base contains, for the companies and projects that build on it: the
 # baked corpus list, the index build date and the standards manifest.
 
-COPY --from=manifest base-manifest.json /opt/spear/common/base-manifest.json
+COPY --from=manifest base-manifest.json /opt/spearka/common/base-manifest.json

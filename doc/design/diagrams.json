@@ -1398,7 +1398,7 @@
         "i",
         0,
         2,
-        "/opt/spear (image)",
+        "/opt/spearka (image)",
         "bin/ programs; client/ content; assembled knowledge/",
         "data"
       ],
@@ -1438,7 +1438,7 @@
         "o",
         0,
         3,
-        "client/knowledge/ + spear-private/",
+        "client/knowledge/ + spearka-private/",
         "Knowledge layers: harness < base < project",
         "data"
       ]

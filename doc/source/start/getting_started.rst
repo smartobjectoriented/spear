@@ -38,8 +38,8 @@ only prerequisite:
 
 .. code-block:: console
 
-   $ git clone https://github.com/spearka/spearka ~/spear
-   $ cd ~/spear
+   $ git clone https://github.com/spearka/spearka ~/spearka
+   $ cd ~/spearka
    $ scripts/docker/build.sh        # spearka:<version>-public: builds the harness and llama.cpp, fetches the embedding model
 
 Then run it as :doc:`/start/container_run` shows: the image carries the harness
@@ -182,7 +182,7 @@ Let it use your browser
 In a container started by ``spearka``, SPEARKA can also drive your own Chrome
 (Browser Use) through the SPEARKA Chrome extension.  Load the extension once,
 unpacked, from the directory the launcher names
-(``~/.local/share/spear-chrome/extension``) in ``chrome://extensions``; on
+(``~/.local/share/spearka-chrome/extension``) in ``chrome://extensions``; on
 the first browser action of a session, click *Allow* on the connect page it
 opens.  The browser is offered in ``--ask`` and ``--auto`` only
 (:ref:`usage`); :ref:`browser` has the details.

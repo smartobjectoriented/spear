@@ -1,6 +1,6 @@
 # Which GPU this deployment may use.
 #
-# Copy to ~/spear-runtime/config/gpu.conf. Kept apart from server.conf
+# Copy to ~/spearka-runtime/config/gpu.conf. Kept apart from server.conf
 # because on a shared machine the card is an allocation, granted and revoked
 # by whoever administers the host, while everything else is ours.
 #

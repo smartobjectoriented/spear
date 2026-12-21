@@ -391,7 +391,7 @@
         <mxCell id="h" value="&lt;b&gt;doc/ + tests/&lt;/b&gt;&lt;br&gt;Sphinx, diagrams, validation" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
           <mxGeometry x="928.0" y="286" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="i" value="&lt;b&gt;/opt/spear (image)&lt;/b&gt;&lt;br&gt;bin/ programs; client/ content; assembled knowledge/" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
+        <mxCell id="i" value="&lt;b&gt;/opt/spearka (image)&lt;/b&gt;&lt;br&gt;bin/ programs; client/ content; assembled knowledge/" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
           <mxGeometry x="34.0" y="458" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="j" value="&lt;b&gt;/tmp/spearka-app/&amp;lt;hash&amp;gt;&lt;/b&gt;&lt;br&gt;Source-backed immutable session snapshot" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
@@ -406,7 +406,7 @@
         <mxCell id="n" value="&lt;b&gt;Configuration directory&lt;/b&gt;&lt;br&gt;SPEARKA_CONFIG_DIR or ~/.config/spearka: local.conf, projects.json" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F0F9;strokeColor=#4875A5;fontColor=#16395C;">
           <mxGeometry x="630.0" y="630" width="254" height="116" as="geometry" />
         </mxCell>
-        <mxCell id="o" value="&lt;b&gt;client/knowledge/ + spear-private/&lt;/b&gt;&lt;br&gt;Knowledge layers: harness &amp;lt; base &amp;lt; project" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
+        <mxCell id="o" value="&lt;b&gt;client/knowledge/ + spearka-private/&lt;/b&gt;&lt;br&gt;Knowledge layers: harness &amp;lt; base &amp;lt; project" vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=10;fontSize=15;fillColor=#E8F4F2;strokeColor=#45897E;fontColor=#1C5B52;">
           <mxGeometry x="34.0" y="630" width="254" height="116" as="geometry" />
         </mxCell>
         <mxCell id="legend0" value="" vertex="1" parent="1" style="rounded=1;fillColor=#E8F0F9;strokeColor=#4875A5;">

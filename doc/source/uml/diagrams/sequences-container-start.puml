@@ -3,30 +3,30 @@
 autonumber
 actor Operator
 participant "spearka\n(scripts/docker/spearka,\ngeneral launcher)" as Gen
-participant "spear-private/scripts/spearka\n(project launcher)" as Proj
+participant "spearka-private/scripts/spearka\n(project launcher)" as Proj
 participant "docker" as Docker
 participant "entrypoint.sh" as Entry
 participant "project-content.sh" as Content
 participant "spearka-chat setup consolidate" as Cons
-participant "spearka-chat\n(/opt/spear/bin)" as Chat
+participant "spearka-chat\n(/opt/spearka/bin)" as Chat
 
 Operator -> Gen : spearka (inside a project tree)
-Gen -> Gen : walk up to a spear-private/image.env
-Gen -> Proj : exec spear-private/scripts/spearka "$@"
+Gen -> Gen : walk up to a spearka-private/image.env
+Gen -> Proj : exec spearka-private/scripts/spearka "$@"
 Proj -> Proj : PROJECT_PRIVATE set: source image.env\nand local.conf (SPEARKA_PROJECT_ROOT)
 Proj -> Docker : docker image inspect SPEARKA_PROJECT_LOCAL_IMAGE
 note right : else SPEARKA_PROJECT_REGISTRY_IMAGE;\n--pull pulls and re-tags the local alias
 Proj -> Docker : docker run --entrypoint jq ... projects.json
-Proj -> Proj : mount_index() per SPEARKA_SHIPPED_DB_PATH /\nSPEARKA_PROJECT_DB_PATH (volume per spear.content)
-Proj -> Proj : PWD inside SPEARKA_PROJECT_ROOT:\n-e SPEARKA_PROJECT_PRIVATE=.../spear-private
+Proj -> Proj : mount_index() per SPEARKA_SHIPPED_DB_PATH /\nSPEARKA_PROJECT_DB_PATH (volume per spearka.content)
+Proj -> Proj : PWD inside SPEARKA_PROJECT_ROOT:\n-e SPEARKA_PROJECT_PRIVATE=.../spearka-private
 Proj -> Proj : migrate_state_registry: <state>/projects.json\ninto <config>/projects.json, once
-Proj -> Proj : registry_binds: each tree of <config>/projects.json\nat its own path; the file at\n/opt/spear/machine-registry.json (SPEARKA_MACHINE_REGISTRY)
+Proj -> Proj : registry_binds: each tree of <config>/projects.json\nat its own path; the file at\n/opt/spearka/machine-registry.json (SPEARKA_MACHINE_REGISTRY)
 Proj -> Docker : exec docker run --security-opt ... -v STATE:/state ... IMAGE
-Docker -> Entry : /opt/spear/entrypoint.sh
+Docker -> Entry : /opt/spearka/entrypoint.sh
 opt SPEARKA_PROJECT_PRIVATE is set
-  Entry -> Content : . /opt/spear/project-content.sh
-  opt spear-private/client/knowledge/rag/knowledge.sqlite3 (not a symlink)
-    Content -> Content : mktemp common dir; symlink the image's\n/opt/spear/common entries; copy knowledge.sqlite3
+  Entry -> Content : . /opt/spearka/project-content.sh
+  opt spearka-private/client/knowledge/rag/knowledge.sqlite3 (not a symlink)
+    Content -> Content : mktemp common dir; symlink the image's\n/opt/spearka/common entries; copy knowledge.sqlite3
     Content -> Cons : spearka-chat setup consolidate --into <tmp>/knowledge.sqlite3\n.../rag/knowledge.sqlite3 --apply
     Cons --> Content : status
     alt merged
@@ -39,5 +39,5 @@ end
 Entry -> Entry : spearka-chat corpus check; spearka-chat standard check
 Entry -> Entry : . embed-endpoint.sh (SPEARKA_EMBED_URL)
 Entry -> Chat : exec $BIN/spearka-chat
-Chat -> Chat : knowledge layers: /opt/spear/client/knowledge,\nthen spear-private/client/knowledge above the session
+Chat -> Chat : knowledge layers: /opt/spearka/client/knowledge,\nthen spearka-private/client/knowledge above the session
 @enduml

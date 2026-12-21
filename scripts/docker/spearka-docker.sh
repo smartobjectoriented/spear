@@ -84,13 +84,13 @@ fi
 # git: the host's ssh-agent by its socket, known hosts read-only, and the
 # host's git identity. SPEARKA_DOCKER_SSH_AGENT=0 keeps the agent out.
 if [ "${SPEARKA_DOCKER_SSH_AGENT:-1}" != 0 ] && [ -S "${SSH_AUTH_SOCK:-}" ]; then
-    SSH_MOUNTS+=(-v "$(readlink -f "$SSH_AUTH_SOCK"):/run/spear/ssh-agent.sock"
-                 -e SSH_AUTH_SOCK=/run/spear/ssh-agent.sock)
+    SSH_MOUNTS+=(-v "$(readlink -f "$SSH_AUTH_SOCK"):/run/spearka/ssh-agent.sock"
+                 -e SSH_AUTH_SOCK=/run/spearka/ssh-agent.sock)
 fi
 GIT_SSH="ssh -o StrictHostKeyChecking=accept-new"
 if [ -r "$HOME/.ssh/known_hosts" ]; then
-    SSH_MOUNTS+=(-v "$(readlink -f "$HOME/.ssh/known_hosts"):/run/spear/known_hosts:ro")
-    GIT_SSH="$GIT_SSH -o GlobalKnownHostsFile=/run/spear/known_hosts"
+    SSH_MOUNTS+=(-v "$(readlink -f "$HOME/.ssh/known_hosts"):/run/spearka/known_hosts:ro")
+    GIT_SSH="$GIT_SSH -o GlobalKnownHostsFile=/run/spearka/known_hosts"
 fi
 SSH_MOUNTS+=(-e "GIT_SSH_COMMAND=${GIT_SSH_COMMAND:-$GIT_SSH}")
 for field in name email; do
@@ -281,7 +281,7 @@ echo "mounting ${#MOUNTS[@]} trees at their own paths · state $STATE · $API_BA
 REGISTRY_MODE=""
 [ "${SPEARKA_DOCKER_REGISTRY_MOUNTS:-1}" != 0 ] || REGISTRY_MODE=":ro"
 [ -f "$CONFIG_DIR/projects.json" ] && MOUNTS+=(
-    -v "$CONFIG_DIR/projects.json:/opt/spear/client/projects.json$REGISTRY_MODE")
+    -v "$CONFIG_DIR/projects.json:/opt/spearka/client/projects.json$REGISTRY_MODE")
 
 # -t only when there IS a terminal: docker refuses to allocate one otherwise,
 # which would make the container unusable from a script or a CI job.
@@ -318,7 +318,7 @@ DOCKER_ARGS=(${SPEARKA_DOCKER_ARGS:-})
 
 ROOTFS=()
 [ "${SPEARKA_DOCKER_READ_ONLY:-1}" = 0 ] || ROOTFS=(--read-only --tmpfs /tmp:exec --tmpfs /var/tmp:exec
-    --tmpfs /run/spear-browser/requests:mode=1777)
+    --tmpfs /run/spearka-browser/requests:mode=1777)
 
 exec docker run --rm "${TTY[@]}" \
     "${TERMINAL_ENV[@]}" \

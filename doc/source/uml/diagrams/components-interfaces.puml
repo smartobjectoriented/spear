@@ -25,7 +25,7 @@ interface "/v1/embeddings" as i_emb
 interface "EmbedProtocol\n(stdin/stdout over ssh)" as i_proto
 interface "MCP over stdio\n(browser_* tools)" as i_brw
 interface "WebSocket\n(loopback)" as i_ws
-interface "Native Messaging\nch.spear.chrome" as i_nm
+interface "Native Messaging\nch.spearka.chrome" as i_nm
 
 brg - i_bridge
 chatgpt ..> i_bridge

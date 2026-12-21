@@ -24,13 +24,13 @@ REAL=/opt/claude/.local/bin/claude
 
 CORPUS="$(spearka-where)"
 CONF="$HOME/.claude"
-LIST="$CONF/.spear-exported"
+LIST="$CONF/.spearka-exported"
 mkdir -p "$CONF"
 
 # One at a time: the shell runs this in the background as `claude` starts. The
-# launcher holds .spear-setup.lock around this command, hence another name.
+# launcher holds .spearka-setup.lock around this command, hence another name.
 
-exec 9> "$CONF/.spear-setup-run.lock"
+exec 9> "$CONF/.spearka-setup-run.lock"
 flock 9
 
 # What the previous run exported goes first: another corpus has other rules.

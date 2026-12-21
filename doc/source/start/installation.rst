@@ -46,8 +46,8 @@ register a project.
 
 .. code-block:: console
 
-   $ git clone https://github.com/spearka/spearka ~/spear
-   $ cd ~/spear
+   $ git clone https://github.com/spearka/spearka ~/spearka
+   $ cd ~/spearka
    $ client/deploy/install.sh
 
 The installer checks the system packages (and installs the missing ones with
@@ -182,8 +182,8 @@ If you have an inference endpoint and only want to use SPEARKA, Docker is enough
 
 .. code-block:: console
 
-   $ git clone https://github.com/spearka/spearka ~/spear
-   $ cd ~/spear
+   $ git clone https://github.com/spearka/spearka ~/spearka
+   $ cd ~/spearka
    $ scripts/docker/build.sh        # spearka:<version>-public
 
 The build takes a while, mostly for ``llama-server`` and the embedding model.
@@ -203,9 +203,9 @@ than from whatever is current:
 
 .. code-block:: console
 
-   $ scripts/bootstrap-runtime.sh --root ~/spear-runtime --dry-run
-   $ scripts/bootstrap-runtime.sh --root ~/spear-runtime
-   $ scripts/bootstrap-runtime.sh --root ~/spear-runtime --verify
+   $ scripts/bootstrap-runtime.sh --root ~/spearka-runtime --dry-run
+   $ scripts/bootstrap-runtime.sh --root ~/spearka-runtime
+   $ scripts/bootstrap-runtime.sh --root ~/spearka-runtime --verify
 
 Every version installed comes from ``server/runtime/manifest.json``: an
 immutable upstream commit, exact model shards with their publisher's hashes,
@@ -270,7 +270,7 @@ repository root:
 a complete example configuration; copied as ``local.conf``, it is the way to
 fill the file by hand.
 
-It finds the state directory, a ``spear-private/`` tree beside the checkout
+It finds the state directory, a ``spearka-private/`` tree beside the checkout
 (whose knowledge a base image carries with ``--private``),
 and the embedding host with the model revision both ends' caches agree on —
 refusing to pin one they disagree on. A differing file is shown as a diff and

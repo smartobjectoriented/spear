@@ -134,7 +134,7 @@ async function focusTab(tabId: number): Promise<void> {
     await chrome.windows.update(tab.windowId, { focused: true });
 
   // GNOME on Wayland ignores the request above: the host raises the window.
-  await chrome.runtime.sendNativeMessage('ch.spear.chrome', {
+  await chrome.runtime.sendNativeMessage('ch.spearka.chrome', {
     action: 'focus', title: tab?.title ?? ''
   }).catch(() => undefined);
 }
@@ -153,7 +153,7 @@ const ConnectApp: React.FC = () => {""")
       if (request) {
         // Only an approval obtains the relay secret: the user's, or the one
         // they already gave this SPEARKA session.
-        const response = await chrome.runtime.sendNativeMessage('ch.spear.chrome', {
+        const response = await chrome.runtime.sendNativeMessage('ch.spearka.chrome', {
           action: 'claim', request
         });
         if (typeof response?.address !== 'string' || !validEndpoint(response.address))
@@ -207,7 +207,7 @@ const ConnectApp: React.FC = () => {""")
       const prepare = async () => {
         try {
           const available = await chrome.runtime.sendMessage<PageMessage>({ type: 'getCandidates' });
-          const response = await chrome.runtime.sendNativeMessage('ch.spear.chrome', { action: 'ready', request });
+          const response = await chrome.runtime.sendNativeMessage('ch.spearka.chrome', { action: 'ready', request });
           if (!response?.ready)
             throw new Error('Pairing unavailable');
           const self = await chrome.tabs.getCurrent();
@@ -326,7 +326,7 @@ def patch_build(text):
 def main():
     root = Path(sys.argv[1]).resolve()
     old_pin = json.loads(Path(sys.argv[2]).read_text())
-    if (root / "SPEAR-UPSTREAM-REVISION").read_text().strip() != REVISION:
+    if (root / "SPEARKA-UPSTREAM-REVISION").read_text().strip() != REVISION:
         raise SystemExit("Unexpected upstream revision")
     for name in ("LICENSE", "NOTICE", "package-lock.json"):
         if not (root / name).is_file():

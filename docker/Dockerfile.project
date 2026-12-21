@@ -1,9 +1,9 @@
 # One project's delta on a company's base.
 #
-# It lays a project's spear-private knowledge over the base's and bakes the
+# It lays a project's spearka-private knowledge over the base's and bakes the
 # project's own corpora, so the image is self-contained for that project. Always
 # non-redistributable. The default is NOT to build this at all: a project's
-# spear-private is mounted on the base at run time, and this image exists only
+# spearka-private is mounted on the base at run time, and this image exists only
 # when a self-contained, nothing-mounted project image is wanted.
 #
 # The project index is independent of the inherited base index. The runtime
@@ -17,10 +17,10 @@
 ARG BASE_IMAGE=scratch
 FROM ${BASE_IMAGE}
 
-ARG APP=/opt/spear/client
+ARG APP=/opt/spearka/client
 # The parent must be the harness runtime: its llama-server serves the index's
 # embedder.
-RUN test -x /opt/spear/llama/llama-server
+RUN test -x /opt/spearka/llama/llama-server
 
 # The project's knowledge layer, staged alone: a file of the same name
 # replaces the base's, the others add up.
@@ -41,8 +41,8 @@ COPY --from=baked --chmod=0777 . /corpora/
 # this project is entitled to (a private/commercial standard). Empty unless the build
 # was given --standards / --licensed.
 
-COPY --from=standards --chmod=0777 . /opt/spear/common/standards/
+COPY --from=standards --chmod=0777 . /opt/spearka/common/standards/
 
 # This image's own manifest, recording the base it was built on and its delta.
 
-COPY --from=manifest project-manifest.json /opt/spear/common/project-manifest.json
+COPY --from=manifest project-manifest.json /opt/spearka/common/project-manifest.json

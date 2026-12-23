@@ -276,7 +276,10 @@ container reaches it through an SSH tunnel you open on your machine.
       the corpus of the directory it was opened in.  ``claude`` in the
       editor's terminal is the command above.
 
-   An image gains Claude Code as one more layer, once it is built:
+   With ``SPEARKA_CLAUDE=1`` in the build host's ``local.conf``, every base
+   and project image built or published there carries Claude Code, and is
+   labelled ``redistributable=false``.  An image already built gains it as one
+   more layer:
 
    .. code-block:: console
 

@@ -153,6 +153,10 @@ export SPEARKA_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/spearka"
 #export SPEARKA_STANDARDS_STORE=
 #export SPEARKA_LICENSED=0
 
+# 1 adds Claude Code (the `claude` command) to every base and project image
+# built or published here. Such an image is not redistributable.
+#export SPEARKA_CLAUDE=0
+
 # The standard bodies whose identifiers the harness recognises beyond the
 # built-in ones, comma or space separated (e.g. a body only this image serves).
 #export SPEARKA_STANDARD_BODIES=

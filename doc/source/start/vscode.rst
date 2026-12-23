@@ -126,9 +126,10 @@ refused in every mode.
 What Claude Code knows there
 ============================
 
-In the container, Claude Code starts from SPEARKA's rules, skills and index, and
-from what the project's tree itself holds for it (``CLAUDE.md``, ``.claude/``,
-``.mcp.json``).  Your machine's ``~/.claude`` is not mounted: its rules,
+In the container, Claude Code starts from SPEARKA's rules, skills and index
+alone.  What the project's tree holds for it (``CLAUDE.md``, ``.claude/``,
+``.mcp.json``) is not read, and it searches the image's index only, not those
+your machine keeps.  Your machine's ``~/.claude`` is not mounted: its rules,
 skills, settings and memory stay out, and only the project's conversations
 are shared.  The image also turns off the skills, plugins and connectors of
 your claude.ai account.  Claude Code's own general skills remain.

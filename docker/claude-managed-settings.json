@@ -2,6 +2,7 @@
   "syncClaudeAiSkills": false,
   "syncClaudeAiPlugins": false,
   "disableClaudeAiConnectors": true,
+  "claudeMdExcludes": ["**/CLAUDE.md", "**/CLAUDE.local.md", "**/.claude/rules/**"],
   "hooks": {
     "UserPromptSubmit": [
       {

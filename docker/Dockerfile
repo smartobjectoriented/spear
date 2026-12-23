@@ -187,7 +187,7 @@ ENV SPEARKA_STATE_DIR=/opt/spearka/state
 # it (189 toolchain symlinks that ib.md tells the operator to put there),
 # which would hide the entrypoint and stop the container dead.
 COPY --from=repo docker/entrypoint.sh /opt/spearka/entrypoint.sh
-COPY --from=repo docker/project-content.sh docker/embed-endpoint.sh /opt/spearka/
+COPY --from=repo docker/project-content.sh docker/embed-endpoint.sh docker/image-index.sh /opt/spearka/
 RUN chmod +x /opt/spearka/entrypoint.sh
 
 # Where the mounted trees live. Every corpus path in projects.json is relative

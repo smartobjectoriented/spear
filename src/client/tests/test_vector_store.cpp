@@ -565,6 +565,35 @@ static void test_readonly_export(void)
 }
 
 /**
+ * @brief An index signed before 0.7 is searched and extended.
+ */
+
+static void test_former_signature(void)
+{
+	char *d = tdir("former");
+	VectorStore *s = VectorStore::open(d);
+	VectorCollection *c = s->create_collection("old", NULL);
+	sp_val *r;
+	FILE *f;
+
+	c->add(Strv::of("a", "b", NULL), Strv::of("alpha", "beta", NULL), NULL,
+			      SP_ARRAY(float, { 1, 2, 3, 4 }), 2);
+	f = fopen(sp_fmt("%s/%s/index-0/graph.bin", d, c->get_id()), "r+b");
+	VectorStore::close(s);
+	SP_EXPECT(f && fwrite("SPEARHNS", 1, 8, f) == 8 && fclose(f) == 0);
+
+	s = VectorStore::open(d);
+	c = VectorStore::get_collection(s, "old");
+	SP_EXPECT_INT(c->add(Strv::of("c", NULL), Strv::of("gamma", NULL), NULL,
+			     SP_ARRAY(float, { -4, 3 }), 2), 0);
+	r = VectorCollection::query(c, SP_TEMP(struct vector_store_query_opts, {
+						.query_embeddings = SP_ARRAY(float, { 3, 4, -4, 3 }),
+						.n_queries = 2, .dim = 2, .n_results = 1 }));
+	SP_EXPECT_STR(sp_json_dumps(spv_get(r, "documents")), "[[\"beta\"], [\"gamma\"]]");
+	VectorStore::close(s);
+}
+
+/**
  * @brief Runs the tests in a scratch directory.
  *
  * @return 0 when every check passed.
@@ -607,6 +636,7 @@ int main(void)
 	SP_RUN(test_filters);
 	SP_RUN(test_rebuild);
 	SP_RUN(test_readonly_export);
+	SP_RUN(test_former_signature);
 	SP_RUN(test_recall);
 	SP_RUN(test_killed_writer);
 	rc = sp_test_report();

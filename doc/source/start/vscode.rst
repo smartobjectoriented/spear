@@ -131,7 +131,7 @@ from what the project's tree itself holds for it (``CLAUDE.md``, ``.claude/``,
 ``.mcp.json``).  Your machine's ``~/.claude`` is not mounted: its rules,
 skills, settings and memory stay out, and only the project's conversations
 are shared.  The image also turns off the skills, plugins and connectors of
-your claude.ai account, and Claude Code's web tools.  Claude Code's own general skills remain.
+your claude.ai account.  Claude Code's own general skills remain.
 
 Outside a project
 =================

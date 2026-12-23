@@ -273,9 +273,9 @@ container reaches it through an SSH tunnel you open on your machine.
 
       Its directory is ``/state/home/.claude-images/<entity>-<tier>``: each
       kind of image has its own login, settings, memory and conversations,
-      which a new release of that image keeps.  Its web tools, ``WebSearch``
-      and ``WebFetch``, are off, and a session cannot turn them on.  The
-      container's network is not cut: a command it runs can still use it.
+      which a new release of that image keeps.  Its web tools stay on; a rule
+      given to every session puts the knowledge base and the tree first, the
+      web coming only for what they do not cover, with its source.
 
       A skill added inside Claude Code stays in that directory, for that user
       alone.  One meant for others, or for ``spearka-chat`` too, is a file

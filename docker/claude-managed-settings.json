@@ -2,9 +2,6 @@
   "syncClaudeAiSkills": false,
   "syncClaudeAiPlugins": false,
   "disableClaudeAiConnectors": true,
-  "permissions": {
-    "deny": ["WebSearch", "WebFetch"]
-  },
   "hooks": {
     "UserPromptSubmit": [
       {

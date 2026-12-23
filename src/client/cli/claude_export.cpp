@@ -306,7 +306,11 @@ char *claude_export_knowledge_base(const char *corpus)
 		"this workspace. `spearka-knowledge list` and `spearka-knowledge show <id>` "
 		"print the records; `spearka-knowledge propose '<json>'` suggests one, with "
 		"`kind`, `subject` and `statement`, which is used only once the operator "
-		"accepts it.\n",
+		"accepts it.\n"
+		"- This knowledge base and the tree come first. Use the web only for what "
+		"they do not cover, such as a datasheet or upstream documentation, and give "
+		"the address of what you take from it. Where a page and the tree disagree, "
+		"the tree says what this project does: report the difference.\n",
 		tree);
 }
 

@@ -106,6 +106,18 @@ container reaches it through an SSH tunnel you open on your machine.
    assignment per line.  ``REDS_HOST`` and ``SPEARKA_REDS_KEY`` there
    save the two options above, ``SPEARKA_IMAGE`` saves ``--image``.
 
+   To go from one image to another, give each a short name there and pass it
+   to ``--image``; without the option, ``SPEARKA_IMAGE`` or the project's own
+   image is taken:
+
+   .. code-block:: console
+
+      $ cat ~/.config/spearka/local.conf
+      SPEARKA_IMAGE_ACME=<registry>/spearka:<version>-acme
+      SPEARKA_IMAGE_BETA=<registry>/spearka:<version>-beta
+      $ spearka --image acme
+      $ spearka --image beta
+
    A project's own settings sit in its ``spearka-private/local.conf``, read
    by the project's launcher after the personal file: ``REDS_HOST`` there
    names the project's inference host, ``SPEARKA_REDS_KEY`` (set with

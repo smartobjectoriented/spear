@@ -23,7 +23,9 @@
 #           [-- harness args, e.g. --ask, --auto, --fresh]
 #
 #   --image     override the configured image (project image when installed
-#               in spearka-private, otherwise the release default)
+#               in spearka-private, otherwise the release default); a short
+#               name NAME is the image SPEARKA_IMAGE_<NAME> of the
+#               configuration file
 #   --pull      docker pull it first; a registry image not here yet is
 #               pulled anyway, its registry trusted and logged in to on the way
 #   --reds      the inference host SPEARKA talks to, as ssh names it; a tunnel
@@ -77,6 +79,7 @@
 # line:
 #
 #     SPEARKA_IMAGE=registry.example/spearka:1.0-acme
+#     SPEARKA_IMAGE_BETA=registry.example/spearka:1.1-acme   # --image beta
 #     SPEARKA_PROVIDER=anthropic
 #     SPEARKA_MODEL=<model name>
 #     ANTHROPIC_API_KEY=<key>
@@ -315,12 +318,34 @@ IMPORT_FILES=()
 TOOLCHAINS=()
 ARGS=()
 
-usage() { sed -n '2,99p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,102p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 die() { flush_notices; echo "spearka: $*" >&2; exit 1; }
+
+# named_image WORD sets IMAGE to what SPEARKA_IMAGE_<WORD> says, for a WORD that
+# can be such a name; anything else is an image reference, taken as it is.
+
+named_image() {
+    local var known=()
+    IMAGE="$1"
+    [[ $1 =~ ^[A-Za-z0-9_-]+$ ]] || return 0
+    var="SPEARKA_IMAGE_$(printf '%s' "$1" | tr '[:lower:]-' '[:upper:]_')"
+    if [ -n "${!var:-}" ]; then
+        IMAGE="${!var}"
+        return 0
+    fi
+    docker image inspect "$1" >/dev/null 2>&1 && return 0
+    for var in ${!SPEARKA_IMAGE_@}; do
+        var="${var#SPEARKA_IMAGE_}"
+        known+=("${var,,}")
+    done
+    die "no image named '$1': $CONFIG_DIR/local.conf names ${known[*]:-none} (SPEARKA_IMAGE_<NAME>=...)"
+}
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --image)    IMAGE="$2"; IMAGE_EXPLICIT=1; shift 2 ;;
+        --image)
+            [ $# -ge 2 ] || die "--image requires an image or its short name"
+            named_image "$2"; IMAGE_EXPLICIT=1; shift 2 ;;
         --pull)     PULL=1; shift ;;
         --reds)     REDS_HOST="$2"; PROVIDER=""; shift 2 ;;
         --key)      REDS_KEY="$2"; shift 2 ;;
@@ -1701,23 +1726,29 @@ ROOTFS=()
 # holds it instead, filled from the image once and reused while its content
 # stays the same -- the content image the code was laid on (spearka.content),
 # so a new harness alone keeps the volume; base and project volumes have separate identities.
+#
+# The content of a project image built before 0.7 names its base under the
+# former label, whatever harness was laid on it since.
 
 INDEX=()
 IMAGE_ENV="$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$IMAGE")"
 CONTENT="$(docker image inspect -f '{{ index .Config.Labels "spearka.content" }}' "$IMAGE")"
 [ -n "$CONTENT" ] || CONTENT="$(docker image inspect -f '{{.Id}}' "$IMAGE")"
 BASE_CONTENT="$(docker image inspect -f '{{ index .Config.Labels "spearka.index.base" }}' "$IMAGE")"
+[ -n "$BASE_CONTENT" ] || BASE_CONTENT="$(docker image inspect -f '{{ index .Config.Labels "spear.index.base" }}' "$IMAGE")"
 [ -n "$BASE_CONTENT" ] || BASE_CONTENT="$CONTENT"
 
 mount_index() {
-    local path="$1" identity="$2" volume
+    local path="$1" identity="$2" tier="${3:-}" volume former
     [ -n "$path" ] || return 0
-    volume="spearka-index-$(printf '%s' "$identity" | cut -d: -f2 | cut -c1-12)"
+    identity="$(printf '%s' "$identity" | cut -d: -f2 | cut -c1-12)"
+    volume="spearka-index-$tier$identity"
+    former="spear-index-$identity"
     # A volume filled before 0.7 holds the same index under the former name.
 
     if ! docker volume inspect "$volume" >/dev/null 2>&1 &&
-            docker volume inspect "spear-${volume#spearka-}" >/dev/null 2>&1; then
-        volume="spear-${volume#spearka-}"
+            docker volume inspect "$former" >/dev/null 2>&1; then
+        volume="$former"
     fi
     docker volume inspect "$volume" >/dev/null 2>&1 \
         || echo "spearka: copying the image's index into the volume $volume, once" >&2
@@ -1725,7 +1756,7 @@ mount_index() {
 }
 
 mount_index "$(printf '%s\n' "$IMAGE_ENV" | sed -nE 's/^SPEAR(KA)?_SHIPPED_DB_PATH=(.+)/\2/p' | sort -u)" "$BASE_CONTENT"
-mount_index "$(printf '%s\n' "$IMAGE_ENV" | sed -nE 's/^SPEAR(KA)?_PROJECT_DB_PATH=(.+)/\2/p' | sort -u)" "$CONTENT"
+mount_index "$(printf '%s\n' "$IMAGE_ENV" | sed -nE 's/^SPEAR(KA)?_PROJECT_DB_PATH=(.+)/\2/p' | sort -u)" "$CONTENT" project-
 # Do not delete other projects' or base volumes when switching images.
 
 

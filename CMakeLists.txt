@@ -51,6 +51,10 @@ if(SPEARKA_BUILD_TESTS)
     COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/src/client/tests/test_embed_remote_launcher.sh
             ${CMAKE_CURRENT_SOURCE_DIR})
 
+  add_test(NAME shell_image_launcher
+    COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/src/client/tests/test_image_launcher.sh
+            ${CMAKE_CURRENT_SOURCE_DIR})
+
   add_test(NAME shell_editor_launcher
     COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/src/client/tests/test_editor_launcher.sh
             ${CMAKE_CURRENT_SOURCE_DIR})

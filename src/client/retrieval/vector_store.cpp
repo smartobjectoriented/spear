@@ -29,7 +29,8 @@ SP_EXC_DEFINE(InternalError, VectorStoreError);
 
 #define ITEMS_FILE "items.sqlite3"
 #define HEADER_SIZE 4096
-#define MAGIC "SPEARKAHNS"
+#define MAGIC "SPEARKAH"
+#define FORMER_MAGIC "SPEARHNS"
 #define NODE_DELETED 1u
 #define NO_ENTRY UINT64_MAX
 #define MAX_LEVEL 15
@@ -1198,7 +1199,11 @@ static struct vindex *ix_open(const char *dir, int64_t gen, bool writable)
 	}
 
 	h = ix_hdr(ix);
-	if (memcmp(h->magic, MAGIC, 8) != 0 || h->version != VECTOR_STORE_FORMAT || h->m == 0 ||
+
+	/* An index built before 0.7 carries the former signature; its layout is the same. */
+
+	if ((memcmp(h->magic, MAGIC, 8) != 0 && memcmp(h->magic, FORMER_MAGIC, 8) != 0) ||
+	    h->version != VECTOR_STORE_FORMAT || h->m == 0 ||
 	    h->dimension == 0 || h->record_size != sizeof(struct hnsw_node) + 8 * h->m) {
 		sp_raise(&InternalError, "damaged index in %s: bad graph header", dir);
 		ix_close(ix);

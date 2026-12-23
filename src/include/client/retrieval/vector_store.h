@@ -53,7 +53,7 @@
  * s * dimension * 4, stored as given. graph.bin starts with a 4096-byte
  * header
  *
- *   char magic[8] "SPEARKAHNS"; u32 version; u32 dimension; u32 space;
+ *   char magic[8] "SPEARKAH", or "SPEARHNS" before 0.7; u32 version; u32 dimension; u32 space;
  *   u32 m; u32 ef_construction; u32 record_size; u32 max_level; u32 dirty;
  *   u64 capacity; u64 slots; u64 clean_slots; u64 entry; u64 upper_size;
  *

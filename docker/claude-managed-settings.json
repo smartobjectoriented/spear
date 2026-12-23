@@ -2,9 +2,7 @@
   "syncClaudeAiSkills": false,
   "syncClaudeAiPlugins": false,
   "disableClaudeAiConnectors": true,
-  "permissions": {
-    "deny": ["WebSearch", "WebFetch"]
-  },
+  "claudeMdExcludes": ["**/CLAUDE.md", "**/CLAUDE.local.md", "**/.claude/rules/**"],
   "hooks": {
     "UserPromptSubmit": [
       {

@@ -246,7 +246,7 @@ COPY --from=build /out/opt/spearka/bin/spearka-network-watch /opt/spearka/bootst
 COPY --from=repo docker/bootstrap-kit /opt/spearka/bootstrap/.bootstrap-kit
 COPY --chmod=0755 --from=repo docker/entrypoint.sh /opt/spearka/entrypoint.sh
 COPY --from=repo docker/project-content.sh /opt/spearka/project-content.sh
-COPY --from=repo docker/embed-endpoint.sh /opt/spearka/embed-endpoint.sh
+COPY --from=repo docker/embed-endpoint.sh docker/image-index.sh /opt/spearka/
 COPY --chmod=0755 --from=repo docker/spearka-mcp /usr/local/bin/spearka-mcp
 COPY --chmod=0755 --from=repo docker/spearka-claude-export /usr/local/bin/spearka-claude-export
 

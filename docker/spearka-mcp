@@ -12,5 +12,6 @@
 # operator named none.
 
 . /opt/spearka/embed-endpoint.sh
+. /opt/spearka/image-index.sh
 
 exec /opt/spearka/bin/spearka-chat corpus mcp "$@"

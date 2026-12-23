@@ -565,7 +565,8 @@ editor_claude() {
             *stream-json*)
                 conf="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
                 mkdir -p "$conf"
-                flock "$conf/.spearka-setup.lock" spearka-claude-setup </dev/null >/dev/null 2>&1 || true ;;
+                flock "$conf/.spearka-setup.lock" spearka-claude-setup </dev/null >/dev/null 2>&1 || true
+                set -- "$@" --setting-sources user ;;
         esac
         exec "$bin" "$@"' claude "$CLAUDE_BIN" "$@"
     exec docker "${DOCKER_ARGV[@]}"

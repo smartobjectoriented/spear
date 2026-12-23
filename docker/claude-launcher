@@ -12,4 +12,7 @@ set -e
 
 spearka-claude-setup
 
-exec /opt/claude/.local/bin/claude "$@"
+# What a tree holds for Claude Code (.claude/, .mcp.json) is not read: a session
+# knows what the image gives it. The managed settings exclude its CLAUDE.md.
+
+exec /opt/claude/.local/bin/claude --setting-sources user "$@"

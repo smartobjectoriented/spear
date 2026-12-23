@@ -11,6 +11,9 @@
 #include <common/sp_fs.h>
 #include <common/sp_test.h>
 
+#include <stdlib.h>
+#include <unistd.h>
+
 /**
  * @brief Checks the classification, the reason and the capabilities of an assessment.
  *
@@ -529,6 +532,23 @@ static void test_browser_policy(void)
 	SP_EXPECT(CommandPolicy::holds_credentials("/run/spearka-browser/relay.py"));
 }
 
+/** @brief The login each kind of image keeps for Claude Code is never read. */
+
+static void test_image_login(void)
+{
+	const char *home = sp_env_get("HOME", NULL);
+	char tmpl[] = "/tmp/test_image_login.XXXXXX";
+	const char *base = mkdtemp(tmpl);
+	const char *dir = sp_path_join(base, ".claude-images/acme-base", NULL);
+
+	SP_EXPECT_INT(sp_fs_makedirs(dir, 0700, true), 0);
+	sp_env_set("HOME", base);
+	SP_EXPECT(CommandPolicy::holds_credentials(sp_path_join(dir, ".credentials.json", NULL)));
+	SP_EXPECT(!CommandPolicy::holds_credentials(sp_path_join(base, "notes.md", NULL)));
+	sp_env_set("HOME", home ? home : "");
+	SP_EXPECT(system(sp_cat("rm -rf '", base, "'", NULL)) == 0);
+}
+
 int main(void)
 {
 	sp_init();
@@ -538,6 +558,7 @@ int main(void)
 	SP_RUN(test_git_table);
 	SP_RUN(test_authorize);
 	SP_RUN(test_browser_policy);
+	SP_RUN(test_image_login);
 
 	return sp_test_report();
 }

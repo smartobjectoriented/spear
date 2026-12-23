@@ -17,6 +17,13 @@ USER root
 
 ENV DISABLE_AUTOUPDATER=1
 
+# Its settings, login, memory and conversations are kept per kind of image,
+# whatever the release: what a session on one entity's image leaves behind is
+# not read on another's.
+
+ARG STATE_KEY=local
+ENV CLAUDE_CONFIG_DIR=/state/home/.claude-images/${STATE_KEY}
+
 RUN HOME=/opt/claude bash -c 'curl -fsSL https://claude.ai/install.sh | bash' \
     && chmod -R a+rX /opt/claude \
     && /opt/claude/.local/bin/claude --version

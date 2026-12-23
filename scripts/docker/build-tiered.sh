@@ -245,6 +245,15 @@ lay_code() {
     echo "built $2"
 }
 
+# Claude Code over a finished base or project, when the machine asks for it
+# (SPEARKA_CLAUDE=1). Never over the harness, which is redistributable.
+
+lay_claude() {
+    [ "${SPEARKA_CLAUDE:-0}" = 1 ] || return 0
+    echo "== adding Claude Code to $1 =="
+    "$HERE/add-claude.sh" "$1"
+}
+
 case "$TIER" in
 
 harness)
@@ -274,6 +283,7 @@ code)
 
         lay_code "$image-content" "$image" \
             "$(docker image inspect -f '{{ index .Config.Labels "spearka.content" }}' "$image-content")"
+        lay_claude "$image"
     done
     ;;
 
@@ -366,6 +376,7 @@ base)
         -t "$TAG-content" "$APP"
     build_harness tools code
     lay_code "$TAG-content" "$TAG"
+    lay_claude "$TAG"
     ;;
 
 project)
@@ -442,5 +453,6 @@ project)
         -t "$TAG-content" "$APP"
     build_harness tools code
     lay_code "$TAG-content" "$TAG"
+    lay_claude "$TAG"
     ;;
 esac

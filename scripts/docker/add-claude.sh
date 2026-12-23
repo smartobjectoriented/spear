@@ -16,6 +16,9 @@ TAG="${2:-$1}"
 
 [ -n "$IMAGE" ] || { sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 
-docker build --build-arg "BASE=$IMAGE" -t "$TAG" - < "$HERE/../../docker/Dockerfile.claude"
+# Claude Code is not ours to hand out: push.sh reads this label.
+
+docker build --build-arg "BASE=$IMAGE" --provenance=false --sbom=false \
+    --label spearka.redistributable=false -t "$TAG" - < "$HERE/../../docker/Dockerfile.claude"
 
 echo "built $TAG"

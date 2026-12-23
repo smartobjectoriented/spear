@@ -217,5 +217,8 @@ export SPEARKA_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/spearka"
 #
 # The image the docker launchers run, and the inference host they tunnel to.
 #export SPEARKA_IMAGE=spearka:0.7.0-project
+#
+# Other images under a short name: `spearka --image acme`.
+#export SPEARKA_IMAGE_ACME=registry.example/spearka:0.7.0-acme
 #export REDS_HOST=redsroot@reds-ml-2.reds-heig-vd.in
 #export SPEARKA_REDS_KEY=$HOME/.ssh/id_pod_gpu

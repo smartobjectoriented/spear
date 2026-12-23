@@ -563,8 +563,9 @@ editor_claude() {
         [ -x "$bin" ] || { echo "spearka: this container has no Claude Code; see the log of spearka --vscode" >&2; exit 1; }
         case " $* " in
             *stream-json*)
-                mkdir -p "$HOME/.claude"
-                flock "$HOME/.claude/.spearka-setup.lock" spearka-claude-setup </dev/null >/dev/null 2>&1 || true ;;
+                conf="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+                mkdir -p "$conf"
+                flock "$conf/.spearka-setup.lock" spearka-claude-setup </dev/null >/dev/null 2>&1 || true ;;
         esac
         exec "$bin" "$@"' claude "$CLAUDE_BIN" "$@"
     exec docker "${DOCKER_ARGV[@]}"
@@ -1540,11 +1541,13 @@ if [ "$EDITOR_MODE" = background ]; then
     fi
     _slug="$(printf '%s' "$SPEARKA_PROJECT_ROOT" | sed 's/[^A-Za-z0-9]/-/g')"
     _talks="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/$_slug"
-    _memory="$STATE/home/.claude/editor-memory/$_slug"
-    mkdir -p "$_talks/memory" "$_memory" "$STATE/home/.claude/projects/$_slug"
-    BINDS+=(-v "$_talks:/state/home/.claude/projects/$_slug"
-            -v "$_memory:/state/home/.claude/projects/$_slug/memory")
-    unset _slug _talks _memory
+    _conf="$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$IMAGE" | sed -n 's|^CLAUDE_CONFIG_DIR=/state/||p')"
+    _conf="${_conf:-home/.claude}"
+    _memory="$STATE/$_conf/editor-memory/$_slug"
+    mkdir -p "$_talks/memory" "$_memory" "$STATE/$_conf/projects/$_slug"
+    BINDS+=(-v "$_talks:/state/$_conf/projects/$_slug"
+            -v "$_memory:/state/$_conf/projects/$_slug/memory")
+    unset _slug _talks _memory _conf
 fi
 
 ENVS=()

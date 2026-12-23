@@ -39,7 +39,8 @@ static const char *const state_credentials[] = {
 
 static const char *const home_credentials[] = {
 	".ssh", ".gnupg", ".aws", ".docker", ".kube", ".netrc", ".pgpass", ".git-credentials",
-	".claude.json", ".claude/.credentials.json", ".codex", ".config/gh", ".bash_history", NULL,
+	".claude.json", ".claude/.credentials.json", ".claude-images",
+	".codex", ".config/gh", ".bash_history", NULL,
 };
 
 /* A redirection that duplicates a descriptor: `>&2`, the `>&1` of `2>&1`. */

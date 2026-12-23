@@ -261,15 +261,28 @@ container reaches it through an SSH tunnel you open on your machine.
          * - the rules of the knowledge layers that apply to the corpus, the rules
              learned with ``/recall``, the corpus's map, the project's
              identity and its build and test commands
-           - rule files in ``~/.claude/rules``, loaded with every session
+           - rule files in its ``rules/``, loaded with every session
          * - the skills whose scope covers the corpus
-           - ``~/.claude/skills``, offered by their description
+           - its ``skills/``, offered by their description
          * - the passages retrieved from the index for the request
            - printed by a hook on every prompt; ``search_corpus`` searches
              further
          * - the knowledge recorded for the workspace
            - printed by the same hook; ``spearka-knowledge`` lists the
              records and proposes new ones
+
+      Its directory is ``/state/home/.claude-images/<entity>-<tier>``: each
+      kind of image has its own login, settings, memory and conversations,
+      which a new release of that image keeps.  Its web tools, ``WebSearch``
+      and ``WebFetch``, are off, and a session cannot turn them on.  The
+      container's network is not cut: a command it runs can still use it.
+
+      A skill added inside Claude Code stays in that directory, for that user
+      alone.  One meant for others, or for ``spearka-chat`` too, is a file
+      ``<name>.md`` in the state's ``skills/`` (``~/.local/state/spearka/skills``),
+      which ``spearka --build TAG`` makes part of a new image, or in the
+      ``client/knowledge/skills/`` of a spearka-private
+      (:ref:`knowledge_layers`).
 
       Retrieval is not left to the model's choice in either: the hook runs
       SPEARKA's own search on each prompt.  ``/memory``, ``/skills`` and

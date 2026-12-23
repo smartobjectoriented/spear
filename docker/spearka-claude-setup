@@ -5,8 +5,8 @@
 # is in: the rules and skills of its corpus are laid out where Claude Code
 # reads them, and the corpus index is registered as its MCP server.
 #
-# Everything is written under HOME, never in the tree: a checkout bound into
-# the container stays as git left it. HOME is expected to outlive the
+# Everything is written in Claude Code's own directory, never in the tree: a
+# checkout bound into the container stays as git left it. That directory is expected to outlive the
 # container, since the login is kept there too.
 #
 # It serves every client: the `claude` command runs it before starting, and
@@ -23,7 +23,7 @@ REAL=/opt/claude/.local/bin/claude
 }
 
 CORPUS="$(spearka-where)"
-CONF="$HOME/.claude"
+CONF="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 LIST="$CONF/.spearka-exported"
 mkdir -p "$CONF"
 
